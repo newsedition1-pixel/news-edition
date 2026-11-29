@@ -311,7 +311,7 @@ All public pages emit JSON-LD:
 - **Home**: `WebSite` (with `SearchAction`) + `NewsMediaOrganization`
 - **Article**: `NewsArticle` + `BreadcrumbList`
 - **Category**: `CollectionPage` + `BreadcrumbList` + `ItemList`
-- **Author**: `Person` (with `sameAs` social links, cleaned by `profileUrls()` in `seo.ts`: share-tracking parameters such as `igsh`, `rdid`, `share_url`, `utm_*` and the `#` end removed, invite/share links such as `instagram.com/invites/...` left out; the visible social buttons keep the URL the author pasted)
+- **Author**: `Person` (with `sameAs` social links, cleaned by `profileUrls()` in `seo.ts`: share-tracking parameters such as `igsh`, `rdid`, `share_url`, `utm_*` and the `#` end removed, invite/share links such as `instagram.com/invites/...` and links to this site (an author page entered as "website") left out; the visible social buttons keep the URL the author pasted)
 
 Sitemap: `src/app/sitemap.ts` — auto-generates from DB.
 Share image: a page that sets its own `openGraph` loses the inherited `/opengraph-image`, so category and author pages list `DEFAULT_OG_IMAGE` (`src/lib/seo.ts`). Author names go through `cleanName()` everywhere they are shown (all-capitals "GAURAV" -> "Gaurav"; the URL slug is unchanged).

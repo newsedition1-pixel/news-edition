@@ -343,10 +343,12 @@ const NOT_A_PROFILE = /\/(invites?|share|sharer(\.php)?|intent)(\/|$)/i
 /**
  * Profile links for a Person's `sameAs`, as pasted by the author in their profile: share-tracking parameters and
  * the "#" end are removed ("facebook.com/sanjay.kum.528?rdid=..&share_url=..#" -> "facebook.com/sanjay.kum.528"),
- * invite and share links are left out (instagram.com/invites/contact/?.. is not a profile), duplicates dropped.
+ * invite and share links are left out (instagram.com/invites/contact/?.. is not a profile), and so are links to this
+ * site (an author page is the Person's own `url`); duplicates dropped.
  * Parameters that identify a profile (facebook.com/profile.php?id=..) are kept.
  */
 export function profileUrls(urls: (string | null | undefined)[]): string[] {
+  const ownHost = new URL(siteUrl).hostname
   const out: string[] = []
   for (const raw of urls) {
     let u: URL
@@ -357,6 +359,9 @@ export function profileUrls(urls: (string | null | undefined)[]): string[] {
     }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') continue
     if (NOT_A_PROFILE.test(u.pathname)) continue
+    // A link back to this site (an author who entered their own author page as "website") is the Person's `url`,
+    // not another profile of them.
+    if (u.hostname === ownHost || u.hostname.endsWith(`.${ownHost}`)) continue
     const isX = /(^|\.)(x|twitter)\.com$/i.test(u.hostname)
     for (const key of [...u.searchParams.keys()]) {
       const k = key.toLowerCase()

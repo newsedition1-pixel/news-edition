@@ -31,12 +31,13 @@ test('DEFAULT_OG_IMAGE: absolute URL of the sitewide 1200x630 share image', () =
   assert.equal(DEFAULT_OG_IMAGE.height, 630)
 })
 
-test('profileUrls: share-tracking parameters and "#" removed from a Person sameAs (live author page, 29 Nov 2026)', () => {
+test('profileUrls: share-tracking parameters, "#", invite links and own-site links removed (live author page, 29 Nov 2026)', () => {
   assert.deepEqual(
     profileUrls([
       'https://x.com/Sanjaygautam112',
       'https://www.facebook.com/sanjay.kum.528?rdid=oOBMzIqGV4E0zKFm&share_url=https%3A%2F%2Fwww.facebook.com%2Fshare%2F1F2d1FkhmV%2F#',
       'https://www.instagram.com/invites/contact/?utm_content=22up4ds&gwpx=192d6vvlj4c96',
+      'https://newsedition.in/author/NTxzLyQhbeXnSbjLNbf5GXfax3opKyVz/sanjay-kumar',
       null,
       '',
     ]),
