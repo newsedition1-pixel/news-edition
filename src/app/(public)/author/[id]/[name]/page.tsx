@@ -11,6 +11,7 @@ import { ArticleCard } from '@/components/news/ArticleCard'
 import { slugify } from '@/lib/utils'
 import {
   siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, DEFAULT_OG_IMAGE, pageAlternates, cleanName, clip, publisherJsonLd, authorRoleLabel,
+  profileUrls,
 } from '@/lib/seo'
 import styles from './page.module.scss'
 
@@ -86,7 +87,8 @@ export default async function AuthorPage({ params }: Props) {
   const roleLabel = authorRoleLabel(author.role)
   const authorUrl = `${siteUrl}/author/${author.id}/${canonical}`
 
-  const sameAs = [author.twitterUrl, author.facebookUrl, author.instagramUrl, author.linkedinUrl, author.websiteUrl].filter(Boolean)
+  // Profile links only: share-tracking parameters removed, invite/share links left out (see profileUrls).
+  const sameAs = profileUrls([author.twitterUrl, author.facebookUrl, author.instagramUrl, author.linkedinUrl, author.websiteUrl])
 
   const personLd = {
     '@context': 'https://schema.org',
@@ -127,7 +129,7 @@ export default async function AuthorPage({ params }: Props) {
       <div className={styles.hero}>
         <div className={styles.avatar}>
           {author.image ? (
-            <Image src={author.image} alt={author.name} width={100} height={100} />
+            <Image src={author.image} alt={cleanName(author.name)} width={100} height={100} />
           ) : <span>{initial}</span>}
         </div>
 

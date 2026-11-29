@@ -52,3 +52,10 @@ test('publisher, policy and feed links are always there; no "undefined" leaks', 
   }
   assert.doesNotMatch(out, /undefined|null/)
 })
+
+test('sourcing line matches the site: no claim that articles link the reports they are based on (28 Nov 2026)', () => {
+  const out = buildLlmsTxt(cats, recent)
+  assert.doesNotMatch(out, /sources block/i)
+  assert.doesNotMatch(out, /links to the reports/i)
+  assert.match(out, /official document/)
+})

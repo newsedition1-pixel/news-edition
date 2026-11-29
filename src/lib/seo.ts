@@ -331,3 +331,40 @@ export function breadcrumbJsonLd(items: { name: string; url: string }[]) {
     itemListElement: items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: it.name, item: it.url })),
   }
 }
+
+// Query parameters added by an app's share button (Instagram igsh, Facebook rdid / share_url / mibextid, YouTube si,
+// utm_*): they say who shared the link, not whose profile it is.
+const SHARE_PARAMS = new Set(['igsh', 'igshid', 'rdid', 'share_url', 'mibextid', 'fbclid', 'gclid', 'si', 'ref_src', 'gwpx'])
+// On X the share button adds ?s=..&t=..
+const X_SHARE_PARAMS = new Set(['s', 't'])
+// Links that open an invite, a share dialog or a post composer instead of a profile.
+const NOT_A_PROFILE = /\/(invites?|share|sharer(\.php)?|intent)(\/|$)/i
+
+/**
+ * Profile links for a Person's `sameAs`, as pasted by the author in their profile: share-tracking parameters and
+ * the "#" end are removed ("facebook.com/sanjay.kum.528?rdid=..&share_url=..#" -> "facebook.com/sanjay.kum.528"),
+ * invite and share links are left out (instagram.com/invites/contact/?.. is not a profile), duplicates dropped.
+ * Parameters that identify a profile (facebook.com/profile.php?id=..) are kept.
+ */
+export function profileUrls(urls: (string | null | undefined)[]): string[] {
+  const out: string[] = []
+  for (const raw of urls) {
+    let u: URL
+    try {
+      u = new URL(String(raw ?? '').trim())
+    } catch {
+      continue
+    }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') continue
+    if (NOT_A_PROFILE.test(u.pathname)) continue
+    const isX = /(^|\.)(x|twitter)\.com$/i.test(u.hostname)
+    for (const key of [...u.searchParams.keys()]) {
+      const k = key.toLowerCase()
+      if (k.startsWith('utm_') || SHARE_PARAMS.has(k) || (isX && X_SHARE_PARAMS.has(k))) u.searchParams.delete(key)
+    }
+    u.hash = ''
+    const href = u.href.replace(/\?$/, '')
+    if (!out.includes(href)) out.push(href)
+  }
+  return out
+}
