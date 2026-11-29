@@ -75,6 +75,14 @@ test('seoTitleLooksCut: dangling last word, ellipsis, or a word the headline con
   assert.equal(seoTitleLooksCut('Vaibhav Sooryavanshi record: fastest List A century and', 'Vaibhav Sooryavanshi sets fastest List A century and double century'), true)
   assert.equal(seoTitleLooksCut('Anthropic shares slip under $83 IPO price after historic', 'Anthropic shares slip under $83 IPO price just days after historic debut'), true)
   assert.equal(seoTitleLooksCut('Mahindra to provide discounts for replacement of old…', 'Mahindra to provide discounts for replacement of old trucks, buses'), true)
+  // Live 29 Nov 2026: "... and global chip" (56 characters), headline says "chips" before its last word.
+  assert.equal(seoTitleLooksCut('Nvidia AI chips drive generative AI boom and global chip', 'Nvidia AI chips transform generative AI but spark race and shortages'), true)
+})
+
+test('seoTitleLooksCut: a plural match only counts when the headline goes on after it', () => {
+  // "panel" matches the headline's "panels", but that is the headline's last word: nothing was cut.
+  assert.equal(seoTitleLooksCut('Solar makers welcome new India rules on imported solar panel', 'Solar makers welcome India rules on imported panels'), false)
+  assert.equal(seoTitleLooksCut('Short title with chip', 'Nvidia AI chips transform generative AI but spark race and shortages'), false)
 })
 
 test('seoTitleLooksCut: complete SEO titles are kept', () => {
@@ -85,7 +93,7 @@ test('seoTitleLooksCut: complete SEO titles are kept', () => {
   assert.equal(seoTitleLooksCut('', 'Anything'), false)
 })
 
-test('articleTitleText: a cut SEO title falls back to the full headline (up to 75 characters)', () => {
+test('articleTitleText: a cut SEO title falls back to the full headline (up to 90 characters)', () => {
   assert.equal(
     articleTitleText('Vietnam hot pot blast leaves six dead, dozens injured in', 'Vietnam hot pot blast leaves six dead, dozens injured in Hanoi'),
     'Vietnam hot pot blast leaves six dead, dozens injured in Hanoi',
@@ -102,10 +110,21 @@ test('articleTitleText: a cut SEO title falls back to the full headline (up to 7
   assert.equal(articleTitleText(null, 'Mahindra to provide discounts for replacement of old trucks, buses'), 'Mahindra to provide discounts for replacement of old trucks, buses')
 })
 
+test('articleTitleText: headlines of 76 to 90 characters are used whole, not cut with an ellipsis', () => {
+  // Live 29 Nov 2026, 3 of the 5 newest titles ended "... with technology, not just…", "... in Jharkhand’s…", "... in Christchurch…".
+  const rajnath = 'Rajnath Singh tells NDA cadets: Prepare to lead with technology, not just manpower'
+  assert.equal(articleTitleText('Rajnath Singh tells NDA cadets: Prepare to lead with', rajnath), rajnath)
+  const ramgarh = '13 from Bihar killed as SUV collides with heavy vehicle in Jharkhand’s Ramgarh'
+  assert.equal(articleTitleText('13 from Bihar killed as SUV collides with heavy vehicle in', ramgarh), ramgarh)
+  const nvidia = 'Nvidia AI chips transform generative AI but spark race and shortages'
+  assert.equal(articleTitleText('Nvidia AI chips drive generative AI boom and global chip', nvidia), nvidia)
+  assert.deepEqual(articleTitleField(rajnath), { absolute: rajnath })
+})
+
 test('articleTitleText: a long headline is shortened at a word, never ending on "to" / "and", with an ellipsis', () => {
   const h = 'Tata Steel to Sell Tubes Business and Tata Steel Colors to APL Apollo for ₹28,000 Crore in a big deal'
   const t = articleTitleText('Tata Steel to Sell Tubes Business and Tata Steel Colors to', h)
-  assert.ok(t.length <= 75, t)
+  assert.ok(t.length <= 90, t)
   assert.ok(t.endsWith('…'), t)
   assert.doesNotMatch(t, /\s(to|and|for|in|of)…$/i)
   assert.ok(h.startsWith(t.slice(0, -1)), t)
