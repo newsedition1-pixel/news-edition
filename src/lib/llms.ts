@@ -82,7 +82,9 @@ export function buildLlmsTxt(categories: LlmsCategory[], recent: LlmsArticle[]):
     '',
     `> NewsEdition is an independent Indian digital news platform founded in 2024 by Amit Gautam (Founder and Editor-in-Chief). It publishes news in English: ${names}.`,
     '',
-    'NewsEdition articles carry a named author, a publication time and a last-updated time. Author pages list each author\'s published work. Every article ends with a sources block that links to the reports it is based on.',
+    // Since 28 Nov 2026 articles name no news outlet and have no Source: line (owner decision); only official
+    // documents are linked. Keep this line in step with the "How we use AI tools" part of /editorial-policy.
+    'NewsEdition articles carry a named author, a publication time and a last-updated time. Author pages list each author\'s published work. Where a story rests on an official document (a court order, a government notice, a company filing), the article links to it at the end.',
     '',
     '## Sections',
     '',
