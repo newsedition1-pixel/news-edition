@@ -105,10 +105,16 @@ function titleWords(s: string): string[] {
   return s.toLowerCase().split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}$₹]+|[^\p{L}\p{N}%]+$/gu, '')).filter(Boolean)
 }
 
+/** Same word, ignoring a plural ending: "chip" / "chips", "tax" / "taxes". */
+function sameWord(a: string, b: string): boolean {
+  return a === b || `${a}s` === b || `${b}s` === a || `${a}es` === b || `${b}es` === a
+}
+
 /**
  * True when a stored SEO title looks cut mid-phrase: it ends with "…", on a word like "in" / "and" / "after",
  * or (when it is near the 60-character cut) on a word the headline continues after ("... after historic" for
- * "... after historic debut"). The news pipeline trims SEO titles to 60 characters at a word, which can leave these.
+ * "... after historic debut", "... global chip" for a headline with "chips" before its last word). The news
+ * pipeline trims SEO titles to 60 characters at a word, which can leave these.
  */
 export function seoTitleLooksCut(seoTitle: string, headline: string): boolean {
   const s = seoTitle.replace(/\s+/g, ' ').trim()
@@ -122,8 +128,9 @@ export function seoTitleLooksCut(seoTitle: string, headline: string): boolean {
   if (s.length < 55) return false
   const h = titleWords(headline)
   if (h.length <= words.length) return false
-  const at = h.lastIndexOf(last)
-  return at >= 0 && at < h.length - 1
+  // The headline's last use of that word must have more words after it.
+  for (let i = h.length - 1; i >= 0; i--) if (sameWord(h[i], last)) return i < h.length - 1
+  return false
 }
 
 /** Drops trailing punctuation and dangling words ("... dozens injured in" -> "... dozens injured"). */
@@ -137,13 +144,18 @@ function dropDanglingEnd(text: string): string {
   return t
 }
 
+// Longest <title> / og:title text. The pipeline blocks headlines over 90 characters (lib/news/quality.ts), so a
+// headline used as the title is never cut: Google shortens long titles in its results itself, and a title that
+// we cut ourselves ("... in Jharkhand's…") loses its last words for search and for share cards.
+export const TITLE_MAX = 90
+
 /**
  * Text for an article's <title>, og:title and twitter:title. The SEO title is used unless it looks cut
  * mid-phrase; then the full headline is used when it is at most `max` characters (Google shortens long titles
  * itself with an ellipsis, which reads better than a title that ends on "in"), else the headline is shortened
  * at a word with an ellipsis.
  */
-export function articleTitleText(seoTitle: string | null | undefined, headline: string, max = 75): string {
+export function articleTitleText(seoTitle: string | null | undefined, headline: string, max = TITLE_MAX): string {
   const h = String(headline ?? '').replace(/\s+/g, ' ').trim()
   const s = String(seoTitle ?? '').replace(/\s+/g, ' ').trim()
   if (s && !seoTitleLooksCut(s, h)) return s
@@ -156,7 +168,7 @@ export function articleTitleText(seoTitle: string | null | undefined, headline: 
 
 /** Article <title> field. Short titles take the " | NewsEdition" suffix from the layout template; longer ones opt out of it. */
 export function articleTitleField(text: string): string | { absolute: string } {
-  const t = clip(text, 75)
+  const t = clip(text, TITLE_MAX)
   return t.length <= 45 ? t : { absolute: t }
 }
 
