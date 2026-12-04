@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { articles, categories, users, homeSections } from '@/lib/db/schema'
 import { eq, desc, and, sql, asc, notInArray } from 'drizzle-orm'
 import { PublicLayout } from '@/components/layout/PublicLayout'
+import { AdSenseScript } from '@/components/layout/AdSenseScript'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import { BreakingTicker } from '@/components/news/BreakingTicker'
 import { NewsletterSignup } from '@/components/news/NewsletterSignup'
@@ -209,6 +210,7 @@ export default async function HomePage() {
     <PublicLayout>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteLd) }} />
+      <AdSenseScript />
 
       {breaking.length > 0 && <BreakingTicker articles={breaking} />}
 
