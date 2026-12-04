@@ -104,7 +104,7 @@ export default function AboutPage() {
           </p>
           <p>
             We are committed to factual, unbiased reporting. Our stories are based on reports from
-            established Indian and international news organisations, which we name in each article,
+            established Indian and international news organisations,
             and they are checked against those reports before they go live. Our{' '}
             <Link href="/editorial-policy">Editorial Policy</Link> explains how we use automated tools
             and when an editor reads a story first, and you can report a mistake on our{' '}
