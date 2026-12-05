@@ -439,3 +439,12 @@
   li { margin: 0; }
   a { color: inherit; text-decoration: underline; }
 }
+
+// Sidebar ad: desktop only (on mobile the sidebar sits below the article, where the
+// after-article unit already is).
+.sidebarAd {
+  margin-top: 0;
+  @media (max-width: 1024px) {
+    display: none;
+  }
+}

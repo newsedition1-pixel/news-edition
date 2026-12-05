@@ -15,6 +15,8 @@ import {
   articleTitleField, articleTitleText, articleDescription, newsArticleJsonLd, breadcrumbJsonLd, wasUpdated,
   wordCountOf, sourceCitations,
 } from '@/lib/seo'
+import { AdSlot } from '@/components/ads/AdSlot'
+import { adsenseClient, configuredPublisherId, configuredSlotId, splitAfterParagraph } from '@/lib/ads'
 import styles from './page.module.scss'
 import type { ArticleWithRelations } from '@/types'
 
@@ -149,6 +151,13 @@ export default async function ArticlePage({ params }: Props) {
   const { body: splitBody, sources: sourcesHtml } = splitSources(article.content)
   const contentHtml = row.isAiGenerated ? unlinkPublisherLinks(splitBody) : splitBody
 
+  // Manual AdSense units (each renders only when its slot ID env var is set; see lib/ads.ts).
+  const adClient = adsenseClient(configuredPublisherId())
+  const inArticleSlot = configuredSlotId('inArticle')
+  const afterArticleSlot = configuredSlotId('afterArticle')
+  const sidebarSlot = configuredSlotId('sidebar')
+  const contentParts = adClient && inArticleSlot ? splitAfterParagraph(contentHtml) : null
+
   const jsonLd = newsArticleJsonLd({
     slug,
     title: article.title,
@@ -257,11 +266,21 @@ export default async function ArticlePage({ params }: Props) {
             </figure>
           )}
 
-          {/* Content */}
-          <div
-            className={`article-content ${styles.content}`}
-            dangerouslySetInnerHTML={{ __html: contentHtml }}
-          />
+          {/* Content (with one in-article ad after the 2nd paragraph on longer stories) */}
+          {contentParts && adClient && inArticleSlot ? (
+            <div className={`article-content ${styles.content}`}>
+              <div dangerouslySetInnerHTML={{ __html: contentParts[0] }} />
+              <AdSlot client={adClient} slot={inArticleSlot} />
+              <div dangerouslySetInnerHTML={{ __html: contentParts[1] }} />
+            </div>
+          ) : (
+            <div
+              className={`article-content ${styles.content}`}
+              dangerouslySetInnerHTML={{ __html: contentHtml }}
+            />
+          )}
+
+          {adClient && afterArticleSlot && <AdSlot client={adClient} slot={afterArticleSlot} />}
 
           {/* Author box: who published this, with a link to the full profile */}
           {article.author && (
@@ -328,6 +347,7 @@ export default async function ArticlePage({ params }: Props) {
         </article>
 
         <aside className={styles.sidebar} aria-label="Article sidebar">
+          {adClient && sidebarSlot && <AdSlot client={adClient} slot={sidebarSlot} className={styles.sidebarAd} />}
           {related.length > 0 && (
             <div className={styles.sidebarCard}>
               <h3 className={styles.sidebarTitle}>Related Stories</h3>
