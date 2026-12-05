@@ -101,6 +101,10 @@ EMAIL_FROM=NewsEdition <noreply@yourdomain.com>
 # Google AdSense (optional). Publisher ID from AdSense > Account > Account information, as pub-1234567890123456 (ca-pub-... also accepted).
 # Empty or malformed = nothing ad-related is emitted and /ads.txt answers 404. Needs a redeploy after changing.
 ADSENSE_PUBLISHER_ID=
+# Optional manual ad units on article pages (numeric data-ad-slot IDs from AdSense > Ads > By ad unit)
+ADSENSE_SLOT_IN_ARTICLE=
+ADSENSE_SLOT_AFTER_ARTICLE=
+ADSENSE_SLOT_SIDEBAR=
 
 # Public
 NEXT_PUBLIC_SITE_URL=https://yourdomain.com
@@ -301,7 +305,7 @@ Read-only helper for the automatic daily Reel (a scheduled task outside this rep
 
 ## Monetization (Google AdSense)
 
-Nothing ad-related is live until the owner sets `ADSENSE_PUBLISHER_ID` in Vercel (production) and redeploys. Then: `/ads.txt` (`src/app/ads.txt/route.ts`) serves `google.com, pub-..., DIRECT, f08c47fec0942fa0`; the root layout adds `<meta name="google-adsense-account">`; `AdSenseScript` (in the `(public)` layout only, so never on admin or login screens) loads the AdSense library. Helpers and tests: `lib/ads.ts`, `lib/ads.test.ts`. There are no ad slots in the code: use AdSense Auto ads, and exclude `/search*` and `/settings/*` in AdSense > Sites > Auto ads. For visitors in the EEA, UK and Switzerland Google requires a certified consent banner: create it in AdSense > Privacy & messaging (Google serves it through the same script). Policy risks that code cannot fix (rewritten publisher reports published at volume, publisher photos, sensitive-topic stories) are listed in `newsedition-monetization-readiness-2026-11-22.md` in the project docs.
+Nothing ad-related is live until the owner sets `ADSENSE_PUBLISHER_ID` in Vercel (production) and redeploys. Then: `/ads.txt` (`src/app/ads.txt/route.ts`) serves `google.com, pub-..., DIRECT, f08c47fec0942fa0`; the root layout adds `<meta name="google-adsense-account">`; `AdSenseScript` (in the `(public)` layout only, so never on admin or login screens) loads the AdSense library. Helpers and tests: `lib/ads.ts`, `lib/ads.test.ts`. Article pages also have three optional manual units (`components/ads/AdSlot.tsx`): in-article after the 2nd paragraph (stories with 4+ paragraphs), after the article, and the desktop sidebar. Each renders only when its env var (`ADSENSE_SLOT_IN_ARTICLE`, `ADSENSE_SLOT_AFTER_ARTICLE`, `ADSENSE_SLOT_SIDEBAR`) holds a numeric slot ID; unfilled units collapse. Keep Auto ads on alongside them, and exclude `/search*` and `/settings/*` in AdSense > Sites > Auto ads. For visitors in the EEA, UK and Switzerland Google requires a certified consent banner: create it in AdSense > Privacy & messaging (Google serves it through the same script). Policy risks that code cannot fix (rewritten publisher reports published at volume, publisher photos, sensitive-topic stories) are listed in `newsedition-monetization-readiness-2026-11-22.md` in the project docs.
 
 ## Admin Panel
 
