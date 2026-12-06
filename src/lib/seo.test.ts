@@ -4,6 +4,7 @@ import {
   newsArticleJsonLd, organizationJsonLd, sourceCitations, wordCountOf,
   articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, articleDescription, wholeSentences, DESC_MAX,
 } from './seo'
+import { pageParam, pagedUrl, authorDescription } from './seo'
 
 const sources = `
 <h2>Further reading</h2><ul>
@@ -218,4 +219,34 @@ test('articleDescription: complete descriptions and hand-written articles are un
   const long = 'The city council approved the new metro extension plan on Monday after a long debate. Work starts in March and should finish by the end of next year, officials said, adding that costs may rise further.'
   assert.equal(articleDescription({ excerpt: long }), 'The city council approved the new metro extension plan on Monday after a long debate.')
   assert.equal(articleDescription({ content: '<p>Only body text here.</p>' }), 'Only body text here.')
+})
+
+test('pageParam: a whole page number from 1 up, anything else is page 1', () => {
+  assert.equal(pageParam(undefined), 1)
+  assert.equal(pageParam(''), 1)
+  assert.equal(pageParam('abc'), 1)
+  assert.equal(pageParam('0'), 1)
+  assert.equal(pageParam('-3'), 1)
+  assert.equal(pageParam('1'), 1)
+  assert.equal(pageParam('2'), 2)
+  assert.equal(pageParam('2.7'), 2)
+  assert.equal(pageParam(['3', '4']), 3)
+  assert.equal(pageParam('1e9'), 10_000)
+})
+
+test('pagedUrl: page 1 is the bare URL, later pages add ?page=N', () => {
+  const u = 'https://newsedition.in/author/abc/sanjay-kumar'
+  assert.equal(pagedUrl(u, 1), u)
+  assert.equal(pagedUrl(u, 2), `${u}?page=2`)
+  assert.equal(pagedUrl('/author/abc/sanjay-kumar', 5), '/author/abc/sanjay-kumar?page=5')
+})
+
+test('authorDescription: the bio when it fits, whole sentences of a long one, else a plain line', () => {
+  assert.equal(authorDescription('Gaurav', null), 'Read all articles published by Gaurav on NewsEdition: latest news, analysis and reports.')
+  assert.equal(authorDescription('Rinki Gautam', 'Entertainment reporter'), 'Entertainment reporter')
+  // Sanjay Kumar's bio (6 Dec 2026): first sentence too short alone, second too long -> plain line, not a cut.
+  const sanjay = 'Journalism is my passion. I have an instinct for understanding the pulse of the news and am always striving to explore new ideas and do something new every single day for the readers of this site.'
+  assert.equal(authorDescription('Sanjay Kumar', sanjay), 'Read all articles published by Sanjay Kumar on NewsEdition: latest news, analysis and reports.')
+  const long = 'Covers courts and crime in Haryana for NewsEdition since 2024, from Gurugram and Chandigarh. Before that she reported for regional papers on farm policy, water and power for many years.'
+  assert.equal(authorDescription('Aastha', long), 'Covers courts and crime in Haryana for NewsEdition since 2024, from Gurugram and Chandigarh.')
 })

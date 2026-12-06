@@ -160,6 +160,19 @@ export function categoryDescription(name: string, description?: string | null, s
   return `Latest ${label} today: top stories, updates and analysis from NewsEdition.`
 }
 
+/**
+ * Author page meta description: the bio when it fits, else its whole first sentences (50 characters or more),
+ * else a plain line naming the author. A long bio is never cut mid-sentence ("... and do something…").
+ */
+export function authorDescription(name: string, bio?: string | null): string {
+  const b = oneLine(bio)
+  if (b && b.length <= DESC_MAX && !looksCut(b)) return b
+  return (
+    wholeSentences(b.replace(CUT_END, ''), DESC_MAX, 50) ||
+    `Read all articles published by ${name} on NewsEdition: latest news, analysis and reports.`
+  )
+}
+
 // A headline cannot end on one of these: a title cut after them reads as broken ("... dozens injured in").
 const DANGLING_END = new Set([
   'a', 'an', 'the', 'and', 'or', 'but', 'nor', 'of', 'in', 'on', 'at', 'to', 'for', 'with', 'by', 'from', 'as',
@@ -266,6 +279,17 @@ export function articleDescription(opts: { seoDescription?: string | null; excer
 export function wasUpdated(publishedAt?: Date | null, updatedAt?: Date | null, minGapMinutes = 10): boolean {
   if (!publishedAt || !updatedAt) return false
   return updatedAt.getTime() - publishedAt.getTime() > minGapMinutes * 60_000
+}
+
+/** Page number from a `?page=` value: a whole number from 1 up; anything else ("abc", "0", "-2", "2.5") is read as page 1 or rounded down. */
+export function pageParam(raw: string | string[] | null | undefined): number {
+  const n = Math.floor(Number(Array.isArray(raw) ? raw[0] : raw))
+  return Number.isFinite(n) && n > 1 ? Math.min(n, 10_000) : 1
+}
+
+/** URL of page `page` of a paginated list: page 1 is the bare URL (its canonical), later pages add `?page=N`. */
+export function pagedUrl(url: string, page: number): string {
+  return page > 1 ? `${url}?page=${page}` : url
 }
 
 /** Canonical + RSS discovery link. Pages that set `alternates` replace the layout's, so every page must include `types`. */

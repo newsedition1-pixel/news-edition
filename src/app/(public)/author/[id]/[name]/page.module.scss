@@ -197,3 +197,29 @@
   font-size: $text-sm;
   &:hover { text-decoration: underline; }
 }
+
+// ─── Pagination (same look as the category pages) ───────────────────────────
+.pagination {
+  @include flex-center;
+  gap: $space-4;
+  margin-top: $space-10;
+  padding-top: $space-6;
+  border-top: 1px solid var(--border);
+}
+
+.pageBtn {
+  padding: $space-2 $space-5;
+  border: 1.5px solid var(--color-primary);
+  color: var(--color-primary);
+  border-radius: $radius-full;
+  font-size: $text-sm;
+  font-weight: $font-semibold;
+  transition: all $transition-fast;
+  text-decoration: none;
+  &:hover { background: var(--color-primary); color: #fff; }
+}
+
+.pageInfo {
+  font-size: $text-sm;
+  color: var(--text-muted);
+}
