@@ -39,7 +39,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (!cat) return { title: 'Category Not Found' }
   const page = Math.max(1, Number(pageStr) || 1)
   const title = categoryTitle(cat.name, page)
-  const description = categoryDescription(cat.name, cat.description)
+  const description = categoryDescription(cat.name, cat.description, cat.slug)
   // Each pagination page is its own canonical (page 2 must not canonicalise to page 1,
   // or the articles that only appear on page 2+ lose their crawl path).
   const url = `${siteUrl}/${slug}${page > 1 ? `?page=${page}` : ''}`
@@ -132,7 +132,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
     name: categoryTitle(cat.name),
-    description: categoryDescription(cat.name, cat.description),
+    description: categoryDescription(cat.name, cat.description, cat.slug),
     url: catUrl,
     inLanguage: 'en-IN',
     breadcrumb: { '@type': 'BreadcrumbList', itemListElement: breadcrumb.itemListElement },

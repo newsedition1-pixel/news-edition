@@ -43,6 +43,47 @@ export function clip(text: string | null | undefined, max: number): string {
   return cut.slice(0, at > max - 20 ? at : max - 1).replace(/[,:;\- ]+$/, '') + '…'
 }
 
+// Meta descriptions: Google shows about 155 characters. A description shorter than DESC_MIN says too little.
+export const DESC_MAX = 155
+const DESC_MIN = 70
+const CUT_END = /\s*(…|\.\.\.)$/
+
+/** True when a text ends with "…" or "...", i.e. it was cut somewhere upstream (the pipeline trims SEO descriptions this way). */
+function looksCut(text: string): boolean {
+  return CUT_END.test(text)
+}
+
+function oneLine(text: string | null | undefined): string {
+  return String(text ?? '').replace(/\s+/g, ' ').trim()
+}
+
+// Words after which a full stop does not end a sentence ("Mr. Modi", "Rs. 500", "Dr. Kaul").
+const NO_SENTENCE_END = new Set([
+  'mr', 'mrs', 'ms', 'dr', 'st', 'rs', 'no', 'nos', 'vs', 'jr', 'sr', 'prof', 'gen', 'lt', 'col', 'capt', 'sgt',
+  'inc', 'ltd', 'co', 'corp', 'govt', 'dept', 'hon', 'sh', 'smt', 'approx',
+])
+
+/**
+ * The longest run of whole sentences from the start of `text` that fits in `max` characters, or '' when even the
+ * first sentence is longer, or the result is shorter than `min`. Initials and abbreviations ("U.S.", "J.", "Dr.")
+ * do not end a sentence, and neither does a decimal point ("13.5").
+ */
+export function wholeSentences(text: string | null | undefined, max: number, min = 0): string {
+  const t = oneLine(text)
+  let best = ''
+  const end = /[.!?]["'”’)]?(?=\s|$)/g
+  for (let m = end.exec(t); m; m = end.exec(t)) {
+    const stop = m.index + m[0].length
+    if (stop > max) break
+    if (m[0][0] === '.') {
+      const word = (t.slice(0, m.index).match(/(\S+)$/)?.[1] ?? '').replace(/^[^\p{L}\p{N}]+/u, '')
+      if (NO_SENTENCE_END.has(word.toLowerCase()) || /^(\p{L}\.)*\p{L}$/u.test(word)) continue
+    }
+    best = t.slice(0, stop)
+  }
+  return best.length >= min ? best : ''
+}
+
 /** Plain text from article HTML (for description fallbacks). */
 export function htmlToText(html: string | null | undefined): string {
   return String(html ?? '')
@@ -85,11 +126,37 @@ export function categoryTitle(name: string, page = 1): string {
   return page > 1 ? `${base} – Page ${page}` : base
 }
 
-export function categoryDescription(name: string, description?: string | null): string {
-  const d = clip(description, 155)
-  if (d) return d
+// What each known section carries, one honest line each. Used by /llms.txt and by category meta descriptions.
+export const SECTION_TOPICS: Record<string, string> = {
+  india: 'national news and updates',
+  world: 'international news and its impact on India',
+  politics: 'parties, Parliament, elections and policy',
+  business: 'markets, economy, companies and startups',
+  entertainment: 'film, television and culture',
+  sports: 'cricket, football and other sport, with results, tournaments and players',
+  technology: 'AI, software, devices, cybersecurity and technology companies',
+  governance: 'government decisions, schemes and administration',
+  state: 'news from Indian states',
+  'haryana-news': 'local news from Haryana',
+}
+
+// A category description from the admin panel shorter than this ("Latest world news and updates") says too little.
+const CATEGORY_DESC_MIN = 50
+
+/**
+ * Category meta description: the admin-panel description when it fits (50 to 155 characters), else its first whole
+ * sentences when they fit, else a sentence built from the section's topics. A long description is never cut
+ * mid-sentence ("... News Edition brings…"). The full description is still shown on the page itself.
+ */
+export function categoryDescription(name: string, description?: string | null, slug?: string | null): string {
+  const d = oneLine(description)
+  if (d.length >= CATEGORY_DESC_MIN && d.length <= DESC_MAX && !looksCut(d)) return d
+  const whole = wholeSentences(d.replace(CUT_END, ''), DESC_MAX, CATEGORY_DESC_MIN)
+  if (whole) return whole
   // "Haryana News" -> "Latest Haryana News today", not "Latest Haryana News news today".
   const label = /\bnews$/i.test(name.trim()) ? name.trim() : `${name.trim()} news`
+  const topics = slug ? SECTION_TOPICS[slug] : undefined
+  if (topics) return clip(`Latest ${label} today on NewsEdition: ${topics}, with new stories through the day.`, DESC_MAX)
   return `Latest ${label} today: top stories, updates and analysis from NewsEdition.`
 }
 
@@ -172,8 +239,27 @@ export function articleTitleField(text: string): string | { absolute: string } {
   return t.length <= 45 ? t : { absolute: t }
 }
 
+/**
+ * Article meta description (also og:description and twitter:description). The stored SEO description when it is
+ * complete and fits. The news pipeline cuts longer ones at 155 characters with "…" ("... the future of the
+ * Pawar…"), so then, in order: its whole sentences, the excerpt when it is one complete text that fits, the
+ * excerpt's whole sentences, the article's first sentences, and only last a description cut at a word.
+ */
 export function articleDescription(opts: { seoDescription?: string | null; excerpt?: string | null; content?: string | null }): string {
-  return clip(opts.seoDescription || opts.excerpt || htmlToText(opts.content), 155)
+  const seo = oneLine(opts.seoDescription)
+  if (seo && !looksCut(seo) && seo.length <= DESC_MAX) return seo
+  const excerpt = oneLine(opts.excerpt)
+  const excerptWhole = excerpt && !looksCut(excerpt) && excerpt.length <= DESC_MAX
+  // Articles without an SEO description (written by hand) keep their short excerpt as before.
+  if (!seo && excerptWhole) return excerpt
+  const body = htmlToText(opts.content)
+  return (
+    wholeSentences(seo.replace(CUT_END, ''), DESC_MAX, DESC_MIN) ||
+    (excerptWhole && /[.!?]["'”’)]?$/.test(excerpt) ? excerpt : '') ||
+    wholeSentences(excerpt, DESC_MAX, DESC_MIN) ||
+    wholeSentences(body, DESC_MAX, DESC_MIN) ||
+    clip(seo || excerpt || body, DESC_MAX)
+  )
 }
 
 /** True when an article was edited meaningfully after publication (ignores the few seconds between publish and first save). */
