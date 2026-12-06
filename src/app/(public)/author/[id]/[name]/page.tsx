@@ -10,8 +10,8 @@ import { auth } from '@/lib/auth'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import { slugify } from '@/lib/utils'
 import {
-  siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, DEFAULT_OG_IMAGE, pageAlternates, cleanName, clip, publisherJsonLd, authorRoleLabel,
-  profileUrls, pageParam, pagedUrl,
+  siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, DEFAULT_OG_IMAGE, pageAlternates, cleanName, publisherJsonLd, authorRoleLabel,
+  profileUrls, pageParam, pagedUrl, authorDescription,
 } from '@/lib/seo'
 import styles from './page.module.scss'
 
@@ -77,7 +77,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   // Each page is its own canonical (page 2 must not canonicalise to page 1, or the articles that only appear
   // there lose their crawl path).
   const url = pagedUrl(`${siteUrl}/author/${id}/${slugify(author.name)}`, page)
-  const description = clip(author.bio, 155) || `Read all articles published by ${name} on NewsEdition: latest news, analysis and reports.`
+  const description = authorDescription(name, author.bio)
   return {
     title: `${name} – Articles & Profile${page > 1 ? ` – Page ${page}` : ''}`,
     description,

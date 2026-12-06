@@ -160,6 +160,19 @@ export function categoryDescription(name: string, description?: string | null, s
   return `Latest ${label} today: top stories, updates and analysis from NewsEdition.`
 }
 
+/**
+ * Author page meta description: the bio when it fits, else its whole first sentences (50 characters or more),
+ * else a plain line naming the author. A long bio is never cut mid-sentence ("... and do something…").
+ */
+export function authorDescription(name: string, bio?: string | null): string {
+  const b = oneLine(bio)
+  if (b && b.length <= DESC_MAX && !looksCut(b)) return b
+  return (
+    wholeSentences(b.replace(CUT_END, ''), DESC_MAX, 50) ||
+    `Read all articles published by ${name} on NewsEdition: latest news, analysis and reports.`
+  )
+}
+
 // A headline cannot end on one of these: a title cut after them reads as broken ("... dozens injured in").
 const DANGLING_END = new Set([
   'a', 'an', 'the', 'and', 'or', 'but', 'nor', 'of', 'in', 'on', 'at', 'to', 'for', 'with', 'by', 'from', 'as',
