@@ -249,7 +249,8 @@ const { data: session } = authClient.useSession()
 - Articles: `/article/{slug}`
 - Categories: `/{categorySlug}` (top-level, no prefix)
 - Author profiles: `/author/{userId}/{nameSlug}` — ID for DB lookup, name for SEO
-  - Always canonical-redirect if name slug doesn't match current name
+  - Always canonical-redirect if name slug doesn't match current name (the redirect keeps `?page=`)
+  - 24 articles per page since 6 Dec 2026 (`?page=2` ..., each page its own canonical, a page past the last one is a 404; `pageParam()` / `pagedUrl()` in `seo.ts`). Before, every article was on one page (487 KB of HTML for 80 cards) and the query loaded every article body; it now selects no `content`.
 - Subcategories: same `/{slug}` pattern, `parentId` distinguishes hierarchy
 
 ### Slugify

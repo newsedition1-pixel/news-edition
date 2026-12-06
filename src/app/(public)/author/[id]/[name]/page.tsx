@@ -5,19 +5,25 @@ import Link from 'next/link'
 import { headers } from 'next/headers'
 import { db } from '@/lib/db'
 import { articles, categories, users } from '@/lib/db/schema'
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, count } from 'drizzle-orm'
 import { auth } from '@/lib/auth'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import { slugify } from '@/lib/utils'
 import {
   siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, DEFAULT_OG_IMAGE, pageAlternates, cleanName, clip, publisherJsonLd, authorRoleLabel,
-  profileUrls,
+  profileUrls, pageParam, pagedUrl,
 } from '@/lib/seo'
 import styles from './page.module.scss'
 
 interface Props {
   params: Promise<{ id: string; name: string }>
+  searchParams: Promise<{ page?: string }>
 }
+
+// Articles per author page. Until Dec 2026 every article was on one page (Sanjay Kumar: 80 cards, 487 KB of HTML,
+// growing by about 20 cards a week per author); later pages are /author/{id}/{name}?page=2, each its own canonical
+// like the category pages.
+const PAGE_SIZE = 24
 
 async function getAuthor(id: string) {
   const [user] = await db.select({
@@ -29,12 +35,22 @@ async function getAuthor(id: string) {
   return user ?? null
 }
 
-async function getAuthorArticles(authorId: string) {
+function authorArticlesWhere(authorId: string) {
+  return and(eq(articles.authorId, authorId), eq(articles.status, 'published'))
+}
+
+async function countAuthorArticles(authorId: string) {
+  const [row] = await db.select({ n: count() }).from(articles).where(authorArticlesWhere(authorId))
+  return Number(row?.n ?? 0)
+}
+
+// The article body is not selected: the cards show title, excerpt and picture only.
+async function getAuthorArticles(authorId: string, page: number) {
   return db.select({
     id: articles.id, title: articles.title, slug: articles.slug,
     excerpt: articles.excerpt, coverImage: articles.coverImage,
     coverImageAlt: articles.coverImageAlt, coverImagePublicId: articles.coverImagePublicId,
-    content: articles.content, status: articles.status,
+    status: articles.status,
     isFeatured: articles.isFeatured, isBreaking: articles.isBreaking,
     tags: articles.tags, seoTitle: articles.seoTitle, seoDescription: articles.seoDescription,
     viewCount: articles.viewCount, publishedAt: articles.publishedAt,
@@ -46,19 +62,24 @@ async function getAuthorArticles(authorId: string) {
     .from(articles)
     .leftJoin(categories, eq(articles.categoryId, categories.id))
     .leftJoin(users, eq(articles.authorId, users.id))
-    .where(and(eq(articles.authorId, authorId), eq(articles.status, 'published')))
-    .orderBy(desc(articles.publishedAt))
+    .where(authorArticlesWhere(authorId))
+    .orderBy(desc(articles.publishedAt), desc(articles.id))
+    .limit(PAGE_SIZE)
+    .offset((page - 1) * PAGE_SIZE)
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ id }, { page: pageStr }] = await Promise.all([params, searchParams])
   const author = await getAuthor(id)
   if (!author) return { title: 'Author Not Found' }
+  const page = pageParam(pageStr)
   const name = cleanName(author.name)
-  const url = `${siteUrl}/author/${id}/${slugify(author.name)}`
+  // Each page is its own canonical (page 2 must not canonicalise to page 1, or the articles that only appear
+  // there lose their crawl path).
+  const url = pagedUrl(`${siteUrl}/author/${id}/${slugify(author.name)}`, page)
   const description = clip(author.bio, 155) || `Read all articles published by ${name} on NewsEdition: latest news, analysis and reports.`
   return {
-    title: `${name} – Articles & Profile`,
+    title: `${name} – Articles & Profile${page > 1 ? ` – Page ${page}` : ''}`,
     description,
     alternates: pageAlternates(url),
     // Setting openGraph drops the inherited share image, so it is listed again.
@@ -70,17 +91,23 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-export default async function AuthorPage({ params }: Props) {
-  const { id, name } = await params
-  const [author, authorArticles, session] = await Promise.all([
+export default async function AuthorPage({ params, searchParams }: Props) {
+  const [{ id, name }, { page: pageStr }] = await Promise.all([params, searchParams])
+  const page = pageParam(pageStr)
+  const [author, authorArticles, total, session] = await Promise.all([
     getAuthor(id),
-    getAuthorArticles(id),
+    getAuthorArticles(id, page),
+    countAuthorArticles(id),
     auth.api.getSession({ headers: await headers() }),
   ])
   if (!author) notFound()
 
   const canonical = slugify(author.name)
-  if (name !== canonical) redirect(`/author/${id}/${canonical}`)
+  if (name !== canonical) redirect(pagedUrl(`/author/${id}/${canonical}`, page))
+  // A page past the last one is not a page.
+  if (page > 1 && authorArticles.length === 0) notFound()
+  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const listPath = `/author/${id}/${canonical}`
 
   const isOwnProfile = session?.user?.id === author.id
   const initial = author.name.charAt(0).toUpperCase()
@@ -154,7 +181,7 @@ export default async function AuthorPage({ params }: Props) {
           <div className={styles.stats}>
             <span className={styles.statItem}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-              {authorArticles.length} {authorArticles.length === 1 ? 'article' : 'articles'}
+              {total} {total === 1 ? 'article' : 'articles'}
             </span>
           </div>
 
@@ -187,7 +214,7 @@ export default async function AuthorPage({ params }: Props) {
       <div className={styles.divider} />
 
       <h2 className={styles.sectionTitle}>
-        Articles by {cleanName(author.name)}
+        Articles by {cleanName(author.name)}{page > 1 ? ` – page ${page}` : ''}
       </h2>
 
       {authorArticles.length === 0 ? (
@@ -196,12 +223,14 @@ export default async function AuthorPage({ params }: Props) {
           <Link href="/" className={styles.backLink}>← Back to Home</Link>
         </div>
       ) : (
+        <>
         <div className={styles.grid}>
           {authorArticles.map((a) => (
             <ArticleCard
               key={a.id}
               article={{
                 ...a,
+                content: '',
                 status: a.status as 'published',
                 category: a.categoryId ? { id: a.categoryId, name: a.categoryName!, slug: a.categorySlug!, color: a.categoryColor! } : null,
                 author: a.authorId ? { id: a.authorId, name: a.authorName!, image: a.authorImage } : null,
@@ -209,6 +238,18 @@ export default async function AuthorPage({ params }: Props) {
             />
           ))}
         </div>
+        {lastPage > 1 && (
+          <nav className={styles.pagination} aria-label={`More articles by ${cleanName(author.name)}`}>
+            {page > 1 && (
+              <Link href={pagedUrl(listPath, page - 1)} className={styles.pageBtn}>← Newer</Link>
+            )}
+            <span className={styles.pageInfo}>Page {page} of {lastPage}</span>
+            {page < lastPage && (
+              <Link href={pagedUrl(listPath, page + 1)} className={styles.pageBtn}>Older →</Link>
+            )}
+          </nav>
+        )}
+        </>
       )}
     </div>
     </>

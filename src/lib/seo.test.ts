@@ -4,6 +4,7 @@ import {
   newsArticleJsonLd, organizationJsonLd, sourceCitations, wordCountOf,
   articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription,
 } from './seo'
+import { pageParam, pagedUrl } from './seo'
 
 const sources = `
 <h2>Further reading</h2><ul>
@@ -139,4 +140,24 @@ test('categoryDescription: no "News news" for a category whose name ends in News
   assert.equal(categoryDescription('Haryana News'), 'Latest Haryana News today: top stories, updates and analysis from NewsEdition.')
   assert.equal(categoryDescription('India'), 'Latest India news today: top stories, updates and analysis from NewsEdition.')
   assert.equal(categoryDescription('India', 'Own text.'), 'Own text.')
+})
+
+test('pageParam: a whole page number from 1 up, anything else is page 1', () => {
+  assert.equal(pageParam(undefined), 1)
+  assert.equal(pageParam(''), 1)
+  assert.equal(pageParam('abc'), 1)
+  assert.equal(pageParam('0'), 1)
+  assert.equal(pageParam('-3'), 1)
+  assert.equal(pageParam('1'), 1)
+  assert.equal(pageParam('2'), 2)
+  assert.equal(pageParam('2.7'), 2)
+  assert.equal(pageParam(['3', '4']), 3)
+  assert.equal(pageParam('1e9'), 10_000)
+})
+
+test('pagedUrl: page 1 is the bare URL, later pages add ?page=N', () => {
+  const u = 'https://newsedition.in/author/abc/sanjay-kumar'
+  assert.equal(pagedUrl(u, 1), u)
+  assert.equal(pagedUrl(u, 2), `${u}?page=2`)
+  assert.equal(pagedUrl('/author/abc/sanjay-kumar', 5), '/author/abc/sanjay-kumar?page=5')
 })

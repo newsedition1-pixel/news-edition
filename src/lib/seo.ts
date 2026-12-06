@@ -182,6 +182,17 @@ export function wasUpdated(publishedAt?: Date | null, updatedAt?: Date | null, m
   return updatedAt.getTime() - publishedAt.getTime() > minGapMinutes * 60_000
 }
 
+/** Page number from a `?page=` value: a whole number from 1 up; anything else ("abc", "0", "-2", "2.5") is read as page 1 or rounded down. */
+export function pageParam(raw: string | string[] | null | undefined): number {
+  const n = Math.floor(Number(Array.isArray(raw) ? raw[0] : raw))
+  return Number.isFinite(n) && n > 1 ? Math.min(n, 10_000) : 1
+}
+
+/** URL of page `page` of a paginated list: page 1 is the bare URL (its canonical), later pages add `?page=N`. */
+export function pagedUrl(url: string, page: number): string {
+  return page > 1 ? `${url}?page=${page}` : url
+}
+
 /** Canonical + RSS discovery link. Pages that set `alternates` replace the layout's, so every page must include `types`. */
 export function pageAlternates(canonical: string) {
   return { canonical, types: { 'application/rss+xml': `${siteUrl}${FEED_PATH}` } }
