@@ -3,7 +3,7 @@
 // (the old static public/llms.txt had no Sports or Technology and was never updated). Pure function:
 // pass rows in, get the text back.
 
-import { siteUrl } from './seo'
+import { siteUrl, SECTION_TOPICS } from './seo'
 
 export interface LlmsCategory {
   name: string
@@ -32,21 +32,6 @@ export const FALLBACK_CATEGORIES: LlmsCategory[] = [
   { name: 'Haryana News', slug: 'haryana-news' },
 ]
 
-// One honest line per known section (what the section carries). Unknown sections use their own
-// description from the admin panel, or a plain default.
-const SECTION_LINES: Record<string, string> = {
-  india: 'national news and updates',
-  world: 'international news and its impact on India',
-  politics: 'parties, Parliament, elections and policy',
-  business: 'markets, economy, companies and startups',
-  entertainment: 'film, television and culture',
-  sports: 'cricket, football and other sport: results, tournaments and players',
-  technology: 'AI, software, devices, cybersecurity and technology companies',
-  governance: 'government decisions, schemes and administration',
-  state: 'news from Indian states',
-  'haryana-news': 'local news from Haryana',
-}
-
 /** Markdown link text cannot hold square brackets or line breaks. */
 function linkText(s: string): string {
   return s.replace(/[\[\]]/g, '').replace(/\s+/g, ' ').trim()
@@ -66,7 +51,9 @@ export function buildLlmsTxt(categories: LlmsCategory[], recent: LlmsArticle[]):
   const names = cats.map((c) => c.name).join(', ')
 
   const sections = cats.map((c) => {
-    const line = SECTION_LINES[c.slug] || oneLine(c.description) || `latest ${c.name} news`
+    // One honest line per known section (SECTION_TOPICS in seo.ts, shared with the category meta descriptions).
+    // Unknown sections use their own description from the admin panel, or a plain default.
+    const line = SECTION_TOPICS[c.slug] || oneLine(c.description) || `latest ${c.name} news`
     return `- [${linkText(c.name)}](${siteUrl}/${c.slug}): ${line}`
   })
 

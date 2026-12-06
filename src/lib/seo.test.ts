@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   newsArticleJsonLd, organizationJsonLd, sourceCitations, wordCountOf,
-  articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription,
+  articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, articleDescription, wholeSentences, DESC_MAX,
 } from './seo'
 
 const sources = `
@@ -138,5 +138,84 @@ test('articleTitleField: short titles keep the layout suffix, longer ones are ab
 test('categoryDescription: no "News news" for a category whose name ends in News', () => {
   assert.equal(categoryDescription('Haryana News'), 'Latest Haryana News today: top stories, updates and analysis from NewsEdition.')
   assert.equal(categoryDescription('India'), 'Latest India news today: top stories, updates and analysis from NewsEdition.')
-  assert.equal(categoryDescription('India', 'Own text.'), 'Own text.')
+  // A description too short to say anything is replaced (it is still shown on the page itself).
+  assert.equal(categoryDescription('India', 'Own text.'), 'Latest India news today: top stories, updates and analysis from NewsEdition.')
+  assert.equal(
+    categoryDescription('India', 'Breaking stories from Delhi, Mumbai and every state, checked and updated all day.'),
+    'Breaking stories from Delhi, Mumbai and every state, checked and updated all day.',
+  )
+})
+
+// Live category descriptions (6 Dec 2026 audit): /world 29 characters, /sports and /technology cut at 151-153 with "…".
+test('categoryDescription: a thin description becomes a sentence about the section, never "Latest world news and updates"', () => {
+  const d = categoryDescription('World', 'Latest world news and updates', 'world')
+  assert.equal(d, 'Latest World news today on NewsEdition: international news and its impact on India, with new stories through the day.')
+  assert.ok(d.length <= DESC_MAX)
+  assert.equal(
+    categoryDescription('Haryana News', null, 'haryana-news'),
+    'Latest Haryana News today on NewsEdition: local news from Haryana, with new stories through the day.',
+  )
+})
+
+test('categoryDescription: a long description keeps its whole first sentences instead of a cut', () => {
+  const sports = 'Stay updated with the latest sports news, breaking updates, match results, live scores, and expert analysis from around the world. News Edition brings you comprehensive coverage of cricket, football, hockey, tennis, badminton, and other major sporting events.'
+  assert.equal(
+    categoryDescription('Sports', sports, 'sports'),
+    'Stay updated with the latest sports news, breaking updates, match results, live scores, and expert analysis from around the world.',
+  )
+  // First sentence alone is longer than 155 characters: the section sentence is used.
+  const state = 'Get the latest state-wise news, breaking updates, politics, government decisions, business, education, crime, infrastructure, and important developments from across India. Stay informed with reliable and timely coverage.'
+  assert.equal(categoryDescription('State', state, 'state'), 'Latest State news today on NewsEdition: news from Indian states, with new stories through the day.')
+  for (const slug of ['india', 'world', 'politics', 'business', 'entertainment', 'sports', 'technology', 'governance', 'state', 'haryana-news']) {
+    const d = categoryDescription(slug, null, slug)
+    assert.ok(d.length >= 50 && d.length <= DESC_MAX && !d.endsWith('…'), d)
+  }
+})
+
+test('wholeSentences: whole sentences only; abbreviations, initials and decimals do not end one', () => {
+  assert.equal(wholeSentences('One two three. Four five six. Seven eight', 30), 'One two three. Four five six.')
+  assert.equal(wholeSentences('One two three. Four five six.', 20), 'One two three.')
+  assert.equal(wholeSentences('A very long first sentence that does not fit at all.', 20), '')
+  assert.equal(wholeSentences('Short. Then more', 100, 10), '')
+  assert.equal(wholeSentences('Dr. Kaul met U.S. officials on Monday. Talks went on.', 45), 'Dr. Kaul met U.S. officials on Monday.')
+  assert.equal(wholeSentences('Net at Rs 13.5 crore. Chennai led.', 25), 'Net at Rs 13.5 crore.')
+  assert.equal(wholeSentences('He said "it is over." Then he left.', 25), 'He said "it is over."')
+})
+
+// The three cut descriptions among the five newest articles on 6 Dec 2026 (SEO description as stored, excerpt).
+test('articleDescription: a description cut with "…" gives way to whole sentences or the complete excerpt', () => {
+  assert.equal(
+    articleDescription({
+      seoDescription: "Maatrubhumi box office collections cross Rs 20 crore worldwide, India net at Rs 13.5 crore, with Chennai leading occupancy. See how Salman Khan's latest…",
+      excerpt: 'Maatrubhumi earned Rs 13.5 crore net in India in two days, with Chennai seeing the highest occupancy and overseas collections boosting its global total to Rs 23.75 crore.',
+    }),
+    'Maatrubhumi box office collections cross Rs 20 crore worldwide, India net at Rs 13.5 crore, with Chennai leading occupancy.',
+  )
+  assert.equal(
+    articleDescription({
+      seoDescription: "Baramati debates NCP (SP)'s support for the BJP in the delimitation vote, raising questions about party loyalty, resignations, and the future of the Pawar…",
+      excerpt: "Baramati residents question NCP (SP)'s support for the BJP on the delimitation vote, with resignations and debate over party loyalty and future alliances.",
+    }),
+    "Baramati residents question NCP (SP)'s support for the BJP on the delimitation vote, with resignations and debate over party loyalty and future alliances.",
+  )
+  assert.equal(
+    articleDescription({
+      seoDescription: 'West Bengal CM says Bangladesh is now the epicentre of terrorism after threat emails. Police probe possible cross-border links. Find out what changes for…',
+      excerpt: 'West Bengal CM Suvendu Adhikari has called Bangladesh the new epicentre of terrorism after a recent threat email, with police probing possible cross-border links.',
+    }),
+    'West Bengal CM says Bangladesh is now the epicentre of terrorism after threat emails. Police probe possible cross-border links.',
+  )
+})
+
+test('articleDescription: complete descriptions and hand-written articles are unchanged', () => {
+  const seo = 'The FBI warns AI cyberattacks are enabling hackers to breach US agencies and companies faster, raising risks for critical systems and data security.'
+  assert.equal(articleDescription({ seoDescription: seo, excerpt: 'x' }), seo)
+  assert.equal(articleDescription({ seoDescription: null, excerpt: 'Short hand-written summary' }), 'Short hand-written summary')
+  // Nothing whole to fall back on: the cut description stays as it was.
+  const cut = 'One very long sentence about the budget that runs on and on without any stop at all until the pipeline had to cut it somewhere near the end of…'
+  assert.equal(articleDescription({ seoDescription: cut, excerpt: '' }), cut)
+  // No SEO description and a long excerpt: its first sentences, not a cut.
+  const long = 'The city council approved the new metro extension plan on Monday after a long debate. Work starts in March and should finish by the end of next year, officials said, adding that costs may rise further.'
+  assert.equal(articleDescription({ excerpt: long }), 'The city council approved the new metro extension plan on Monday after a long debate.')
+  assert.equal(articleDescription({ content: '<p>Only body text here.</p>' }), 'Only body text here.')
 })
