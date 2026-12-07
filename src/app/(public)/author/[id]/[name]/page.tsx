@@ -6,6 +6,7 @@ import { headers } from 'next/headers'
 import { db } from '@/lib/db'
 import { articles, categories, users } from '@/lib/db/schema'
 import { eq, and, desc, count } from 'drizzle-orm'
+import { fallbackAuthorBio } from '@/lib/authors'
 import { auth } from '@/lib/auth'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import { slugify } from '@/lib/utils'
@@ -44,6 +45,18 @@ async function countAuthorArticles(authorId: string) {
   return Number(row?.n ?? 0)
 }
 
+/** Names of the sections an author publishes in most, most first (for the profile written when there is no bio). */
+async function getTopCategories(authorId: string) {
+  const rows = await db.select({ name: categories.name, n: count() })
+    .from(articles)
+    .innerJoin(categories, eq(articles.categoryId, categories.id))
+    .where(authorArticlesWhere(authorId))
+    .groupBy(categories.name)
+    .orderBy(desc(count()))
+    .limit(3)
+  return rows.map((r) => r.name)
+}
+
 // The article body is not selected: the cards show title, excerpt and picture only.
 async function getAuthorArticles(authorId: string, page: number) {
   return db.select({
@@ -74,6 +87,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (!author) return { title: 'Author Not Found' }
   const page = pageParam(pageStr)
   const name = cleanName(author.name)
+  const total = await countAuthorArticles(id)
   // Each page is its own canonical (page 2 must not canonicalise to page 1, or the articles that only appear
   // there lose their crawl path).
   const url = pagedUrl(`${siteUrl}/author/${id}/${slugify(author.name)}`, page)
@@ -81,6 +95,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   return {
     title: `${name} – Articles & Profile${page > 1 ? ` – Page ${page}` : ''}`,
     description,
+    // An author with no published article is an empty page: keep it out of the index (AdSense "low value" pages).
+    ...(total === 0 && { robots: { index: false, follow: true } }),
     alternates: pageAlternates(url),
     // Setting openGraph drops the inherited share image, so it is listed again.
     openGraph: {
@@ -94,10 +110,11 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function AuthorPage({ params, searchParams }: Props) {
   const [{ id, name }, { page: pageStr }] = await Promise.all([params, searchParams])
   const page = pageParam(pageStr)
-  const [author, authorArticles, total, session] = await Promise.all([
+  const [author, authorArticles, total, topCategories, session] = await Promise.all([
     getAuthor(id),
     getAuthorArticles(id, page),
     countAuthorArticles(id),
+    getTopCategories(id),
     auth.api.getSession({ headers: await headers() }),
   ])
   if (!author) notFound()
@@ -113,6 +130,8 @@ export default async function AuthorPage({ params, searchParams }: Props) {
   const initial = author.name.charAt(0).toUpperCase()
   const roleLabel = authorRoleLabel(author.role)
   const authorUrl = `${siteUrl}/author/${author.id}/${canonical}`
+  // No bio written yet: a short factual profile from the database (role, article count, main sections).
+  const bio = author.bio?.trim() || fallbackAuthorBio({ name: cleanName(author.name), roleLabel, total, topCategories })
 
   // Profile links only: share-tracking parameters removed, invite/share links left out (see profileUrls).
   const sameAs = profileUrls([author.twitterUrl, author.facebookUrl, author.instagramUrl, author.linkedinUrl, author.websiteUrl])
@@ -124,8 +143,9 @@ export default async function AuthorPage({ params, searchParams }: Props) {
     name: cleanName(author.name),
     url: authorUrl,
     ...(author.image && { image: { '@type': 'ImageObject', url: author.image } }),
-    ...(author.bio && { description: author.bio }),
+    description: bio,
     jobTitle: roleLabel,
+    ...(topCategories.length > 0 && { knowsAbout: topCategories }),
     worksFor: publisherJsonLd(),
     ...(sameAs.length > 0 && { sameAs }),
   }
@@ -176,7 +196,7 @@ export default async function AuthorPage({ params, searchParams }: Props) {
 
           <span className={styles.roleBadge}>{roleLabel}</span>
 
-          {author.bio && <p className={styles.bio}>{author.bio}</p>}
+          <p className={styles.bio}>{bio}</p>
 
           <div className={styles.stats}>
             <span className={styles.statItem}>

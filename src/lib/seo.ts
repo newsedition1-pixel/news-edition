@@ -3,6 +3,7 @@
 // Pure functions only (no DB, no Next imports) so they are easy to unit-test.
 
 import { slugify } from './utils'
+import { isGenericAccountName, STAFF_BYLINE } from './authors'
 
 export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in'
 export const SITE_NAME = 'NewsEdition'
@@ -102,6 +103,8 @@ export function htmlToText(html: string | null | undefined): string {
 export function cleanName(name: string | null | undefined): string {
   const n = String(name ?? '').trim()
   if (!n) return n
+  // A login name such as "Admin" is not a byline (old articles were published under it): show the staff byline.
+  if (isGenericAccountName(n)) return STAFF_BYLINE
   if (n === n.toLowerCase()) return n.replace(/\b\p{L}/gu, (c) => c.toUpperCase())
   const letters = n.replace(/[^\p{L}]/gu, '')
   if (letters.length >= 4 && n === n.toUpperCase()) {
