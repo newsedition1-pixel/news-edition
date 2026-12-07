@@ -34,3 +34,14 @@ test('fallbackAuthorBio states only role, count and sections', () => {
   assert.equal(fallbackAuthorBio({ name: 'Rinki Gautam', roleLabel: 'Contributor', total: 0, topCategories: [] }), 'Rinki Gautam is a Contributor at NewsEdition.')
   assert.match(fallbackAuthorBio({ name: STAFF_BYLINE, roleLabel: 'Editor', total: 30, topCategories: ['India'] }), /^NewsEdition Staff is the byline .* \(30 published articles, mostly on India\)\.$/)
 })
+
+test('only the named staff account is Editor-in-Chief', async () => {
+  const { authorRoleLabel } = await import('./seo')
+  assert.equal(authorRoleLabel('admin', 'Amit Gautam'), 'Editor-in-Chief')
+  assert.equal(authorRoleLabel('owner', ' amit  gautam '), 'Editor-in-Chief')
+  assert.equal(authorRoleLabel('owner', 'Gaurav'), 'Editor')
+  assert.equal(authorRoleLabel('owner', 'News Edition1'), 'Editor')
+  assert.equal(authorRoleLabel('admin', 'Sanjay Kumar'), 'Editor')
+  assert.equal(authorRoleLabel('user', 'Amit Gautam'), 'Contributor')
+  assert.equal(authorRoleLabel(null), 'Contributor')
+})

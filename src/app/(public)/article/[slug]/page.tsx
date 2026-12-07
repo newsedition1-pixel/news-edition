@@ -295,7 +295,7 @@ export default async function ArticlePage({ params }: Props) {
                 <Link href={authorPath(article.author)} className={styles.authorBoxName}>
                   {cleanName(article.author.name)}
                 </Link>
-                <span className={styles.authorBoxRole}>{authorRoleLabel(row.authorRole)}</span>
+                <span className={styles.authorBoxRole}>{authorRoleLabel(row.authorRole, article.author.name)}</span>
                 {row.authorBio && <p className={styles.authorBoxBio}>{clip(row.authorBio, 240)}</p>}
                 <Link href={authorPath(article.author)} className={styles.authorBoxMore}>
                   More articles by {cleanName(article.author.name)}
