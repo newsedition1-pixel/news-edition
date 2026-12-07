@@ -317,7 +317,7 @@ Protected via `src/middleware.ts` (cookie check) + `requireAdmin()` in each layo
 
 `AdminShell` component wraps all admin pages with a responsive sidebar + hamburger menu for mobile.
 
-**Authors and bylines (AdSense review, 7 Dec 2026):** Admin > Users lets the owner edit any account's public name and bio (`PATCH /api/users/{id}` with `name`, `bio`) and move all articles of one account to an active owner/admin account (`POST /api/users/{id}/move-articles`, dates and text unchanged). A login name such as "Admin" is shown as "NewsEdition Staff" (`cleanName()` via `lib/authors.ts`) until its articles are moved or it is renamed. An author without a bio gets a factual profile from the database (`fallbackAuthorBio`: role, article count, main sections) on the author page and on `/team` (every author with a published article; in the footer, About page and sitemap). An author page with no published article is `noindex`. AI-drafted articles show a one-line disclosure in the author box linking to `/editorial-policy`.
+**Authors and bylines (AdSense review, 7 Dec 2026):** Admin > Users lets the owner edit any account's public name and bio (`PATCH /api/users/{id}` with `name`, `bio`) and move all articles of one account to an active owner/admin account (`POST /api/users/{id}/move-articles`, dates and text unchanged). A login name such as "Admin" is shown as "NewsEdition Staff" (`cleanName()` via `lib/authors.ts`) until its articles are moved or it is renamed. An author without a bio gets a factual profile from the database (`fallbackAuthorBio`: role, article count, main sections) on the author page and on `/team` (every author with a published article; in the footer, About page and sitemap). An author page with no published article is `noindex`.
 
 ---
 
