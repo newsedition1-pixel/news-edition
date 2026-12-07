@@ -70,6 +70,7 @@ export function Footer({ categories = [] }: FooterProps) {
           <h4>Company</h4>
           <ul>
             <li><Link href="/about">About Us</Link></li>
+            <li><Link href="/team">Our Team</Link></li>
             <li><Link href="/editorial-policy">Editorial Policy</Link></li>
             <li><Link href="/corrections">Corrections</Link></li>
             <li><Link href="/grievance">Grievance Officer</Link></li>

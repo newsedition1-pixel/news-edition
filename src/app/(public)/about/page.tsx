@@ -123,6 +123,12 @@ export default function AboutPage() {
             <div className={styles.teamRole}>Founder &amp; Editor-in-Chief</div>
           </div>
         </div>
+        <div className={styles.body}>
+          <p>
+            Meet everyone who publishes on NewsEdition, and see the sections they cover, on our{' '}
+            <Link href="/team">Team page</Link>.
+          </p>
+        </div>
       </div>
 
       <div className={styles.section}>

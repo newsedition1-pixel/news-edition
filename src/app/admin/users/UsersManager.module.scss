@@ -157,6 +157,7 @@
   display: flex;
   align-items: center;
   gap: $space-2;
+  flex-wrap: wrap;
 }
 
 .passwordBtn {
@@ -265,4 +266,10 @@
   color: #fff;
   background: var(--color-primary);
   &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+
+.nameHint {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--color-warning, #b45309);
 }

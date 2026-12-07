@@ -297,6 +297,14 @@ export default async function ArticlePage({ params }: Props) {
                 </Link>
                 <span className={styles.authorBoxRole}>{authorRoleLabel(row.authorRole)}</span>
                 {row.authorBio && <p className={styles.authorBoxBio}>{clip(row.authorBio, 240)}</p>}
+                {row.isAiGenerated && (
+                  // Plain disclosure, same wording as the Editorial Policy: readers (and ad/search reviewers) can see how
+                  // the story was made.
+                  <p className={styles.authorBoxBio}>
+                    This story was drafted with AI tools from reports by established news organisations and checked by
+                    software before it was published. <Link href="/editorial-policy">How we use AI tools</Link>
+                  </p>
+                )}
                 <Link href={authorPath(article.author)} className={styles.authorBoxMore}>
                   More articles by {cleanName(article.author.name)}
                 </Link>

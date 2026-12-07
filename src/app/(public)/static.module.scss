@@ -389,3 +389,27 @@
 
   &:hover { background: var(--color-primary-dark); }
 }
+
+// Our Team page
+.teamList {
+  display: grid;
+  gap: $space-4;
+
+  .teamCard { align-items: flex-start; }
+}
+
+.teamAvatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+a.teamName:hover { color: var(--color-primary); }
+
+.teamBio {
+  margin: $space-2 0 0;
+  font-size: $text-sm;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
