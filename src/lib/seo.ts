@@ -118,9 +118,20 @@ export function authorPath(author: { id: string; name: string }): string {
   return `/author/${author.id}/${slugify(author.name)}`
 }
 
-/** Public job title for an author, from the account role. Used on the article author box and the author page. */
-export function authorRoleLabel(role: string | null | undefined): string {
-  return role === 'owner' ? 'Editor-in-Chief' : role === 'admin' ? 'Editor' : 'Contributor'
+/** The site's Editor-in-Chief (About page, Editorial Policy). Only this staff account carries the title. */
+export const EDITOR_IN_CHIEF = 'Amit Gautam'
+
+/**
+ * Public job title for an author. The site has several owner accounts (logins with full access), so the owner role
+ * alone no longer means "Editor-in-Chief" (Dec 2026: three accounts showed it on /team): the title goes to the staff
+ * account (owner or admin) named EDITOR_IN_CHIEF, other staff are "Editor", everyone else "Contributor".
+ * Used on the article author box, the author page and /team.
+ */
+export function authorRoleLabel(role: string | null | undefined, name?: string | null): string {
+  const staff = role === 'owner' || role === 'admin'
+  if (!staff) return 'Contributor'
+  const n = String(name ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+  return n === EDITOR_IN_CHIEF.toLowerCase() ? 'Editor-in-Chief' : 'Editor'
 }
 
 /** Category <title>: avoids "Haryana News News" when the category name already ends in "News". */

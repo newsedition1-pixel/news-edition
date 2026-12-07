@@ -87,7 +87,7 @@ export default async function TeamPage() {
         <div className={styles.teamList}>
           {team.map((p) => {
             const name = cleanName(p.name)
-            const role = authorRoleLabel(p.role)
+            const role = authorRoleLabel(p.role, p.name)
             const bio = p.bio?.trim() || fallbackAuthorBio({ name, roleLabel: role, total: p.n, topCategories: p.sections })
             return (
               <div key={p.id} className={styles.teamCard}>

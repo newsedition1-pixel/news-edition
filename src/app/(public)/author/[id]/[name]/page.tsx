@@ -128,7 +128,7 @@ export default async function AuthorPage({ params, searchParams }: Props) {
 
   const isOwnProfile = session?.user?.id === author.id
   const initial = author.name.charAt(0).toUpperCase()
-  const roleLabel = authorRoleLabel(author.role)
+  const roleLabel = authorRoleLabel(author.role, author.name)
   const authorUrl = `${siteUrl}/author/${author.id}/${canonical}`
   // No bio written yet: a short factual profile from the database (role, article count, main sections).
   const bio = author.bio?.trim() || fallbackAuthorBio({ name: cleanName(author.name), roleLabel, total, topCategories })
