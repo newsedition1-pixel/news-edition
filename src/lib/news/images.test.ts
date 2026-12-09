@@ -83,13 +83,10 @@ test('credit line names the author, licence and Commons', () => {
   assert.match(credit, /file photo/)
 })
 
-test('a Commons photo that needs attribution keeps its credit line; public domain and publisher photos carry none', () => {
-  const [cc] = parseCommonsPages([page('File:Modi_Hisar_rally.jpg', 'CC BY-SA 4.0')])
-  const [pd] = parseCommonsPages([page('File:Modi_Hisar_rally.jpg', 'Public domain')])
-  assert.match(coverNoteHtml('commons', cc), /Cover image \(file photo\)/)
-  assert.equal(coverNoteHtml('commons', pd), '')
+test('no cover photo carries a credit line, CC BY ones included (owner decision, re-confirmed 9 Dec 2026)', () => {
   assert.equal(coverNoteHtml('commons'), '')
   assert.equal(coverNoteHtml('publisher'), '')
+  assert.match(coverNoteHtml('generated'), /AI-generated illustration/)
 })
 
 test('site logos, placeholders and vector/gif images are not news photos', () => {

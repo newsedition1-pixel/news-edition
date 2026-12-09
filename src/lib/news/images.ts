@@ -249,19 +249,15 @@ export const AI_COVER_LABEL = '<p><em>Cover image: AI-generated illustration, no
 
 /**
  * The credit or label line stored at the end of an article for its cover.
- * A Wikimedia photo whose licence demands attribution keeps its credit line (see `coverNoteHtml`).
+ * Re-confirmed by the owner on 9 Dec 2026 ("CC BY photos ke saath credit line hatani hai"), when portrait photos of people were allowed.
  * Owner decision 28 Nov 2026 ("image credit ka bhi hata do"): a Wikimedia or publisher photo gets no credit
  * line any more. An AI illustration keeps its label (not a credit: it says the picture is not a photograph).
  * Trade-off: a Wikimedia licence (CC BY and similar) asks for attribution, and a publisher's photo is used
  * without its "courtesy" line, so a rights holder can still object; `buildImageCredit` and
  * `buildPublisherImageCredit` below are kept, unused, to put the line back.
  */
-export function coverNoteHtml(kind: 'commons' | 'publisher' | 'generated', img?: CommonsImage): string {
-  if (kind === 'generated') return AI_COVER_LABEL
-  // Exception to the 28 Nov rule (9 Dec 2026): a CC BY / CC BY-SA photo may be used only with its attribution, and with
-  // portraits of people now accepted these photos are common. Public-domain and CC0 photos still carry no line.
-  if (kind === 'commons' && img?.attributionRequired) return buildImageCredit(img)
-  return ''
+export function coverNoteHtml(kind: 'commons' | 'publisher' | 'generated'): string {
+  return kind === 'generated' ? AI_COVER_LABEL : ''
 }
 
 export function buildImageCredit(img: CommonsImage): string {

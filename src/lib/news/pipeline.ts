@@ -286,7 +286,7 @@ async function pickCover(
     try {
       // A portrait photo of a person is padded to 16:9, not cropped (see PORTRAIT_SHAPE in images.ts).
       const stored = await storeImage(img.url, uploadedBy, { pad: img.portrait })
-      return { ...stored, alt: img.title.slice(0, 190), creditHtml: coverNoteHtml('commons', img), kind: 'commons' }
+      return { ...stored, alt: img.title.slice(0, 190), creditHtml: coverNoteHtml('commons'), kind: 'commons' }
     } catch (e) {
       notes.push(`Wikimedia: ${reasonOf(e)}`)
       return null
