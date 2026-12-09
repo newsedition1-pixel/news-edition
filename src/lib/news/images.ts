@@ -177,6 +177,47 @@ export function safeCoverPrompt(categorySlug: string | null | undefined): string
   return `A calm, realistic editorial illustration for a ${topic} news story: an abstract symbolic scene with no people, no faces, no text, no logos, no flags and nothing violent.`
 }
 
+/**
+ * Style and safety rules added to every story-specific cover prompt (owner request 9 Dec 2026: an AI cover must
+ * belong to its story, not be a generic scene). The picture stays an honest illustration: nobody in it may
+ * look like a real or famous person, and it is never styled as a photograph of the event.
+ */
+export const COVER_STYLE_RULES =
+  'Style: polished editorial illustration (painterly digital artwork, rich colour, clear composition), clearly an illustration and not a photograph. Nobody may resemble a real or famous person: show people only from behind, in silhouette or far away, or leave them out. No text, letters, logos, flags or watermarks.'
+
+const COVER_PROMPT_MAX = 900
+const COVER_SCENE_MIN = 40
+
+/**
+ * The prompt for the AI cover: the writer's story-specific scene plus `COVER_STYLE_RULES`, within the image
+ * API's 900 characters (the scene is cut at a word, the rules never). A scene that is missing, tiny or only the
+ * headline repeated (the parser's fallback) is rebuilt from the headline so the picture still follows the story.
+ */
+export function coverPromptFor(imagePrompt: string | null | undefined, title: string | null | undefined, categorySlug?: string | null): string {
+  const headline = (title || '').replace(/\s+/g, ' ').trim()
+  let scene = (imagePrompt || '').replace(/\s+/g, ' ').trim()
+  if (scene.length < COVER_SCENE_MIN || scene.toLowerCase() === headline.toLowerCase()) {
+    const topic = (categorySlug || 'news').replace(/[-_]+/g, ' ').trim() || 'news'
+    // Capitalised words (people, places, organisations) are left out so the image model is never handed a
+    // real person's name to portray; the common words still say what the scene is about.
+    const hints = headline
+      .replace(/\b[A-Z][\p{L}'’.-]*/gu, ' ')
+      .replace(/\s+([,;:])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '')
+    scene = hints.length >= 15
+      ? `A specific scene for this ${topic} story, about: ${hints}. Show its setting, objects, clothing colours, mood and time of day, with no named or recognisable person.`
+      : `A specific scene for a ${topic} news story, showing its setting, objects and mood, with no named or recognisable person.`
+  }
+  const room = COVER_PROMPT_MAX - COVER_STYLE_RULES.length - 1
+  if (scene.length > room) {
+    const cut = scene.slice(0, room)
+    const lastSpace = cut.lastIndexOf(' ')
+    scene = (lastSpace > room * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[\s,;:.-]+$/, '') + '.'
+  }
+  return `${scene} ${COVER_STYLE_RULES}`
+}
+
 /** The line stored with an AI illustration. It must stay: the picture must never pass as a photograph, and `hasAiCover()` reads it. */
 export const AI_COVER_LABEL = '<p><em>Cover image: AI-generated illustration, not a photograph of the event.</em></p>'
 

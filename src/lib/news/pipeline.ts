@@ -10,7 +10,7 @@ import { fetchTrustedArticle, type TrustedArticle } from './feeds'
 import { assessArticle, htmlToText, sanitizeArticleHtml, type QualityReport } from './quality'
 import { auditArticle, auditHoldReason, betterAudit, chooseSeo, parseAuditMode, retryIssues, summarizeAudit, verifyFindings, type AuditMode, type AuditResult, type AuditSummary, type LlmFindings } from './audit'
 import { assembleArticleHtml, primaryDocumentLinks, type ExternalSource } from './links'
-import { coverNoteHtml, imageKey, isSiteDefaultImage, looksLikeLogoShape, looksLikePlaceholderImage, safeCoverPrompt, searchCommonsImage } from './images'
+import { coverNoteHtml, coverPromptFor, imageKey, isSiteDefaultImage, looksLikeLogoShape, looksLikePlaceholderImage, safeCoverPrompt, searchCommonsImage } from './images'
 import { checkImageForBrandLogo } from '@/lib/ai/logoCheck'
 import { logoCheckEnabled } from '@/lib/ai/logoPrompt'
 import { publisherSiteImage } from './siteImage'
@@ -358,7 +358,7 @@ async function pickCover(
 
   // Last resort so a story never goes out without a cover: a clearly labelled illustration. If the image
   // model refuses the story's own prompt (violence, real people), try once more with a neutral one.
-  for (const prompt of [article.imagePrompt, safeCoverPrompt(article.categorySlug)]) {
+  for (const prompt of [coverPromptFor(article.imagePrompt, article.title, article.categorySlug), safeCoverPrompt(article.categorySlug)]) {
     try {
       const stored = await storeImage(await generateCoverImage(prompt), uploadedBy)
       return {
