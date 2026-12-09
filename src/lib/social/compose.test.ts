@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cloudinaryVariant, composeAll, cutAtWord, hasAiCover, INSTAGRAM_CAPTION_LIMIT, INSTAGRAM_IMAGE, keywordsOf, plain, summaryOf, weightedLength, webhookPayload, X_LIMIT, X_URL_WEIGHT, type ArticleForSocial } from './compose'
+import { AI_IMAGE_NOTE, cloudinaryVariant, composeAll, cutAtWord, hasAiCover, INSTAGRAM_CAPTION_LIMIT, INSTAGRAM_IMAGE, keywordsOf, plain, summaryOf, weightedLength, webhookPayload, X_LIMIT, X_URL_WEIGHT, type ArticleForSocial } from './compose'
 
 const IMG = 'https://res.cloudinary.com/demo/image/upload/v1700000000/newsedition/covers/abc.jpg'
 
@@ -99,6 +99,14 @@ test('a labelled AI illustration cover is recognised', () => {
   assert.equal(hasAiCover('<p><em>Cover image: AI-generated illustration, not a photograph of the event.</em></p>'), true)
   assert.equal(hasAiCover('<p>Cover image: Wikimedia Commons</p>'), false)
   assert.equal(composeAll({ ...article, content: '<em>AI-generated illustration</em>' }, { xLink: false }).aiCover, true)
+})
+
+test('an AI illustration goes to Instagram with a line saying so; a photo has no such line', () => {
+  const ai = composeAll({ ...article, content: '<p><em>Cover image: AI-generated illustration, not a photograph of the event.</em></p>' }, { xLink: false }).instagram
+  assert.ok(ai.text.includes(AI_IMAGE_NOTE))
+  assert.ok(ai.imageUrl)
+  assert.ok(ai.text.length <= INSTAGRAM_CAPTION_LIMIT)
+  assert.ok(!composeAll(article, { xLink: false }).instagram.text.includes(AI_IMAGE_NOTE))
 })
 
 test('keywords skip generic words and repeats', () => {
