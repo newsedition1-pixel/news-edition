@@ -42,9 +42,12 @@ export interface ComposedSet {
   facebook: ComposedPost
   instagram: ComposedPost
   keywords: string[]
-  /** True when the cover is a labelled AI illustration (Instagram is skipped for those). */
+  /** True when the cover is a labelled AI illustration (it is posted with the AI_IMAGE_NOTE line). */
   aiCover: boolean
 }
+
+/** The line a post carries when its picture is the labelled AI illustration, so the picture never passes as a photograph. */
+export const AI_IMAGE_NOTE = 'Image: AI-generated illustration'
 
 export const X_LIMIT = 280
 export const X_URL_WEIGHT = 23
@@ -202,10 +205,12 @@ function composeInstagram(a: ArticleForSocial, headline: string, tags: string[],
   const more = `More on ${host(a.url)} (link in bio)`
   const topics = keywords.length ? `Topics: ${keywords.slice(0, 4).join(' · ')}` : ''
   const tagLine = tags.join(' ')
-  const fixed = [headline, more, topics, tagLine].filter(Boolean).join('\n\n').length + 8
+  const note = hasAiCover(a.content) ? AI_IMAGE_NOTE : ''
+  const fixed = [headline, note, more, topics, tagLine].filter(Boolean).join('\n\n').length + 8
   const summary = summaryOf(a.excerpt, Math.min(500, INSTAGRAM_CAPTION_LIMIT - fixed))
   const parts = [headline]
   if (summary) parts.push(summary)
+  if (note) parts.push(note)
   parts.push(more)
   if (topics) parts.push(topics)
   if (tagLine) parts.push(tagLine)

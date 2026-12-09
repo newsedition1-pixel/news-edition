@@ -24,8 +24,8 @@ test('the link is kept for top stories, for the daily link budget, and off when 
   assert.equal(planX(input({ top: false, strength: 2, linkMode: 'always' })).link, true)
 })
 
-test('an AI illustration or a missing cover goes out without a picture', () => {
-  assert.equal(planX(input({ aiCover: true })).image, false)
+test('a missing cover goes out without a picture, a labelled AI illustration is attached', () => {
+  assert.equal(planX(input({ aiCover: true })).image, true)
   assert.equal(planX(input({ hasImage: false })).image, false)
 })
 
@@ -157,11 +157,11 @@ test('breaking mode: no waiting for the 07:00-23:00 window, the spacing or the p
   assert.notEqual(planBreaking(breakingInput()).format, 'poll')
 })
 
-test('breaking mode: the link follows the link mode and the link budget, a labelled AI illustration is not attached', () => {
+test('breaking mode: the link follows the link mode and the link budget, a labelled AI illustration is attached', () => {
   assert.equal(planBreaking(breakingInput({ linkMode: 'never' })).link, false)
   assert.equal(planBreaking(breakingInput({ linkMode: 'always' })).link, true)
   assert.equal(planBreaking(breakingInput({ today: { ...none, links: X_LINK_DAILY_CAP } })).link, false)
-  assert.equal(planBreaking(breakingInput({ aiCover: true })).image, false)
+  assert.equal(planBreaking(breakingInput({ aiCover: true })).image, true)
   assert.equal(planBreaking(breakingInput({ hasImage: false })).image, false)
 })
 

@@ -189,7 +189,7 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
     if (cfg.x) plans.push({ name: 'x', skip: xSkip ? `X: ${xSkip}` : null, send: sendXPost })
     if (cfg.facebook) plans.push({ name: 'facebook', skip: decision.top ? null : notTop, send: () => sendFacebook(cfg, set.facebook, deps) })
     if (cfg.instagram) {
-      const skip = !decision.top ? notTop : set.aiCover ? 'the cover is an AI illustration' : !set.instagram.imageUrl ? 'no cover image' : null
+      const skip = !decision.top ? notTop : !set.instagram.imageUrl ? 'no cover image' : null
       plans.push({ name: 'instagram', skip, send: () => sendInstagram(cfg, set.instagram, deps) })
     }
     if (cfg.webhook) plans.push({ name: 'webhook', skip: null, send: () => sendWebhook(cfg.webhook!, webhookPayload(article, set, { feed: decision.top }), deps) })

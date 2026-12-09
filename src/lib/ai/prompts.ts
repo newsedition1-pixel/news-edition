@@ -95,8 +95,8 @@ Return ONLY a JSON object with these keys:
 - "seoTitle": up to 60 characters, contains the focus keyword.
 - "seoDescription": 130 to 155 characters, contains the focus keyword, states the news and a reason to read.
 - "categorySlug": the best-fitting slug from the list given, or null.
-- "imageAlt": alt text for a news photo of the subject, up to 120 characters.
-- "imagePrompt": a safe, realistic, editorial-style scene description for an illustration, with no text, logos or real identifiable people.
+- "imageAlt": alt text that describes the cover picture itself, up to 120 characters.
+- "imagePrompt": a scene for the cover illustration, 35 to 60 words, drawn only from the reports: where it happens and the objects, outfits (colours, fabrics), decorations, weather, time of day and mood that belong to THIS story, so the picture could not be used for any other story. Never generic ("a wedding", "a courtroom", "a cricket match"). Write no person's name and do not describe anyone's face or looks: people appear only from behind, in silhouette or far away, or not at all. No text, logos or flags, and no style words (the style is added for you).
 - "imageSubjects": one to three proper names (a person, place, organisation, event) that a photo search should use. Names only, as spelled in the reports.
 ${faqLine}`
 }

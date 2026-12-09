@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildImageCredit, classifyLicense, coverNoteHtml, imageKey, isPublicHttpsUrl, isSiteDefaultImage, looksLikeLogoShape, looksLikePlaceholderImage, parseCommonsPages, relevantImages, safeCoverPrompt } from './images'
+import { buildImageCredit, classifyLicense, COVER_STYLE_RULES, coverNoteHtml, coverPromptFor, imageKey, isPublicHttpsUrl, isSiteDefaultImage, looksLikeLogoShape, looksLikePlaceholderImage, parseCommonsPages, relevantImages, safeCoverPrompt } from './images'
 
 const meta = (license: string, artist = 'Jane <a href="x">Doe</a>', description = 'Narendra Modi addressing a rally in Hisar') => ({
   LicenseShortName: { value: license },
@@ -97,6 +97,37 @@ test('the neutral illustration prompt has no people, no text and names the desk'
   assert.match(p, /no people/)
   assert.match(p, /no text/)
   assert.match(safeCoverPrompt(null), /news story/)
+})
+
+test('the cover prompt keeps the story scene, adds the style rules and fits the 900-character limit', () => {
+  const scene = 'A mehndi-lit courtyard at night: marigold garlands on pillars, a bright mustard-yellow lehenga and a cream sherwani seen from behind, guests clapping in a circle, warm fairy lights.'
+  const p = coverPromptFor(scene, 'Some headline', 'entertainment')
+  assert.ok(p.startsWith(scene))
+  assert.ok(p.endsWith(COVER_STYLE_RULES))
+  assert.match(p, /not a photograph/)
+  assert.match(p, /resemble a real or famous person/)
+  assert.ok(p.length <= 900)
+})
+
+test('a long cover scene is cut at a word and the style rules are never cut', () => {
+  const long = 'courtyard with lamps and garlands '.repeat(60)
+  const p = coverPromptFor(long, 'Headline', null)
+  assert.ok(p.length <= 900)
+  assert.ok(p.endsWith(COVER_STYLE_RULES))
+  assert.doesNotMatch(p, /garlan\.? Style/)
+})
+
+test('a missing, tiny or headline-only cover scene is rebuilt from the headline', () => {
+  const title = 'Sara Ali Khan wears Kedarnath yellow, dances at a friend wedding'
+  for (const weak of [undefined, '', 'wedding', title]) {
+    const p = coverPromptFor(weak, title, 'entertainment')
+    assert.match(p, /specific scene/)
+    assert.match(p, /entertainment (story|news story)/)
+    assert.match(p, /no named or recognisable person/)
+    assert.doesNotMatch(p, /Sara|Khan|Ibrahim|Kedarnath/)
+    assert.ok(p.endsWith(COVER_STYLE_RULES))
+    assert.ok(p.length <= 900)
+  }
 })
 
 test('only https URLs on a public host may be downloaded by the server', () => {

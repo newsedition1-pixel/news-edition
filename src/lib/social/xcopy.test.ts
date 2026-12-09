@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkDraft, cleanLine, composeXPost, isPollSafe, parseDraft, writeDraft, X_IMAGE, type XDraft } from './xcopy'
-import { weightedLength, type ArticleForSocial } from './compose'
+import { AI_IMAGE_NOTE, weightedLength, X_LIMIT, X_URL_WEIGHT, type ArticleForSocial } from './compose'
 
 const article: ArticleForSocial = {
   title: 'RBI keeps repo rate unchanged at 5.5% for the third time',
@@ -126,4 +126,29 @@ test('the writer asks again with the reasons, and gives up quietly', async () =>
   assert.ok(bad.issues.length > 0)
   const none = await writeDraft(async () => null, article, false)
   assert.equal(none.draft, null)
+})
+
+const aiArticle: ArticleForSocial = { ...article, content: '<p><em>Cover image: AI-generated illustration, not a photograph of the event.</em></p>' }
+
+test('a tweet with the AI illustration says so and keeps its picture and link', () => {
+  const p = composeXPost({ article: aiArticle, draft: good, plan: { format: 'post', link: true, image: true } })
+  assert.ok(p.text.includes(AI_IMAGE_NOTE))
+  assert.ok(p.text.includes(aiArticle.url))
+  assert.ok(p.imageUrl?.includes(X_IMAGE))
+  assert.ok(weightedLength(p.text) - (aiArticle.url.length - X_URL_WEIGHT) <= X_LIMIT)
+})
+
+test('a tweet with a photo or without a picture carries no AI-image line', () => {
+  assert.ok(!composeXPost({ article, draft: good, plan: { format: 'post', link: true, image: true } }).text.includes(AI_IMAGE_NOTE))
+  assert.ok(!composeXPost({ article: aiArticle, draft: good, plan: { format: 'post', link: true, image: false } }).text.includes(AI_IMAGE_NOTE))
+})
+
+test('the plain tweet with an AI illustration is labelled, or loses the picture when the label does not fit', () => {
+  const ok = composeXPost({ article: aiArticle, draft: null, plan: { format: 'post', link: false, image: true } })
+  assert.ok(ok.text.includes(AI_IMAGE_NOTE))
+  assert.ok(ok.imageUrl)
+  const longTitle = { ...aiArticle, title: 'Word '.repeat(54).trim(), excerpt: null }
+  const tight = composeXPost({ article: longTitle, draft: null, plan: { format: 'post', link: false, image: true } })
+  assert.ok(tight.text.includes(AI_IMAGE_NOTE) ? !!tight.imageUrl : tight.imageUrl === null)
+  assert.ok(weightedLength(tight.text) <= X_LIMIT)
 })

@@ -7,7 +7,7 @@
  * instead, so nothing is ever blocked. Pure and unit-tested (the network call is in xwriter.ts).
  */
 import { CLICKBAIT_RE, extractFigures, figureSet, htmlToText, ungroundedProperNouns } from '../news/quality'
-import { composeAll, cloudinaryVariant, cutAtWord, plain, weightedLength, X_LIMIT, X_URL_WEIGHT, type ArticleForSocial, type ComposedPost, type XPoll } from './compose'
+import { AI_IMAGE_NOTE, composeAll, cloudinaryVariant, cutAtWord, hasAiCover, plain, weightedLength, X_LIMIT, X_URL_WEIGHT, type ArticleForSocial, type ComposedPost, type XPoll } from './compose'
 import { pickHashtags } from './hashtags'
 import { POLL_DURATION_MINUTES } from './xplan'
 
@@ -200,12 +200,12 @@ export interface XComposed extends ComposedPost {
 /** Used when no checked draft exists: a poll on the headline with a question that fits any neutral story. */
 const PLAIN_POLL: XPollDraft = { question: 'What is your view on this?', options: ['Good move', 'Not convinced', 'Too early to say'] }
 
-function joinPost(hook: string, fact: string, link: string | null, tagLine: string): string {
-  return [fact ? `${hook}\n\n${fact}` : hook, link, tagLine].filter(Boolean).join('\n\n')
+function joinPost(hook: string, fact: string, link: string | null, tagLine: string, note: string): string {
+  return [fact ? `${hook}\n\n${fact}` : hook, link, tagLine, note].filter(Boolean).join('\n\n')
 }
 
-/** The richest version that fits in 280: fact and tags first, then fewer tags, then no fact. The hook and the link always stay. */
-function fitPost(hook: string, fact: string, link: string | null, tags: string[]): string {
+/** The richest version that fits in 280: fact and tags first, then fewer tags, then no fact. The hook, the link and the AI-image note always stay. */
+function fitPost(hook: string, fact: string, link: string | null, tags: string[], note: string): string {
   const linkLine = link ? `${link}` : null
   const attempts: [string, string][] = [
     [fact, tags.join(' ')],
@@ -215,16 +215,18 @@ function fitPost(hook: string, fact: string, link: string | null, tags: string[]
     ['', tags[0] ?? ''],
   ]
   for (const [f, t] of attempts) {
-    const text = joinPost(hook, f, linkLine, t)
+    const text = joinPost(hook, f, linkLine, t, note)
     const weight = weightedLength(text) - (link ? weightedLength(link) - X_URL_WEIGHT : 0)
     if (weight <= X_LIMIT) return text
   }
-  return joinPost(cutAtWord(hook, HOOK_MAX), '', linkLine, '')
+  return joinPost(cutAtWord(hook, HOOK_MAX), '', linkLine, '', note)
 }
 
 export function composeXPost(i: XComposeInput): XComposed {
   const a = i.article
   const image = i.plan.image ? cloudinaryVariant(a.imageUrl, X_IMAGE) : null
+  // A labelled AI illustration may be attached (owner request 9 Dec 2026) but only with a line saying what it is.
+  const note = image && hasAiCover(a.content) ? AI_IMAGE_NOTE : ''
   const src = { tags: a.tags, categorySlug: a.categorySlug, categoryName: a.categoryName }
   const tags = pickHashtags('x', src)
 
@@ -240,8 +242,15 @@ export function composeXPost(i: XComposeInput): XComposed {
 
   if (i.draft) {
     const link = i.plan.link ? a.url : null
-    return { text: fitPost(i.draft.hook, i.draft.fact, link, tags), hashtags: tags, link: null, imageUrl: image, poll: null, copy: 'ai' }
+    return { text: fitPost(i.draft.hook, i.draft.fact, link, tags, note), hashtags: tags, link: null, imageUrl: image, poll: null, copy: 'ai' }
   }
   const legacy = composeAll(a, { xLink: i.plan.link }).x
+  if (note) {
+    const text = `${legacy.text}\n\n${note}`
+    const urlSaving = text.includes(a.url) ? a.url.length - X_URL_WEIGHT : 0
+    // No room for the note: the picture stays off rather than go out unlabelled.
+    if (weightedLength(text) - urlSaving > X_LIMIT) return { ...legacy, imageUrl: null, poll: null, copy: 'plain' }
+    return { ...legacy, text, imageUrl: image, poll: null, copy: 'plain' }
+  }
   return { ...legacy, imageUrl: image, poll: null, copy: 'plain' }
 }
