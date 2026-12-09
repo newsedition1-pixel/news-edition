@@ -23,12 +23,20 @@ export function ensureWatermark(): Promise<void> {
 }
 
 /**
+ * The size step of a cover: normally the width is capped at 1600px; a portrait photo of a person is padded to a
+ * 1600x900 (16:9) frame in the picture's main colour instead of being cropped (a crop would cut the face or blow it up).
+ */
+export function coverFrame(pad: boolean): Record<string, unknown> {
+  return pad ? { width: 1600, height: 900, crop: 'pad', background: 'auto:predominant' } : { width: 1600, crop: 'limit' }
+}
+
+/**
  * Incoming transformation applied while uploading a cover image: cap the width at 1600px and burn the
  * NewsEdition logo into the bottom-right corner at 22% of the image width.
  */
-export function watermarkTransformation(): Record<string, unknown>[] {
+export function watermarkTransformation(opts: { pad?: boolean } = {}): Record<string, unknown>[] {
   return [
-    { width: 1600, crop: 'limit' },
+    coverFrame(!!opts.pad),
     { overlay: WATERMARK_OVERLAY_ID, gravity: 'south_east', width: 0.22, flags: 'relative', x: 0.02, y: 0.03 },
   ]
 }

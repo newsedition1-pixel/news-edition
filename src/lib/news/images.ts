@@ -24,6 +24,8 @@ export interface CommonsImage {
   description: string
   /** Free to use with no attribution duty (public domain / CC0). */
   attributionRequired: boolean
+  /** Taller than 16:9 wants: the cover is padded to 16:9 (a person's portrait), not cropped. */
+  portrait: boolean
 }
 
 interface CommonsPage {
@@ -61,16 +63,26 @@ export function classifyLicense(shortName: string, usageTerms = ''): { ok: boole
   return { ok: false, attribution: true }
 }
 
-export function parseCommonsPages(pages: CommonsPage[], minWidth = 900): CommonsImage[] {
+/**
+ * What a portrait-shaped photo of a person must have to be used (owner request 9 Dec 2026: for a story about a real
+ * person the cover must be a real photo of them). Most Commons photos of film and sports people are portraits of
+ * 450-900 px width; the wide-only rule rejected all of them and the story got an illustration. The cover is then padded
+ * to 16:9 (`coverFrame` in watermark.ts), so the height is kept high enough not to blow the picture up.
+ */
+export const PORTRAIT_SHAPE = { minWidth: 450, minHeight: 700, minRatio: 0.6 }
+
+export function parseCommonsPages(pages: CommonsPage[], minWidth = 900, shape: { minHeight?: number; minRatio?: number } = {}): CommonsImage[] {
+  const minHeight = shape.minHeight ?? 500
+  const minRatio = shape.minRatio ?? 1.15
   const out: CommonsImage[] = []
   for (const p of pages) {
     const info = p.imageinfo?.[0]
     if (!info || !info.mime || !OK_MIME.has(info.mime)) continue
     const width = info.width ?? 0
     const height = info.height ?? 0
-    if (width < minWidth || height < 500) continue
-    // Landscape images crop well to the 16:9 cover.
-    if (width / height < 1.15) continue
+    if (width < minWidth || height < minHeight) continue
+    // Landscape images crop well to the 16:9 cover; a portrait is accepted only when the caller allows it.
+    if (width / height < minRatio) continue
     const meta = info.extmetadata
     const lic = classifyLicense(metaValue(meta, 'LicenseShortName'), metaValue(meta, 'UsageTerms'))
     if (!lic.ok) continue
@@ -79,8 +91,9 @@ export function parseCommonsPages(pages: CommonsPage[], minWidth = 900): Commons
     if (!url || !info.descriptionurl) continue
     out.push({
       url,
-      width: info.thumbwidth ?? width,
-      height: info.thumbheight ?? height,
+      // Commons reports the requested 1600px even for a small file whose "thumbnail" is the unscaled original.
+      width: Math.min(info.thumbwidth ?? width, width),
+      height: Math.min(info.thumbheight ?? height, height),
       title: (p.title || '').replace(/^File:/i, '').replace(/\.[a-z0-9]{3,4}$/i, '').replace(/_/g, ' '),
       author: author.slice(0, 120),
       license: metaValue(meta, 'LicenseShortName') || 'Wikimedia Commons',
@@ -88,6 +101,7 @@ export function parseCommonsPages(pages: CommonsPage[], minWidth = 900): Commons
       pageUrl: info.descriptionurl,
       description: metaValue(meta, 'ImageDescription').slice(0, 300),
       attributionRequired: lic.attribution,
+      portrait: width / height < 1.15,
     })
   }
   return out
@@ -95,21 +109,33 @@ export function parseCommonsPages(pages: CommonsPage[], minWidth = 900): Commons
 
 const GENERIC = new Set(['india', 'indian', 'news', 'government', 'minister', 'party', 'state', 'city', 'people', 'police', 'court'])
 
-/** Keep an image only if its title or description names a distinctive word of the story's subject. */
+const wordsOf = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+
+/**
+ * Keep an image only if its title or description names one whole subject of the story: every distinctive word of a
+ * subject (two at most are demanded, so "Narendra Damodardas Modi" matches "Narendra Modi"), as whole words, so
+ * "Sarah Khan" is not "Sara Ali Khan" and a "Shah Rukh Khan" photo is not "Ibrahim Ali Khan". Words that need
+ * 4+ letters and are not generic ("India", "police") count. Earlier subjects rank first, and a photo of several
+ * people (a title with "&", "and", "with") ranks below a photo of one.
+ */
 export function relevantImages(images: CommonsImage[], subjectTerms: string[]): CommonsImage[] {
-  const terms = subjectTerms
-    .flatMap((t) => t.toLowerCase().split(/[^a-z0-9]+/))
-    .filter((t) => t.length >= 4 && !GENERIC.has(t))
-  if (terms.length === 0) return []
-  return images
-    .map((img) => {
-      const hay = `${img.title} ${img.description}`.toLowerCase()
-      const score = terms.reduce((n, t) => n + (hay.includes(t) ? 1 : 0), 0)
-      return { img, score }
+  const subjects = subjectTerms
+    .map((t) => [...new Set(wordsOf(t).filter((w) => w.length >= 4 && !GENERIC.has(w)))])
+    .filter((words) => words.length > 0)
+  if (subjects.length === 0) return []
+  const ranked: { img: CommonsImage; rank: number }[] = []
+  for (const img of images) {
+    const hay = new Set(wordsOf(`${img.title} ${img.description}`))
+    let best = -1
+    subjects.forEach((words, idx) => {
+      const hits = words.filter((w) => hay.has(w)).length
+      if (hits >= Math.min(2, words.length)) best = Math.max(best, hits * 10 - idx)
     })
-    .filter((x) => x.score >= Math.min(2, terms.length))
-    .sort((a, b) => b.score - a.score)
-    .map((x) => x.img)
+    if (best < 0) continue
+    const several = /\s(?:&|and|with|x|vs\.?)\s/i.test(img.title)
+    ranked.push({ img, rank: best - (several ? 5 : 0) })
+  }
+  return ranked.sort((a, b) => b.rank - a.rank).map((x) => x.img)
 }
 
 /** Publisher "images" that are really the site logo, a placeholder or a tracking pixel, not a news photo. */
@@ -223,6 +249,7 @@ export const AI_COVER_LABEL = '<p><em>Cover image: AI-generated illustration, no
 
 /**
  * The credit or label line stored at the end of an article for its cover.
+ * Re-confirmed by the owner on 9 Dec 2026 ("CC BY photos ke saath credit line hatani hai"), when portrait photos of people were allowed.
  * Owner decision 28 Nov 2026 ("image credit ka bhi hata do"): a Wikimedia or publisher photo gets no credit
  * line any more. An AI illustration keeps its label (not a credit: it says the picture is not a photograph).
  * Trade-off: a Wikimedia licence (CC BY and similar) asks for attribution, and a publisher's photo is used
@@ -238,7 +265,7 @@ export function buildImageCredit(img: CommonsImage): string {
     ? `<a href="${escapeHtml(img.licenseUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(img.license)}</a>`
     : escapeHtml(img.license)
   const author = img.author && img.author !== 'Unknown author' ? ` by ${escapeHtml(decodeEntities(img.author))}` : ''
-  return `<p><em>Cover image: <a href="${escapeHtml(img.pageUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(img.title.slice(0, 100))}</a>${author}, ${licence}, via Wikimedia Commons.</em></p>`
+  return `<p><em>Cover image (file photo): <a href="${escapeHtml(img.pageUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(img.title.slice(0, 100))}</a>${author}, ${licence}, via Wikimedia Commons.</em></p>`
 }
 
 /** Credit line for the opt-in "use the publisher's own image" mode. */
@@ -273,8 +300,11 @@ export async function searchCommonsImage(subjectTerms: string[], opts: { timeout
     if (!res.ok) return null
     const data = (await res.json()) as { query?: { pages?: CommonsPage[] } }
     const pages = data.query?.pages ?? []
-    const best = relevantImages(parseCommonsPages(pages), subjectTerms)[0]
-    return best ?? null
+    // A wide photo first; for a story about a person, a portrait of them is next (a real photo beats an illustration).
+    const wide = relevantImages(parseCommonsPages(pages), subjectTerms)[0]
+    if (wide) return wide
+    const { minWidth, ...shape } = PORTRAIT_SHAPE
+    return relevantImages(parseCommonsPages(pages, minWidth, shape), subjectTerms)[0] ?? null
   } catch {
     return null
   } finally {
