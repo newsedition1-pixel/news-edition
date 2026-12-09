@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildImageCredit, classifyLicense, COVER_STYLE_RULES, coverNoteHtml, coverPromptFor, imageKey, isPublicHttpsUrl, isSiteDefaultImage, looksLikeLogoShape, looksLikePlaceholderImage, parseCommonsPages, relevantImages, safeCoverPrompt } from './images'
+import { buildImageCredit, classifyLicense, COVER_STYLE_RULES, coverNoteHtml, coverPromptFor, imageKey, isPublicHttpsUrl, isSiteDefaultImage, looksLikeLogoShape, looksLikePlaceholderImage, parseCommonsPages, PORTRAIT_SHAPE, relevantImages, safeCoverPrompt } from './images'
 
 const meta = (license: string, artist = 'Jane <a href="x">Doe</a>', description = 'Narendra Modi addressing a rally in Hisar') => ({
   LicenseShortName: { value: license },
@@ -40,6 +40,33 @@ test('only licensed, wide, large JPEG/PNG files are kept', () => {
   assert.equal(kept[0].attributionRequired, true)
 })
 
+test('a portrait photo of a person is accepted only with the relaxed shape, and is marked portrait', () => {
+  const portrait = (title: string, over: Record<string, unknown> = {}) => page(title, 'CC BY 3.0', { width: 585, height: 807, thumbwidth: 1600, thumbheight: 2207, ...over }, 'Sara Ali Khan at an event')
+  const pages = [portrait('File:Sara_Ali_Khan_at_event.jpg'), portrait('File:Sara_small.jpg', { width: 375, height: 504 }), portrait('File:Sara_tall_thin.jpg', { width: 500, height: 1200 })]
+  assert.equal(parseCommonsPages(pages).length, 0)
+  const { minWidth, ...shape } = PORTRAIT_SHAPE
+  const kept = parseCommonsPages(pages, minWidth, shape)
+  assert.equal(kept.length, 1)
+  assert.equal(kept[0].portrait, true)
+  assert.equal(kept[0].width, 585)
+  assert.equal(kept[0].height, 807)
+  assert.equal(parseCommonsPages([page('File:Modi_Hisar_rally.jpg', 'CC BY-SA 4.0')])[0].portrait, false)
+})
+
+test('a photo must show the named person: whole words, whole name, one person ranks first', () => {
+  const imgs = parseCommonsPages(
+    [
+      page('File:Shah_Rukh_Khan_at_event.jpg', 'CC BY 3.0', {}, 'Shah Rukh Khan at an event'),
+      page('File:Sarah_Khan_at_event.jpg', 'CC BY 3.0', {}, 'Sarah Khan at an event'),
+      page('File:SSR_&_Sara_Ali_Khan_in_Kedarnath.jpg', 'CC BY 3.0', {}, 'Two actors'),
+      page('File:Sara_Ali_Khan_at_the_gym.jpg', 'CC BY 3.0', {}, 'Sara Ali Khan at the gym'),
+    ],
+  )
+  const hits = relevantImages(imgs, ['Sara Ali Khan', 'Ibrahim Ali Khan']).map((i) => i.title)
+  assert.deepEqual(hits, ['Sara Ali Khan at the gym', 'SSR & Sara Ali Khan in Kedarnath'])
+  assert.equal(relevantImages(imgs, ['Shah Rukh Khan']).length, 1)
+})
+
 test('an image must actually mention the story subject', () => {
   const images = parseCommonsPages([page('File:Modi_Hisar_rally.jpg', 'CC BY-SA 4.0'), page('File:Random_beach.jpg', 'CC BY 4.0', {}, 'Sunset over a quiet beach')])
   assert.equal(relevantImages(images, ['Narendra Modi', 'Hisar']).length, 1)
@@ -53,6 +80,16 @@ test('credit line names the author, licence and Commons', () => {
   assert.match(credit, /by Jane Doe/)
   assert.match(credit, /CC BY-SA 4\.0/)
   assert.match(credit, /via Wikimedia Commons/)
+  assert.match(credit, /file photo/)
+})
+
+test('a Commons photo that needs attribution keeps its credit line; public domain and publisher photos carry none', () => {
+  const [cc] = parseCommonsPages([page('File:Modi_Hisar_rally.jpg', 'CC BY-SA 4.0')])
+  const [pd] = parseCommonsPages([page('File:Modi_Hisar_rally.jpg', 'Public domain')])
+  assert.match(coverNoteHtml('commons', cc), /Cover image \(file photo\)/)
+  assert.equal(coverNoteHtml('commons', pd), '')
+  assert.equal(coverNoteHtml('commons'), '')
+  assert.equal(coverNoteHtml('publisher'), '')
 })
 
 test('site logos, placeholders and vector/gif images are not news photos', () => {

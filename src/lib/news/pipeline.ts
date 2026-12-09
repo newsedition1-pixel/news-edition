@@ -14,7 +14,7 @@ import { coverNoteHtml, coverPromptFor, imageKey, isSiteDefaultImage, looksLikeL
 import { checkImageForBrandLogo } from '@/lib/ai/logoCheck'
 import { logoCheckEnabled } from '@/lib/ai/logoPrompt'
 import { publisherSiteImage } from './siteImage'
-import { ensureWatermark, watermarkTransformation } from './watermark'
+import { coverFrame, ensureWatermark, watermarkTransformation } from './watermark'
 import { finalizeSeo, finalizeTags, rankInternalCandidates, type PublishedRow } from './meta'
 import { isTrustedUrl } from './publishers'
 import { MIN_NEWS_WORD_LENGTH } from '@/lib/settings'
@@ -95,16 +95,16 @@ const MAX_LOGO_CHECKS = 4
  * `MIN_COVER_WIDTH` are rejected (they are almost always logos or thumbnails). Returns whether the
  * logo made it onto the image so the editor can be told when it did not.
  */
-async function storeImage(src: string, uploadedBy: string) {
+async function storeImage(src: string, uploadedBy: string, opts: { pad?: boolean } = {}) {
   let logoApplied = true
   let result
   try {
     await ensureWatermark()
-    result = await uploadToCloudinary(src, 'newsedition/articles', { transformation: watermarkTransformation() })
+    result = await uploadToCloudinary(src, 'newsedition/articles', { transformation: watermarkTransformation({ pad: opts.pad }) })
   } catch {
     // Logo step failed (Cloudinary rejected the overlay). Keep the picture rather than lose it.
     logoApplied = false
-    result = await uploadToCloudinary(src, 'newsedition/articles', { transformation: [{ width: 1600, crop: 'limit' }] })
+    result = await uploadToCloudinary(src, 'newsedition/articles', { transformation: [coverFrame(!!opts.pad)] })
   }
   if ((result.width ?? 0) < MIN_COVER_WIDTH) {
     await deleteFromCloudinary(result.public_id).catch(() => undefined)
@@ -284,8 +284,9 @@ async function pickCover(
       return null
     }
     try {
-      const stored = await storeImage(img.url, uploadedBy)
-      return { ...stored, alt: img.title.slice(0, 190), creditHtml: coverNoteHtml('commons'), kind: 'commons' }
+      // A portrait photo of a person is padded to 16:9, not cropped (see PORTRAIT_SHAPE in images.ts).
+      const stored = await storeImage(img.url, uploadedBy, { pad: img.portrait })
+      return { ...stored, alt: img.title.slice(0, 190), creditHtml: coverNoteHtml('commons', img), kind: 'commons' }
     } catch (e) {
       notes.push(`Wikimedia: ${reasonOf(e)}`)
       return null
