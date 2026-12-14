@@ -8,6 +8,7 @@ import { eq, and, desc, ne } from 'drizzle-orm'
 import { ShareButtons } from '@/components/news/ShareButtons'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import { NewsletterSignup } from '@/components/news/NewsletterSignup'
+import { WhatsAppFollow } from '@/components/news/WhatsAppFollow'
 import { formatDate } from '@/lib/utils'
 import { splitSources, unlinkPublisherLinks } from '@/lib/news/sourcesBlock'
 import {
@@ -334,6 +335,10 @@ export default async function ArticlePage({ params }: Props) {
 
           <div className={styles.shareBottom}>
             <ShareButtons title={article.title} url={articleUrl} />
+          </div>
+
+          <div className={styles.newsletterWrap}>
+            <WhatsAppFollow />
           </div>
 
           <div className={styles.newsletterWrap}>
