@@ -8,6 +8,7 @@ import { AdSenseScript } from '@/components/layout/AdSenseScript'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import { BreakingTicker } from '@/components/news/BreakingTicker'
 import { NewsletterSignup } from '@/components/news/NewsletterSignup'
+import { WhatsAppFollow } from '@/components/news/WhatsAppFollow'
 import styles from './(public)/page.module.scss'
 import type { ArticleWithRelations } from '@/types'
 import { siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, pageAlternates, organizationJsonLd } from '@/lib/seo'
@@ -272,6 +273,10 @@ export default async function HomePage() {
               </div>
             )}
           </aside>
+        </div>
+
+        <div className={styles.newsletterWrap}>
+          <WhatsAppFollow />
         </div>
 
         <div className={styles.newsletterWrap}>
