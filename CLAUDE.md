@@ -98,6 +98,9 @@ SMTP_USER=
 SMTP_PASSWORD=              # App password if Gmail 2FA is on
 EMAIL_FROM=NewsEdition <noreply@yourdomain.com>
 
+# Thin-article cut-off: articles under this many words are noindex and left out of the sitemaps (default 400, 0 = off)
+THIN_ARTICLE_WORDS=
+
 # Google AdSense (optional). Publisher ID from AdSense > Account > Account information, as pub-1234567890123456 (ca-pub-... also accepted).
 # Empty or malformed = nothing ad-related is emitted and /ads.txt answers 404. Needs a redeploy after changing.
 ADSENSE_PUBLISHER_ID=
@@ -308,6 +311,8 @@ Read-only helper for the automatic daily Reel (a scheduled task outside this rep
 ## Monetization (Google AdSense)
 
 Nothing ad-related is live until the owner sets `ADSENSE_PUBLISHER_ID` in Vercel (production) and redeploys. Then: `/ads.txt` (`src/app/ads.txt/route.ts`) serves `google.com, pub-..., DIRECT, f08c47fec0942fa0`; the root layout adds `<meta name="google-adsense-account">`; `AdSenseScript` (in the `(public)` layout only, so never on admin or login screens) loads the AdSense library. Helpers and tests: `lib/ads.ts`, `lib/ads.test.ts`. Article pages also have three optional manual units (`components/ads/AdSlot.tsx`): in-article after the 2nd paragraph (stories with 4+ paragraphs), after the article, and the desktop sidebar. Each renders only when its env var (`ADSENSE_SLOT_IN_ARTICLE`, `ADSENSE_SLOT_AFTER_ARTICLE`, `ADSENSE_SLOT_SIDEBAR`) holds a numeric slot ID; unfilled units collapse. Keep Auto ads on alongside them, and exclude `/search*` and `/settings/*` in AdSense > Sites > Auto ads. For visitors in the EEA, UK and Switzerland Google requires a certified consent banner: create it in AdSense > Privacy & messaging (Google serves it through the same script). Policy risks that code cannot fix (rewritten publisher reports published at volume, publisher photos, sensitive-topic stories) are listed in `newsedition-monetization-readiness-2026-11-22.md` in the project docs.
+
+**Thin articles (AdSense "Low-value content", 14 Dec 2026):** AdSense rejected the site on 12 Dec 2026 for "Low-value content" (2,044 articles, most rewrites of other reports; a sample of 51 found about 1 in 5 under 400 words). An article whose stored HTML has fewer than `THIN_ARTICLE_WORDS` words (env, default 400, `0` = off) stays on the site but gets `noindex, follow` and is left out of `sitemap.xml` and `news-sitemap.xml` (`lib/thin.ts` pure + tests, `lib/thinSql.ts` the same count in SQL). Ads still render on those pages. The same day `NEWS_DAILY_CAP=8` was set in Vercel production (owner's choice; was the default 20). Code cannot fix the rest of the verdict: fewer, more original articles and real reader interest; reapply only after that.
 
 ## Admin Panel
 

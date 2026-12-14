@@ -1,7 +1,8 @@
 import type { MetadataRoute } from 'next'
 import { db } from '@/lib/db'
 import { articles, categories, users } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
+import { notThinSql } from '@/lib/thinSql'
 import { slugify } from '@/lib/utils'
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in'
@@ -35,7 +36,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         authorId: articles.authorId,
       })
         .from(articles)
-        .where(eq(articles.status, 'published')),
+        // Thin articles are noindex (lib/thin.ts), so they are not listed either.
+        .where(and(eq(articles.status, 'published'), notThinSql())),
       db.select({ id: categories.id, slug: categories.slug, parentId: categories.parentId })
         .from(categories)
         .where(eq(categories.isActive, true)),

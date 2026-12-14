@@ -1,6 +1,7 @@
 import { db } from '@/lib/db'
 import { articles } from '@/lib/db/schema'
 import { and, desc, eq, gte } from 'drizzle-orm'
+import { notThinSql } from '@/lib/thinSql'
 
 // Google News sitemap: only articles published in the last 48 hours,
 // max 1,000 URLs, with the <news:news> namespace.
@@ -29,7 +30,7 @@ export async function GET() {
     const recentArticles = await db
       .select({ slug: articles.slug, title: articles.title, publishedAt: articles.publishedAt })
       .from(articles)
-      .where(and(eq(articles.status, 'published'), gte(articles.publishedAt, since)))
+      .where(and(eq(articles.status, 'published'), gte(articles.publishedAt, since), notThinSql()))
       .orderBy(desc(articles.publishedAt))
       .limit(1000)
 

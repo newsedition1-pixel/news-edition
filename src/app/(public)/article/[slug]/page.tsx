@@ -16,6 +16,7 @@ import {
   wordCountOf, sourceCitations,
 } from '@/lib/seo'
 import { AdSlot } from '@/components/ads/AdSlot'
+import { isThinArticle } from '@/lib/thin'
 import { adsenseClient, configuredPublisherId, configuredSlotId, splitAfterParagraph } from '@/lib/ads'
 import styles from './page.module.scss'
 import type { ArticleWithRelations } from '@/types'
@@ -80,6 +81,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       tags: row.tags || undefined,
     },
     twitter: { card: 'summary_large_image', site: TWITTER_HANDLE, title: headline, description },
+    // A short article stays readable but is kept out of Google's index (AdSense "Low-value content", see lib/thin.ts).
+    ...(isThinArticle(row.content) && { robots: { index: false, follow: true } }),
   }
 }
 
