@@ -277,13 +277,17 @@ export function articleTitleField(text: string): string | { absolute: string } {
  * Pawar…"), so then, in order: its whole sentences, the excerpt when it is one complete text that fits, the
  * excerpt's whole sentences, the article's first sentences, the same two up to DESC_SOFT_MAX (a long whole
  * sentence rather than a cut one, 15 Dec 2026: "... updated inspection before the next…"), and only last a
- * description cut at a word. A complete but thin stored description (under DESC_THIN) is replaced by one of
- * those when it is clearly fuller.
+ * description cut at a word. A thin stored description (under DESC_THIN), complete or the first sentence of a
+ * cut one, is replaced by one of those when it is clearly fuller.
  */
 export function articleDescription(opts: { seoDescription?: string | null; excerpt?: string | null; content?: string | null }): string {
   const seo = oneLine(opts.seoDescription)
   const seoComplete = !!seo && !looksCut(seo) && seo.length <= DESC_MAX
-  if (seoComplete && seo.length >= DESC_THIN) return seo
+  // What the stored description gives: itself when complete, else the whole sentences inside the cut one. When the
+  // first sentence of a cut description is short ("RBI ai guidance ... is voluntary, not compulsory." 70 characters,
+  // 15 Dec 2026) it is as thin as a thin complete one, so it must not end the search either.
+  const stored = seoComplete ? seo : wholeSentences(seo.replace(CUT_END, ''), DESC_MAX, DESC_MIN)
+  if (stored.length >= DESC_THIN) return stored
   const excerpt = oneLine(opts.excerpt)
   const excerptWhole = !!excerpt && !looksCut(excerpt) && excerpt.length <= DESC_MAX
   // Articles without an SEO description (written by hand) keep their short excerpt as before.
@@ -292,15 +296,13 @@ export function articleDescription(opts: { seoDescription?: string | null; excer
   const endsSentence = (t: string) => /[.!?]["'”’)]?$/.test(t)
   const wholeExcerpt = (max: number) => (excerpt && !looksCut(excerpt) && excerpt.length <= max && endsSentence(excerpt) ? excerpt : '')
   const better =
-    // The sentences inside a description that was cut (a complete one is only thin, so it is not offered again).
-    (seoComplete ? '' : wholeSentences(seo.replace(CUT_END, ''), DESC_MAX, DESC_MIN)) ||
     wholeExcerpt(DESC_MAX) ||
     wholeSentences(excerpt, DESC_MAX, DESC_MIN) ||
     wholeSentences(body, DESC_MAX, DESC_MIN) ||
     wholeExcerpt(DESC_SOFT_MAX) ||
     wholeSentences(excerpt, DESC_SOFT_MAX, DESC_MIN) ||
     wholeSentences(body, DESC_SOFT_MAX, DESC_MIN)
-  if (seoComplete) return better.length >= seo.length + 20 ? better : seo
+  if (stored) return better.length >= stored.length + 20 ? better : stored
   return better || clip(seo || excerpt || body, DESC_MAX)
 }
 
