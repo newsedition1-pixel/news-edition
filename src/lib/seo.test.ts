@@ -252,6 +252,31 @@ test('articleDescription: a thin stored description gives way to a clearly fulle
   assert.equal(articleDescription({ seoDescription: ok, excerpt: 'Six children and an elderly man died in a strike on a Saada home, which the Houthis attribute to Saudi forces. Two more were killed in a separate attack on a Hodeida factory.' }), ok)
 })
 
+// The same two articles on the live site after the first fix: their stored descriptions are cut at 155 characters, and the
+// first whole sentence of each is only 70 and 74 characters, which used to end the search before the excerpt was looked at.
+test('articleDescription: a cut description whose first sentence is thin gives way to a fuller whole text', () => {
+  const rbiExcerpt = "RBI's new AI guidance for financial institutions is advisory, not binding, raising concerns about uneven customer protection and accountability as AI use expands."
+  const rbiCut = 'RBI ai guidance for the financial sector is voluntary, not compulsory. The framework sets out principles on fairness, oversight and data security for banks and other…'
+  assert.ok(rbiCut.startsWith('RBI ai guidance for the financial sector is voluntary, not compulsory.'))
+  assert.equal(articleDescription({ seoDescription: rbiCut, excerpt: rbiExcerpt }), rbiExcerpt)
+  assert.equal(
+    articleDescription({
+      seoDescription: 'Retail inflation rose to 6.17% in November, driven by soaring food prices. Food inflation climbed to 8.7% as onions, sugar and edible oils became costlier across Indian cities and…',
+      excerpt: 'Retail inflation hit 6.17% in November, led by sharp increases in food prices like onions and sugar. Further RBI rate hikes may follow if price pressures persist.',
+    }),
+    'Retail inflation hit 6.17% in November, led by sharp increases in food prices like onions and sugar.',
+  )
+  // Nothing clearly fuller to offer (no excerpt, or less than 20 characters more): the whole sentence of the cut description stays.
+  const first = 'Retail inflation rose to 6.17% in November, driven by soaring food prices.'
+  const cut = first + ' Food inflation climbed to 8.7% as onions, sugar and edible oils became costlier across Indian cities and…'
+  assert.equal(articleDescription({ seoDescription: cut, excerpt: '' }), first)
+  assert.equal(articleDescription({ seoDescription: cut, excerpt: 'Retail inflation rose to 6.17% in November, driven by soaring food prices today.' }), first)
+  // A cut description whose whole sentences are 90+ characters is kept as before, whatever the excerpt says.
+  const long = 'Maatrubhumi box office collections cross Rs 20 crore worldwide, India net at Rs 13.5 crore, with Chennai leading occupancy.'
+  assert.ok(long.length >= DESC_THIN)
+  assert.equal(articleDescription({ seoDescription: long + " See how Salman Khan's latest…", excerpt: long + ' It also did well overseas.' }), long)
+})
+
 test('articleDescription: complete descriptions and hand-written articles are unchanged', () => {
   const seo = 'The FBI warns AI cyberattacks are enabling hackers to breach US agencies and companies faster, raising risks for critical systems and data security.'
   assert.equal(articleDescription({ seoDescription: seo, excerpt: 'x' }), seo)
