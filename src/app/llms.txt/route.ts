@@ -1,13 +1,13 @@
 import { db } from '@/lib/db'
 import { articles, categories } from '@/lib/db/schema'
 import { asc, desc, eq } from 'drizzle-orm'
-import { buildLlmsTxt } from '@/lib/llms'
+import { buildLlmsTxt, llmsHeaders } from '@/lib/llms'
 
 // /llms.txt for AI answer engines: sections and the 30 newest stories, built from the database.
 // Replaces the static public/llms.txt (it listed no Sports or Technology and went stale).
-export const revalidate = 900
-
-const HEADERS = { 'Content-Type': 'text/plain; charset=utf-8' }
+// Rendered per request, cached by the CDN for 10 minutes (llmsHeaders): with ISR (`revalidate = 900`) the first request
+// after a quiet stretch got the old copy, so AI crawlers saw a list hours behind the site.
+export const dynamic = 'force-dynamic'
 
 export async function GET() {
   try {
@@ -30,9 +30,9 @@ export async function GET() {
         .orderBy(desc(articles.publishedAt))
         .limit(30),
     ])
-    return new Response(buildLlmsTxt(cats, recent), { headers: HEADERS })
+    return new Response(buildLlmsTxt(cats, recent), { headers: llmsHeaders(true) })
   } catch (error) {
     console.error('llms.txt error:', error)
-    return new Response(buildLlmsTxt([], []), { headers: HEADERS })
+    return new Response(buildLlmsTxt([], []), { headers: llmsHeaders(false) })
   }
 }

@@ -32,6 +32,18 @@ export const FALLBACK_CATEGORIES: LlmsCategory[] = [
   { name: 'Haryana News', slug: 'haryana-news' },
 ]
 
+// Response headers of /llms.txt. The route is rendered per request and the CDN keeps a copy for 10 minutes, so the first
+// request after a quiet stretch is never an hours-old build-time copy (15 Dec 2026: the newest 3 stories were missing,
+// because `revalidate` only refreshes after a visit and serves the old copy to that visitor). The page built from a
+// failed database read (sections only) must never be cached, otherwise it would stand in for the real list.
+export const LLMS_CACHE_SECONDS = 600
+export function llmsHeaders(fromDatabase: boolean): Record<string, string> {
+  return {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Cache-Control': fromDatabase ? `public, s-maxage=${LLMS_CACHE_SECONDS}` : 'no-store',
+  }
+}
+
 /** Markdown link text cannot hold square brackets or line breaks. */
 function linkText(s: string): string {
   return s.replace(/[\[\]]/g, '').replace(/\s+/g, ' ').trim()

@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildLlmsTxt, FALLBACK_CATEGORIES } from './llms'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { buildLlmsTxt, llmsHeaders, FALLBACK_CATEGORIES, LLMS_CACHE_SECONDS } from './llms'
 
 const cats = [
   { name: 'India', slug: 'india' },
@@ -58,4 +60,24 @@ test('sourcing line matches the site: no claim that articles link the reports th
   assert.doesNotMatch(out, /sources block/i)
   assert.doesNotMatch(out, /links to the reports/i)
   assert.match(out, /official document/)
+})
+
+test('headers: the real list is cached by the CDN for a few minutes, the database-failure page never', () => {
+  const ok = llmsHeaders(true)
+  assert.equal(ok['Content-Type'], 'text/plain; charset=utf-8')
+  assert.equal(ok['Cache-Control'], `public, s-maxage=${LLMS_CACHE_SECONDS}`)
+  // Fresh enough for a news site (the old ISR window was 900 s) and no stale-while-revalidate, which would serve the old copy first.
+  assert.ok(LLMS_CACHE_SECONDS >= 60 && LLMS_CACHE_SECONDS <= 900)
+  assert.doesNotMatch(ok['Cache-Control'], /stale-while-revalidate/)
+  const failed = llmsHeaders(false)
+  assert.equal(failed['Cache-Control'], 'no-store')
+  assert.equal(failed['Content-Type'], 'text/plain; charset=utf-8')
+})
+
+test('the route is rendered per request and uses these headers on both paths', () => {
+  const route = readFileSync(join(process.cwd(), 'src/app/llms.txt/route.ts'), 'utf8')
+  assert.match(route, /export const dynamic = 'force-dynamic'/)
+  assert.doesNotMatch(route, /export const revalidate/)
+  assert.match(route, /llmsHeaders\(true\)/)
+  assert.match(route, /llmsHeaders\(false\)/)
 })
