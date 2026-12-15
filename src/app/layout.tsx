@@ -3,7 +3,7 @@ import { Inter } from 'next/font/google'
 import Script from 'next/script'
 import { ThemeProvider } from '@/components/layout/ThemeProvider'
 import { PreloadResources } from '@/components/layout/PreloadResources'
-import { FEED_PATH, TWITTER_HANDLE } from '@/lib/seo'
+import { FEED_PATH, TWITTER_HANDLE, SITE_LANGUAGE } from '@/lib/seo'
 import { adsenseClient, configuredPublisherId } from '@/lib/ads'
 import './globals.scss'
 
@@ -74,7 +74,7 @@ const themeInitScript = `try{var t=localStorage.getItem('theme');if(t!=='dark'&&
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning data-theme="light" className={inter.variable}>
+    <html lang={SITE_LANGUAGE} suppressHydrationWarning data-theme="light" className={inter.variable}>
       <body>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <PreloadResources />

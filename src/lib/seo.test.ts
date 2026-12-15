@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
-  newsArticleJsonLd, organizationJsonLd, sourceCitations, wordCountOf,
+  SITE_LANGUAGE, SITE_LOCALE, newsArticleJsonLd, organizationJsonLd, sourceCitations, wordCountOf,
   articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, articleDescription, wholeSentences, DESC_MAX, DESC_SOFT_MAX, DESC_THIN,
 } from './seo'
 import { pageParam, pagedUrl, authorDescription } from './seo'
@@ -54,6 +56,18 @@ test('NewsArticle JSON-LD: author @id matches the author page, wordCount and cit
   assert.equal((ld.author as Array<Record<string, unknown>>)[0]['@id'], 'https://newsedition.in/author/abc/gaurav#person')
   assert.equal(ld.wordCount, 640)
   assert.deepEqual(ld.citation, [{ '@type': 'CreativeWork', name: 'BBC', url: 'https://www.bbc.com/news/b' }])
+})
+
+// The site is Indian English: JSON-LD says en-IN, og:locale says en_IN, so the <html lang> must say en-IN too (it said "en" until 15 Dec 2026).
+test('site language: en-IN everywhere, and the root layout takes <html lang> from it', () => {
+  assert.equal(SITE_LANGUAGE, 'en-IN')
+  assert.equal(SITE_LOCALE.replace('_', '-'), SITE_LANGUAGE)
+  assert.equal(newsArticleJsonLd({ slug: 's', title: 'T' }).inLanguage, SITE_LANGUAGE)
+  const layout = readFileSync(join(process.cwd(), 'src/app/layout.tsx'), 'utf8')
+  assert.match(layout, /<html lang=\{SITE_LANGUAGE\}/)
+  assert.doesNotMatch(layout, /<html lang="/)
+  // CLAUDE.md: the root layout must never read cookies()/headers() (next/headers), which would make every page dynamic.
+  assert.doesNotMatch(layout, /from ['"]next\/headers['"]/)
 })
 
 test('NewsArticle JSON-LD: no wordCount / citation keys when there is nothing to say', () => {
