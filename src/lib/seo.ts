@@ -47,6 +47,11 @@ export function clip(text: string | null | undefined, max: number): string {
 // Meta descriptions: Google shows about 155 characters. A description shorter than DESC_MIN says too little.
 export const DESC_MAX = 155
 const DESC_MIN = 70
+// A complete sentence that runs a little long beats one cut off in the middle ("... before the next…").
+export const DESC_SOFT_MAX = 200
+// A stored description under this length is thin ("Retail inflation rose to 6.17% in November, driven by soaring food prices."):
+// a fuller complete text from the excerpt is used when there is one.
+export const DESC_THIN = 90
 const CUT_END = /\s*(…|\.\.\.)$/
 
 /** True when a text ends with "…" or "...", i.e. it was cut somewhere upstream (the pipeline trims SEO descriptions this way). */
@@ -270,23 +275,33 @@ export function articleTitleField(text: string): string | { absolute: string } {
  * Article meta description (also og:description and twitter:description). The stored SEO description when it is
  * complete and fits. The news pipeline cuts longer ones at 155 characters with "…" ("... the future of the
  * Pawar…"), so then, in order: its whole sentences, the excerpt when it is one complete text that fits, the
- * excerpt's whole sentences, the article's first sentences, and only last a description cut at a word.
+ * excerpt's whole sentences, the article's first sentences, the same two up to DESC_SOFT_MAX (a long whole
+ * sentence rather than a cut one, 15 Dec 2026: "... updated inspection before the next…"), and only last a
+ * description cut at a word. A complete but thin stored description (under DESC_THIN) is replaced by one of
+ * those when it is clearly fuller.
  */
 export function articleDescription(opts: { seoDescription?: string | null; excerpt?: string | null; content?: string | null }): string {
   const seo = oneLine(opts.seoDescription)
-  if (seo && !looksCut(seo) && seo.length <= DESC_MAX) return seo
+  const seoComplete = !!seo && !looksCut(seo) && seo.length <= DESC_MAX
+  if (seoComplete && seo.length >= DESC_THIN) return seo
   const excerpt = oneLine(opts.excerpt)
-  const excerptWhole = excerpt && !looksCut(excerpt) && excerpt.length <= DESC_MAX
+  const excerptWhole = !!excerpt && !looksCut(excerpt) && excerpt.length <= DESC_MAX
   // Articles without an SEO description (written by hand) keep their short excerpt as before.
   if (!seo && excerptWhole) return excerpt
   const body = htmlToText(opts.content)
-  return (
-    wholeSentences(seo.replace(CUT_END, ''), DESC_MAX, DESC_MIN) ||
-    (excerptWhole && /[.!?]["'”’)]?$/.test(excerpt) ? excerpt : '') ||
+  const endsSentence = (t: string) => /[.!?]["'”’)]?$/.test(t)
+  const wholeExcerpt = (max: number) => (excerpt && !looksCut(excerpt) && excerpt.length <= max && endsSentence(excerpt) ? excerpt : '')
+  const better =
+    // The sentences inside a description that was cut (a complete one is only thin, so it is not offered again).
+    (seoComplete ? '' : wholeSentences(seo.replace(CUT_END, ''), DESC_MAX, DESC_MIN)) ||
+    wholeExcerpt(DESC_MAX) ||
     wholeSentences(excerpt, DESC_MAX, DESC_MIN) ||
     wholeSentences(body, DESC_MAX, DESC_MIN) ||
-    clip(seo || excerpt || body, DESC_MAX)
-  )
+    wholeExcerpt(DESC_SOFT_MAX) ||
+    wholeSentences(excerpt, DESC_SOFT_MAX, DESC_MIN) ||
+    wholeSentences(body, DESC_SOFT_MAX, DESC_MIN)
+  if (seoComplete) return better.length >= seo.length + 20 ? better : seo
+  return better || clip(seo || excerpt || body, DESC_MAX)
 }
 
 /** True when an article was edited meaningfully after publication (ignores the few seconds between publish and first save). */
