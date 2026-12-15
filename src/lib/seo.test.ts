@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   newsArticleJsonLd, organizationJsonLd, sourceCitations, wordCountOf,
-  articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, articleDescription, wholeSentences, DESC_MAX,
+  articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, articleDescription, wholeSentences, DESC_MAX, DESC_SOFT_MAX, DESC_THIN,
 } from './seo'
 import { pageParam, pagedUrl, authorDescription } from './seo'
 
@@ -206,6 +206,50 @@ test('articleDescription: a description cut with "…" gives way to whole senten
     }),
     'West Bengal CM says Bangladesh is now the epicentre of terrorism after threat emails. Police probe possible cross-border links.',
   )
+})
+
+// Two of the 11 newest articles on 15 Dec 2026: a description cut at 151 characters with the excerpt one sentence of 164,
+// and a complete but thin one (70 and 74 characters).
+test('articleDescription: a long whole sentence beats a description cut mid-phrase', () => {
+  const excerpt = 'The Supreme Court has told Tamil Nadu authorities to shut 198 tanneries for polluting the Palar river, setting a two-week deadline to fix treatment plant failures.'
+  assert.ok(excerpt.length > DESC_MAX && excerpt.length <= DESC_SOFT_MAX)
+  assert.equal(
+    articleDescription({
+      seoDescription: 'Supreme Court orders closure of 198 tanneries for Palar river pollution in Tamil Nadu, demanding urgent reforms and updated inspection before the next…',
+      excerpt,
+    }),
+    excerpt,
+  )
+  // Past the soft limit the old order applies: the body's first sentence, else the cut description at a word.
+  const huge = 'x'.repeat(DESC_SOFT_MAX + 20) + '.'
+  assert.equal(articleDescription({ seoDescription: 'A cut description that stops in the middle of the…', excerpt: huge }), 'A cut description that stops in the middle of the…')
+})
+
+test('articleDescription: a thin stored description gives way to a clearly fuller whole text', () => {
+  assert.equal(
+    articleDescription({
+      seoDescription: 'RBI ai guidance for the financial sector is voluntary, not compulsory.',
+      excerpt: "RBI's new AI guidance for financial institutions is advisory, not binding, raising concerns about uneven customer protection and accountability as AI use expands.",
+    }),
+    "RBI's new AI guidance for financial institutions is advisory, not binding, raising concerns about uneven customer protection and accountability as AI use expands.",
+  )
+  // Two sentences that do not fit: the first one is fuller than the thin description.
+  assert.equal(
+    articleDescription({
+      seoDescription: 'Retail inflation rose to 6.17% in November, driven by soaring food prices.',
+      excerpt: 'Retail inflation hit 6.17% in November, led by sharp increases in food prices like onions and sugar. Further RBI rate hikes may follow if price pressures persist.',
+    }),
+    'Retail inflation hit 6.17% in November, led by sharp increases in food prices like onions and sugar.',
+  )
+  // Not clearly fuller (less than 20 characters more), or nothing to offer: the stored description stays.
+  const thin = 'Retail inflation rose to 6.17% in November, driven by soaring food prices.'
+  assert.equal(articleDescription({ seoDescription: thin, excerpt: 'Retail inflation rose to 6.17% in November, driven by soaring food prices today.' }), thin)
+  assert.equal(articleDescription({ seoDescription: thin, excerpt: '' }), thin)
+  assert.equal(articleDescription({ seoDescription: thin, excerpt: 'Short.' }), thin)
+  // A stored description of 90+ characters is never replaced.
+  const ok = 'Six children and an elderly man died in a strike on a Saada home, which the Houthis attribute to Saudi forces.'
+  assert.ok(ok.length >= DESC_THIN)
+  assert.equal(articleDescription({ seoDescription: ok, excerpt: 'Six children and an elderly man died in a strike on a Saada home, which the Houthis attribute to Saudi forces. Two more were killed in a separate attack on a Hodeida factory.' }), ok)
 })
 
 test('articleDescription: complete descriptions and hand-written articles are unchanged', () => {
