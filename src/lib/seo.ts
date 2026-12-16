@@ -330,26 +330,57 @@ export function pageAlternates(canonical: string) {
 
 // ─── JSON-LD ────────────────────────────────────────────────────────────────
 
+// Office and phone exactly as the Contact, Grievance and Privacy pages print them (seoEntity.test.ts compares them),
+// so the structured data, the page and any directory listing say the same thing.
+export const PUBLISHER_ADDRESS = {
+  streetAddress: 'C-43, Regal Building, Connaught Place',
+  addressLocality: 'New Delhi',
+  postalCode: '110001',
+  addressCountry: 'IN',
+}
+export const PUBLISHER_PHONE = '+91 74177 94904'
+
+// What the site reports on: its sections (SECTION_TOPICS above), written as topics for entity data.
+export const PUBLISHER_KNOWS_ABOUT = [
+  'India news', 'World news', 'Politics', 'Business', 'Entertainment', 'Sports', 'Technology', 'Governance', 'Haryana news',
+]
+
 export function organizationJsonLd() {
   return {
     '@context': 'https://schema.org',
     '@type': 'NewsMediaOrganization',
     '@id': `${siteUrl}/#organization`,
     name: SITE_NAME,
+    // Readers and AI answer engines write the name both ways ("NewsEdition", "News Edition", the domain).
+    alternateName: ['News Edition', new URL(siteUrl).hostname],
     url: siteUrl,
     logo: { '@type': 'ImageObject', url: LOGO.url, width: LOGO.width, height: LOGO.height },
     foundingDate: '2024',
-    founder: { '@type': 'Person', name: 'Amit Gautam' },
+    // The About page names Amit Gautam as founder and Editor-in-Chief. The @id is anchored on the About page.
+    founder: {
+      '@type': 'Person',
+      '@id': `${siteUrl}/about#founder`,
+      name: EDITOR_IN_CHIEF,
+      jobTitle: 'Founder and Editor-in-Chief',
+      url: `${siteUrl}/about`,
+    },
     sameAs: SAME_AS,
     publishingPrinciples: `${siteUrl}/editorial-policy`,
     ethicsPolicy: `${siteUrl}/editorial-policy`,
     correctionsPolicy: `${siteUrl}/corrections`,
     // Entity facts for AI answer engines and Google: who the publisher is, where it reports and how to reach it.
-    areaServed: { '@type': 'Country', name: 'India' },
+    address: { '@type': 'PostalAddress', ...PUBLISHER_ADDRESS },
+    areaServed: [
+      { '@type': 'Country', name: 'India' },
+      { '@type': 'AdministrativeArea', name: 'Haryana', containedInPlace: { '@type': 'Country', name: 'India' } },
+    ],
+    knowsLanguage: SITE_LANGUAGE,
+    knowsAbout: PUBLISHER_KNOWS_ABOUT,
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'editorial',
       url: `${siteUrl}/contact`,
+      telephone: PUBLISHER_PHONE,
       areaServed: 'IN',
       availableLanguage: 'English',
     },
