@@ -433,10 +433,33 @@ export interface ArticleLdInput {
   publishedAt?: Date | null
   updatedAt?: Date | null
   tags?: string[] | null
-  category?: { name: string } | null
+  category?: { name: string; slug?: string | null } | null
   author?: { id: string; name: string } | null
   wordCount?: number
   citations?: { url: string; name: string }[]
+}
+
+// Parts of an article page that read well aloud (voice assistants, AI answer engines): the headline and the
+// summary under it. The article page marks both with this attribute; a CSS-module class name cannot be used
+// because its name is generated at build time.
+export const SPEAKABLE_ATTR = 'data-speakable'
+export const SPEAKABLE_SELECTORS = [`h1[${SPEAKABLE_ATTR}]`, `p[${SPEAKABLE_ATTR}]`]
+
+// Category slug -> the place its stories are about. Only sections that are about one place are listed
+// (CLAUDE.md: "Haryana News" is local Haryana news); national sections have none.
+const SECTION_PLACES: Record<string, { name: string; type: 'AdministrativeArea' }> = {
+  'haryana-news': { name: 'Haryana', type: 'AdministrativeArea' },
+}
+
+/** `contentLocation` of an article of a place-specific section (Haryana News), else nothing. */
+export function contentLocationFor(categorySlug: string | null | undefined) {
+  const place = categorySlug ? SECTION_PLACES[categorySlug] : undefined
+  if (!place) return null
+  return {
+    '@type': place.type,
+    name: place.name,
+    containedInPlace: { '@type': 'Country', name: 'India' },
+  }
 }
 
 export function newsArticleJsonLd(a: ArticleLdInput) {
@@ -470,6 +493,8 @@ export function newsArticleJsonLd(a: ArticleLdInput) {
     url,
     keywords: a.tags?.join(', '),
     articleSection: a.category?.name,
+    speakable: { '@type': 'SpeakableSpecification', cssSelector: SPEAKABLE_SELECTORS },
+    ...(contentLocationFor(a.category?.slug) ? { contentLocation: contentLocationFor(a.category?.slug) } : {}),
     ...(a.wordCount ? { wordCount: a.wordCount } : {}),
     ...(a.citations?.length
       ? { citation: a.citations.map((c) => ({ '@type': 'CreativeWork', name: c.name, url: c.url })) }
