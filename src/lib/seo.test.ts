@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   SITE_LANGUAGE, SITE_LOCALE, newsArticleJsonLd, organizationJsonLd, sourceCitations, wordCountOf,
-  SPEAKABLE_ATTR, SPEAKABLE_SELECTORS, contentLocationFor,
+  SPEAKABLE_ATTR, SPEAKABLE_SELECTORS, contentLocationFor, EDITOR_IN_CHIEF,
   articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, articleDescription, wholeSentences, DESC_MAX, DESC_SOFT_MAX, DESC_THIN,
 } from './seo'
 import { pageParam, pagedUrl, authorDescription } from './seo'
@@ -108,7 +108,30 @@ test('Organization JSON-LD: policies and contact point point at real pages', () 
   assert.equal(org.ethicsPolicy, 'https://newsedition.in/editorial-policy')
   assert.equal(org.correctionsPolicy, 'https://newsedition.in/corrections')
   assert.equal(org.contactPoint.url, 'https://newsedition.in/contact')
-  assert.equal(org.areaServed.name, 'India')
+  assert.deepEqual(org.areaServed.map((a) => a.name), ['India', 'Haryana'])
+})
+
+// 16 Dec 2026 (weekly SEO suite): entity data for Google and AI answer engines. Every fact is on a public page.
+test('Organization JSON-LD: founder, names, office, languages and topics are the ones the site states', () => {
+  const org = organizationJsonLd()
+  assert.deepEqual(org.alternateName, ['News Edition', 'newsedition.in'])
+  assert.equal(org.founder['@id'], 'https://newsedition.in/about#founder')
+  assert.equal(org.founder.name, 'Amit Gautam')
+  assert.equal(org.founder.jobTitle, 'Founder and Editor-in-Chief')
+  assert.equal(org.knowsLanguage, 'en-IN')
+  assert.ok(org.knowsAbout.includes('Haryana news') && org.knowsAbout.includes('Sports') && org.knowsAbout.includes('Technology'))
+  assert.equal(org.address['@type'], 'PostalAddress')
+  assert.equal(org.address.addressLocality, 'New Delhi')
+  assert.equal(org.address.postalCode, '110001')
+  assert.equal(org.contactPoint.telephone, '+91 74177 94904')
+  // The structured office and phone must be the ones the Contact page prints.
+  const contact = readFileSync(join(process.cwd(), 'src/app/(public)/contact/page.tsx'), 'utf8')
+  assert.match(contact, /C-43, Regal Building/)
+  assert.match(contact, /Connaught Place/)
+  assert.match(contact, /110001/)
+  assert.match(contact, /\+91 74177 94904/)
+  // The founder is the Editor-in-Chief the About page names, and the site names no one else as owner in JSON-LD.
+  assert.equal(org.founder.name, EDITOR_IN_CHIEF)
 })
 
 // Live cases of 24 Nov 2026: the pipeline trims SEO titles to 60 characters at a word, leaving titles that end mid-phrase.
