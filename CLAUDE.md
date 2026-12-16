@@ -112,6 +112,9 @@ ADSENSE_SLOT_SIDEBAR=
 # WhatsApp follow box (optional; a button whose value is empty or malformed is not shown)
 WHATSAPP_CHANNEL_URL=       # WhatsApp Channel invite link, https://whatsapp.com/channel/<code>
 WHATSAPP_NUMBER=            # business number for chat alerts, e.g. +91 98765 43210 (opens wa.me with "START news alerts" typed)
+WHATSAPP_WEBHOOK_VERIFY_TOKEN= # Dualhook / Meta webhook verify token for /api/whatsapp/webhook (min 16 chars; openssl rand -hex 24)
+WHATSAPP_WABA_ID=           # WhatsApp Business Account ID of the Dualhook connection (empty = accept any WABA and log its ID)
+WHATSAPP_PHONE_NUMBER_ID=   # phone_number_id of the number (comma list allowed; empty = accept and log)
 
 # Public
 NEXT_PUBLIC_SITE_URL=https://yourdomain.com
@@ -322,6 +325,8 @@ Nothing ad-related is live until the owner sets `ADSENSE_PUBLISHER_ID` in Vercel
 ## WhatsApp (follow box, 14 Dec 2026)
 
 `WhatsAppFollow` (`components/news/WhatsAppFollow.tsx`, on the home page and under every article, above the newsletter box) and a WhatsApp icon in the footer. Values from `WHATSAPP_CHANNEL_URL` and `WHATSAPP_NUMBER`, validated in `lib/whatsapp.ts` (tests: `lib/whatsapp.test.ts`); with neither set nothing is shown. Owner plan: the free **WhatsApp Channel** is the main daily broadcast; the number runs the WhatsApp Business app with **Coexistence** (same number on the app and the Cloud API through a provider's Embedded Signup). The chat button only opens `wa.me/<number>?text=START news alerts`: the reader sends it, which is the opt-in; STOP ends it. The site never sends WhatsApp messages and stores no numbers. Marketing templates cost about Rs 0.86 each in India (Meta rate, 2026) plus the provider's markup, so a daily template to every subscriber costs more than the ad revenue it brings; prefer the Channel.
+
+**Webhook (Coexistence through Dualhook, 16 Dec 2026):** the number +91 74177 94904 is connected to the Cloud API through Dualhook (Embedded Signup, Coexistence: the Business app keeps working). Dualhook's Webhook Override makes Meta send message webhooks straight to `https://newsedition.in/api/whatsapp/webhook` (`src/app/api/whatsapp/webhook/route.ts`, pure checks in `lib/whatsappWebhook.ts` + tests). GET answers Meta's handshake with `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (the same token is entered in Dualhook when the connection is created). POST: the signature cannot be checked (it is signed by Dualhook's Meta app), so the payload shape and the IDs are checked; until `WHATSAPP_WABA_ID` and `WHATSAPP_PHONE_NUMBER_ID` are set every well-formed payload is accepted and the IDs are written to the runtime log (`WhatsApp webhook ... (IDs not set yet: ...)`), after that other accounts get 401. Every accepted payload gets 200 at once. Nothing is stored: no numbers, no text (the one-time Coexistence history sync is acknowledged and dropped); the log line holds field names, message types and ids only. No auto-reply yet (START/STOP handling would be the next step, sent through Dualhook's runtime API with a `dh_live_` key).
 
 ## Admin Panel
 
