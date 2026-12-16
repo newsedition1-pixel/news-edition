@@ -26,6 +26,19 @@ function imageType(url: string): string {
   return 'image/jpeg'
 }
 
+// Response headers of /feed.xml. Like /llms.txt (PR #68) the route is rendered per request and the CDN keeps a copy for
+// 5 minutes: with ISR (`revalidate = 300`) the first reader after a quiet stretch got the old build, and a feed built
+// while the database failed (empty channel) could be cached for the whole window and shown to every reader and
+// aggregator. The failure response is never cached and says "try again" (503 + Retry-After) instead of "no news".
+export const FEED_CACHE_SECONDS = 300
+export const FEED_RETRY_SECONDS = 120
+export function feedHeaders(fromDatabase: boolean): Record<string, string> {
+  const base = { 'Content-Type': 'application/rss+xml; charset=utf-8' }
+  return fromDatabase
+    ? { ...base, 'Cache-Control': `public, s-maxage=${FEED_CACHE_SECONDS}` }
+    : { ...base, 'Cache-Control': 'no-store', 'Retry-After': String(FEED_RETRY_SECONDS) }
+}
+
 export function buildRss(items: RssItem[], now: Date = new Date()): string {
   const body = items
     .map((a) => {
