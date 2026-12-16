@@ -11,6 +11,15 @@ test('system prompt states the minimum, the fact rule and the voice rules', () =
   assert.match(p, /imageSubjects/)
 })
 
+// AEO (weekly SEO suite, 16 Dec 2026): answer engines lift a question heading followed by a direct answer.
+test('system prompt asks for one question-shaped subheading with the direct answer first, and keeps the Analysis heading', () => {
+  const p = buildSystemPrompt(800, 6, 600)
+  assert.match(p, /Phrase one subheading \(not the Analysis one\) as the plain question a reader would ask/)
+  assert.match(p, /open the paragraph under it with the direct answer in its first sentence/)
+  assert.match(p, /one <h2> whose text starts with "Analysis"/)
+  assert.match(p, /Never use "Introduction", "Overview", "Background" or "Conclusion"/)
+})
+
 test('length target never goes below the minimum', () => {
   assert.match(buildSystemPrompt(100, 0, 600), /the target is 600/)
   assert.match(buildSystemPrompt(100, 0, 600), /"faqs": an empty array/)
