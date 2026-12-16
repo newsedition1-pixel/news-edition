@@ -1,13 +1,12 @@
 import { db } from '@/lib/db'
 import { articles, categories, users } from '@/lib/db/schema'
 import { desc, eq } from 'drizzle-orm'
-import { buildRss, type RssItem } from '@/lib/rss'
+import { buildRss, feedHeaders, type RssItem } from '@/lib/rss'
 import { clip, cleanName, htmlToText } from '@/lib/seo'
 
 // RSS feed of the 50 newest published articles (summary only, links back to the site).
-export const revalidate = 300
-
-const HEADERS = { 'Content-Type': 'application/rss+xml; charset=utf-8' }
+// Rendered per request, cached by the CDN for 5 minutes (feedHeaders); see lib/rss.ts for why not ISR.
+export const dynamic = 'force-dynamic'
 
 export async function GET() {
   try {
@@ -42,9 +41,9 @@ export async function GET() {
         imageUrl: r.coverImage,
       }))
 
-    return new Response(buildRss(items), { headers: HEADERS })
+    return new Response(buildRss(items), { headers: feedHeaders(true) })
   } catch (error) {
     console.error('RSS feed error:', error)
-    return new Response(buildRss([]), { headers: HEADERS })
+    return new Response(buildRss([]), { status: 503, headers: feedHeaders(false) })
   }
 }
