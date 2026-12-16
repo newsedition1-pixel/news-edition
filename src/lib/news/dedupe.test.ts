@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { distinctiveTokens, findSameStory } from './dedupe'
+import { distinctiveTokens, findSameStory, stemSimilarity, wordStem } from './dedupe'
 
 const nvidia = {
   title: 'Jensen Huang returns to Taiwan as Nvidia expands supplier base',
@@ -31,4 +31,22 @@ test('generic words do not count', () => {
   assert.ok(distinctiveTokens('Nvidia Jensen Huang').includes('huang'))
   assert.equal(findSameStory({ titles: [] }, [nvidia]), null)
   assert.equal(findSameStory({ titles: ['Anything'] }, []), null)
+})
+
+test('word forms count as the same word (16 Dec 2026)', () => {
+  assert.equal(wordStem('flights'), wordStem('flight'))
+  assert.equal(wordStem('cancelled'), 'cancel')
+  assert.equal(wordStem('cancellations'), 'cancel')
+  assert.equal(wordStem('cancels'), 'cancel')
+  assert.equal(wordStem('cities'), 'city')
+  assert.equal(wordStem('2026'), '2026')
+  assert.equal(wordStem('union'), 'union')
+  assert.ok(stemSimilarity('IndiGo cancels flights after outage', 'IndiGo outage: flight cancelled') >= 0.45)
+})
+
+test('a publisher headline that only changes word forms is caught', () => {
+  const own = { title: 'IndiGo outage triggers mass flight cancellations and chaos at airports', excerpt: 'A major IndiGo outage caused 281 flight cancellations and left passengers stranded at key airports.', tags: ['IndiGo'] }
+  assert.ok(findSameStory({ titles: ['IndiGo outage: flights cancelled, passengers stranded at airports'] }, [own]))
+  // A different airline story is still not blocked.
+  assert.equal(findSameStory({ titles: ['Air India orders 100 more Airbus jets'] }, [own]), null)
 })

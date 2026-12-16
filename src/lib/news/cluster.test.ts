@@ -75,3 +75,13 @@ test('filterByHint requires every hint word', () => {
   assert.equal(filterByHint(stories, 'haryana rbi').length, 0)
   assert.equal(filterByHint(stories, '').length, 2)
 })
+
+test('live blogs with a "LIVE:" label are not rewritten (15 Dec 2026)', () => {
+  assert.equal(isRewriteWorthy({ title: "Bengal mine explosion LIVE: Workers' union claims it warned of 'grave danger' days before" }), false)
+  assert.equal(isRewriteWorthy({ title: 'IPL Auction 2027 LIVE: Ben Stokes goes to KKR for 14 cr; Nathan Smith sold to CSK' }), false)
+  assert.equal(isRewriteWorthy({ title: 'Watch: Rescue teams pull workers out of the flooded mine shaft' }), false)
+  assert.equal(isRewriteWorthy({ title: 'Delhi weather today: cold wave tightens grip on the capital LIVE' }), false)
+  // "live" as an ordinary word is fine.
+  assert.equal(isRewriteWorthy({ title: 'Families who live near the Palar river welcome the tannery closures' }), true)
+  assert.equal(isRewriteWorthy({ title: 'Live-in partner arrested in Gurugram murder case, police say' }), true)
+})

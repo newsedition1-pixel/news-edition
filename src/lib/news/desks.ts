@@ -71,9 +71,15 @@ const RULES: Record<string, RegExp[]> = {
   ],
   business: [
     /\b(sensex|nifty|stock|stocks|shares|share price|market|markets|rbi|reserve bank|gdp|inflation|rupee|economy|economic|earnings|profit|revenue|ipo|sebi|tax|gst|bank|banks|banking|loan|startup|startups|trade|tariff|tariffs|exports|imports|crude|oil prices|gold|silver|investors|investment|mutual fund|company|companies|merger|acquisition|fiscal|budget|insurance|brokerage|bond|bonds|auto sales)\b/i,
+    // Daily price roundups (16 Dec 2026): a gold-price story whose summary lists five cities was filed under State.
+    /\b(gold price|gold prices|gold rate|gold rates|silver price|silver prices|petrol price|petrol prices|diesel price|diesel prices|fuel price|fuel prices)\b/i,
   ],
   world: [
     /\b(u\.s\.|usa|united states|china|chinese|russia|russian|ukraine|gaza|israel|iran|iraq|syria|pakistan|bangladesh|sri lanka|nepal|afghanistan|taiwan|japan|south korea|north korea|europe|european|eu|nato|united nations|uk|britain|british|france|germany|canada|australia|trump|putin|xi jinping|zelensky|netanyahu|white house|kremlin|beijing|washington|london|brussels|middle east|africa|latin america|international|global|vietnam|hanoi|indonesia|jakarta|malaysia|singapore|thailand|philippines|myanmar|cambodia|turkey|türkiye|turkiye|ankara|istanbul|antalya|egypt|saudi|saudi arabia|uae|dubai|abu dhabi|qatar|kuwait|oman|yemen|lebanon|jordan|brazil|mexico|argentina|chile|colombia|peru|venezuela|cuba|nigeria|kenya|ethiopia|sudan|south africa|italy|spain|portugal|poland|sweden|norway|denmark|finland|switzerland|netherlands|belgium|austria|greece|ireland|new zealand|tokyo|seoul|paris|berlin|rome|madrid|moscow|kyiv|kiev|tehran|islamabad|lahore|karachi|dhaka|kathmandu|colombo|kabul|cop\d+|g7|g20|brics|imf|world bank|nato|asean|michigan|california|texas|new york|florida|chicago|los angeles|toronto|sydney|melbourne)\b/i,
+    // 16 Dec 2026 (repeated/misfiled stories check): demonyms, plurals and places the first list misses. Without them a
+    // Serbian factory blast and the death of "the longest-lived Briton" had no keyword hit and fell to India, and a New
+    // South Wales court case went to Governance on the word "court".
+    /\b(americans?|canadians?|mexicans?|brazilians?|argentines?|britons?|scottish|welsh|irish|germans?|french|italians?|spaniards?|spanish|portuguese|dutch|belgians?|swiss|austrians?|swedes?|swedish|norwegians?|danish|finnish|polish|greeks?|russians|ukrainians?|belarusians?|serbs?|serbians?|croats?|croatians?|bosnians?|romanians?|bulgarians?|hungarians?|czechs?|slovaks?|turks|turkish|israelis?|palestinians?|iranians?|iraqis?|syrians?|lebanese|jordanians?|egyptians?|saudis|emiratis?|qataris?|yemenis?|afghans?|pakistanis?|bangladeshis?|nepalis?|nepalese|sri lankans?|maldivians?|bhutanese|burmese|thais?|vietnamese|indonesians?|malaysians?|singaporeans?|filipinos?|japanese|koreans?|taiwanese|australians?|new zealanders?|kiwis|africans?|nigerians?|kenyans?|ethiopians?|europeans|serbia|croatia|bosnia|kosovo|albania|montenegro|north macedonia|romania|bulgaria|hungary|czech republic|czechia|slovakia|slovenia|belarus|lithuania|latvia|estonia|moldova|armenia|azerbaijan|kazakhstan|uzbekistan|kyrgyzstan|tajikistan|turkmenistan|mongolia|iceland|luxembourg|cyprus|malta|morocco|algeria|tunisia|libya|ghana|senegal|uganda|tanzania|rwanda|congo|zimbabwe|zambia|somalia|cameroon|angola|mozambique|namibia|botswana|ecuador|bolivia|paraguay|uruguay|haiti|jamaica|guatemala|honduras|panama|fiji|papua new guinea|laos|brunei|maldives|bhutan|palestine|west bank|hamas|hezbollah|houthis?|taliban|england|scotland|wales|northern ireland|belgrade|warsaw|prague|budapest|vienna|athens|lisbon|dublin|amsterdam|stockholm|oslo|copenhagen|helsinki|geneva|zurich|cairo|riyadh|doha|jerusalem|tel aviv|beirut|damascus|baghdad|manila|bangkok|kuala lumpur|hong kong|shanghai|taipei|osaka|miami|boston|seattle|san francisco|las vegas|atlanta|vancouver|montreal|ottawa|auckland|wellington|perth|brisbane|new south wales|nsw|queensland|nairobi|lagos|johannesburg|cape town|caribbean|scandinavia|balkans)\b/i,
   ],
   politics: [
     /\b(bjp|congress|aap|tmc|shiv sena|ncp|rjd|jdu|sp|bsp|dmk|aiadmk|opposition|election|elections|poll|polls|campaign|lok sabha|rajya sabha|parliament|mp|mps|mla|mlas|minister|ministers|cabinet|prime minister|modi|rahul gandhi|kejriwal|amit shah|party|parties|coalition|manifesto|rally|vote|voters|voting|bypoll|seat sharing|speaker|resignation|ally|allies)\b/i,
@@ -128,21 +134,39 @@ const INDIA_RX = new RegExp(
 )
 const DOMESTIC_DESKS = new Set(['india', 'governance', 'politics', 'state'])
 
-/** Every category with a keyword hit, best first (headline hits count double); ties go by `PRIORITY`. */
-export function categoryScores(story: StoryText): { slug: string; score: number }[] {
+/**
+ * Headline keywords count double. Since 16 Dec 2026 each category counts distinct keywords, at most
+ * `TITLE_CAP` in the headline and `SUMMARY_CAP` in the summary, so a summary that lists five cities ("Gold prices
+ * steady in Mumbai, Chennai, Kolkata ...") cannot outweigh what the headline is about.
+ */
+export const TITLE_CAP = 3
+export const SUMMARY_CAP = 2
+
+/**
+ * Desks that need more than one summary word (16 Dec 2026): "children can safely join outdoor sports" filed an
+ * asthma and air-pollution story under Sports. A headline hit, or two different summary keywords, are needed.
+ */
+const SPECIALIST_DESKS = new Set(['sports', 'technology', 'entertainment'])
+
+function distinctHits(text: string, rxs: RegExp[]): number {
+  const seen = new Set<string>()
+  for (const rx of rxs) for (const m of text.matchAll(new RegExp(rx.source, 'gi'))) seen.add(m[0].toLowerCase())
+  return seen.size
+}
+
+/** Every category with a keyword hit, best first; ties go by `PRIORITY`. `titleScore` is the headline's part. */
+export function categoryScores(story: StoryText): { slug: string; score: number; titleScore: number }[] {
   const title = story.title ?? ''
   const summary = story.summary ?? ''
   return PRIORITY.map((slug, order) => {
-    let score = 0
-    for (const rx of RULES[slug] ?? []) {
-      const g = new RegExp(rx.source, 'gi')
-      score += (title.match(g)?.length ?? 0) * 2 + (summary.match(g)?.length ?? 0)
-    }
-    return { slug, score, order }
+    const rxs = RULES[slug] ?? []
+    const titleScore = Math.min(distinctHits(title, rxs), TITLE_CAP) * 2
+    const score = titleScore + Math.min(distinctHits(summary, rxs), SUMMARY_CAP)
+    return { slug, score, titleScore, order }
   })
-    .filter((x) => x.score > 0)
+    .filter((x) => x.score > 0 && (x.titleScore > 0 || x.score >= 2 || !SPECIALIST_DESKS.has(x.slug)))
     .sort((a, b) => b.score - a.score || a.order - b.order)
-    .map(({ slug, score }) => ({ slug, score }))
+    .map(({ slug, score, titleScore }) => ({ slug, score, titleScore }))
 }
 
 /** Categories that keep their own desk even when only BBC / Al Jazeera carry the story. */
@@ -160,10 +184,15 @@ export function classifyStory(story: StoryText): string {
   // A foreign-only story that merely mentions "market" or "minister" is still a world story, but a foreign
   // football or AI story is still a sports or technology story.
   if (foreignOnly && !FOREIGN_KEEPS_OWN_DESK.has(best)) return 'world'
-  if (DOMESTIC_DESKS.has(best)) {
-    const text = `${story.title ?? ''} ${story.summary ?? ''}`
-    const worldHit = RULES.world.some((rx) => rx.test(text))
-    if (worldHit && !INDIA_RX.test(text)) return 'world'
+  const text = `${story.title ?? ''} ${story.summary ?? ''}`
+  const foreign = RULES.world.some((rx) => rx.test(text)) && !INDIA_RX.test(text)
+  if (DOMESTIC_DESKS.has(best) && foreign) return 'world'
+  // 16 Dec 2026: "Belgium's Prime Minister resigns after budget stalemate" tied Business and World on "budget" and went
+  // to Business. A foreign story with no Indian link whose World score is as high as its Business score is world news.
+  if (best === 'business' && foreign) {
+    const scores = categoryScores(story)
+    const of = (slug: string) => scores.find((x) => x.slug === slug)?.score ?? 0
+    if (of('world') >= of('business')) return 'world'
   }
   return best
 }
@@ -171,13 +200,50 @@ export function classifyStory(story: StoryText): string {
 /**
  * Other categories a story also fits (a keyword hit, but not the best one), best first. Used only to
  * fill a category that has had no article for a day: the story is then published there instead.
+ * Since 16 Dec 2026 the other category must be named in the headline: a summary word alone ("children can join
+ * outdoor sports") put an asthma story under Sports.
  */
 export function alternativeCategories(story: StoryText, limit = 2): string[] {
   const chosen = classifyStory(story)
   return categoryScores(story)
+    .filter((x) => x.slug !== chosen && x.titleScore > 0)
     .map((x) => x.slug)
-    .filter((slug) => slug !== chosen)
     .slice(0, limit)
+}
+
+/** How much plain article text the final category check reads after the headline and excerpt. */
+export const REFILE_TEXT_CHARS = 1500
+/** The written article's own category must beat the planned one by this many points before it is moved... */
+export const REFILE_MARGIN = 2
+/** ...and the planned category may score at most this much on the written text (it is barely mentioned). */
+export const REFILE_PLANNED_MAX = 1
+
+/**
+ * The final category check on the WRITTEN article (16 Dec 2026). The schedule picks a category from the publishers'
+ * headline and feed summary, which can be thin ("Barcelona team bus attacked by Zaragoza fans" has no keyword at all).
+ * The finished article says much more. Returns the category to move it to, or null to keep the planned one:
+ * - World, when the planned desk is a home desk (India, Business, Governance, Politics, State) and the written text
+ *   names a foreign place and nothing Indian (the same rule `classifyStory` uses);
+ * - any other schedulable category only when the written text barely mentions the planned one (score <= 1) and the
+ *   other wins by `REFILE_MARGIN`, so a story that fits two desks (an RBI AI rule: Technology or Business) stays put.
+ */
+export function refileCategory(
+  written: { title: string; excerpt?: string | null; text?: string | null },
+  plannedSlug: string,
+  allowedSlugs: string[],
+): string | null {
+  const story: StoryText = { title: written.title, summary: `${written.excerpt ?? ''} ${(written.text ?? '').slice(0, REFILE_TEXT_CHARS)}` }
+  const chosen = classifyStory(story)
+  if (chosen === plannedSlug || !allowedSlugs.includes(chosen)) return null
+  const text = `${story.title} ${story.summary}`
+  if (chosen === 'world') {
+    const homeDesk = DOMESTIC_DESKS.has(plannedSlug) || plannedSlug === 'business'
+    const foreign = RULES.world.some((rx) => rx.test(text)) && !INDIA_RX.test(text)
+    return homeDesk && foreign ? chosen : null
+  }
+  const scores = categoryScores(story)
+  const of = (slug: string) => scores.find((x) => x.slug === slug)?.score ?? 0
+  return of(plannedSlug) <= REFILE_PLANNED_MAX && of(chosen) >= of(plannedSlug) + REFILE_MARGIN ? chosen : null
 }
 
 /**

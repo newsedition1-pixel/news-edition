@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { alternativeCategories, categoryScores, classifyStory, deskForSlug, lastActivity, normalizeName, pickAuthorId, rotationOrder, DESKS, SCHEDULE_SLUGS } from './desks'
+import { alternativeCategories, categoryScores, classifyStory, deskForSlug, lastActivity, normalizeName, pickAuthorId, refileCategory, rotationOrder, DESKS, SCHEDULE_SLUGS } from './desks'
 
 test('every scheduled category has exactly one desk', () => {
   for (const slug of SCHEDULE_SLUGS) assert.ok(deskForSlug(slug), slug)
@@ -123,8 +123,12 @@ test('categoryScores ranks every category with a keyword hit, best first', () =>
 
 test('alternativeCategories lists the other fitting categories, never the chosen one', () => {
   assert.equal(classifyStory(HARYANA_STORY), 'haryana-news')
-  assert.deepEqual(alternativeCategories(HARYANA_STORY), ['state', 'governance'])
-  assert.deepEqual(alternativeCategories(HARYANA_STORY, 1), ['state'])
+  // Since 16 Dec 2026 only categories named in the headline are offered: here State and Governance are only in the summary.
+  assert.deepEqual(alternativeCategories(HARYANA_STORY), [])
+  const headline = { title: 'Gurugram waterlogging: Haryana high court orders report, MLA blames officials', summary: '' }
+  assert.equal(classifyStory(headline), 'haryana-news')
+  assert.deepEqual(alternativeCategories(headline), ['governance', 'politics'])
+  assert.deepEqual(alternativeCategories(headline, 1), ['governance'])
   assert.deepEqual(alternativeCategories({ title: 'Quiet morning' }), [])
 })
 
@@ -137,4 +141,56 @@ test('foreign stories carried by Indian publishers go to World, not India or Gov
   assert.equal(classifyStory({ title: 'Delhi High Court stays ministry notification on Dubai flight fares', publisherKeys: ['the-hindu'] }), 'governance')
   // Specific desks are unchanged.
   assert.equal(classifyStory({ title: 'Nvidia opens new chip design centre in Taiwan' }), 'technology')
+})
+
+// Stories the site filed in the wrong section between 12 and 16 Dec 2026 (headline and excerpt as published).
+test('foreign stories without a keyword we knew go to World (16 Dec 2026)', () => {
+  assert.equal(classifyStory({ title: "Ethel Caterham, world's oldest person and COVID survivor, dies aged 117", summary: 'Ethel Caterham died peacefully in Surrey at age 117, making her the longest-lived Briton on record.', publisherKeys: ['ndtv'] }), 'world')
+  assert.equal(classifyStory({ title: 'Serbian explosives factory blast leaves 300 injured, triggers Baric evacuation', summary: 'Explosions at a factory near Belgrade injured 300 people.', publisherKeys: ['the-hindu'] }), 'world')
+  assert.equal(classifyStory({ title: "Court grants late Australian man's full A$315,000 estate to former partner", summary: 'A NSW court overruled intestacy law.', publisherKeys: ['indian-express'] }), 'world')
+  assert.equal(classifyStory({ title: "Belgium's Prime Minister Bart De Wever resigns after budget stalemate", summary: "Bart De Wever resigned as Belgium's Prime Minister after failed budget talks.", publisherKeys: ['hindustan-times'] }), 'world')
+  assert.equal(classifyStory({ title: 'Sri Lankan President Dissanayake meets Chinese delegation in Colombo' }), 'world')
+  // An Indian link still keeps a story at home, and a foreign market story with Indian money stays in Business.
+  assert.notEqual(classifyStory({ title: 'Serbian firm signs ₹500 crore deal with Indian Railways' }), 'world')
+  assert.equal(classifyStory({ title: 'Sensex falls as Belgian bank stocks drag European markets', summary: 'Indian investors sold shares.' }), 'business')
+})
+
+test('a list of cities in the summary does not outweigh the headline (gold prices, 13 Dec 2026)', () => {
+  const story = { title: 'Gold prices steady across major cities on December 13', summary: 'Gold rates held in Mumbai, Delhi, Chennai, Kolkata, Bengaluru and Hyderabad.' }
+  assert.equal(classifyStory(story), 'business')
+})
+
+test('one summary word does not put a story under Sports, Technology or Entertainment (asthma story, 14 Dec 2026)', () => {
+  const story = { title: 'Asthma and outdoor play: How children can stay active despite air pollution', summary: 'Most children can safely join outdoor sports if parents check air quality.' }
+  assert.notEqual(classifyStory(story), 'sports')
+  assert.deepEqual(alternativeCategories(story).includes('sports'), false)
+  // A real sports story still is one.
+  assert.equal(classifyStory({ title: 'Mandhana hits century as India women level the ODI series', summary: 'The opener reached 100.' }), 'sports')
+})
+
+test('the written article can move a story to the desk it belongs to', () => {
+  const allowed = SCHEDULE_SLUGS
+  // The feed headline had no keyword at all; the written article is about football.
+  assert.equal(
+    refileCategory(
+      { title: 'Barcelona team bus attacked by Zaragoza fans before La Liga match', excerpt: 'The football club said no player was hurt.', text: 'Barcelona players were on the team bus when Zaragoza fans threw stones before the La Liga match. The striker and the goalkeeper were unhurt.' },
+      'india',
+      allowed,
+    ),
+    'sports',
+  )
+  // A world story planned for India moves to World.
+  assert.equal(refileCategory({ title: "World's oldest person dies aged 117", excerpt: 'She died in Surrey, England, the longest-lived Briton on record.' }, 'india', allowed), 'world')
+  // A story that fits its planned desk stays.
+  assert.equal(refileCategory({ title: 'Sensex jumps 400 points as RBI holds rates', excerpt: 'Banks and IT stocks led the gains.' }, 'business', allowed), null)
+  // A small lead is not enough to move it.
+  assert.equal(refileCategory({ title: 'Court backs customs demand from carmaker', excerpt: 'The high court upheld the tax claim against the company.' }, 'governance', allowed), null)
+  // A story that fits two desks stays where it was planned.
+  assert.equal(refileCategory({ title: "RBI's AI guidance for banks is voluntary, leaving customer safeguards uncertain", excerpt: "RBI's new AI guidance for financial institutions is advisory, not binding, as AI use expands." }, 'technology', allowed), null)
+  // A sports story against a foreign team is not moved to World.
+  assert.equal(refileCategory({ title: 'IND-W vs SA-W Test: South Africa resist as Indian bowlers struggle on Day 3', excerpt: 'South Africa ended Day 3 at 159/2, just 22 runs behind India.' }, 'sports', allowed), null)
+  // The gold-price roundup planned for State goes to Business.
+  assert.equal(refileCategory({ title: 'Gold prices steady in major Indian cities on December 13', excerpt: 'Gold prices in India stayed unchanged across major cities, with 22-carat and 24-carat rates holding steady.' }, 'state', allowed), 'business')
+  // Never into a category the schedule cannot publish in.
+  assert.equal(refileCategory({ title: "World's oldest person dies aged 117", excerpt: 'She died in Surrey, England.' }, 'india', ['india', 'business']), null)
 })
