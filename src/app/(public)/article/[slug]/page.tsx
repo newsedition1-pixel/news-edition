@@ -225,8 +225,8 @@ export default async function ArticlePage({ params }: Props) {
             {article.isBreaking && <span className={styles.breaking}>Breaking</span>}
           </div>
 
-          <h1 className={styles.title}>{article.title}</h1>
-          {article.excerpt && <p className={styles.excerpt}>{article.excerpt}</p>}
+          <h1 className={styles.title} data-speakable>{article.title}</h1>
+          {article.excerpt && <p className={styles.excerpt} data-speakable>{article.excerpt}</p>}
 
           <div className={styles.byline}>
             {article.author && (

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   SITE_LANGUAGE, SITE_LOCALE, newsArticleJsonLd, organizationJsonLd, sourceCitations, wordCountOf,
+  SPEAKABLE_ATTR, SPEAKABLE_SELECTORS, contentLocationFor,
   articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, articleDescription, wholeSentences, DESC_MAX, DESC_SOFT_MAX, DESC_THIN,
 } from './seo'
 import { pageParam, pagedUrl, authorDescription } from './seo'
@@ -74,6 +75,32 @@ test('NewsArticle JSON-LD: no wordCount / citation keys when there is nothing to
   const ld = newsArticleJsonLd({ slug: 's', title: 'T' })
   assert.equal('wordCount' in ld, false)
   assert.equal('citation' in ld, false)
+})
+
+// 16 Dec 2026 (weekly SEO suite): voice assistants and AI answer engines read the parts of a page that are marked speakable.
+test('NewsArticle JSON-LD: speakable selectors name elements the article page really marks', () => {
+  const ld = newsArticleJsonLd({ slug: 's', title: 'T' })
+  assert.deepEqual(ld.speakable, { '@type': 'SpeakableSpecification', cssSelector: SPEAKABLE_SELECTORS })
+  assert.deepEqual(SPEAKABLE_SELECTORS, [`h1[${SPEAKABLE_ATTR}]`, `p[${SPEAKABLE_ATTR}]`])
+  const page = readFileSync(join(process.cwd(), 'src/app/(public)/article/[slug]/page.tsx'), 'utf8')
+  assert.match(page, new RegExp(`<h1 [^>]*${SPEAKABLE_ATTR}[ >]`))
+  assert.match(page, new RegExp(`<p className=\\{styles\\.excerpt\\} ${SPEAKABLE_ATTR}>`))
+})
+
+test('NewsArticle JSON-LD: Haryana News stories carry contentLocation Haryana, national sections none', () => {
+  const haryana = newsArticleJsonLd({ slug: 's', title: 'T', category: { name: 'Haryana News', slug: 'haryana-news' } })
+  assert.deepEqual(haryana.contentLocation, {
+    '@type': 'AdministrativeArea',
+    name: 'Haryana',
+    containedInPlace: { '@type': 'Country', name: 'India' },
+  })
+  for (const slug of ['india', 'world', 'sports', 'state', undefined, null]) {
+    const ld = newsArticleJsonLd({ slug: 's', title: 'T', category: { name: 'X', slug } })
+    assert.equal('contentLocation' in ld, false, String(slug))
+  }
+  assert.equal('contentLocation' in newsArticleJsonLd({ slug: 's', title: 'T' }), false)
+  assert.equal(contentLocationFor('haryana-news')?.name, 'Haryana')
+  assert.equal(contentLocationFor(''), null)
 })
 
 test('Organization JSON-LD: policies and contact point point at real pages', () => {
