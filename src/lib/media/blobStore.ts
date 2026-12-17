@@ -41,7 +41,7 @@ export function blobConnected(): boolean {
 
 async function readSource(src: string | Buffer): Promise<Buffer> {
   if (Buffer.isBuffer(src)) return src
-  const data = src.match(/^data:[^;,]+;base64,(.+)$/s)
+  const data = src.match(/^data:[^;,]+;base64,([\s\S]+)$/)
   if (data) return Buffer.from(data[1], 'base64')
   if (!/^https?:\/\//i.test(src)) throw new Error('Unsupported image source')
   const res = await fetch(src, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'NewsEditionBot/1.0 (+https://newsedition.in)' } })
