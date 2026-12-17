@@ -3,6 +3,7 @@ import { articles, categories, users } from '@/lib/db/schema'
 import { desc, eq } from 'drizzle-orm'
 import { buildRss, feedHeaders, type RssItem } from '@/lib/rss'
 import { clip, cleanName, htmlToText } from '@/lib/seo'
+import { mediaBase, shareImageUrl } from '@/lib/media/keys'
 
 // RSS feed of the 50 newest published articles (summary only, links back to the site).
 // Rendered per request, cached by the CDN for 5 minutes (feedHeaders); see lib/rss.ts for why not ISR.
@@ -38,7 +39,7 @@ export async function GET() {
         publishedAt: r.publishedAt as Date,
         categoryName: r.categoryName,
         authorName: r.authorName ? cleanName(r.authorName) : null,
-        imageUrl: r.coverImage,
+        imageUrl: shareImageUrl(r.coverImage, mediaBase()),
       }))
 
     return new Response(buildRss(items), { headers: feedHeaders(true) })

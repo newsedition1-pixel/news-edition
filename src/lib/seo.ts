@@ -4,6 +4,7 @@
 
 import { slugify } from './utils'
 import { isGenericAccountName, STAFF_BYLINE } from './authors'
+import { mediaBase, shareImageUrl } from './media/keys'
 
 export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in'
 export const SITE_NAME = 'NewsEdition'
@@ -503,7 +504,7 @@ export function newsArticleJsonLd(a: ArticleLdInput) {
     headline: clip(a.title, 110),
     description: clip(a.excerpt, 200),
     image: a.coverImage
-      ? [{ '@type': 'ImageObject', url: a.coverImage, caption: a.coverImageAlt || a.title }]
+      ? [{ '@type': 'ImageObject', url: shareImageUrl(a.coverImage, mediaBase()), caption: a.coverImageAlt || a.title }]
       : [],
     datePublished: published,
     // updatedAt only moves when the article is edited through the admin API.
