@@ -96,6 +96,22 @@ export function deathCount(text: string): number {
   return best
 }
 
+/**
+ * The magnitude of an earthquake a headline reports ("magnitude 7.2", "7.2-magnitude", "M7.2"), or 0. Added 18 Dec 2026, after a
+ * magnitude 7.2 quake in Hokkaido, Japan, scored 30 and 38 (no deaths reported yet) and was never alerted: a big quake is world news
+ * before any toll is known.
+ */
+export function quakeMagnitude(text: string): number {
+  if (!/\b(earthquake|quake|tremors?|temblor)\b/i.test(text)) return 0
+  let best = 0
+  const re = /\bmagnitude[\s-]*(?:of\s+)?(\d(?:\.\d)?)\b|\b(\d(?:\.\d)?)[\s-]*magnitude\b|\bM\s?(\d\.\d)\b/gi
+  for (const m of text.matchAll(re)) {
+    const n = Number(m[1] ?? m[2] ?? m[3])
+    if (Number.isFinite(n) && n > best && n < 10) best = n
+  }
+  return best
+}
+
 const DEATH_RE = /\b(killed|kills|dies|died|shot dead|found dead|feared dead|dead after|passes away|passed away|demise|death toll|assassinat\w+)\b/i
 const MASS_EVENT_RE =
   /\b(earthquake|quake|tsunami|cyclone|plane crash|air crash|aircraft crash|helicopter crash|train (?:crash|accident|collision)|derail\w*|stampede|(?<!counter-)(?<!counter )terror\w*|blasts?|explosions?|bombing|missile strike|air ?strikes?|drone strike|war|invasion|coup|martial law|hijack\w*|building collapse|bridge collapse|landslide|flash floods?|wildfire)\b/i
@@ -166,16 +182,22 @@ export function viralScore(input: ViralInput): ViralScore {
   else if (deaths >= 3) grave = 14
   else if (DEATH_RE.test(headlines)) grave = 8
   if (MASS_EVENT_RE.test(headlines)) grave = Math.max(grave, 14) + (grave >= 14 ? 6 : 0)
+  // A strong earthquake or a tsunami is grave news before any toll is known (Hokkaido, 18 Dec 2026).
+  const magnitude = quakeMagnitude(headlines)
+  const tsunami = /\btsunami\b/i.test(headlines)
+  const bigDisaster = magnitude >= 7 || tsunami
+  if (bigDisaster) grave = 26
+  else if (magnitude >= 6) grave = Math.max(grave, 20)
   grave = Math.min(grave, 26)
   if (grave) {
     score += grave
-    reasons.push(`${deaths ? `${deaths} dead` : 'grave event'} +${grave}`)
+    reasons.push(`${deaths ? `${deaths} dead` : magnitude ? `magnitude ${magnitude} quake` : tsunami ? 'tsunami' : 'grave event'} +${grave}`)
   }
 
   const india = INDIA_REACH_RE.test(text)
   const domestic = !india && INDIA_PLACE_RE.test(text)
   const home = HOME_REGION_RE.test(text)
-  const world = WORLD_REACH_RE.test(text)
+  const world = WORLD_REACH_RE.test(text) || bigDisaster
   if (india) {
     score += 14
     reasons.push('national Indian audience +14')

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ALERT_HOURLY_CAP_DEFAULT, alertHourlyCap, budgetAllows, deathCount, sensitiveReason, viralMinScore, viralScore, VIRAL_MIN_SCORE_DEFAULT,
+  ALERT_HOURLY_CAP_DEFAULT, alertHourlyCap, budgetAllows, deathCount, quakeMagnitude, sensitiveReason, viralMinScore, viralScore, VIRAL_MIN_SCORE_DEFAULT,
   VIRAL_TOP_SCORE,
 } from './xviral'
 
@@ -102,4 +102,24 @@ test('budget: before 5 PM IST a third of the day is kept for the evening, unless
   assert.equal(budgetAllows({ ...day, sentToday: 10, score: VIRAL_TOP_SCORE }).ok, true)
   // In the evening the reserve is open.
   assert.equal(budgetAllows({ ...day, sentToday: 10, istHour: 18 }).ok, true)
+})
+
+test('earthquake magnitude is read in its usual spellings', () => {
+  assert.equal(quakeMagnitude("Earthquake of magnitude 7.2 strikes Japan's Hokkaido"), 7.2)
+  assert.equal(quakeMagnitude('7.1-magnitude quake jolts Taiwan'), 7.1)
+  assert.equal(quakeMagnitude('M6.4 earthquake hits Nepal, tremors felt in Delhi'), 6.4)
+  assert.equal(quakeMagnitude('Magnitude 5 rating for the new phone'), 0)
+  assert.equal(quakeMagnitude('Quake hits Assam'), 0)
+})
+
+test('a magnitude 7 quake or a tsunami is big news before any toll is known (Hokkaido, 18 Dec 2026, scored 30 and 38 and was missed)', () => {
+  const hokkaido = "Earthquake of magnitude 7.2 strikes Japan's Hokkaido"
+  // As the logs saw it: two sources, about half an hour after the first report.
+  const s = viralScore({ titles: [hokkaido], publisherCount: 2, times: [ago(32), ago(20)], now: NOW })
+  assert.ok(s.score >= VIRAL_MIN_SCORE_DEFAULT, `${s.score} ${s.reasons.join(', ')}`)
+  assert.ok(s.reasons.some((r) => /magnitude 7.2 quake/.test(r)))
+  assert.ok(score('Tsunami warning issued after strong quake off Indonesia') >= VIRAL_MIN_SCORE_DEFAULT)
+  assert.ok(score('Magnitude 6.3 earthquake jolts Nepal, tremors felt in Bihar') >= VIRAL_MIN_SCORE_DEFAULT)
+  // A small quake far away still does not pass.
+  assert.ok(score('Magnitude 4.1 earthquake hits Chile') < VIRAL_MIN_SCORE_DEFAULT)
 })
