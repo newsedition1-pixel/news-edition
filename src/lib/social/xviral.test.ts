@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ALERT_HOURLY_CAP_DEFAULT, alertHourlyCap, budgetAllows, deathCount, quakeMagnitude, sensitiveReason, viralMinScore, viralScore, VIRAL_MIN_SCORE_DEFAULT,
+  ALERT_HOURLY_CAP_DEFAULT, isFocusCountry, alertHourlyCap, budgetAllows, deathCount, quakeMagnitude, sensitiveReason, viralMinScore, viralScore, VIRAL_MIN_SCORE_DEFAULT,
   VIRAL_TOP_SCORE,
 } from './xviral'
 
@@ -134,4 +134,18 @@ test('the bar is 35 since 18 Dec 2026: two-source stories like these now pass, s
   ]) assert.ok(score(t) >= 35, `${score(t)} ${t}`)
   for (const t of ['A TCS employee in Bengaluru was assaulted with a rod and stone in a road rage incident.', 'Microsoft and Amazon have joined a voluntary AI safety pact.'])
     assert.ok(score(t) < 35, `${score(t)} ${t}`)
+})
+
+test('focus countries (owner 18 Dec 2026, X only): Pakistan, USA, Russia, Japan, China get +10 and no "foreign, small" penalty', () => {
+  const now = Date.parse('2026-12-18T12:00:00Z')
+  const at = new Date(now - 10 * 60_000).toISOString()
+  const japan = viralScore({ titles: ['Power outage hits Osaka for hours'], publisherCount: 1, times: [at], now })
+  assert.ok(japan.reasons.includes('focus country +10'))
+  assert.ok(!japan.reasons.some((r) => r.startsWith('foreign, small')))
+  const chile = viralScore({ titles: ['Power outage hits Santiago for hours'], publisherCount: 1, times: [at], now })
+  assert.equal(japan.score - chile.score, 20)
+  assert.ok(isFocusCountry('US strikes vessel in Caribbean'))
+  assert.ok(isFocusCountry('Pakistan army says militants killed in Waziristan'))
+  assert.ok(!isFocusCountry('Tell us what you think'))
+  assert.ok(!isFocusCountry('Floods hit Kerala'))
 })

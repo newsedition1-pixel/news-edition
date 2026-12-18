@@ -127,6 +127,21 @@ const MAJOR_RE =
 const HOME_REGION_RE = /\b(haryana|gurugram|gurgaon|faridabad|rohtak|panipat|karnal|hisar|ambala|sonipat|chandigarh|punjab|delhi)\b/i
 /** Names and subjects that travel worldwide. */
 const WORLD_REACH_RE = /\b(trump|white house|putin|kremlin|zelensky|ukraine|russia|israel|gaza|iran|hezbollah|houthis?|nato|united nations|un chief|xi jinping|nuclear|world war|pope|elon musk|strait of hormuz|hormuz|epstein)\b/i
+/**
+ * The owner's focus countries for X (18 Dec 2026: "India, Pakistan, USA, Russia, Japan and China in sabhi country ki News par jyada focus
+ * krna hai", X only, not the site). India already scores through INDIA_REACH_RE / INDIA_PLACE_RE; the other five get FOCUS_POINTS.
+ */
+export const FOCUS_POINTS = 10
+const FOCUS_RE =
+  /\b(pakistan|pakistani|islamabad|karachi|lahore|rawalpindi|peshawar|quetta|shehbaz sharif|imran khan|asim munir|united states|america|american|washington|white house|pentagon|trump|new york|california|texas|russia|russian|moscow|kremlin|putin|st petersburg|japan|japanese|tokyo|osaka|hokkaido|kyoto|fukushima|china|chinese|beijing|shanghai|xi jinping|hong kong|wuhan|shenzhen)\b/i
+/** "US" and "U.S." only in capitals, so the word "us" never counts. */
+const FOCUS_US_RE = /(?<![A-Za-z.])(?:US|U\.S\.|USA)(?![A-Za-z])/
+
+/** The story is about Pakistan, the USA, Russia, Japan or China (India is scored on its own). */
+export function isFocusCountry(text: string): boolean {
+  return FOCUS_RE.test(text) || FOCUS_US_RE.test(text)
+}
+
 /** Process news: something may happen, is planned, is being discussed. */
 const PROCESS_RE = /\b(set to|likely to|to meet|to visit|in talks|talks|reviews?|reviewing|mulls?|considers?|plans? to|proposes?|urges?|seeks?|demands?|calls for|faces calls|may|could|expected to|declaration|summit statement|statement)\b/i
 /** A war of words, not an event. */
@@ -210,6 +225,11 @@ export function viralScore(input: ViralInput): ViralScore {
     score += 12
     reasons.push('world audience +12')
   }
+  const focus = isFocusCountry(text)
+  if (focus) {
+    score += FOCUS_POINTS
+    reasons.push(`focus country +${FOCUS_POINTS}`)
+  }
   if (NOTABLE_RE.test(headlines) && DEATH_RE.test(headlines)) {
     score += 12
     reasons.push('a well-known person killed or dead +12')
@@ -218,7 +238,7 @@ export function viralScore(input: ViralInput): ViralScore {
     score += 10
     reasons.push('a major decision or turn +10')
   }
-  if (!india && !domestic && !home && !world && grave < 14) {
+  if (!india && !domestic && !home && !world && !focus && grave < 14) {
     score -= 10
     reasons.push('foreign, small, no India angle -10')
   }
