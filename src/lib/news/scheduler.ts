@@ -17,6 +17,8 @@ import { expireBreaking } from './placementDb'
 import type { Story } from './cluster'
 import { allowedSoFar, istDayStart, parseDailyCap } from './pace'
 import { xBreakingMinPublishers } from '@/lib/social/xplan'
+import { flashMaxAgeMin, isFlashStory } from '@/lib/social/xflash'
+import { orgOfPublisher } from '@/lib/social/xposts'
 import { BREAKING_LANE_MAX_ATTEMPTS, BREAKING_LANE_MAX_TRIES, BREAKING_MIN_GAP_MS, breakingCandidates, parseBreakingExtra } from './breaking'
 
 /** Two runs closer together than this are treated as one (GitHub can fire a late run right behind the next). */
@@ -265,10 +267,20 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         built.categoryId = target.id
         console.log(`Category check: "${built.title.slice(0, 80)}" moved from ${planned.slug} to ${target.slug}`)
       }
+      // Only a story that just broke goes to X as breaking news (owner 18 Dec 2026, "naa ki koi purani news breaking krk post"); the
+      // site's own publishing, ticker and placement do not change.
+      const flash = isFlashStory(
+        story.items.map((i) => i.title),
+        story.items.map((i) => i.publishedAt),
+        Date.now(),
+        flashMaxAgeMin(process.env.X_FLASH_MAX_AGE_MIN),
+        story.items.map((i) => orgOfPublisher(i.publisherKey)),
+      )
       const saved = await saveBuiltArticle(built, target.authorId, autoPublish, {
         strength: story.publisherCount + (story.trendMatch ? 1 : 0),
         publishers: story.publisherCount,
         ...(breaking ? { breaking: true } : {}),
+        flash,
       })
       attempt.result = (saved.published ? 'published' : `draft (${saved.holdReason ?? 'auto-publish is off'})`) + (target !== planned ? ` (moved from ${planned.slug} to ${target.slug})` : '')
       const lane = breaking ? ' through the breaking lane' : ''

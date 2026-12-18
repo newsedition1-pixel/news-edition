@@ -21,6 +21,7 @@ import { isThinArticle } from '@/lib/thin'
 import { adsenseClient, configuredPublisherId, configuredSlotId, splitAfterParagraph } from '@/lib/ads'
 import styles from './page.module.scss'
 import type { ArticleWithRelations } from '@/types'
+import { mediaBase, rewriteHtmlMedia, shareImageUrl } from '@/lib/media/keys'
 
 interface Props {
   params: Promise<{ slug: string }>
@@ -74,7 +75,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       locale: SITE_LOCALE,
       title: headline,
       description,
-      images: row.coverImage ? [{ url: row.coverImage, width: 1200, height: 630, alt: row.coverImageAlt || row.title }] : [],
+      images: row.coverImage ? [{ url: shareImageUrl(row.coverImage, mediaBase()) as string, width: 1200, height: 630, alt: row.coverImageAlt || row.title }] : [],
       publishedTime: row.publishedAt?.toISOString(),
       modifiedTime: (row.updatedAt ?? row.publishedAt)?.toISOString(),
       authors: authorName ? [authorName] : [],
@@ -153,7 +154,7 @@ export default async function ArticlePage({ params }: Props) {
   // Sources and image credit are shown small, at the very bottom of the page. Older AI articles also link
   // publisher names inside the text; those links are dropped here (the same links are in the sources block).
   const { body: splitBody, sources: sourcesHtml } = splitSources(article.content)
-  const contentHtml = row.isAiGenerated ? unlinkPublisherLinks(splitBody) : splitBody
+  const contentHtml = rewriteHtmlMedia(row.isAiGenerated ? unlinkPublisherLinks(splitBody) : splitBody, mediaBase())
 
   // Manual AdSense units (each renders only when its slot ID env var is set; see lib/ads.ts).
   const adClient = adsenseClient(configuredPublisherId())
@@ -225,8 +226,8 @@ export default async function ArticlePage({ params }: Props) {
             {article.isBreaking && <span className={styles.breaking}>Breaking</span>}
           </div>
 
-          <h1 className={styles.title}>{article.title}</h1>
-          {article.excerpt && <p className={styles.excerpt}>{article.excerpt}</p>}
+          <h1 className={styles.title} data-speakable>{article.title}</h1>
+          {article.excerpt && <p className={styles.excerpt} data-speakable>{article.excerpt}</p>}
 
           <div className={styles.byline}>
             {article.author && (

@@ -3,7 +3,7 @@ import { requireAdmin } from '@/lib/dal'
 import { db } from '@/lib/db'
 import { assets } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
-import { deleteFromCloudinary } from '@/lib/cloudinary'
+import { deleteMedia } from '@/lib/media'
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -15,7 +15,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const [asset] = await db.select().from(assets).where(eq(assets.id, assetId))
     if (!asset) return NextResponse.json({ error: 'Asset not found' }, { status: 404 })
 
-    await deleteFromCloudinary(asset.publicId).catch(() => {})
+    await deleteMedia(asset.publicId)
     await db.delete(assets).where(eq(assets.id, assetId))
     return NextResponse.json({ success: true })
   } catch (error) {

@@ -23,6 +23,8 @@ const nextConfig: NextConfig = {
     loaderFile: './src/lib/imageLoader.ts',
     remotePatterns: [
       { hostname: 'res.cloudinary.com' },
+      // Vercel Blob store that holds the pictures since December 2026 (lib/media/keys.ts)
+      { protocol: 'https', hostname: '*.public.blob.vercel-storage.com' },
       { hostname: 'lh3.googleusercontent.com' },
       { hostname: 'avatars.githubusercontent.com' },
     ],

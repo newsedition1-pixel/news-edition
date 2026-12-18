@@ -2,7 +2,9 @@ import 'server-only'
 import { db } from '@/lib/db'
 import { articles, assets } from '@/lib/db/schema'
 import { desc, eq } from 'drizzle-orm'
-import { deleteFromCloudinary, uploadToCloudinary } from '@/lib/cloudinary'
+import { uploadToCloudinary } from '@/lib/cloudinary'
+import { blobStoreOn, storeImageInBlob } from '@/lib/media/blobStore'
+import { deleteMedia } from '@/lib/media'
 import { generateCoverImage, rewriteArticle, type RewrittenArticle } from '@/lib/ai/openai'
 import { runLlmAudit } from '@/lib/ai/audit'
 import { sanitizeFaqs } from '@/lib/utils'
@@ -97,8 +99,13 @@ const MAX_LOGO_CHECKS = 4
  */
 async function storeImage(src: string, uploadedBy: string, opts: { pad?: boolean } = {}) {
   let logoApplied = true
-  let result
-  try {
+  let result: { secure_url: string; public_id: string; format: string; bytes: number; width: number; height: number }
+  if (blobStoreOn()) {
+    // Vercel Blob since December 2026: sharp frames the picture and burns in the logo (lib/media/blobStore.ts).
+    const stored = await storeImageInBlob(src, { folder: 'newsedition/articles', pad: opts.pad, watermark: true })
+    logoApplied = stored.logoApplied
+    result = { secure_url: stored.url, public_id: stored.publicId, format: stored.format, bytes: stored.bytes, width: stored.width, height: stored.height }
+  } else try {
     await ensureWatermark()
     result = await uploadToCloudinary(src, 'newsedition/articles', { transformation: watermarkTransformation({ pad: opts.pad }) })
   } catch {
@@ -107,11 +114,11 @@ async function storeImage(src: string, uploadedBy: string, opts: { pad?: boolean
     result = await uploadToCloudinary(src, 'newsedition/articles', { transformation: [coverFrame(!!opts.pad)] })
   }
   if ((result.width ?? 0) < MIN_COVER_WIDTH) {
-    await deleteFromCloudinary(result.public_id).catch(() => undefined)
+    await deleteMedia(result.public_id)
     throw new Error('Image too small to be a news photo')
   }
   if (looksLikeLogoShape(result.width, result.height)) {
-    await deleteFromCloudinary(result.public_id).catch(() => undefined)
+    await deleteMedia(result.public_id)
     throw new Error(`Image shape ${result.width}x${result.height} looks like a logo or banner, not a news photo`)
   }
   await db.insert(assets).values({

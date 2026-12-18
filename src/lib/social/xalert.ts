@@ -7,7 +7,8 @@
  * published, and checked mechanically; the article follows and its link goes under the alert as a reply
  * (`lib/social/share.ts`). Nothing in the alert can come from the model's memory:
  *   - a name must be in the reports, a number must be given by at least two of them, a strong claim word
- *     ("terror", "murder", "massacre" ...) must be used by at least two of them;
+ *     ("terror", "murder", "massacre" ...) must be used by at least two of them; when the story has only one source (allowed since
+ *     18 Dec 2026, owner: "Dusre sources se wait mat kiya kro post kr diya kro", `X_ALERT_MIN_SOURCES`, default 1), by that source;
  *   - no outlet, agency or journalist is named, no run of 8 words is copied from a report;
  *   - no link, emoji, exclamation mark, clickbait or capital-letter shouting, and no hashtag in the LINE itself: the code adds the
  *     hashtags (owner 28 Nov 2026, "hashtag and keywords bhi lagana hai post pr") from keywords the writer names, each of which must be a
@@ -21,6 +22,7 @@ import { findSameStory } from '../news/dedupe'
 import { plain, weightedLength, X_LIMIT } from './compose'
 import { cleanLine, retryPrompt, type Message } from './xcopy'
 import { istDay } from './policy'
+import { careIssues, carePrompt, HELPLINE_LINE, type CareKind } from './xcare'
 
 /** Settings-row prefixes: one row per story, so "reserve this story" is one atomic insert (see xalertRun.ts). */
 export const ALERT_PREFIX = 'xAlert:'
@@ -39,6 +41,16 @@ export const ALERT_KEEP_DAYS = 3
 export const ALERT_SKIPPED_RETRY_MS = 15 * 60 * 1000
 /** An article published later than this after the alert does not get its link under the alert. */
 export const ALERT_LINK_WINDOW_HOURS = 12
+
+/** Independent sources a story needs before it is alerted (owner 18 Dec 2026: no waiting for a second source). */
+export const ALERT_MIN_SOURCES_DEFAULT = 1
+export const ALERT_MIN_SOURCES_MAX = 3
+
+/** `X_ALERT_MIN_SOURCES`: 1 (default: the first trusted source is enough), 2 or 3. */
+export function alertMinSources(raw: string | undefined): number {
+  const n = Number((raw ?? '').trim())
+  return Number.isInteger(n) && n >= 1 && n <= ALERT_MIN_SOURCES_MAX && (raw ?? '').trim() !== '' ? n : ALERT_MIN_SOURCES_DEFAULT
+}
 
 export const LINE_MIN = 50
 export const LINE_MAX = 220
@@ -59,6 +71,8 @@ export interface AlertRecord {
   source?: 'feeds' | 'post'
   /** The X post it started from, for the log only. */
   postId?: string
+  /** The viral score (xviral.ts) the story had when it was alerted, for tuning. */
+  score?: number
   /** Preview mode: the line was written and logged, nothing was sent. */
   dry: boolean
   /** writing: reserved, not finished (a crash leaves this and the story is never alerted twice); sent; failed; skipped (no safe line). */
@@ -134,6 +148,8 @@ export interface AlertReport {
 export interface AlertInput {
   /** One report per publisher: the headline and the feed summary, nothing else. */
   reports: AlertReport[]
+  /** Sensitive subjects in the story (xcare.ts): extra rules for the line, and a helpline under a suicide alert. */
+  care?: CareKind[]
 }
 
 const reportText = (r: AlertReport) => `${plain(r.title)}. ${plain(r.summary)}`.trim()
@@ -194,30 +210,35 @@ export function checkAlertLine(line: string, input: AlertInput, publisherNames: 
   if (names.length) issues.push(`The line names things that are not in the reports: ${names.join(', ')}.`)
 
   // A number is only safe when independent reports agree on it: counts of the dead and injured change fast and differ between outlets.
+  // With one source only (X_ALERT_MIN_SOURCES=1), that source must give it.
+  const need = Math.min(2, texts.length)
+  const whom = need === 2 ? 'at least two reports' : 'the report'
   const digitTexts = texts.map((t) => figureSet(withDigits(t)))
-  const unconfirmed = [...figureSet(withDigits(line))].filter((f) => digitTexts.filter((set) => set.has(f)).length < 2)
-  if (unconfirmed.length) issues.push(`These numbers are not given by at least two reports: ${unconfirmed.join(', ')}. Leave them out or use only numbers that two reports give.`)
+  const unconfirmed = [...figureSet(withDigits(line))].filter((f) => digitTexts.filter((set) => set.has(f)).length < need)
+  if (unconfirmed.length) issues.push(`These numbers are not given by ${whom}: ${unconfirmed.join(', ')}. Leave them out or use only numbers that ${whom} give${need === 2 ? '' : 's'}.`)
 
   const strong = [...new Set((line.match(STRONG_CLAIM_RE) ?? []).map((w) => w.toLowerCase()))]
-  const unsupported = strong.filter((w) => texts.filter((t) => new RegExp(`\\b${escapeRegExp(w)}`, 'i').test(t)).length < 2)
-  if (unsupported.length) issues.push(`These strong words are not used by at least two reports: ${unsupported.join(', ')}. Describe the event plainly instead.`)
+  const unsupported = strong.filter((w) => texts.filter((t) => new RegExp(`\\b${escapeRegExp(w)}`, 'i').test(t)).length < need)
+  if (unsupported.length) issues.push(`These strong words are not used by ${whom}: ${unsupported.join(', ')}. Describe the event plainly instead.`)
 
   if (copyStats(source, line).longestRun >= 8) issues.push('The line copies a run of 8 or more words from a report. Say it in your own words.')
+  issues.push(...careIssues(line, input.care))
   return issues
 }
 
 export function buildAlertPrompt(input: AlertInput): { system: string; user: string } {
   const system = [
     'You write the first line of a breaking-news alert for NewsEdition, an Indian news site, on X (Twitter).',
-    'You are given the headlines and short summaries that several independent news organisations have just published about the same event.',
+    'You are given the headlines and short summaries that one or more trusted news organisations have just published about the same event.',
     'Write ONE plain sentence that says what happened, using only what these reports state. Nothing from memory, no background, no guesses.',
     'Return JSON: {"line": string, "tags": string[]}, or {"line": null} when the reports do not clearly describe the same event or do not agree enough for a safe one-line alert.',
     `line: ${LINE_MIN} to ${LINE_MAX} characters, in your own words (never copy a headline), who/what/where first, plain active voice, same language as the headlines. Put the place or person the event is about in the first words, so the keyword is seen at once.`,
     'tags: 1 to 3 topic keywords of 1 to 3 words each (the place, person, organisation or topic the event is about), spelled exactly as the reports spell them, for example "Gaza City" or "Doctors Without Borders". Words only, no hashtag signs, no generic words (news, breaking, world, india), no outlet or agency names.',
-    'Numbers: write numerals, and only a number that at least two reports give. If the reports differ on a number, leave the number out.',
+    'Numbers: write numerals, and only a number that at least two reports give (with one report: a number it gives). If the reports differ on a number, leave the number out.',
     'Never name a newspaper, channel, agency, website or journalist, and never write "reportedly", "sources say" or "according to".',
-    'Do not give a cause, blame, motive, suspect or "terror"/"murder"/"massacre" unless at least two reports use that word.',
+    'Do not give a cause, blame, motive, suspect or "terror"/"murder"/"massacre" unless at least two reports use that word (with one report: unless it does).',
     'No "Breaking" (the code adds it), no clickbait, no exclamation marks, no capital-letter shouting, no emoji, no hashtags, no links.',
+    ...carePrompt(input.care),
   ].join('\n')
   const user = input.reports
     .map((r, i) => `Report ${i + 1}: ${plain(r.title)}${plain(r.summary) ? `\nSummary ${i + 1}: ${plain(r.summary).slice(0, 320)}` : ''}`)
@@ -234,7 +255,7 @@ export async function writeAlertLine(
   input: AlertInput,
   publisherNames: string[],
 ): Promise<{ line: string | null; tags: string[]; issues: string[] }> {
-  if (input.reports.length < 2) return { line: null, tags: [], issues: ['An alert needs reports from at least two publishers.'] }
+  if (input.reports.length < 1) return { line: null, tags: [], issues: ['An alert needs at least one report.'] }
   const { system, user } = buildAlertPrompt(input)
   const messages: Message[] = [{ role: 'system', content: system }, { role: 'user', content: user }]
   let issues: string[] = []
@@ -295,8 +316,9 @@ export function cleanAlertTags(raw: unknown, input: AlertInput, line: string, pu
  * The alert as posted: the prefix is added here, never by the model, then the hashtags on a line of their own. When the tweet is
  * too long the last hashtag goes first (the brand tag, then the second keyword ...); the line itself is never cut for a tag.
  */
-export function alertTweetText(line: string, hashtags: string[] = []): string {
-  const base = `${ALERT_PREFIX_TEXT}${line}`
+export function alertTweetText(line: string, hashtags: string[] = [], care: CareKind[] = []): string {
+  // A suicide alert always carries the helpline; hashtags give way to it.
+  const base = `${ALERT_PREFIX_TEXT}${line}${care.includes('suicide') ? `\n\n${HELPLINE_LINE}` : ''}`
   for (let n = hashtags.length; n > 0; n--) {
     const text = `${base}\n\n${hashtags.slice(0, n).join(' ')}`
     if (weightedLength(text) <= X_LIMIT) return text

@@ -5,7 +5,7 @@ import { articles } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { slugify, sanitizeFaqs } from '@/lib/utils'
-import { deleteFromCloudinary } from '@/lib/cloudinary'
+import { deleteMedia } from '@/lib/media'
 import { notifyIndexing } from '@/lib/googleIndexing'
 import { shareArticle } from '@/lib/social/share'
 
@@ -99,7 +99,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     if (!existing) return NextResponse.json({ error: 'Article not found' }, { status: 404 })
 
     if (existing.coverImagePublicId) {
-      await deleteFromCloudinary(existing.coverImagePublicId).catch(() => {})
+      await deleteMedia(existing.coverImagePublicId)
     }
 
     await db.delete(articles).where(eq(articles.id, articleId))

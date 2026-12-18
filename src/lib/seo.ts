@@ -4,6 +4,7 @@
 
 import { slugify } from './utils'
 import { isGenericAccountName, STAFF_BYLINE } from './authors'
+import { mediaBase, shareImageUrl } from './media/keys'
 
 export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in'
 export const SITE_NAME = 'NewsEdition'
@@ -330,26 +331,57 @@ export function pageAlternates(canonical: string) {
 
 // ─── JSON-LD ────────────────────────────────────────────────────────────────
 
+// Office and phone exactly as the Contact, Grievance and Privacy pages print them (seoEntity.test.ts compares them),
+// so the structured data, the page and any directory listing say the same thing.
+export const PUBLISHER_ADDRESS = {
+  streetAddress: 'C-43, Regal Building, Connaught Place',
+  addressLocality: 'New Delhi',
+  postalCode: '110001',
+  addressCountry: 'IN',
+}
+export const PUBLISHER_PHONE = '+91 74177 94904'
+
+// What the site reports on: its sections (SECTION_TOPICS above), written as topics for entity data.
+export const PUBLISHER_KNOWS_ABOUT = [
+  'India news', 'World news', 'Politics', 'Business', 'Entertainment', 'Sports', 'Technology', 'Governance', 'Haryana news',
+]
+
 export function organizationJsonLd() {
   return {
     '@context': 'https://schema.org',
     '@type': 'NewsMediaOrganization',
     '@id': `${siteUrl}/#organization`,
     name: SITE_NAME,
+    // Readers and AI answer engines write the name both ways ("NewsEdition", "News Edition", the domain).
+    alternateName: ['News Edition', new URL(siteUrl).hostname],
     url: siteUrl,
     logo: { '@type': 'ImageObject', url: LOGO.url, width: LOGO.width, height: LOGO.height },
     foundingDate: '2024',
-    founder: { '@type': 'Person', name: 'Amit Gautam' },
+    // The About page names Amit Gautam as founder and Editor-in-Chief. The @id is anchored on the About page.
+    founder: {
+      '@type': 'Person',
+      '@id': `${siteUrl}/about#founder`,
+      name: EDITOR_IN_CHIEF,
+      jobTitle: 'Founder and Editor-in-Chief',
+      url: `${siteUrl}/about`,
+    },
     sameAs: SAME_AS,
     publishingPrinciples: `${siteUrl}/editorial-policy`,
     ethicsPolicy: `${siteUrl}/editorial-policy`,
     correctionsPolicy: `${siteUrl}/corrections`,
     // Entity facts for AI answer engines and Google: who the publisher is, where it reports and how to reach it.
-    areaServed: { '@type': 'Country', name: 'India' },
+    address: { '@type': 'PostalAddress', ...PUBLISHER_ADDRESS },
+    areaServed: [
+      { '@type': 'Country', name: 'India' },
+      { '@type': 'AdministrativeArea', name: 'Haryana', containedInPlace: { '@type': 'Country', name: 'India' } },
+    ],
+    knowsLanguage: SITE_LANGUAGE,
+    knowsAbout: PUBLISHER_KNOWS_ABOUT,
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'editorial',
       url: `${siteUrl}/contact`,
+      telephone: PUBLISHER_PHONE,
       areaServed: 'IN',
       availableLanguage: 'English',
     },
@@ -433,10 +465,33 @@ export interface ArticleLdInput {
   publishedAt?: Date | null
   updatedAt?: Date | null
   tags?: string[] | null
-  category?: { name: string } | null
+  category?: { name: string; slug?: string | null } | null
   author?: { id: string; name: string } | null
   wordCount?: number
   citations?: { url: string; name: string }[]
+}
+
+// Parts of an article page that read well aloud (voice assistants, AI answer engines): the headline and the
+// summary under it. The article page marks both with this attribute; a CSS-module class name cannot be used
+// because its name is generated at build time.
+export const SPEAKABLE_ATTR = 'data-speakable'
+export const SPEAKABLE_SELECTORS = [`h1[${SPEAKABLE_ATTR}]`, `p[${SPEAKABLE_ATTR}]`]
+
+// Category slug -> the place its stories are about. Only sections that are about one place are listed
+// (CLAUDE.md: "Haryana News" is local Haryana news); national sections have none.
+const SECTION_PLACES: Record<string, { name: string; type: 'AdministrativeArea' }> = {
+  'haryana-news': { name: 'Haryana', type: 'AdministrativeArea' },
+}
+
+/** `contentLocation` of an article of a place-specific section (Haryana News), else nothing. */
+export function contentLocationFor(categorySlug: string | null | undefined) {
+  const place = categorySlug ? SECTION_PLACES[categorySlug] : undefined
+  if (!place) return null
+  return {
+    '@type': place.type,
+    name: place.name,
+    containedInPlace: { '@type': 'Country', name: 'India' },
+  }
 }
 
 export function newsArticleJsonLd(a: ArticleLdInput) {
@@ -449,7 +504,7 @@ export function newsArticleJsonLd(a: ArticleLdInput) {
     headline: clip(a.title, 110),
     description: clip(a.excerpt, 200),
     image: a.coverImage
-      ? [{ '@type': 'ImageObject', url: a.coverImage, caption: a.coverImageAlt || a.title }]
+      ? [{ '@type': 'ImageObject', url: shareImageUrl(a.coverImage, mediaBase()), caption: a.coverImageAlt || a.title }]
       : [],
     datePublished: published,
     // updatedAt only moves when the article is edited through the admin API.
@@ -470,6 +525,8 @@ export function newsArticleJsonLd(a: ArticleLdInput) {
     url,
     keywords: a.tags?.join(', '),
     articleSection: a.category?.name,
+    speakable: { '@type': 'SpeakableSpecification', cssSelector: SPEAKABLE_SELECTORS },
+    ...(contentLocationFor(a.category?.slug) ? { contentLocation: contentLocationFor(a.category?.slug) } : {}),
     ...(a.wordCount ? { wordCount: a.wordCount } : {}),
     ...(a.citations?.length
       ? { citation: a.citations.map((c) => ({ '@type': 'CreativeWork', name: c.name, url: c.url })) }
