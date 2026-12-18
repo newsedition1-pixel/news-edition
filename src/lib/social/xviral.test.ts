@@ -123,3 +123,14 @@ test('a magnitude 7 quake or a tsunami is big news before any toll is known (Hok
   // A small quake far away still does not pass.
   assert.ok(score('Magnitude 4.1 earthquake hits Chile') < VIRAL_MIN_SCORE_DEFAULT)
 })
+
+test('the bar is 35 since 18 Dec 2026: two-source stories like these now pass, small ones still do not', () => {
+  assert.equal(VIRAL_MIN_SCORE_DEFAULT, 35)
+  for (const t of [
+    'Four people were killed in an elephant attack in Kodagu, Karnataka.',
+    'US President Donald Trump has vetoed legislation aimed at making more Justice Department records on Jeffrey Epstein public.',
+    'India and the European Union have reached a free trade agreement.',
+  ]) assert.ok(score(t) >= 35, `${score(t)} ${t}`)
+  for (const t of ['A TCS employee in Bengaluru was assaulted with a rod and stone in a road rage incident.', 'Microsoft and Amazon have joined a voluntary AI safety pact.'])
+    assert.ok(score(t) < 35, `${score(t)} ${t}`)
+})

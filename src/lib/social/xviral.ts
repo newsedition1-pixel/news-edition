@@ -8,7 +8,7 @@
  *   - each story gets a score out of 100 (`viralScore`): how many trusted publishers carry it and how fast they picked it up, how fresh it
  *     is, how grave it is (deaths, disasters, attacks), and whether it reaches a wide Indian or world audience; process news (talks,
  *     reviews, "set to"), verbal spats and small local incidents lose points;
- *   - only a story at or above `X_VIRAL_MIN_SCORE` (default 45) is alerted, the best first;
+ *   - only a story at or above `X_VIRAL_MIN_SCORE` (default 35 since 18 Dec 2026, owner's choice "1 wala krdo" after four quiet hours; it was 45) is alerted, the best first;
  *   - a story on a sensitive subject (communal or religious disputes, sexual violence, children as victims, suicide) is never alerted
  *     automatically, whatever its score, because a one-line alert cannot carry the care such a story needs;
  *   - at most `X_ALERT_HOURLY_CAP` (default 3) alerts in any 60 minutes, and a third of the day's cap is kept for 5 PM to midnight IST
@@ -17,7 +17,7 @@
  * tuned. Pure and unit-tested.
  */
 
-export const VIRAL_MIN_SCORE_DEFAULT = 45
+export const VIRAL_MIN_SCORE_DEFAULT = 35
 /** A story this strong may use the evening reserve and goes first. */
 export const VIRAL_TOP_SCORE = 70
 export const ALERT_HOURLY_CAP_DEFAULT = 3
