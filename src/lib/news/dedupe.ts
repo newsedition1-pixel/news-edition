@@ -31,8 +31,40 @@ const GENERIC = new Set([
   'make', 'makes', 'made', 'take', 'takes', 'like', 'also', 'still', 'just', 'know', 'here', 'there', 'their', 'them',
 ])
 
+/**
+ * The base of a word, so "flights" / "flight" and "cancelled" / "cancellations" / "cancels" count as the same word
+ * (16 Dec 2026: the IndiGo outage ran twice on 14 Dec, "IndiGo outage triggers mass flight cancellations" and two
+ * hours later "IndiGo cancelled flights ... after Microsoft Azure outage"). Deliberately crude: both sides of every
+ * comparison go through it, so it only has to be consistent, not correct English.
+ */
+const SUFFIXES: [string, string][] = [
+  ['ations', ''], ['ation', ''], ['ions', ''], ['ion', ''], ['ings', ''], ['ing', ''],
+  ['ies', 'y'], ['ied', 'y'], ['ed', ''], ['es', ''], ['s', ''],
+]
+
+export function wordStem(token: string): string {
+  if (token.length <= 4 || /\d/.test(token)) return token
+  let w = token
+  for (const [suffix, repl] of SUFFIXES) {
+    if (w.endsWith(suffix) && w.length - suffix.length >= 3) {
+      w = w.slice(0, -suffix.length) + repl
+      break
+    }
+  }
+  // cancell -> cancel, stopp -> stop
+  if (/([bdglmnprt])\1$/.test(w)) w = w.slice(0, -1)
+  return w
+}
+
+/** Distinctive words of a text, as word bases (`wordStem`), without the words every story shares. */
 export function distinctiveTokens(text: string): string[] {
-  return [...new Set(titleTokens(text).filter((t) => !GENERIC.has(t)))]
+  return [...new Set(titleTokens(text).filter((t) => !GENERIC.has(t)).map(wordStem).filter((t) => !GENERIC.has(t)))]
+}
+
+/** `titleSimilarity` on word bases, so a headline that only changes word forms still matches. */
+export function stemSimilarity(a: string, b: string): number {
+  const stems = (t: string) => titleTokens(t).map(wordStem).join(' ')
+  return titleSimilarity(stems(a), stems(b))
 }
 
 export interface OwnArticle {
@@ -55,7 +87,7 @@ export function findSameStory(story: StoryHeadlines, recent: OwnArticle[]): OwnA
   for (const own of recent) {
     const ownWords = new Set(distinctiveTokens([own.title, own.excerpt ?? '', ...(own.tags ?? [])].join(' ')))
     for (const headline of story.titles) {
-      if (titleSimilarity(headline, own.title) >= HEADLINE_THRESHOLD) return own
+      if (stemSimilarity(headline, own.title) >= HEADLINE_THRESHOLD) return own
       const words = distinctiveTokens(headline)
       if (words.length === 0) continue
       const shared = words.filter((w) => ownWords.has(w)).length

@@ -6,7 +6,10 @@ import { discoverStories } from './feeds'
 import { dropCoveredStories } from './fresh'
 import { buildArticleFromStory, SkipStory, type StoryRef } from './pipeline'
 import { saveBuiltArticle } from './publish'
-import { alternativeCategories, classifyStory, DESKS, lastActivity, pickAuthorId, rotationOrder, SCHEDULE_SLUGS } from './desks'
+import { alternativeCategories, classifyStory, DESKS, lastActivity, pickAuthorId, refileCategory, rotationOrder, SCHEDULE_SLUGS } from './desks'
+import { findRepeatedArticle, recentPublished } from './sameEventDb'
+import type { RecentOwn } from './sameEvent'
+import { htmlToText } from '@/lib/seo'
 import { categoryCounts24h } from './coverage'
 import { getNewsAutoPublish, getNewsScheduleEnabled, getNewsWordLength, getSetting, setSetting, NEWS_SCHEDULE_FAILED_KEY, NEWS_SCHEDULE_TRIED_KEY } from '@/lib/settings'
 import { addFailed, hasFailed, parseFailed } from './failed'
@@ -220,6 +223,8 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
   let looked = 0
 
   type Target = { id: number; slug: string; name: string; authorId: string; authorName: string }
+  // Our published articles of the last 48 hours, read once per run for the same-event check.
+  let recentOwn: RecentOwn[] | undefined
 
   /**
    * Writes and saves one story. Returns the outcome when an article (or a draft) was saved. Otherwise it was refused:
@@ -236,6 +241,15 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         attempt.result = 'already covered'
         return { cheap: true }
       }
+      // Same event as one of our articles of the last 48 hours, told in other words (lib/news/sameEvent.ts, 16 Dec 2026)?
+      recentOwn ??= await recentPublished().catch(() => [])
+      const repeat = await findRepeatedArticle({ titles: story.items.map((i) => i.title), summary: story.lead.summary }, recentOwn)
+      if (repeat) {
+        attempt.result = `already covered: same event as /article/${repeat.slug}`
+        failed = addFailed(failed, urls, Date.now())
+        await setSetting(NEWS_SCHEDULE_FAILED_KEY, JSON.stringify(failed)).catch(() => undefined)
+        return { cheap: true }
+      }
       const built = await buildArticleFromStory(ref, {
         categories: [{ id: target.id, slug: target.slug, name: target.name }],
         fixedCategoryId: target.id,
@@ -244,6 +258,15 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         imageMode: 'licensed_first',
         uploadedBy: target.authorId,
       })
+      // Final category check on the written article (desks.ts refileCategory, 16 Dec 2026): the planned category came
+      // from a headline and a feed summary; the finished text can show that the story belongs to another desk.
+      const refiled = refileCategory({ title: built.title, excerpt: built.excerpt, text: htmlToText(built.content) }, target.slug, [...usable.keys()])
+      const planned = target
+      if (refiled) {
+        target = usable.get(refiled) ?? target
+        built.categoryId = target.id
+        console.log(`Category check: "${built.title.slice(0, 80)}" moved from ${planned.slug} to ${target.slug}`)
+      }
       // Only a story that just broke goes to X as breaking news (owner 18 Dec 2026, "naa ki koi purani news breaking krk post"); the
       // site's own publishing, ticker and placement do not change.
       const flash = isFlashStory(
@@ -259,7 +282,7 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         ...(breaking ? { breaking: true } : {}),
         flash,
       })
-      attempt.result = saved.published ? 'published' : `draft (${saved.holdReason ?? 'auto-publish is off'})`
+      attempt.result = (saved.published ? 'published' : `draft (${saved.holdReason ?? 'auto-publish is off'})`) + (target !== planned ? ` (moved from ${planned.slug} to ${target.slug})` : '')
       const lane = breaking ? ' through the breaking lane' : ''
       return {
         outcome: {

@@ -72,10 +72,17 @@ export function looksLikeExplainer(title: string): boolean {
 }
 
 /** Opinion, listicle and live-blog items are poor rewrite material: low facts, high opinion. */
-const SKIP_RE = /\b(live updates?|live blog|live:|horoscope|rashifal|astrology|opinion|editorial|letters to the editor|photos?:|watch:|video:|podcast|quiz|crossword|sudoku|wordle|panchang|gold rate today|ipl auction live)\b/i
+const SKIP_RE = /\b(live updates?|live blog|horoscope|rashifal|astrology|opinion|editorial|letters to the editor|podcast|quiz|crossword|sudoku|wordle|panchang|gold rate today|ipl auction live)\b/i
+/**
+ * Labels that end in a colon ("LIVE:", "Watch:", "Photos:", "Video:"). They were in SKIP_RE, whose closing `\b` can
+ * never match between ":" and the space after it, so live blogs got through: "Bengal mine explosion LIVE: Workers'
+ * union claims ..." was published on 15 Dec 2026, a day after our article on the same blast (16 Dec 2026 fix). A
+ * headline that ends in "LIVE" ("IPL Auction 2027 LIVE") is a live blog too.
+ */
+const LABEL_RE = /\b(live|photos?|watch|video|in pics)\s*[:|]|\blive\s*$/i
 
 export function isRewriteWorthy(item: Pick<StoryItem, 'title'>): boolean {
-  return !SKIP_RE.test(item.title) && item.title.trim().length >= 25
+  return !SKIP_RE.test(item.title) && !LABEL_RE.test(item.title) && item.title.trim().length >= 25
 }
 
 export function clusterItems(items: StoryItem[]): StoryItem[][] {
