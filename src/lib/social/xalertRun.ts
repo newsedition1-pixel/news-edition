@@ -17,6 +17,9 @@ import { confirmPost, parsePostState, POST_STATE_KEY, postCandidates, postQuerie
 import { parseLog, scrub } from './log'
 import { askJson } from './xwriter'
 import { xBreakingMinPublishers, xDailyCap, xDay, xModeOf } from './xplan'
+import { flashMaxAgeMin, flashVerdict, OLD_EVENT_WINDOW_HOURS, type EarlierStory } from './xflash'
+import { alertHourlyCap, budgetAllows, sensitiveReason, viralMinScore, viralScore, type ViralScore } from './xviral'
+import { istHours } from './policy'
 import {
   ALERT_DRY_PREFIX, ALERT_KEEP_DAYS, ALERT_MAX_AGE_HOURS, ALERT_PREFIX, ALERT_SKIPPED_RETRY_MS, ALERTS_PER_RUN, alertDailyCap, alertKeyOf, alertsToday,
   alertTweetText, isAlerted, matchAlertForArticle, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
@@ -96,16 +99,51 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const sentToday = alertsToday(records, now, dry)
     const room = Math.min(alertDailyCap(process.env.X_ALERT_DAILY_CAP) - sentToday, xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts - sentToday, ALERTS_PER_RUN)
     if (room <= 0) return { ran: true, message: `Alert budget used up today (${sentToday} sent).` }
+    let sent = 0
+    // Only fresh flashes that can spread (owner 18 Dec 2026, xflash.ts and xviral.ts): the score decides the order and the bar, the
+    // hourly cap and the evening reserve decide whether one more alert may go out now.
+    const dailyCap = Math.min(alertDailyCap(process.env.X_ALERT_DAILY_CAP), xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts)
+    const hourlyCap = alertHourlyCap(process.env.X_ALERT_HOURLY_CAP)
+    const minScore = viralMinScore(process.env.X_VIRAL_MIN_SCORE)
+    const maxAgeMin = flashMaxAgeMin(process.env.X_FLASH_MAX_AGE_MIN)
+    const sentRecently = records.filter((r) => r.dry === dry && r.status === 'sent' && now.getTime() - new Date(r.at).getTime() < 3_600_000).length
+    const earlier: EarlierStory[] = records
+      .filter((r) => r.dry === dry && (r.status === 'sent' || r.status === 'writing') && now.getTime() - new Date(r.at).getTime() <= OLD_EVENT_WINDOW_HOURS * 3_600_000)
+      .map((r) => ({ titles: [...r.titles, ...(r.text ? [r.text] : [])], at: r.at }))
+    let ownLoaded = false
+    const withOwn = async (): Promise<EarlierStory[]> => {
+      if (!ownLoaded) {
+        ownLoaded = true
+        const own = await recentOwnArticles().catch(() => [])
+        earlier.push(...own.map((a) => ({ titles: [a.title], at: now.toISOString() })))
+      }
+      return earlier
+    }
+    const held: string[] = []
+    const notFlash: string[] = []
+    /** May this story go out now? Writes why not into the notes. */
+    const mayAlert = (label: string, score: ViralScore): boolean => {
+      if (score.score < minScore) {
+        held.push(`${label.slice(0, 50)} (score ${score.score} < ${minScore})`)
+        return false
+      }
+      const budget = budgetAllows({ sentToday: sentToday + sent, sentLastHour: sentRecently + sent, dailyCap, hourlyCap, istHour: istHours(now), score: score.score })
+      if (!budget.ok) {
+        held.push(`${label.slice(0, 50)} (score ${score.score}; ${budget.reason})`)
+        return false
+      }
+      return true
+    }
 
     prune(now).catch(() => undefined)
     const names = PUBLISHERS.map((p) => p.name)
     const secrets = secretsOf(cfg)
     const deps = { fetch: (url: string, init?: RequestInit) => fetch(url, init) }
     const notes: string[] = []
-    let sent = 0
 
     /** Writes the line for a story this run has reserved, and tweets it (preview: logs it). True when an alert went out. */
-    const announce = async (key: string, base: AlertRecord, input: AlertInput, label: string): Promise<boolean> => {
+    const announce = async (key: string, base: AlertRecord, input: AlertInput, label: string, score: ViralScore): Promise<boolean> => {
+      const why = `score ${score.score}: ${score.reasons.join(', ')}`
       const { line, tags, issues } = await writeAlertLine((messages) => askJson(messages, 300), input, names)
       if (!line) {
         const reason = issues.join(' ').slice(0, 300)
@@ -118,13 +156,13 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       const text = alertTweetText(line, alertHashtags(tags, desk))
       if (dry) {
         await save(key, { ...base, status: 'sent', text, reason: 'preview only' })
-        notes.push(`(preview) ${text}`)
+        notes.push(`(preview, ${why}) ${text}`)
         return true
       }
       const result = await sendX(xKeys, { text, hashtags: [], link: null, imageUrl: null, poll: null }, deps)
       if (result.ok && result.ref) {
         await save(key, { ...base, status: 'sent', text, tweetId: result.ref })
-        notes.push(`sent: ${text}`)
+        notes.push(`sent (${why}): ${text}`)
         return true
       }
       const error = scrub(result.error ?? 'unknown error', secrets).slice(0, 240)
@@ -140,13 +178,31 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const candidates = breakingCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS).filter(isRealBreakingStory)
     // A story we already wrote about is covered by its own article tweet.
     const open = candidates.length ? (await dropCoveredStories(candidates)).filter((s) => !isAlerted(records, s.items.map((i) => i.title), dry)) : []
+    const ready: { story: Story; score: ViralScore }[] = []
     for (const story of open) {
+      const titles = [story.lead.title, ...story.items.map((i) => i.title).filter((t) => t !== story.lead.title)]
+      const verdict = flashVerdict({ titles, times: story.items.map((i) => i.publishedAt) }, await withOwn(), now.getTime(), maxAgeMin)
+      if (!verdict.flash) {
+        notFlash.push(`${story.lead.title.slice(0, 50)} (${verdict.reason})`)
+        continue
+      }
+      const sensitive = sensitiveReason([...titles, story.lead.summary].join(' . '))
+      if (sensitive) {
+        held.push(`${story.lead.title.slice(0, 50)} (${sensitive}: not alerted automatically)`)
+        continue
+      }
+      ready.push({ story, score: viralScore({ titles, summary: story.lead.summary, publisherCount: story.publisherCount, times: story.items.map((i) => i.publishedAt), now: now.getTime() }) })
+    }
+    ready.sort((a, b) => b.score.score - a.score.score)
+    for (const { story, score } of ready) {
       if (sent >= room) break
+      if (!mayAlert(story.lead.title, score)) continue
       const key = alertKeyOf(story.lead.title, dry)
-      const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles: story.items.map((i) => i.title), source: 'feeds' }
+      const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles: story.items.map((i) => i.title), source: 'feeds', score: score.score }
       if (!(await reserve(key, base))) continue
       records.push(base)
-      if (await announce(key, base, { reports: story.items.map((i) => ({ title: i.title, summary: i.summary })) }, story.lead.title)) sent++
+      earlier.push({ titles: base.titles, at: base.at })
+      if (await announce(key, base, { reports: story.items.map((i) => ({ title: i.title, summary: i.summary })) }, story.lead.title, score)) sent++
     }
 
     // 2. A breaking post of an official news organisation on X (xposts.ts). It is a claim until a SECOND organisation says the same:
@@ -174,7 +230,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
         const feed: FeedClaim[] = stories
           .flatMap((s) => s.items)
           .filter((i) => i.publishedAt && now.getTime() - new Date(i.publishedAt).getTime() <= ALERT_MAX_AGE_HOURS * 3_600_000)
-          .map((i) => ({ publisherKey: i.publisherKey, title: i.title, summary: i.summary }))
+          .map((i) => ({ publisherKey: i.publisherKey, title: i.title, summary: i.summary, ...(i.publishedAt ? { at: i.publishedAt } : {}) }))
         let own: Awaited<ReturnType<typeof recentOwnArticles>> | null = null
         for (const post of waiting) {
           if (sent >= room) {
@@ -189,16 +245,37 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
             stillWaiting.push(post)
             continue
           }
+          const titles = evidence.map((e) => e.title)
+          const times = evidence.map((e) => e.at)
+          const verdict = flashVerdict({ titles, times }, await withOwn(), now.getTime(), maxAgeMin)
+          if (!verdict.flash) {
+            notFlash.push(`${post.text.slice(0, 50)} (${verdict.reason})`)
+            continue
+          }
+          const sensitive = sensitiveReason(titles.join(' . '))
+          if (sensitive) {
+            held.push(`${post.text.slice(0, 50)} (${sensitive}: not alerted automatically)`)
+            continue
+          }
+          const score = viralScore({ titles, publisherCount: evidence.length, times, now: now.getTime(), officialMark: !!post.marked })
+          if (!mayAlert(post.text, score)) {
+            // A weak story may get stronger as more organisations confirm it: it keeps waiting while it is fresh.
+            if (score.score < minScore) stillWaiting.push(post)
+            continue
+          }
           const key = alertKeyOf(post.text, dry)
-          const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles: evidence.map((e) => e.title), source: 'post', postId: `${post.username}/${post.id}` }
+          const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles, source: 'post', postId: `${post.username}/${post.id}`, score: score.score }
           if (!(await reserve(key, base))) continue
           records.push(base)
-          if (await announce(key, base, { reports: evidence.map((e) => ({ title: e.title, summary: e.summary })) }, post.text)) sent++
+          earlier.push({ titles: base.titles, at: base.at })
+          if (await announce(key, base, { reports: evidence.map((e) => ({ title: e.title, summary: e.summary })) }, post.text, score)) sent++
         }
       }
       await setSetting(POST_STATE_KEY, JSON.stringify({ ...(sinceId ? { sinceId } : {}), ...(readAt ? { readAt } : {}), pending: stillPending(stillWaiting, now) }))
-      if (stillWaiting.length) notes.push(`${stillWaiting.length} post(s) wait for a second source`)
+      if (stillWaiting.length) notes.push(`${stillWaiting.length} post(s) wait for a second source or a stronger story`)
     }
+    if (notFlash.length) notes.push(`not a fresh flash, skipped: ${notFlash.slice(0, 3).join('; ')}${notFlash.length > 3 ? ` and ${notFlash.length - 3} more` : ''}`)
+    if (held.length) notes.push(`held: ${held.slice(0, 3).join('; ')}${held.length > 3 ? ` and ${held.length - 3} more` : ''}`)
     return { ran: true, message: notes.length ? notes.join(' | ') : 'Nothing to announce.' }
   } catch (err) {
     console.error('X alerts error:', err instanceof Error ? err.message : err)

@@ -59,6 +59,8 @@ export interface AlertRecord {
   source?: 'feeds' | 'post'
   /** The X post it started from, for the log only. */
   postId?: string
+  /** The viral score (xviral.ts) the story had when it was alerted, for tuning. */
+  score?: number
   /** Preview mode: the line was written and logged, nothing was sent. */
   dry: boolean
   /** writing: reserved, not finished (a crash leaves this and the story is never alerted twice); sent; failed; skipped (no safe line). */

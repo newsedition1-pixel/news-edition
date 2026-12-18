@@ -75,7 +75,7 @@ function describeX(post: { text: string; poll?: { options: string[] } | null; im
  * own flag and headline say, because the lane already checked that 2+ trusted publishers carried it with an urgent headline.
  * Never throws: a failure here must not undo a published article.
  */
-export async function shareArticle(id: number, opts: { strength?: number; publishers?: number; breaking?: boolean } = {}): Promise<ShareEntry | null> {
+export async function shareArticle(id: number, opts: { strength?: number; publishers?: number; breaking?: boolean; flash?: boolean } = {}): Promise<ShareEntry | null> {
   try {
     const mode = await getSocialMode()
     if (mode === 'off') return null
@@ -112,8 +112,12 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
       // story without something grave in it. The site's own flag counts for X only when the article is an editor's (no publisher count)
       // or passes the same test; an editor's tick always counts.
       const real = isRealBreaking({ titles: [article.title], summary: article.excerpt ?? undefined, categorySlug: article.categorySlug })
+      // A scheduled story that did not just break (the schedule says so with flash: false) is never breaking news on X (owner
+      // 18 Dec 2026, lib/social/xflash.ts). An editor's article carries no flash and keeps its own rules.
       const verdict =
-        opts.breaking && !loaded.breaking && real
+        opts.flash === false
+          ? { breaking: false, reason: 'not a fresh flash: the story broke too long ago or is a follow-up of an older event' }
+          : opts.breaking && !loaded.breaking && real
           ? { breaking: true, reason: `breaking news: picked up at once, carried by ${opts.publishers ?? 'several'} publishers` }
           : xBreakingVerdict({
               flagged: loaded.breaking && (opts.publishers === undefined || real),
