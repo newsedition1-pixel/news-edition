@@ -16,14 +16,14 @@ import { searchPosts } from './xread'
 import { confirmPost, orgOfPublisher, parsePostState, POST_STATE_KEY, postCandidates, postQueries, postSources, readTooSoon, stillPending, type FeedClaim, type PostCandidate } from './xposts'
 import { parseLog, scrub } from './log'
 import { askJson } from './xwriter'
-import { xBreakingMinPublishers, xDailyCap, xDay, xModeOf } from './xplan'
+import { xDailyCap, xDay, xModeOf } from './xplan'
 import { flashMaxAgeMin, flashVerdict, OLD_EVENT_WINDOW_HOURS, type EarlierStory } from './xflash'
 import { careKinds } from './xcare'
 import { alertHourlyCap, budgetAllows, sensitiveReason, viralMinScore, viralScore, type ViralScore } from './xviral'
 import { istHours } from './policy'
 import {
   ALERT_DRY_PREFIX, ALERT_KEEP_DAYS, ALERT_MAX_AGE_HOURS, ALERT_PREFIX, ALERT_SKIPPED_RETRY_MS, ALERTS_PER_RUN, alertDailyCap, alertKeyOf, alertsToday,
-  alertTweetText, isAlerted, matchAlertForArticle, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
+  alertMinSources, alertTweetText, isAlerted, matchAlertForArticle, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
 } from './xalert'
 
 /**
@@ -107,6 +107,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const hourlyCap = alertHourlyCap(process.env.X_ALERT_HOURLY_CAP)
     const minScore = viralMinScore(process.env.X_VIRAL_MIN_SCORE)
     const maxAgeMin = flashMaxAgeMin(process.env.X_FLASH_MAX_AGE_MIN)
+    const minSources = alertMinSources(process.env.X_ALERT_MIN_SOURCES)
     const sentRecently = records.filter((r) => r.dry === dry && r.status === 'sent' && now.getTime() - new Date(r.at).getTime() < 3_600_000).length
     const earlier: EarlierStory[] = records
       .filter((r) => r.dry === dry && (r.status === 'sent' || r.status === 'writing') && now.getTime() - new Date(r.at).getTime() <= OLD_EVENT_WINDOW_HOURS * 3_600_000)
@@ -174,7 +175,8 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
 
     // 1. A story 2+ trusted publishers carry (their feeds).
     const stories = opts.stories ?? (await discoverStories('')).stories
-    const minPublishers = xBreakingMinPublishers(process.env.X_BREAKING_MIN_PUBLISHERS)
+    // Owner 18 Dec 2026 ("Dusre sources se wait mat kiya kro post kr diya kro"): the first trusted source is enough (X_ALERT_MIN_SOURCES).
+    const minPublishers = minSources
     // Only real breaking news: the strict urgent words, and no entertainment or sports story without something grave (lib/news/realBreaking.ts).
     const candidates = breakingCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS).filter(isRealBreakingStory)
     // A story we already wrote about is covered by its own article tweet.
@@ -243,7 +245,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
           if (isAlerted(records, [post.text], dry)) continue
           own ??= await recentOwnArticles()
           if (findSameStory({ titles: [post.text] }, own)) continue
-          const evidence = confirmPost(post, waiting, feed)
+          const evidence = confirmPost(post, waiting, feed, minSources)
           if (!evidence) {
             stillWaiting.push(post)
             continue

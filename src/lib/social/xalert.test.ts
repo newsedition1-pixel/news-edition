@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ALERT_DAILY_CAP_DEFAULT, alertDailyCap, alertKeyOf, alertLinkText, alertsToday, alertTweetText, buildAlertPrompt, checkAlertLine, cleanAlertTags,
+  ALERT_DAILY_CAP_DEFAULT, alertDailyCap, alertMinSources, alertKeyOf, alertLinkText, alertsToday, alertTweetText, buildAlertPrompt, checkAlertLine, cleanAlertTags,
   isAlerted, matchAlertForArticle, mentionedOutlets, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
 } from './xalert'
 import { weightedLength, X_LIMIT } from './compose'
@@ -81,14 +81,24 @@ test('writeAlertLine: first answer bad, second good', async () => {
   assert.equal(out.line, GOOD)
 })
 
-test('writeAlertLine: gives up after two bad answers, on null, on no key and on one report', async () => {
+test('writeAlertLine: gives up after two bad answers, on null, on no key and on no report', async () => {
   const bad = JSON.stringify({ line: 'According to The Hindu, a blast at a school in Kabul killed 7 and injured over 90 people.' })
   const out = await writeAlertLine(async () => bad, blast, NAMES)
   assert.equal(out.line, null)
   assert.ok(out.issues.length > 0)
   assert.equal((await writeAlertLine(async () => JSON.stringify({ line: null }), blast, NAMES)).line, null)
   assert.equal((await writeAlertLine(async () => null, blast, NAMES)).line, null)
-  assert.equal((await writeAlertLine(async () => JSON.stringify({ line: GOOD }), { reports: [blast.reports[0]] }, NAMES)).line, null)
+  assert.equal((await writeAlertLine(async () => JSON.stringify({ line: GOOD }), { reports: [] }, NAMES)).line, null)
+})
+
+test('one source is enough since 18 Dec 2026 (owner: no waiting for a second source); its own numbers and words count', async () => {
+  const one: AlertInput = { reports: [blast.reports[0]] }
+  assert.equal((await writeAlertLine(async () => JSON.stringify({ line: GOOD }), one, NAMES)).line, GOOD)
+  const issues = checkAlertLine('A blast at a school in Kabul has killed 12 people, officials said on Saturday morning.', one, NAMES)
+  assert.ok(issues.some((i) => /not given by the report: 12/.test(i)))
+  assert.equal(alertMinSources(undefined), 1)
+  assert.equal(alertMinSources('2'), 2)
+  assert.equal(alertMinSources('9'), 1)
 })
 
 test('the alert text carries the prefix and fits a tweet', () => {
