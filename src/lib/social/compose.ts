@@ -4,6 +4,7 @@
  * and a few hashtags. Pure and unit-tested; nothing here talks to the network.
  */
 import { BRAND_TAG, pickHashtags, toHashtag, type FeedChannel } from './hashtags'
+import { blobUrl, cloudinaryRenditionUrl, mediaBase, mediaKey, VARIANT_FOR_TRANSFORMATION } from '../media/keys'
 
 export interface ArticleForSocial {
   title: string
@@ -139,11 +140,19 @@ export function hasAiCover(content: string | null | undefined): boolean {
   return /AI-generated illustration/i.test(content ?? '')
 }
 
-/** Puts a Cloudinary transformation in front of an uploaded image's URL; any other URL is returned as it is. */
+/**
+ * Puts a Cloudinary transformation in front of an uploaded image's URL; any other URL is returned as it is.
+ * Once the pictures live in Vercel Blob (NEXT_PUBLIC_MEDIA_BASE_URL set), an uploaded picture's stored
+ * variant that stands in for `transformation` is returned instead (see lib/media/keys.ts).
+ */
 export function cloudinaryVariant(url: string | null, transformation: string): string | null {
   if (!url) return null
-  const m = url.match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.+)$/)
-  return m ? `${m[1]}${transformation}/${m[2]}` : url
+  const base = mediaBase()
+  if (base) {
+    const key = mediaKey(url, base)
+    return key ? blobUrl(base, key, VARIANT_FOR_TRANSFORMATION[transformation] ?? 'full.jpg') : url
+  }
+  return cloudinaryRenditionUrl(url, transformation)
 }
 
 // ── per platform ────────────────────────────────────────────────────────────

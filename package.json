@@ -20,6 +20,7 @@
     "@tiptap/extension-placeholder": "^3.22.4",
     "@tiptap/react": "^3.22.4",
     "@tiptap/starter-kit": "^3.22.4",
+    "@vercel/blob": "^2.9.0",
     "bcryptjs": "^3.0.3",
     "better-auth": "^1.6.9",
     "cloudinary": "^2.9.0",
@@ -31,6 +32,7 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "server-only": "^0.0.1",
+    "sharp": "^0.34.5",
     "zod": "^4.3.6"
   },
   "devDependencies": {

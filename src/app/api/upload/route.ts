@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/dal'
 import { uploadToCloudinary } from '@/lib/cloudinary'
+import { blobStoreOn, storeImageInBlob } from '@/lib/media/blobStore'
 import { db } from '@/lib/db'
 import { assets } from '@/lib/db/schema'
 
@@ -21,11 +22,15 @@ export async function POST(request: NextRequest) {
 
     const bytes = await file.arrayBuffer()
     const buffer = Buffer.from(bytes)
-    const dataUri = `data:${file.type};base64,${buffer.toString('base64')}`
 
-    const result = await uploadToCloudinary(dataUri, folder, {
-      public_id: `${Date.now()}-${file.name.replace(/\.[^.]+$/, '').replace(/[^a-z0-9]/gi, '-').toLowerCase()}`,
-    })
+    // Vercel Blob since December 2026 (lib/media/blobStore.ts); Cloudinary until MEDIA_STORE=blob is set.
+    const result = blobStoreOn()
+      ? await storeImageInBlob(buffer, { folder, name: file.name }).then((r) => ({
+          secure_url: r.url, public_id: r.publicId, format: r.format, bytes: r.bytes, width: r.width, height: r.height,
+        }))
+      : await uploadToCloudinary(`data:${file.type};base64,${buffer.toString('base64')}`, folder, {
+          public_id: `${Date.now()}-${file.name.replace(/\.[^.]+$/, '').replace(/[^a-z0-9]/gi, '-').toLowerCase()}`,
+        })
 
     await db.insert(assets).values({
       name: file.name,

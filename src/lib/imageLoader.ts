@@ -10,6 +10,12 @@
 // untouched (Google/GitHub avatars are already small + optimized).
 //
 // Configured via `images.loader: 'custom'` + `images.loaderFile` in next.config.ts.
+//
+// Once the pictures live in Vercel Blob (NEXT_PUBLIC_MEDIA_BASE_URL set, see lib/media/keys.ts), an
+// uploaded picture is served from its stored copies instead: the 640px WebP for small slots, the
+// 1600px WebP otherwise. Old Cloudinary URLs in the database map to the same copies.
+
+import { blobUrl, mediaBase, mediaKey } from './media/keys'
 
 interface LoaderArgs {
   src: string
@@ -18,6 +24,12 @@ interface LoaderArgs {
 }
 
 export default function cloudinaryLoader({ src, width, quality }: LoaderArgs): string {
+  const base = mediaBase()
+  if (base) {
+    const key = mediaKey(src, base)
+    if (key) return blobUrl(base, key, width <= 640 ? '640.webp' : 'full.webp')
+  }
+
   // Only transform Cloudinary delivery URLs.
   const marker = '/image/upload/'
   const idx = src.indexOf(marker)

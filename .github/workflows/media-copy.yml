@@ -1,0 +1,52 @@
+name: Media copy
+
+# One-off (December 2026): copies every picture from Cloudinary into Vercel Blob by calling the site's
+# /api/cron/media-copy route in batches until the list is done. Safe to run again: pictures already in
+# Blob are skipped. Like news-schedule.yml, no secret is needed: the run proves its identity with
+# GitHub's OIDC token, and the route only lets in this workflow file on the master branch.
+# Run it by hand from the Actions tab. "Check only" counts missing pictures and copies nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: 'Check only: count pictures not yet in Blob, copy nothing'
+        type: boolean
+        default: false
+
+concurrency:
+  group: media-copy
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Copy pictures in batches
+        env:
+          AUDIENCE: https://newsedition.in
+          CHECK: ${{ inputs.check && '1' || '0' }}
+        run: |
+          set -eu
+          ENCODED_AUDIENCE=$(jq -rn --arg audience "$AUDIENCE" '$audience | @uri')
+          cursor=0
+          failed=0
+          while [ "$cursor" != "null" ]; do
+            # A fresh token for every batch: GitHub's OIDC tokens are short-lived.
+            TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${ENCODED_AUDIENCE}" | jq -r .value)
+            code=$(curl -sS -o batch.json -w '%{http_code}' --max-time 295 \
+              -H "Authorization: Bearer $TOKEN" \
+              "https://newsedition.in/api/cron/media-copy?cursor=${cursor}&limit=30&check=${CHECK}")
+            cat batch.json
+            echo
+            test "$code" = "200"
+            failed=$((failed + $(jq -r .failed batch.json)))
+            cursor=$(jq -r .next batch.json)
+          done
+          echo "Pictures not copied (or missing in check mode): $failed"
+          test "$failed" = "0"
