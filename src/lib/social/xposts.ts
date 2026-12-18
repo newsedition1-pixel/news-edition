@@ -93,6 +93,8 @@ export interface PostCandidate {
   username: string
   text: string
   createdAt: string
+  /** The account itself marked the post BREAKING / JUST IN / FLASH (a signal for the viral score, xviral.ts). */
+  marked?: boolean
 }
 
 /** The posts of a read that may start an alert: fresh, breaking, long enough to say something, newest first. */
@@ -108,7 +110,8 @@ export function postCandidates(tweets: DeskTweet[], now: Date, handles: string[]
     if (!isBreakingPost(t.text)) continue
     const text = cleanPostText(t.text)
     if (text.length < 25) continue
-    out.push({ id: t.id, username: t.username, text, createdAt: t.createdAt })
+    const marked = MARKER_RE.test(t.text.replace(EMOJI_RE, ' ').replace(/https?:\/\/\S+/g, ' '))
+    out.push({ id: t.id, username: t.username, text, createdAt: t.createdAt, ...(marked ? { marked: true } : {}) })
   }
   return out.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, limit)
 }
@@ -172,12 +175,15 @@ export interface Evidence {
   title: string
   summary: string
   kind: 'post' | 'feed'
+  /** When this report appeared (ISO), when known: the flash test (xflash.ts) starts the clock at the earliest report. */
+  at?: string
 }
 
 export interface FeedClaim {
   publisherKey: string
   title: string
   summary: string
+  at?: string
 }
 
 /** Two headlines are about the same event (the same rule that stops us writing a story twice). */
@@ -191,19 +197,19 @@ export function sameEvent(a: string, b: string): boolean {
  */
 export function confirmPost(post: PostCandidate, others: PostCandidate[], feed: FeedClaim[]): Evidence[] | null {
   const own = orgOfHandle(post.username)
-  const evidence: Evidence[] = [{ org: own, title: post.text, summary: '', kind: 'post' }]
+  const evidence: Evidence[] = [{ org: own, title: post.text, summary: '', kind: 'post', at: post.createdAt }]
   const orgs = new Set([own])
   for (const o of others) {
     const org = orgOfHandle(o.username)
     if (o.id === post.id || orgs.has(org) || !sameEvent(post.text, o.text)) continue
     orgs.add(org)
-    evidence.push({ org, title: o.text, summary: '', kind: 'post' })
+    evidence.push({ org, title: o.text, summary: '', kind: 'post', at: o.createdAt })
   }
   for (const f of feed) {
     const org = orgOfPublisher(f.publisherKey)
     if (orgs.has(org) || !sameEvent(post.text, f.title)) continue
     orgs.add(org)
-    evidence.push({ org, title: f.title, summary: f.summary, kind: 'feed' })
+    evidence.push({ org, title: f.title, summary: f.summary, kind: 'feed', ...(f.at ? { at: f.at } : {}) })
   }
   return orgs.size >= 2 ? evidence : null
 }

@@ -10,7 +10,9 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
 /**
- * The breaking watch (owner decision 28 Nov 2026). Meant for an outside cron service every 5 minutes (GitHub's own timer
+ * The breaking watch (owner decision 28 Nov 2026). Since 18 Dec 2026 Vercel cron calls it (vercel.json): every 2 minutes for the X alert
+ * alone, every 10 minutes for the alert and the fast lane, with `Authorization: Bearer <CRON_SECRET>` (Vercel sends it by itself).
+ * It was meant for an outside cron service every 5 minutes, which was never set up (GitHub's own timer
  * fires only a few times a day, and Vercel Hobby cron is daily): `GET /api/cron/breaking?async=1` with
  * `Authorization: Bearer <CRON_SECRET>`, the same secret the 30-minute news call uses.
  *
@@ -22,11 +24,24 @@ export const maxDuration = 300
  * runs when the schedule is paused in Admin > News Automation. `?async=1` answers 202 at once and does the work after the
  * response, because outside cron services hang up after 30 seconds and an article takes two minutes.
  */
-async function watch() {
+/** The Vercel cron schedule that runs the alert check alone (vercel.json). Every other caller runs the alert and the fast lane. */
+const ALERTS_ONLY_SCHEDULE = '*/2 * * * *'
+
+/**
+ * Alerts only: the 2-minute Vercel cron (owner 18 Dec 2026, "jaise hi flash ho news vo post ho jaaye"; the 30-minute news call left a
+ * flash waiting up to half an hour), or `?only=alerts` from any other caller. The fast lane writes a full article and needs minutes,
+ * so it stays on the 10-minute cron and the 30-minute news call.
+ */
+function alertsOnly(request: NextRequest): boolean {
+  return request.headers.get('x-vercel-cron-schedule') === ALERTS_ONLY_SCHEDULE || request.nextUrl.searchParams.get('only') === 'alerts'
+}
+
+async function watch(onlyAlerts = false) {
   if (!(await getNewsScheduleEnabled())) return { status: 'disabled' as const, message: 'The schedule is paused in Admin → News Automation.', alerts: 'not run' }
   const { stories } = await discoverStories('')
   const alerts = await runXAlerts({ stories })
   if (alerts.ran) console.log('X alerts:', alerts.message)
+  if (onlyAlerts) return { status: 'alerts-only' as const, message: 'Alert check only.', alerts: alerts.message }
   const outcome = await runScheduledArticle({ breakingOnly: true, stories })
   console.log('Breaking watch:', outcome.status, outcome.message)
   for (const a of outcome.attempts) console.log(`Breaking attempt [${a.category}] ${a.title.slice(0, 90)} -> ${a.result.slice(0, 300)}`)
@@ -39,10 +54,11 @@ export async function GET(request: NextRequest) {
     console.warn('Breaking watch: request refused —', auth.reason)
     return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
   }
+  const onlyAlerts = alertsOnly(request)
   if (request.nextUrl.searchParams.get('async') === '1') {
     after(async () => {
       try {
-        await watch()
+        await watch(onlyAlerts)
       } catch (error) {
         console.error('Breaking watch error (async):', error)
       }
@@ -50,7 +66,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ accepted: true, async: true }, { status: 202 })
   }
   try {
-    const result = await watch()
+    const result = await watch(onlyAlerts)
     return NextResponse.json(result, { status: 'status' in result && result.status === 'failed' ? 500 : 200 })
   } catch (error) {
     console.error('Breaking watch error:', error)
