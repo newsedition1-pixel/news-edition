@@ -76,11 +76,12 @@ test('the score stays within 0-100 and explains itself', () => {
   assert.ok(score('Microsoft joins AI safety pact, reviews plans') >= 0)
 })
 
-test('sensitive subjects are never alerted automatically', () => {
-  assert.equal(sensitiveReason('Supreme Court refuses to interfere with Sambhal Shahi Jama Masjid survey order'), 'a communal or religious subject')
-  assert.equal(sensitiveReason('Woman gang-raped in moving bus in Delhi'), 'sexual violence')
-  assert.equal(sensitiveReason('Minor girl kidnapped and murdered in Rohtak'), 'a child as a victim')
-  assert.equal(sensitiveReason('Student ends his life in Kota hostel'), 'suicide')
+test('sensitive subjects are alerted with care; only religious groups cast as attackers or victims are held (owner 18 Dec 2026)', () => {
+  assert.equal(sensitiveReason('Supreme Court refuses to interfere with Sambhal Shahi Jama Masjid survey order'), null)
+  assert.equal(sensitiveReason('Woman gang-raped in moving bus in Delhi'), null)
+  assert.equal(sensitiveReason('Minor girl kidnapped and murdered in Rohtak'), null)
+  assert.equal(sensitiveReason('Student ends his life in Kota hostel'), null)
+  assert.equal(sensitiveReason('Muslim man lynched by mob in Jharkhand'), 'religious groups named as attackers or victims')
   assert.equal(sensitiveReason('Congress leader shot dead in Chandigarh'), null)
   assert.equal(sensitiveReason('Earthquake of magnitude 6 hits Afghanistan, tremors in Delhi'), null)
 })

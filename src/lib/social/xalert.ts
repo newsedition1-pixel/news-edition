@@ -21,6 +21,7 @@ import { findSameStory } from '../news/dedupe'
 import { plain, weightedLength, X_LIMIT } from './compose'
 import { cleanLine, retryPrompt, type Message } from './xcopy'
 import { istDay } from './policy'
+import { careIssues, carePrompt, HELPLINE_LINE, type CareKind } from './xcare'
 
 /** Settings-row prefixes: one row per story, so "reserve this story" is one atomic insert (see xalertRun.ts). */
 export const ALERT_PREFIX = 'xAlert:'
@@ -136,6 +137,8 @@ export interface AlertReport {
 export interface AlertInput {
   /** One report per publisher: the headline and the feed summary, nothing else. */
   reports: AlertReport[]
+  /** Sensitive subjects in the story (xcare.ts): extra rules for the line, and a helpline under a suicide alert. */
+  care?: CareKind[]
 }
 
 const reportText = (r: AlertReport) => `${plain(r.title)}. ${plain(r.summary)}`.trim()
@@ -205,6 +208,7 @@ export function checkAlertLine(line: string, input: AlertInput, publisherNames: 
   if (unsupported.length) issues.push(`These strong words are not used by at least two reports: ${unsupported.join(', ')}. Describe the event plainly instead.`)
 
   if (copyStats(source, line).longestRun >= 8) issues.push('The line copies a run of 8 or more words from a report. Say it in your own words.')
+  issues.push(...careIssues(line, input.care))
   return issues
 }
 
@@ -220,6 +224,7 @@ export function buildAlertPrompt(input: AlertInput): { system: string; user: str
     'Never name a newspaper, channel, agency, website or journalist, and never write "reportedly", "sources say" or "according to".',
     'Do not give a cause, blame, motive, suspect or "terror"/"murder"/"massacre" unless at least two reports use that word.',
     'No "Breaking" (the code adds it), no clickbait, no exclamation marks, no capital-letter shouting, no emoji, no hashtags, no links.',
+    ...carePrompt(input.care),
   ].join('\n')
   const user = input.reports
     .map((r, i) => `Report ${i + 1}: ${plain(r.title)}${plain(r.summary) ? `\nSummary ${i + 1}: ${plain(r.summary).slice(0, 320)}` : ''}`)
@@ -297,8 +302,9 @@ export function cleanAlertTags(raw: unknown, input: AlertInput, line: string, pu
  * The alert as posted: the prefix is added here, never by the model, then the hashtags on a line of their own. When the tweet is
  * too long the last hashtag goes first (the brand tag, then the second keyword ...); the line itself is never cut for a tag.
  */
-export function alertTweetText(line: string, hashtags: string[] = []): string {
-  const base = `${ALERT_PREFIX_TEXT}${line}`
+export function alertTweetText(line: string, hashtags: string[] = [], care: CareKind[] = []): string {
+  // A suicide alert always carries the helpline; hashtags give way to it.
+  const base = `${ALERT_PREFIX_TEXT}${line}${care.includes('suicide') ? `\n\n${HELPLINE_LINE}` : ''}`
   for (let n = hashtags.length; n > 0; n--) {
     const text = `${base}\n\n${hashtags.slice(0, n).join(' ')}`
     if (weightedLength(text) <= X_LIMIT) return text
