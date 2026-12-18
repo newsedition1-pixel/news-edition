@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  brokeRecently, earlierCoverage, firstReportAt, flashMaxAgeMin, flashVerdict, FLASH_MAX_AGE_MIN_DEFAULT, isFlashStory, isFollowUp,
+  brokeRecently, confirmedAt, FLASH_HARD_CAP_MIN, earlierCoverage, firstReportAt, flashMaxAgeMin, flashVerdict, FLASH_MAX_AGE_MIN_DEFAULT, isFlashStory, isFollowUp,
   isFollowUpHeadline, minutesSinceBreak, sameEventLoose,
 } from './xflash'
 
@@ -88,7 +88,7 @@ test('flashVerdict: fresh, new event -> flash', () => {
 test('flashVerdict: an old story with a fresh report is not a flash', () => {
   const v = flashVerdict({ titles: ['Bengal coal mine blast: 18 bodies identified'], times: [ago(200), ago(4)] }, [], NOW)
   assert.equal(v.flash, false)
-  assert.match((v as { reason: string }).reason, /broke 200 min ago/)
+  assert.match((v as { reason: string }).reason, /first reported 200 min ago/)
 })
 
 test('flashVerdict: a follow-up headline is not a flash even when fresh', () => {
@@ -111,4 +111,35 @@ test('isFlashStory: the schedule’s quick check for an article', () => {
   assert.equal(isFlashStory(['Earthquake jolts Delhi-NCR'], [ago(20)], NOW), true)
   assert.equal(isFlashStory(['Earthquake jolts Delhi-NCR'], [ago(90)], NOW), false)
   assert.equal(isFlashStory(['Delhi quake: day after, cracks found in buildings'], [ago(20)], NOW), false)
+})
+
+test('confirmedAt: the second source’s earliest report, one entry per source', () => {
+  const at = confirmedAt([ago(97), ago(90), ago(5)], ['bbc', 'bbc', 'reuters'], NOW)
+  assert.equal(Math.round((NOW - at!) / 60_000), 5)
+  assert.equal(Math.round((NOW - confirmedAt([ago(40)], ['bbc'], NOW)!) / 60_000), 40)
+  assert.equal(Math.round((NOW - confirmedAt([ago(97), ago(5)], undefined, NOW)!) / 60_000), 97)
+})
+
+test('flashVerdict: the clock starts at the second source (Italy shipwreck, 18 Dec 2026: second source 97 min after the first)', () => {
+  const titles = ['At least 15 people, eight women and seven children, die as boat capsizes off Italy']
+  const v = flashVerdict({ titles, times: [ago(97), ago(4)], sources: ['bbc', 'Reuters'] }, [], NOW)
+  assert.equal(v.flash, true)
+  // Without sources the old rule holds: clock from the first report.
+  assert.equal(flashVerdict({ titles, times: [ago(97), ago(4)] }, [], NOW).flash, false)
+})
+
+test('flashVerdict: confirmed long ago is not a flash, and nothing goes out 3 hours after the first report', () => {
+  const titles = ['Classroom floor caves in mid-lesson at Madhya Pradesh school']
+  const late = flashVerdict({ titles, times: [ago(150), ago(80)], sources: ['ndtv', 'the-hindu'] }, [], NOW)
+  assert.equal(late.flash, false)
+  assert.match((late as { reason: string }).reason, /second source 80 min ago/)
+  const old = flashVerdict({ titles, times: [ago(200), ago(3)], sources: ['ndtv', 'the-hindu'] }, [], NOW)
+  assert.equal(old.flash, false)
+  assert.match((old as { reason: string }).reason, /first reported 200 min ago \(limit 180 min\)/)
+  assert.equal(FLASH_HARD_CAP_MIN, 180)
+})
+
+test('isFlashStory: with sources the clock starts at the second publisher', () => {
+  assert.equal(isFlashStory(['Earthquake jolts Delhi-NCR'], [ago(90), ago(20)], NOW, 60, ['ndtv', 'bbc']), true)
+  assert.equal(isFlashStory(['Earthquake jolts Delhi-NCR'], [ago(90), ago(80)], NOW, 60, ['ndtv', 'ndtv']), false)
 })

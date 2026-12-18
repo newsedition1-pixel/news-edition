@@ -5,7 +5,10 @@
  * Until now an alert only needed the story's NEWEST report to be under 2 hours old, so a fresh report about an old event (day five of a
  * mine rescue, a third arrest after a shooting, the second report of a trade deal signed the day before) was posted as BREAKING again.
  * The Chinakuri mine blast was alerted about ten times between 14 and 17 Dec 2026. Three tests now decide whether a story is a flash:
- *   1. the FIRST report of the story is recent (`X_FLASH_MAX_AGE_MIN`, default 60 minutes): the clock starts when the story broke;
+ *   1. the story is recent: since 18 Dec 2026 evening (owner: "1 wala karo") the `X_FLASH_MAX_AGE_MIN` clock (default 60 minutes)
+ *      starts when a SECOND independent source reported it, because an alert needs two sources and the second one often comes late (an
+ *      Italian shipwreck with 15 dead and a Madhya Pradesh classroom collapse were confirmed 97 and 111 minutes after the first report and
+ *      never went out). Whatever the second source, nothing goes out more than `FLASH_HARD_CAP_MIN` (3 hours) after the FIRST report;
  *   2. the headlines do not read as a follow-up ("enters fifth day", "toll rises to", "third accused arrested", "a day after" ...);
  *   3. the story is not the same event as an alert of the last 72 hours or one of our articles of the last 48 hours, by a looser match
  *      than the same-story guard: three shared distinctive words, or two shared names (place or person) that both headlines spell with a
@@ -17,6 +20,8 @@ import { distinctiveTokens } from '../news/dedupe'
 export const FLASH_MAX_AGE_MIN_DEFAULT = 60
 export const FLASH_MAX_AGE_MIN_MIN = 15
 export const FLASH_MAX_AGE_MIN_MAX = 180
+/** No alert, however it was confirmed, more than this many minutes after the story's first report (owner 18 Dec 2026: 3 hours). */
+export const FLASH_HARD_CAP_MIN = 180
 /** A report dated this far in the future is a clock error, not news from the future: it is ignored. */
 const FUTURE_SLACK_MS = 10 * 60 * 1000
 /** How far back an earlier alert makes a story "old news". */
@@ -40,6 +45,27 @@ export function firstReportAt(times: (string | null | undefined)[], now: number)
     if (first === null || ms < first) first = ms
   }
   return first
+}
+
+/**
+ * When a second independent source had reported the story: the earliest report of each source, sorted, and the second of them (ms).
+ * `sources[i]` names the organisation of `times[i]`. With one source only, or without `sources`, the first report is used, so a caller
+ * that does not know the sources keeps the old rule (clock from the first report).
+ */
+export function confirmedAt(times: (string | null | undefined)[], sources: string[] | undefined, now: number): number | null {
+  if (!sources || sources.length !== times.length) return firstReportAt(times, now)
+  const earliest = new Map<string, number>()
+  times.forEach((t, i) => {
+    if (!t) return
+    const ms = new Date(t).getTime()
+    if (!Number.isFinite(ms) || ms - now > FUTURE_SLACK_MS) return
+    const key = sources[i]
+    const prev = earliest.get(key)
+    if (prev === undefined || ms < prev) earliest.set(key, ms)
+  })
+  const sorted = [...earliest.values()].sort((a, b) => a - b)
+  if (sorted.length === 0) return null
+  return sorted.length >= 2 ? sorted[1] : sorted[0]
 }
 
 /** Minutes since the story broke, or null when unknown. */
@@ -144,24 +170,49 @@ export type FlashVerdict = { flash: true; ageMin: number } | { flash: false; rea
 
 /** All three tests together, with the reason a story is not a flash (written into the runtime log). */
 export function flashVerdict(
-  story: { titles: string[]; times: (string | null | undefined)[] },
+  story: { titles: string[]; times: (string | null | undefined)[]; sources?: string[] },
   earlier: EarlierStory[],
   now: number,
   maxAgeMin = FLASH_MAX_AGE_MIN_DEFAULT,
 ): FlashVerdict {
-  const age = minutesSinceBreak(story.times, now)
-  if (age === null) return { flash: false, reason: 'no report time, so it cannot be shown to be new' }
-  if (age > maxAgeMin) return { flash: false, reason: `broke ${Math.round(age)} min ago (flash window ${maxAgeMin} min)` }
+  const age = freshness(story.times, story.sources, now, maxAgeMin)
+  if (!age.ok) return { flash: false, reason: age.reason }
   if (isFollowUp(story.titles)) return { flash: false, reason: 'a follow-up of an earlier event' }
   const old = earlierCoverage(story.titles, earlier, now)
   if (old) return { flash: false, reason: `already covered: ${old.titles[0]?.slice(0, 60) ?? 'an earlier story'}` }
-  return { flash: true, ageMin: Math.round(age) }
+  return { flash: true, ageMin: Math.round(age.ageMin) }
+}
+
+/** Test 1: confirmed by a second source within the window, and first reported within the hard cap. */
+function freshness(
+  times: (string | null | undefined)[],
+  sources: string[] | undefined,
+  now: number,
+  maxAgeMin: number,
+): { ok: true; ageMin: number } | { ok: false; reason: string } {
+  const sinceFirst = minutesSinceBreak(times, now)
+  const confirmed = confirmedAt(times, sources, now)
+  if (sinceFirst === null || confirmed === null) return { ok: false, reason: 'no report time, so it cannot be shown to be new' }
+  const cap = Math.max(FLASH_HARD_CAP_MIN, maxAgeMin)
+  if (sinceFirst > cap) return { ok: false, reason: `first reported ${Math.round(sinceFirst)} min ago (limit ${cap} min)` }
+  const age = Math.max(0, (now - confirmed) / 60_000)
+  if (age > maxAgeMin) {
+    const what = sources && sources.length === times.length ? 'confirmed by a second source' : 'broke'
+    return { ok: false, reason: `${what} ${Math.round(age)} min ago (flash window ${maxAgeMin} min)` }
+  }
+  return { ok: true, ageMin: age }
 }
 
 /**
- * The cheap part of the flash test, for an article the schedule is about to publish (lib/news/scheduler.ts): it broke within the window and
- * is not a follow-up. X then treats the article as breaking news only when this holds (lib/social/share.ts).
+ * The cheap part of the flash test, for an article the schedule is about to publish (lib/news/scheduler.ts): it is fresh (test 1) and is
+ * not a follow-up. X then treats the article as breaking news only when this holds (lib/social/share.ts).
  */
-export function isFlashStory(titles: string[], times: (string | null | undefined)[], now: number, maxAgeMin = FLASH_MAX_AGE_MIN_DEFAULT): boolean {
-  return brokeRecently(times, now, maxAgeMin) && !isFollowUp(titles)
+export function isFlashStory(
+  titles: string[],
+  times: (string | null | undefined)[],
+  now: number,
+  maxAgeMin = FLASH_MAX_AGE_MIN_DEFAULT,
+  sources?: string[],
+): boolean {
+  return freshness(times, sources, now, maxAgeMin).ok && !isFollowUp(titles)
 }

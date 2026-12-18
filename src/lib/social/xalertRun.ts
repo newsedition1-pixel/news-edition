@@ -13,7 +13,7 @@ import { PUBLISHERS } from '@/lib/news/publishers'
 import type { Story } from '@/lib/news/cluster'
 import { loadChannelConfig, secretsOf, sendX } from './channels'
 import { searchPosts } from './xread'
-import { confirmPost, parsePostState, POST_STATE_KEY, postCandidates, postQueries, postSources, readTooSoon, stillPending, type FeedClaim, type PostCandidate } from './xposts'
+import { confirmPost, orgOfPublisher, parsePostState, POST_STATE_KEY, postCandidates, postQueries, postSources, readTooSoon, stillPending, type FeedClaim, type PostCandidate } from './xposts'
 import { parseLog, scrub } from './log'
 import { askJson } from './xwriter'
 import { xBreakingMinPublishers, xDailyCap, xDay, xModeOf } from './xplan'
@@ -181,7 +181,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const ready: { story: Story; score: ViralScore }[] = []
     for (const story of open) {
       const titles = [story.lead.title, ...story.items.map((i) => i.title).filter((t) => t !== story.lead.title)]
-      const verdict = flashVerdict({ titles, times: story.items.map((i) => i.publishedAt) }, await withOwn(), now.getTime(), maxAgeMin)
+      const verdict = flashVerdict({ titles, times: story.items.map((i) => i.publishedAt), sources: story.items.map((i) => orgOfPublisher(i.publisherKey)) }, await withOwn(), now.getTime(), maxAgeMin)
       if (!verdict.flash) {
         notFlash.push(`${story.lead.title.slice(0, 50)} (${verdict.reason})`)
         continue
@@ -247,7 +247,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
           }
           const titles = evidence.map((e) => e.title)
           const times = evidence.map((e) => e.at)
-          const verdict = flashVerdict({ titles, times }, await withOwn(), now.getTime(), maxAgeMin)
+          const verdict = flashVerdict({ titles, times, sources: evidence.map((e) => e.org) }, await withOwn(), now.getTime(), maxAgeMin)
           if (!verdict.flash) {
             notFlash.push(`${post.text.slice(0, 50)} (${verdict.reason})`)
             continue

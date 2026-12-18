@@ -15,6 +15,7 @@ import type { Story } from './cluster'
 import { allowedSoFar, istDayStart, parseDailyCap } from './pace'
 import { xBreakingMinPublishers } from '@/lib/social/xplan'
 import { flashMaxAgeMin, isFlashStory } from '@/lib/social/xflash'
+import { orgOfPublisher } from '@/lib/social/xposts'
 import { BREAKING_LANE_MAX_ATTEMPTS, BREAKING_LANE_MAX_TRIES, BREAKING_MIN_GAP_MS, breakingCandidates, parseBreakingExtra } from './breaking'
 
 /** Two runs closer together than this are treated as one (GitHub can fire a late run right behind the next). */
@@ -250,6 +251,7 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         story.items.map((i) => i.publishedAt),
         Date.now(),
         flashMaxAgeMin(process.env.X_FLASH_MAX_AGE_MIN),
+        story.items.map((i) => orgOfPublisher(i.publisherKey)),
       )
       const saved = await saveBuiltArticle(built, target.authorId, autoPublish, {
         strength: story.publisherCount + (story.trendMatch ? 1 : 0),
