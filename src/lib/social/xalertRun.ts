@@ -18,6 +18,7 @@ import { parseLog, scrub } from './log'
 import { askJson } from './xwriter'
 import { xBreakingMinPublishers, xDailyCap, xDay, xModeOf } from './xplan'
 import { flashMaxAgeMin, flashVerdict, OLD_EVENT_WINDOW_HOURS, type EarlierStory } from './xflash'
+import { careKinds } from './xcare'
 import { alertHourlyCap, budgetAllows, sensitiveReason, viralMinScore, viralScore, type ViralScore } from './xviral'
 import { istHours } from './policy'
 import {
@@ -143,7 +144,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
 
     /** Writes the line for a story this run has reserved, and tweets it (preview: logs it). True when an alert went out. */
     const announce = async (key: string, base: AlertRecord, input: AlertInput, label: string, score: ViralScore): Promise<boolean> => {
-      const why = `score ${score.score}: ${score.reasons.join(', ')}`
+      const why = `score ${score.score}: ${score.reasons.join(', ')}${input.care?.length ? `; care: ${input.care.join(', ')}` : ''}`
       const { line, tags, issues } = await writeAlertLine((messages) => askJson(messages, 300), input, names)
       if (!line) {
         const reason = issues.join(' ').slice(0, 300)
@@ -153,7 +154,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       }
       // Keywords as hashtags (owner 28 Nov 2026): the writer's checked keywords, the desk tag when there are fewer than two, #NewsEdition.
       const desk = deskOf({ titles: input.reports.map((r) => r.title), summary: input.reports[0]?.summary })
-      const text = alertTweetText(line, alertHashtags(tags, desk))
+      const text = alertTweetText(line, alertHashtags(tags, desk), input.care)
       if (dry) {
         await save(key, { ...base, status: 'sent', text, reason: 'preview only' })
         notes.push(`(preview, ${why}) ${text}`)
@@ -202,7 +203,9 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       if (!(await reserve(key, base))) continue
       records.push(base)
       earlier.push({ titles: base.titles, at: base.at })
-      if (await announce(key, base, { reports: story.items.map((i) => ({ title: i.title, summary: i.summary })) }, story.lead.title, score)) sent++
+      const reports = story.items.map((i) => ({ title: i.title, summary: i.summary }))
+      const care = careKinds(reports.map((r) => `${r.title} . ${r.summary}`).join(' . '))
+      if (await announce(key, base, { reports, care }, story.lead.title, score)) sent++
     }
 
     // 2. A breaking post of an official news organisation on X (xposts.ts). It is a claim until a SECOND organisation says the same:
@@ -252,7 +255,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
             notFlash.push(`${post.text.slice(0, 50)} (${verdict.reason})`)
             continue
           }
-          const sensitive = sensitiveReason(titles.join(' . '))
+          const sensitive = sensitiveReason([...titles, ...evidence.map((e) => e.summary)].join(' . '))
           if (sensitive) {
             held.push(`${post.text.slice(0, 50)} (${sensitive}: not alerted automatically)`)
             continue
@@ -268,7 +271,9 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
           if (!(await reserve(key, base))) continue
           records.push(base)
           earlier.push({ titles: base.titles, at: base.at })
-          if (await announce(key, base, { reports: evidence.map((e) => ({ title: e.title, summary: e.summary })) }, post.text, score)) sent++
+          const reports = evidence.map((e) => ({ title: e.title, summary: e.summary }))
+          const care = careKinds(reports.map((r) => `${r.title} . ${r.summary}`).join(' . '))
+          if (await announce(key, base, { reports, care }, post.text, score)) sent++
         }
       }
       await setSetting(POST_STATE_KEY, JSON.stringify({ ...(sinceId ? { sinceId } : {}), ...(readAt ? { readAt } : {}), pending: stillPending(stillWaiting, now) }))

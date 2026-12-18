@@ -9,13 +9,14 @@
  *     is, how grave it is (deaths, disasters, attacks), and whether it reaches a wide Indian or world audience; process news (talks,
  *     reviews, "set to"), verbal spats and small local incidents lose points;
  *   - only a story at or above `X_VIRAL_MIN_SCORE` (default 35 since 18 Dec 2026, owner's choice "1 wala krdo" after four quiet hours; it was 45) is alerted, the best first;
- *   - a story on a sensitive subject (communal or religious disputes, sexual violence, children as victims, suicide) is never alerted
- *     automatically, whatever its score, because a one-line alert cannot carry the care such a story needs;
+ *   - a sensitive story (communal, sexual violence, a child as a victim, suicide) is alerted with the care rules of xcare.ts since
+ *     18 Dec 2026 (owner: "Sensitive khabro ko mat roko"); only one whose reports cast a religious group as attackers or victims is held;
  *   - at most `X_ALERT_HOURLY_CAP` (default 3) alerts in any 60 minutes, and a third of the day's cap is kept for 5 PM to midnight IST
  *     unless a story scores `VIRAL_TOP_SCORE` (70) or more.
  * The score is a rule of thumb from the headlines and summaries only; it is written into the runtime log with its reasons so it can be
  * tuned. Pure and unit-tested.
  */
+import { blockReason } from './xcare'
 
 export const VIRAL_MIN_SCORE_DEFAULT = 35
 /** A story this strong may use the evening reserve and goes first. */
@@ -43,17 +44,12 @@ export function alertHourlyCap(raw: string | undefined): number {
 
 // ── sensitive subjects ──────────────────────────────────────────────────────
 
-const SENSITIVE: { re: RegExp; label: string }[] = [
-  { re: /\b(communal|mosque|masjid|temple[-\s]mosque|mandir[-\s]masjid|idgah|dargah|religious (?:clash|tension|violence|dispute)|blasphemy|sacrilege|beadbi|hate speech|cow vigilant\w*|lynch\w*)\b/i, label: 'a communal or religious subject' },
-  { re: /\b(rape[ds]?|raping|gang-?raped?|sexual(?:ly)? (?:assault\w*|abuse\w*|harass\w*)|molest\w*|pocso)\b/i, label: 'sexual violence' },
-  { re: /\b(minor|child|children|girl|boy|toddler|infant|baby|newborn|stillborn|schoolgirl|schoolboy)s?\b[^.]{0,40}\b(abus\w*|assault\w*|kidnap\w*|abduct\w*|murder\w*|beaten|tortur\w*|trafficked)\b/i, label: 'a child as a victim' },
-  { re: /\b(suicide|kills? (?:him|her|them)sel(?:f|ves)|ends? (?:his|her|their) life|self-harm)\b/i, label: 'suicide' },
-]
-
-/** Why a story must not be alerted automatically, or null. */
+/**
+ * Why a story must not be alerted automatically, or null. Since 18 Dec 2026 (owner: "Sensitive khabro ko mat roko") only a story whose
+ * reports cast a religious group as attackers or victims is held; other sensitive stories are posted with the care rules of xcare.ts.
+ */
 export function sensitiveReason(text: string): string | null {
-  for (const s of SENSITIVE) if (s.re.test(text)) return s.label
-  return null
+  return blockReason(text)
 }
 
 // ── the score ───────────────────────────────────────────────────────────────
