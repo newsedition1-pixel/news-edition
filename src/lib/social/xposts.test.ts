@@ -137,3 +137,11 @@ test('waiting posts: kept while fresh, newest first, then dropped', () => {
   const posts = [post('1', 'ANI', BLAST, '2026-11-28T11:40:00Z'), post('2', 'PTI_News', 'Another thing happened today in India', '2026-11-28T11:55:00Z'), post('3', 'ANI', 'Old thing that happened this morning', '2026-11-28T10:00:00Z')]
   assert.deepEqual(stillPending(posts, NOW).map((p) => p.id), ['2', '1'])
 })
+
+test('confirmPost: with minOrgs 1 (X_ALERT_MIN_SOURCES=1) the post alone is enough', () => {
+  const p: PostCandidate = { id: '9', username: 'ANI', text: 'BREAKING: Blast near Red Fort in Delhi, eight injured', createdAt: '2026-12-18T12:00:00Z' }
+  const ev = confirmPost(p, [], [], 1)
+  assert.ok(ev)
+  assert.equal(ev!.length, 1)
+  assert.equal(confirmPost(p, [], []), null)
+})

@@ -195,7 +195,7 @@ export function sameEvent(a: string, b: string): boolean {
  * The independent sources that say the same thing as `post`, the post first, or null when no second organisation confirms it yet.
  * `others` are the other waiting or new posts, `feed` the headlines of the trusted publishers' feeds. At most one report per organisation.
  */
-export function confirmPost(post: PostCandidate, others: PostCandidate[], feed: FeedClaim[]): Evidence[] | null {
+export function confirmPost(post: PostCandidate, others: PostCandidate[], feed: FeedClaim[], minOrgs = 2): Evidence[] | null {
   const own = orgOfHandle(post.username)
   const evidence: Evidence[] = [{ org: own, title: post.text, summary: '', kind: 'post', at: post.createdAt }]
   const orgs = new Set([own])
@@ -211,7 +211,7 @@ export function confirmPost(post: PostCandidate, others: PostCandidate[], feed: 
     orgs.add(org)
     evidence.push({ org, title: f.title, summary: f.summary, kind: 'feed', ...(f.at ? { at: f.at } : {}) })
   }
-  return orgs.size >= 2 ? evidence : null
+  return orgs.size >= minOrgs ? evidence : null
 }
 
 /** What stays in the waiting list: posts nobody has confirmed yet and that are still fresh, newest first. */
