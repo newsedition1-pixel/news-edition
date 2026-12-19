@@ -1,0 +1,50 @@
+name: Newsroom test video
+
+# Makes ONE test news video (16:9) and its vertical Short from newsroom/specs, and keeps them as a download
+# (Actions run > Artifacts). It never posts anywhere. Keys are repository secrets: ELEVENLABS_API_KEY, HEYGEN_API_KEY.
+
+on:
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: 'Spec file in newsroom/specs'
+        default: 'specs/test-hi-canada-cepa.json'
+  push:
+    branches: [newsroom-test]
+    paths: ['newsroom/**', '.github/workflows/newsroom-test.yml']
+
+concurrency:
+  group: newsroom-test
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: newsroom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
+          npm ci --no-audit --no-fund
+          npx remotion browser ensure
+      - name: Make the test video (posts nothing)
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
+          SPEC: ${{ inputs.spec || 'specs/test-hi-canada-cepa.json' }}
+        run: node pipeline/make-test.mjs "$SPEC"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: newsroom-test-video
+          path: newsroom/out/
+          retention-days: 14

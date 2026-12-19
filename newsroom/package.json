@@ -1,0 +1,15 @@
+{
+  "name": "newsedition-newsroom",
+  "private": true,
+  "type": "module",
+  "scripts": { "typecheck": "tsc -p .", "test-video": "node pipeline/make-test.mjs specs/test-hi-canada-cepa.json" },
+  "dependencies": {
+    "@remotion/cli": "^4",
+    "@remotion/google-fonts": "^4",
+    "@remotion/renderer": "^4",
+    "react": "^19",
+    "react-dom": "^19",
+    "remotion": "^4"
+  },
+  "devDependencies": { "@types/react": "^19", "typescript": "^5" }
+}

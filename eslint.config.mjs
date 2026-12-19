@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The newsroom video template is its own project (newsroom/package.json).
+    "newsroom/**",
   ]),
 ]);
 
