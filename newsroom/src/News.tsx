@@ -6,7 +6,7 @@ import React from 'react'
 import { AbsoluteFill, Audio, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
 import type { Segment, VideoSpec } from './types'
 import { C, font } from './theme'
-import { AiBadge, LogoBug, LowerThird, Ticker, TopicStrap } from './scenes/Chrome'
+import { AiBadge, LogoBug, LowerThird, SectionTag, Ticker, TopicStrap } from './scenes/Chrome'
 import { VisualView } from './scenes/Visuals'
 
 export const FPS = 30
@@ -58,7 +58,7 @@ const Captions: React.FC<{ seg: Segment; vertical: boolean }> = ({ seg, vertical
     acc = end
   }
   return (
-    <div style={{ position: 'absolute', left: vertical ? 50 : 200, right: vertical ? 50 : 200, bottom: vertical ? 560 : 260, textAlign: 'center' }}>
+    <div style={{ position: 'absolute', left: vertical ? 50 : 200, right: vertical ? 50 : 200, bottom: vertical ? 300 : 92, textAlign: 'center' }}>
       <span style={{ background: 'rgba(0,0,0,.6)', color: C.white, fontSize: vertical ? 46 : 38, fontWeight: 700, lineHeight: 1.5, padding: '6px 14px', boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>{current}</span>
     </div>
   )
@@ -68,7 +68,8 @@ const SegmentView: React.FC<{ seg: Segment; spec: VideoSpec; vertical: boolean }
   <AbsoluteFill>
     {seg.role === 'anchor' ? <AnchorShot seg={seg} vertical={vertical} /> : seg.visual ? <VisualView v={seg.visual} vertical={vertical} /> : null}
     {seg.role === 'anchor' && <AiBadge text={spec.aiBadge} vertical={vertical} />}
-    {seg.strap && <LowerThird text={seg.strap} vertical={vertical} />}
+    {seg.strap && seg.role === 'anchor' && <LowerThird text={seg.strap} vertical={vertical} />}
+    {seg.strap && seg.role === 'vo' && <SectionTag text={seg.strap} vertical={vertical} />}
     {seg.role === 'vo' && <Captions seg={seg} vertical={vertical} />}
     {seg.audio && <Audio src={media(seg.audio)} />}
   </AbsoluteFill>

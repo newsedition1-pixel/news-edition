@@ -14,7 +14,7 @@ const useIn = (delay = 0) => {
 }
 
 const Panel: React.FC<{ children: React.ReactNode; vertical: boolean }> = ({ children, vertical }) => (
-  <div style={{ position: 'absolute', inset: vertical ? '300px 50px 460px' : '170px 120px 220px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>{children}</div>
+  <div style={{ position: 'absolute', inset: vertical ? '320px 50px 420px' : '170px 120px 170px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>{children}</div>
 )
 
 const Title: React.FC<{ text: string; vertical: boolean }> = ({ text, vertical }) => {
@@ -54,11 +54,11 @@ export const VisualView: React.FC<{ v: Visual; vertical: boolean }> = ({ v, vert
             const s = useIn(8 + i * 10)
             const w = (it.value / max) * 100 * s
             return (
-              <div key={it.label} style={{ marginBottom: vertical ? 34 : 26 }}>
-                <div style={{ color: C.grey, fontSize: vertical ? 38 : 32, fontWeight: 600, marginBottom: 8 }}>{it.label}</div>
+              <div key={it.label} style={{ marginBottom: vertical ? 28 : 16 }}>
+                <div style={{ color: C.grey, fontSize: vertical ? 34 : 28, fontWeight: 600, marginBottom: 6 }}>{it.label}</div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-                  <div style={{ height: vertical ? 64 : 56, width: `${Math.max(w, 2)}%`, maxWidth: '78%', background: it.highlight ? C.red : C.steel, borderRadius: 6 }} />
-                  <div style={{ color: C.white, fontSize: vertical ? 48 : 44, fontWeight: 800, opacity: s }}>{it.value} {v.unit}</div>
+                  <div style={{ height: vertical ? 56 : 44, width: `${Math.max(w, 2)}%`, maxWidth: '78%', background: it.highlight ? C.red : C.steel, borderRadius: 6 }} />
+                  <div style={{ color: C.white, fontSize: vertical ? 44 : 38, fontWeight: 800, opacity: s }}>{it.value} {v.unit}</div>
                 </div>
               </div>
             )
@@ -92,18 +92,18 @@ export const VisualView: React.FC<{ v: Visual; vertical: boolean }> = ({ v, vert
     }
     case 'proscons': {
       const col = (label: string, items: string[], color: string, delay: number) => (
-        <div style={{ flex: 1, background: 'rgba(255,255,255,.05)', borderTop: `8px solid ${color}`, padding: vertical ? 28 : 32, borderRadius: 8 }}>
-          <div style={{ color, fontSize: vertical ? 48 : 46, fontWeight: 800, marginBottom: 20 }}>{label}</div>
+        <div style={{ flex: 1, background: 'rgba(255,255,255,.05)', borderTop: `8px solid ${color}`, padding: vertical ? 22 : 32, borderRadius: 8 }}>
+          <div style={{ color, fontSize: vertical ? 40 : 46, fontWeight: 800, marginBottom: vertical ? 12 : 20 }}>{label}</div>
           {items.map((t, i) => {
             const s = useIn(delay + i * 14)
-            return <div key={i} style={{ color: C.white, fontSize: vertical ? 38 : 36, fontWeight: 600, lineHeight: 1.35, marginBottom: 18, opacity: s, transform: `translateY(${(1 - s) * 20}px)` }}>• {t}</div>
+            return <div key={i} style={{ color: C.white, fontSize: vertical ? 32 : 36, fontWeight: 600, lineHeight: 1.3, marginBottom: vertical ? 10 : 18, opacity: s, transform: `translateY(${(1 - s) * 20}px)` }}>• {t}</div>
           })}
         </div>
       )
       return (
         <Panel vertical={vertical}>
           <Title text={v.title} vertical={vertical} />
-          <div style={{ display: 'flex', flexDirection: vertical ? 'column' : 'row', gap: 28 }}>
+          <div style={{ display: 'flex', flexDirection: vertical ? 'column' : 'row', gap: vertical ? 20 : 28 }}>
             {col(v.prosLabel, v.pros, C.green, 10)}
             {col(v.consLabel, v.cons, C.red, 10 + v.pros.length * 14)}
           </div>

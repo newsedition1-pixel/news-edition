@@ -53,3 +53,10 @@ export const Ticker: React.FC<{ items: string[]; vertical: boolean; label: strin
     </div>
   )
 }
+
+/** Section label for voice-over shots (e.g. "विश्लेषण"), in the slot the AI badge uses on anchor shots. */
+export const SectionTag: React.FC<{ text: string; vertical: boolean }> = ({ text, vertical }) => (
+  <div style={{ position: 'absolute', top: vertical ? 230 : 110, left: vertical ? 50 : 56, background: C.red, color: C.white, fontSize: vertical ? 30 : 24, fontWeight: 800, padding: '6px 14px', borderRadius: 4 }}>
+    {text}
+  </div>
+)
