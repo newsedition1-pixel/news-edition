@@ -1,8 +1,8 @@
 import { loadFont as loadDeva } from '@remotion/google-fonts/NotoSansDevanagari'
 import { loadFont as loadInter } from '@remotion/google-fonts/Inter'
 
-const deva = loadDeva('normal', { weights: ['400', '600', '700', '800'] })
-const inter = loadInter('normal', { weights: ['400', '600', '700', '800'] })
+const deva = loadDeva('normal', { weights: ['400', '600', '700', '800'], subsets: ['devanagari', 'latin'] })
+const inter = loadInter('normal', { weights: ['400', '600', '700', '800'], subsets: ['latin'] })
 
 /** NewsEdition colours (same red and navy as the site and the daily Reel). */
 export const C = {

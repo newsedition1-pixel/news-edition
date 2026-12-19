@@ -43,6 +43,16 @@ jobs:
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
           SPEC: ${{ inputs.spec || 'specs/test-hi-canada-cepa.json' }}
         run: node pipeline/make-test.mjs "$SPEC"
+      - name: Review stills (small frames printed into the log)
+        run: |
+          for t in 3 16 33 48 68 92 108; do
+            ffmpeg -loglevel error -y -ss $t -i out/news-long.mp4 -frames:v 1 -vf scale=640:-1 -q:v 7 out/still_long_$t.jpg
+            echo "STILL_BEGIN long_$t"; base64 -w0 out/still_long_$t.jpg; echo; echo "STILL_END"
+          done
+          for t in 16 68; do
+            ffmpeg -loglevel error -y -ss $t -i out/news-short.mp4 -frames:v 1 -vf scale=-1:640 -q:v 7 out/still_short_$t.jpg
+            echo "STILL_BEGIN short_$t"; base64 -w0 out/still_short_$t.jpg; echo; echo "STILL_END"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: newsroom-test-video
