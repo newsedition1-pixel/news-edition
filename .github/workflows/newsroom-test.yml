@@ -1,6 +1,6 @@
 name: Newsroom test video
 
-# Temporary check on the newsroom-test branch only: prints whether the two newsroom repository variables are set.
+# Temporary check on the newsroom-test branch only: prints whether the two newsroom repository variables are set (rerun 2).
 on:
   push:
     branches: [newsroom-test]
