@@ -99,28 +99,19 @@ async function anchorClip(seg, imageAsset) {
  * segment's ElevenLabs voice. Used instead of the talking photo when NEWSROOM_AVATAR_ID is set.
  */
 async function studioClip(seg, avatarId) {
-  const up = await fetch('https://upload.heygen.com/v1/asset', {
-    method: 'POST',
-    headers: { 'X-Api-Key': HG, 'Content-Type': 'audio/mpeg' },
-    body: readFileSync(join(PUB, `${seg.id}.mp3`)),
-  })
-  const upBody = await up.text()
-  if (!up.ok) throw new Error(`HeyGen audio upload ${up.status}: ${upBody.slice(0, 300)}`)
-  const audioAsset = JSON.parse(upBody).data?.id
-  const j = await heygen('/v2/video/generate', {
+  const audioAsset = await upload(join(PUB, `${seg.id}.mp3`))
+  const j = await heygen('/v3/videos', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      video_inputs: [{ character: { type: 'avatar', avatar_id: avatarId, avatar_style: 'normal' }, voice: { type: 'audio', audio_asset_id: audioAsset } }],
-      dimension: { width: 1920, height: 1080 },
-    }),
+    body: JSON.stringify({ type: 'avatar', avatar_id: avatarId, audio_asset_id: audioAsset, resolution: '1080p', aspect_ratio: '16:9' }),
   })
-  const id = j.data?.video_id
+  const id = j.data?.video_id ?? j.video_id
   if (!id) throw new Error(`HeyGen studio video: no id (${JSON.stringify(j).slice(0, 200)})`)
   log(`studio anchor ${seg.id}: video ${id}`)
   for (let i = 0; i < 120; i++) {
     await sleep(10_000)
-    const d = (await heygen(`/v1/video_status.get?video_id=${id}`, { method: 'GET' })).data ?? {}
+    const s = await heygen(`/v3/videos/${id}`, { method: 'GET' })
+    const d = s.data ?? s
     if (d.status === 'completed') {
       const mp4 = join(PUB, `${seg.id}.mp4`)
       writeFileSync(mp4, Buffer.from(await (await fetch(d.video_url)).arrayBuffer()))
