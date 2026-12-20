@@ -103,6 +103,8 @@ async function anchorClip(seg, imageAsset) {
   throw new Error(`HeyGen video ${id} still not ready after 20 minutes`)
 }
 
+log(`keys found: ElevenLabs ${!!EL}, HeyGen ${!!HG}`)
+
 // 1. Voice and real lengths
 for (const seg of spec.segments) {
   if (!EL) { log('no ElevenLabs key: silent test, estimated lengths'); break }
