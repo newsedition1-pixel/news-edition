@@ -14,7 +14,8 @@
  *      public   YouTube public (once Google has audited the API project), the video on the Facebook Page and
  *               every Short as an Instagram Reel, through the site, which only posts when its social posting is on
  *    YouTube gets the video and NEWSROOM_YT_SHORTS Shorts (default 1, because of the daily API quota).
- *    NEWSROOM_TEST=1 renders a test video from the next story without reserving it, and posts nothing.
+ *    NEWSROOM_TEST=1 renders a test video from the next story without reserving it; it uploads nothing, or at most
+ *    private YouTube videos when NEWSROOM_PUBLISH is private.
  */
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
@@ -24,7 +25,9 @@ import { uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 const SITE = (process.env.SITE_URL || 'https://newsedition.in').replace(/\/$/, '')
 const LANG = process.env.NEWSROOM_LANG === 'en' ? 'en' : 'hi'
 const TEST = process.env.NEWSROOM_TEST === '1'
-const MODE = TEST ? 'off' : (['off', 'private', 'public'].includes(process.env.NEWSROOM_PUBLISH) ? process.env.NEWSROOM_PUBLISH : 'off')
+const ASKED = ['off', 'private', 'public'].includes(process.env.NEWSROOM_PUBLISH) ? process.env.NEWSROOM_PUBLISH : 'off'
+// A test run never uploads in public: at most private YouTube uploads.
+const MODE = TEST && ASKED === 'public' ? 'private' : ASKED
 const log = (...a) => console.log('[newsroom]', ...a)
 const summary = (line) => process.env.GITHUB_STEP_SUMMARY && appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`)
 
