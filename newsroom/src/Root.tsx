@@ -2,6 +2,7 @@ import React from 'react'
 import { Composition, registerRoot } from 'remotion'
 import { FPS, News, totalFrames } from './News'
 import type { VideoSpec } from './types'
+import { Lineup, type LineupLook } from './Lineup'
 import sample from '../specs/test-hi-canada-cepa.json'
 
 const s = sample as unknown as VideoSpec
@@ -15,6 +16,7 @@ const Root: React.FC = () => (
       calculateMetadata={({ props }) => ({ durationInFrames: totalFrames(props.spec) })} />
     <Composition id="NewsShort" component={Short} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(s)} defaultProps={{ spec: s }}
       calculateMetadata={({ props }) => ({ durationInFrames: totalFrames(props.spec) })} />
+    <Composition id="Lineup" component={Lineup} width={1920} height={1080} fps={FPS} durationInFrames={1} defaultProps={{ looks: [] as LineupLook[] }} />
   </>
 )
 

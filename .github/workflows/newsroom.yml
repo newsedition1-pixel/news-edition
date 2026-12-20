@@ -40,12 +40,20 @@ on:
         description: 'HeyGen studio avatar id for this run (empty: the repository variable NEWSROOM_AVATAR_ID, else the talking photo)'
         type: string
         default: ''
-      photos:
-        description: 'Show licensed story pictures (Wikimedia, or the AI cover) in this run (else the repository variable NEWSROOM_PHOTOS)'
+      new_look:
+        description: 'Preview the bulletin look in this run: TV layout, licensed Pexels clips and story pictures (else the repository variable NEWSROOM_NEW_LOOK)'
         type: boolean
         default: false
       list_avatars:
-        description: 'Only list the HeyGen studio avatars and keep their preview pictures as a download (no video)'
+        description: 'Only list the HeyGen studio avatars and print numbered sheets of the news-style ones (lineup ids, or the shortlist) to the log (no video)'
+        type: boolean
+        default: false
+      lineup:
+        description: 'With list_avatars: comma-separated look ids for the picture sheets (empty: the news shortlist)'
+        type: string
+        default: ''
+      sample:
+        description: 'Review run: render the sample story (specs/) with print-outs of frames in the log; posts nothing, works on any branch'
         type: boolean
         default: false
 
@@ -79,14 +87,27 @@ jobs:
         if: ${{ inputs.list_avatars }}
         env:
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
-        run: node pipeline/avatars.mjs
-      - name: Make and upload the video
-        if: ${{ !inputs.list_avatars }}
+          NEWSROOM_LINEUP: ${{ inputs.lineup }}
+        run: node pipeline/lineup.mjs
+      - name: Render the sample story for review
+        if: ${{ !inputs.list_avatars && inputs.sample }}
         env:
           NEWSROOM_AVATAR_ID: ${{ inputs.avatar || vars.NEWSROOM_AVATAR_ID }}
-          NEWSROOM_PHOTOS: ${{ (inputs.photos || vars.NEWSROOM_PHOTOS == '1') && '1' || '' }}
+          NEWSROOM_STILLS: '1'
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+        run: node pipeline/make-test.mjs specs/test-hi-canada-cepa.json
+      - name: Make and upload the video
+        if: ${{ !inputs.list_avatars && !inputs.sample }}
+        env:
+          NEWSROOM_AVATAR_ID: ${{ inputs.avatar || vars.NEWSROOM_AVATAR_ID }}
+          NEWSROOM_NEW_LOOK: ${{ (inputs.new_look || vars.NEWSROOM_NEW_LOOK == '1') && '1' || '' }}
+          NEWSROOM_PHOTOS: ${{ vars.NEWSROOM_PHOTOS == '1' && '1' || '' }}
           NEWSROOM_LANG: ${{ inputs.lang }}
           NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
+          NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           # A run started by hand can upload at most as private; public uploads only come from a slot run and the variable.
           NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}

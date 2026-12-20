@@ -3,9 +3,47 @@
  * comparison bars, key points, big number, and the "fayde vs nuksan" split card.
  */
 import React from 'react'
-import { Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
+import { Img, OffthreadVideo, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
 import type { Visual } from '../types'
 import { C } from '../theme'
+import { bandTop } from './Chrome'
+
+const FPS = 30
+const src = (p: string) => (/^https?:/.test(p) ? p : staticFile(p))
+
+/**
+ * Licensed stock clips played one after another under a part (muted), each with a slow push-in, repeating the list
+ * when the part is longer than the clips. Each clip shows for at most `per` seconds so long parts change shot.
+ */
+export const ClipReel: React.FC<{ clips: { src: string; duration: number }[]; dim: number }> = ({ clips, dim }) => {
+  const { durationInFrames } = useVideoConfig()
+  const shots: { src: string; from: number; len: number }[] = []
+  const per = Math.max(4, Math.min(9, durationInFrames / FPS / Math.max(1, clips.length)))
+  let at = 0
+  for (let i = 0; at < durationInFrames && i < 60; i++) {
+    const c = clips[i % clips.length]
+    const len = Math.max(1, Math.min(Math.round(Math.min(c.duration - 0.2, per) * FPS), durationInFrames - at))
+    shots.push({ src: c.src, from: at, len })
+    at += len
+  }
+  return (
+    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#000' }}>
+      {shots.map((s, i) => (
+        <Sequence key={i} from={s.from} durationInFrames={s.len}>
+          <Shot src={s.src} len={s.len} />
+        </Sequence>
+      ))}
+      <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, rgba(6,11,24,${dim * 0.6}) 0%, rgba(6,11,24,${dim * 0.35}) 45%, rgba(6,11,24,${Math.min(0.85, dim + 0.25)}) 100%)` }} />
+    </div>
+  )
+}
+
+const Shot: React.FC<{ src: string; len: number }> = ({ src: file, len }) => {
+  const frame = useCurrentFrame()
+  const z = interpolate(frame, [0, len], [1.0, 1.08])
+  const o = interpolate(frame, [0, 6], [0, 1], { extrapolateRight: 'clamp' })
+  return <OffthreadVideo src={src(file)} muted style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${z})`, opacity: o }} />
+}
 
 const useIn = (delay = 0) => {
   const frame = useCurrentFrame()
@@ -13,9 +51,46 @@ const useIn = (delay = 0) => {
   return spring({ frame: frame - delay, fps, config: { damping: 200 } })
 }
 
-const Panel: React.FC<{ children: React.ReactNode; vertical: boolean }> = ({ children, vertical }) => (
-  <div style={{ position: 'absolute', inset: vertical ? '320px 50px 420px' : '170px 120px 170px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>{children}</div>
-)
+/** Where a graphic sits. Over a clip it is a dark glass card (right half of the wide video), else the whole area. */
+const PanelCtx = React.createContext(false)
+/** True inside the bulletin layout, whose bottom band is taller than the first layout's ticker. */
+export const LookCtx = React.createContext(false)
+const Panel: React.FC<{ children: React.ReactNode; vertical: boolean }> = ({ children, vertical }) => {
+  const overClip = React.useContext(PanelCtx)
+  const bulletin = React.useContext(LookCtx)
+  if (!bulletin) return <div style={{ position: 'absolute', inset: vertical ? '320px 50px 420px' : '170px 120px 170px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>{children}</div>
+  const bottom = bandTop(vertical) + (vertical ? 40 : 40)
+  if (overClip) {
+    const box: React.CSSProperties = vertical
+      ? { left: 36, right: 36, top: 280, bottom }
+      : { left: 860, right: 56, top: 150, bottom }
+    return (
+      <div style={{ position: 'absolute', ...box, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        <div style={{ background: 'rgba(10,16,34,.78)', borderLeft: `8px solid ${C.red}`, borderRadius: 8, padding: vertical ? '30px 30px' : '30px 38px', boxShadow: '0 20px 50px rgba(0,0,0,.45)', zoom: vertical ? 0.9 : 0.78 }}>{children}</div>
+      </div>
+    )
+  }
+  return <div style={{ position: 'absolute', top: vertical ? 300 : 160, left: vertical ? 50 : 120, right: vertical ? 50 : 120, bottom, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>{children}</div>
+}
+
+/** A graphic over the part's video clips (the headline card becomes a caption block at the lower left). */
+export const VisualOverClip: React.FC<{ v: Visual; vertical: boolean }> = ({ v, vertical }) => {
+  const s = useIn(6)
+  if (v.kind === 'image') return null
+  if (v.kind === 'headline') {
+    return (
+      <div style={{ position: 'absolute', left: vertical ? 36 : 56, right: vertical ? 36 : 700, bottom: bandTop(vertical) + 36, opacity: s, transform: `translateY(${(1 - s) * 24}px)` }}>
+        {v.kicker && <div style={{ display: 'inline-block', background: C.red, color: C.white, fontSize: vertical ? 32 : 28, fontWeight: 800, padding: '6px 16px', marginBottom: 14 }}>{v.kicker}</div>}
+        <div style={{ color: C.white, fontSize: vertical ? 58 : 62, fontWeight: 800, lineHeight: 1.18, textShadow: '0 4px 18px rgba(0,0,0,.8)' }}>{v.title}</div>
+      </div>
+    )
+  }
+  return (
+    <PanelCtx.Provider value>
+      <VisualView v={v} vertical={vertical} />
+    </PanelCtx.Provider>
+  )
+}
 
 const Title: React.FC<{ text: string; vertical: boolean }> = ({ text, vertical }) => {
   const s = useIn()

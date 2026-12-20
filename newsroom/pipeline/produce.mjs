@@ -102,11 +102,19 @@ async function studioClip(seg, avatar) {
   // NEWSROOM_AVATAR_ID is a look id, optionally followed by @engine (e.g. avatar_iii) when the look needs one.
   const [avatarId, engine] = avatar.split('@')
   const audioAsset = await upload(join(PUB, `${seg.id}.mp3`))
-  const j = await heygen('/v3/videos', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'avatar', avatar_id: avatarId, audio_asset_id: audioAsset, resolution: '1080p', aspect_ratio: '16:9', ...(engine ? { engine: { type: engine } } : {}) }),
-  })
+  // The presenter in her own framing ("auto"; a 16:9 frame cut her face off), on a transparent background (WebM)
+  // so the renderer puts her in the NewsEdition studio. Looks recorded without matting cannot be transparent:
+  // those come back as MP4 on the studio's navy, scaled to fit.
+  const base = { type: 'avatar', avatar_id: avatarId, audio_asset_id: audioAsset, resolution: '1080p', ...(engine ? { engine: { type: engine } } : {}) }
+  let j
+  let ext = 'webm'
+  try {
+    j = await heygen('/v3/videos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...base, aspect_ratio: 'auto', output_format: 'webm' }) })
+  } catch (e) {
+    log(`studio anchor ${seg.id}: no transparent version (${e.message.slice(0, 160)}); asking for MP4 on navy`)
+    ext = 'mp4'
+    j = await heygen('/v3/videos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...base, aspect_ratio: '16:9', fit: 'contain', background: { type: 'color', value: '#0F172A' } }) })
+  }
   const id = j.data?.video_id ?? j.video_id
   if (!id) throw new Error(`HeyGen studio video: no id (${JSON.stringify(j).slice(0, 200)})`)
   log(`studio anchor ${seg.id}: video ${id}`)
@@ -115,9 +123,9 @@ async function studioClip(seg, avatar) {
     const s = await heygen(`/v3/videos/${id}`, { method: 'GET' })
     const d = s.data ?? s
     if (d.status === 'completed') {
-      const mp4 = join(PUB, `${seg.id}.mp4`)
-      writeFileSync(mp4, Buffer.from(await (await fetch(d.video_url)).arrayBuffer()))
-      return mp4
+      const file = join(PUB, `${seg.id}.${ext}`)
+      writeFileSync(file, Buffer.from(await (await fetch(d.video_url)).arrayBuffer()))
+      return file
     }
     if (d.status === 'failed') throw new Error(`HeyGen studio video ${id} failed: ${JSON.stringify(d.error ?? d).slice(0, 300)}`)
   }
@@ -148,6 +156,12 @@ export async function produce(spec, { outDir = 'out', tag = 'news', formats = ['
       for (const seg of spec.segments.filter((s) => s.role === 'anchor')) {
         const mp4 = AVATAR ? await studioClip(seg, AVATAR) : await anchorClip(seg, imageAsset)
         seg.anchorVideo = mp4.replace(/^public\//, '')
+        // The clip's own size: HeyGen may return a frame of another shape than asked, which the renderer then fits.
+        const [w, h] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', mp4]).toString().trim().split(',').map(Number)
+        if (w && h) seg.anchorSize = { w, h }
+        seg.anchorAlpha = mp4.endsWith('.webm') || undefined
+        log(`anchor ${seg.id}: ${w}x${h}${seg.anchorAlpha ? ' (transparent)' : ''}`)
+        if (process.env.NEWSROOM_STILLS === '1') printFrame(mp4, `anchor-raw-${seg.id}`)
       }
     } catch (e) {
       // The voice and graphics are still worth reviewing: render with the anchor slot empty.
@@ -168,6 +182,10 @@ export async function produce(spec, { outDir = 'out', tag = 'news', formats = ['
     execFileSync('npx', ['remotion', 'render', 'src/Root.tsx', comp, out, `--props=${props}`, '--concurrency=2', '--log=info'], { stdio: 'inherit' })
   }
   writeFileSync(join(outDir, `${tag}.spec.json`), JSON.stringify(spec, null, 2))
+  if (process.env.NEWSROOM_STILLS === '1') {
+    if (formats.includes('NewsLong')) printStills('NewsLong', props, reviewFrames(spec), `${tag}-long`)
+    if (formats.includes('NewsShort')) printStills('NewsShort', props, reviewFrames(spec).slice(0, 4), `${tag}-short`)
+  }
   log(`rendered ${formats.join(', ')}`)
   return { long: join(outDir, `${tag}-long.mp4`), short: join(outDir, `${tag}-short.mp4`), spec }
 }
@@ -177,5 +195,55 @@ export function renderClip(spec, outFile) {
   const props = join(PUB, `clip-${basename(outFile, '.mp4')}.json`)
   writeFileSync(props, JSON.stringify({ spec }))
   execFileSync('npx', ['remotion', 'render', 'src/Root.tsx', 'NewsShort', outFile, `--props=${props}`, '--concurrency=2', '--log=error'], { stdio: 'inherit' })
+  if (process.env.NEWSROOM_STILLS === '1' && /-short-1$/.test(basename(outFile, '.mp4'))) printStills('NewsShort', props, reviewFrames(spec).slice(0, 4), basename(outFile, '.mp4'))
   return outFile
+}
+
+/**
+ * Review pictures for a test run: renders single frames and prints each as a small JPEG in base64 to the run log
+ * (lines "[still name i/n] ..."), so a reviewer who can only read the log can still see the layout.
+ */
+export function printStills(comp, propsFile, frames, name, { half = true } = {}) {
+  mkdirSync('out/stills', { recursive: true })
+  for (const f of frames) {
+    const png = `out/stills/${name}-${f}.png`
+    const jpg = `out/stills/${name}-${f}.jpg`
+    try {
+      execFileSync('npx', ['remotion', 'still', 'src/Root.tsx', comp, png, `--frame=${f}`, `--props=${propsFile}`, '--log=error'], { stdio: 'inherit' })
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', png, '-vf', half ? 'scale=iw/2:-2' : 'scale=iw:-2', '-q:v', '6', jpg])
+      const b64 = readFileSync(jpg).toString('base64')
+      const parts = b64.match(/.{1,6000}/g) ?? []
+      parts.forEach((p, i) => console.log(`[still ${name}-${f} ${i + 1}/${parts.length}] ${p}`))
+    } catch (e) {
+      log(`still ${name} ${f} failed: ${e.message}`)
+    }
+  }
+}
+
+/** Prints one frame (2 s in) of a media file to the log like printStills, for checking a clip as it came. */
+export function printFrame(file, name) {
+  try {
+    mkdirSync('out/stills', { recursive: true })
+    const jpg = `out/stills/${name}.jpg`
+    // A transparent WebM is decoded with its alpha and laid on grey, so the framing and the cut-out both show.
+    const input = file.endsWith('.webm') ? ['-c:v', 'libvpx-vp9', '-ss', '2', '-i', file] : ['-ss', '2', '-i', file]
+    const vf = file.endsWith('.webm') ? 'color=c=gray:s=16x16[bg];[bg][0:v]scale2ref[bg2][v];[bg2][v]overlay,scale=-2:540' : 'scale=-2:540'
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...input, '-frames:v', '1', file.endsWith('.webm') ? '-filter_complex' : '-vf', vf, '-q:v', '6', jpg])
+    const parts = readFileSync(jpg).toString('base64').match(/.{1,6000}/g) ?? []
+    parts.forEach((p, i) => console.log(`[still ${name} ${i + 1}/${parts.length}] ${p}`))
+  } catch (e) {
+    log(`frame ${name} failed: ${e.message}`)
+  }
+}
+
+/** Frames worth reviewing: about two seconds into every part, when its graphics have come in. */
+export function reviewFrames(spec, fps = 30) {
+  const out = []
+  let at = 0
+  for (const s of spec.segments) {
+    const len = Math.max(1, Math.round(s.duration * fps))
+    out.push(at + Math.min(len - 1, 60))
+    at += len
+  }
+  return [...new Set(out)]
 }

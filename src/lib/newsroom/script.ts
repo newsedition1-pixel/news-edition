@@ -110,6 +110,8 @@ export interface NewsroomSegment {
   duration: number
   strap?: string
   visual?: NewsroomVisual
+  /** English stock-footage search terms for the licensed video clips shown under this part (Pexels). */
+  broll?: string[]
 }
 
 /** The renderer's input (newsroom/src/types.ts VideoSpec), without the media the workflow adds. */
@@ -188,7 +190,8 @@ export function buildScriptPrompt(a: { title: string; text: string; categoryName
       : 'Length (strict, it is counted): the whole script 300 to 420 words in "text" (2 to 2:45 minutes; never more than 3 minutes); "open" at most 50 words, "close" at most 35, every other segment at most 95.',
     'Also plan 2 to 4 vertical Shorts/Reels cut from the same script: each is 1 to 3 consecutive segments that make sense on their own and read in 20 to 55 seconds, with its own hook "title" (at most 60 characters, a question or the key fact, no clickbait). The first Short starts with "open". Return them as "shorts": [{"title": "...", "segments": ["open", "what"]}].',
     'Each segment has a short "strap" (lower-third line, at most 45 characters).',
-    'Return JSON: {"shorts": [...], "topic": "story label, at most 28 characters", "title": "video title, at most 80 characters, factual", "summary": "2 or 3 sentences for the video description", "hashtags": ["3 to 5 words without #"], "ticker": ["4 short facts from the story, at most 60 characters each"], "segments": [{"id": "open", "role": "anchor", "strap": "...", "text": "..."}, {"id": "what", "role": "vo", "strap": "...", "text": "...", "visual": {"kind": "headline", "kicker": "...", "title": "..."}}, ...]}.',
+    'Each segment also has "broll": 2 or 3 English search terms (2 to 4 words each) for licensed stock video clips that fit what is being said, things a camera can film, for example "hacker typing keyboard", "parliament building exterior", "farmers wheat field India". Never real people\'s names, logos, brands or news events by name; the clips are generic footage.',
+    'Return JSON: {"shorts": [...], "topic": "story label, at most 28 characters", "title": "video title, at most 80 characters, factual", "summary": "2 or 3 sentences for the video description", "hashtags": ["3 to 5 words without #"], "ticker": ["4 short facts from the story, at most 60 characters each"], "segments": [{"id": "open", "role": "anchor", "strap": "...", "text": "...", "broll": ["...", "..."]}, {"id": "what", "role": "vo", "strap": "...", "text": "...", "broll": ["...", "..."], "visual": {"kind": "headline", "kicker": "...", "title": "..."}}, ...]}.',
     'Visual shapes: headline {kind, kicker, title}; compare {kind, title, unit, items: [{label, value (number), highlight (true on the main item)}] with 2 to 5 items}; number {kind, value (short text like "₹2.5 लाख करोड़"), label}; points {kind, title, points: [2 to 4 lines of at most 60 characters]}; proscons {kind, title, prosLabel, consLabel, pros: [2 or 3], cons: [2 or 3]}.',
   ].join('\n')
   const user = `Category: ${a.categoryName ?? 'News'}\nHeadline: ${a.title}\n\nStory:\n${a.text.slice(0, 9000)}`
@@ -231,6 +234,15 @@ function parseVisual(v: unknown): NewsroomVisual | undefined {
   }
 }
 
+/** Stock-footage search terms: plain English words only (Pexels searches in English), at most 3. */
+export function brollTerms(v: unknown): string[] | undefined {
+  const terms = strs(v, 6, 50)
+    .map((t) => t.replace(/[^A-Za-z0-9 '-]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase())
+    .filter((t) => t.length >= 3 && t.split(' ').length <= 5)
+    .slice(0, 3)
+  return terms.length ? terms : undefined
+}
+
 /** The script the model wrote, shaped for the renderer; null when it is not usable at all. */
 export function parseScript(raw: unknown, lang: NewsroomLang): NewsroomScript | null {
   if (!raw || typeof raw !== 'object') return null
@@ -248,6 +260,7 @@ export function parseScript(raw: unknown, lang: NewsroomLang): NewsroomScript | 
         duration: Math.round((speechSeconds(text, lang) + 0.4) * 10) / 10,
         strap: str(s.strap, 50) || undefined,
         visual: role === 'vo' ? parseVisual(s.visual) : undefined,
+        broll: brollTerms(s.broll),
       }
     })
     .filter((s) => s.text)
