@@ -135,7 +135,7 @@ if (photos.length) {
 }
 
 if (clipCredits.size) {
-  const line = `Video clips: ${[...clipCredits].join(', ')} via Pexels (pexels.com), used under the Pexels licence.`
+  const line = `Video clips: ${[...clipCredits].join(', ')}, used under the Pixabay Content License or the Pexels licence.`
   story.words.youtube.description = `${story.words.youtube.description}\n\n${line}`.slice(0, 4900)
   story.words.caption = `${story.words.caption}\n\n${line}`.slice(0, 2000)
   for (const sh of story.words.shorts ?? []) {
