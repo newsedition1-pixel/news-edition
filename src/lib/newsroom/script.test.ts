@@ -22,7 +22,7 @@ test('pickNewsroomRows: ranks breaking and featured first, skips old, thin, sens
   const rows = [
     row({ id: 1, slug: 'a' }),
     row({ id: 2, slug: 'b', isBreaking: true }),
-    row({ id: 3, slug: 'c', publishedAt: new Date('2026-12-18T00:00:00Z') }),
+    row({ id: 3, slug: 'c', publishedAt: new Date('2026-12-17T00:00:00Z') }),
     row({ id: 4, slug: 'd', content: '<p>Too short.</p>' }),
     row({ id: 5, slug: 'e', title: 'Man arrested for murder in Delhi' }),
     row({ id: 6, slug: 'f', isFeatured: true }),
@@ -167,4 +167,18 @@ test('sendFacebookVideo: posts the file URL to the Page', async () => {
   assert.deepEqual(r, { ok: true, ref: 'V1' })
   assert.match(f.calls[0], /graph-video\.facebook\.com\/v23\.0\/P1\/videos$/)
   assert.equal((await sendFacebookVideo({ graphVersion: 'v23.0', xLinkMode: 'top' }, { url: 'u', title: 't', description: 'd' }, { fetch: f.fetch })).ok, false)
+})
+
+test('checkScript: single digits on screen are not treated as invented figures', () => {
+  const raw = goodRaw()
+  const segs = raw.segments as Record<string, unknown>[]
+  segs[3] = { ...segs[3], visual: { kind: 'points', title: 'How it works', points: ['Step 1: direct investment', '2 sides gain'] } }
+  const s = parseScript(raw, 'en')
+  assert.ok(s)
+  assert.deepEqual(checkScript(s, { text: storyText(content), content }), [])
+})
+
+test('buildScriptPrompt gives a counted length budget', () => {
+  assert.match(buildScriptPrompt({ title: 't', text: 'x', categoryName: null }, 'hi').system, /1,400 to 1,900 Devanagari characters/)
+  assert.match(buildScriptPrompt({ title: 't', text: 'x', categoryName: null }, 'en').system, /230 to 320 words/)
 })

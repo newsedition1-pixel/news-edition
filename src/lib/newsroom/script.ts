@@ -12,7 +12,7 @@ import { publisherOf } from '../social/xvideo'
 export type NewsroomLang = 'hi' | 'en'
 
 /** Stories older than this are not made into videos. */
-export const NEWSROOM_MAX_AGE_MS = 30 * 60 * 60 * 1000
+export const NEWSROOM_MAX_AGE_MS = 48 * 60 * 60 * 1000
 /** A story that already had a video in the last few days is not used again (in either language). */
 export const NEWSROOM_REUSE_MS = 4 * 24 * 60 * 60 * 1000
 /** How many stories one request may try before it gives up for this slot. */
@@ -146,10 +146,10 @@ export function speechSeconds(text: string, lang: NewsroomLang): number {
 
 const LIMITS = {
   // Whole video: about 1:30 to 2:30.
-  total: { min: 85, max: 160 },
+  total: { min: 80, max: 170 },
   // The two anchor parts are paid by the second (AI anchor), so they stay short.
   anchor: { min: 6, max: 22 },
-  vo: { min: 5, max: 30 },
+  vo: { min: 5, max: 36 },
   segments: { min: 5, max: 8 },
 }
 
@@ -169,7 +169,9 @@ export function buildScriptPrompt(a: { title: string; text: string; categoryName
     '6. "impact" (role "vo", visual "points" or "number"): what it means for ordinary people and what to watch next.',
     '7. "close" (role "anchor"): one line to sum up, then ask viewers for their view in the comments. 2 sentences.',
     'Rules: use only facts that are in the story; never invent figures, quotes, dates or names. Name people who made statements, but never name any newspaper, channel, agency or website as a source. No links, hashtags or emoji in "text". No opinions of your own beyond the merits and demerits. Neutral, factual tone; no clickbait words like "shocking".',
-    'The whole script is read in 90 to 150 seconds; the "open" and "close" parts together under 35 seconds.',
+    lang === 'hi'
+      ? 'Length (strict, it is counted): the whole script 1,400 to 1,900 Devanagari characters in "text" (about two minutes); "open" at most 280 characters, "close" at most 200, every other segment at most 420.'
+      : 'Length (strict, it is counted): the whole script 230 to 320 words in "text" (about two minutes); "open" at most 50 words, "close" at most 35, every other segment at most 80.',
     'Each segment has a short "strap" (lower-third line, at most 45 characters).',
     'Return JSON: {"topic": "story label, at most 28 characters", "title": "video title, at most 80 characters, factual", "summary": "2 or 3 sentences for the video description", "hashtags": ["3 to 5 words without #"], "ticker": ["4 short facts from the story, at most 60 characters each"], "segments": [{"id": "open", "role": "anchor", "strap": "...", "text": "..."}, {"id": "what", "role": "vo", "strap": "...", "text": "...", "visual": {"kind": "headline", "kicker": "...", "title": "..."}}, ...]}.',
     'Visual shapes: headline {kind, kicker, title}; compare {kind, title, unit, items: [{label, value (number), highlight (true on the main item)}] with 2 to 5 items}; number {kind, value (short text like "₹2.5 लाख करोड़"), label}; points {kind, title, points: [2 to 4 lines of at most 60 characters]}; proscons {kind, title, prosLabel, consLabel, pros: [2 or 3], cons: [2 or 3]}.',
@@ -261,8 +263,11 @@ const LINK_OR_TAG = /https?:\/\/|www\.|#\w|@\w/i
 
 /** Figures on screen must come from the story: every number in a visual has to appear in the story text. */
 function numbersOf(s: string): string[] {
-  return (s.replace(/,/g, '').match(/\d+(?:\.\d+)?/g) ?? []).filter((n) => n.length > 0)
+  return s.replace(/,/g, '').match(/\d+(?:\.\d+)?/g) ?? []
 }
+
+/** Single digits (steps, "2 sides", "1 crore" written as words in the story) are not checked; real figures are. */
+const isFigure = (n: string) => Number(n) >= 10 || n.includes('.')
 
 function visualNumbers(v: NewsroomVisual | undefined): string[] {
   if (!v) return []
@@ -300,7 +305,7 @@ export function checkScript(s: NewsroomScript, story: { text: string; content: s
   }
   const storyNumbers = new Set(numbersOf(story.text))
   for (const x of segs) {
-    for (const n of visualNumbers(x.visual)) {
+    for (const n of visualNumbers(x.visual).filter(isFigure)) {
       if (!storyNumbers.has(n) && !storyNumbers.has(String(Number(n)))) issues.push(`the figure ${n} in "${x.id}" is not in the story`)
     }
   }
