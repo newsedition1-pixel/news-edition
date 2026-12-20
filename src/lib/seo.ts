@@ -360,7 +360,7 @@ export function organizationJsonLd() {
     // The About page names Amit Gautam as founder and Editor-in-Chief. The @id is anchored on the About page.
     founder: {
       '@type': 'Person',
-      '@id': `${siteUrl}/about#founder`,
+      '@id': FOUNDER_ID,
       name: EDITOR_IN_CHIEF,
       jobTitle: 'Founder and Editor-in-Chief',
       url: `${siteUrl}/about`,
@@ -385,6 +385,52 @@ export function organizationJsonLd() {
       areaServed: 'IN',
       availableLanguage: 'English',
     },
+  }
+}
+
+/** `@id` of the founder (Organization.founder on the home page). The About page defines this Person. */
+export const FOUNDER_ID = `${siteUrl}/about#founder`
+
+/** Meta description of the About page: one complete sentence, under DESC_MAX, with the founder and what the site covers. */
+export const ABOUT_DESCRIPTION =
+  'NewsEdition is an independent Indian digital news platform founded in 2024 by Amit Gautam, covering politics, business and the stories that shape India.'
+
+/**
+ * Structured data of the About page (weekly SEO run, 20 Dec 2026: the page had none, so the founder @id that the
+ * home page points to was defined nowhere). One graph: the AboutPage, the publisher, and the founder as a Person
+ * who works for it. `founderProfileUrl` is his author page on this site (his articles), when the account is found;
+ * it is linked with sameAs so the founder and the article author are read as one person.
+ */
+export function aboutPageJsonLd(founderProfileUrl?: string | null) {
+  const orgId = `${siteUrl}/#organization`
+  // Inside a @graph the nodes share the graph's @context.
+  const organization: Record<string, unknown> = { ...organizationJsonLd() }
+  delete organization['@context']
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'AboutPage',
+        '@id': `${siteUrl}/about#webpage`,
+        url: `${siteUrl}/about`,
+        name: `About ${SITE_NAME}`,
+        description: ABOUT_DESCRIPTION,
+        inLanguage: SITE_LANGUAGE,
+        isPartOf: { '@id': `${siteUrl}/#website` },
+        about: { '@id': orgId },
+        mainEntity: { '@id': orgId },
+      },
+      organization,
+      {
+        '@type': 'Person',
+        '@id': FOUNDER_ID,
+        name: EDITOR_IN_CHIEF,
+        jobTitle: 'Founder and Editor-in-Chief',
+        url: `${siteUrl}/about`,
+        worksFor: { '@id': orgId },
+        ...(founderProfileUrl ? { sameAs: [founderProfileUrl] } : {}),
+      },
+    ],
   }
 }
 

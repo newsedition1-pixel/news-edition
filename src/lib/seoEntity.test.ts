@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanName, newsArticleJsonLd, DEFAULT_OG_IMAGE, profileUrls, authorProfileJsonLd, authorEntityId } from './seo'
+import {
+  cleanName, newsArticleJsonLd, DEFAULT_OG_IMAGE, profileUrls, authorProfileJsonLd, authorEntityId,
+  aboutPageJsonLd, FOUNDER_ID, ABOUT_DESCRIPTION, DESC_MAX,
+} from './seo'
 
 test('cleanName: an all-capitals name becomes a normal name (live byline "GAURAV", 24 Nov 2026)', () => {
   assert.equal(cleanName('GAURAV'), 'Gaurav')
@@ -83,4 +86,43 @@ test('author page entity: same @id as the article author; a desk has no job titl
   assert.equal((person.worksFor as Record<string, unknown>)['@id'], 'https://newsedition.in/#organization')
   assert.equal('image' in person, false)
   assert.deepEqual(person.sameAs, ['https://x.com/sanjay'])
+})
+
+test('About page graph defines the founder the home page points to, and links his author page (20 Dec 2026)', () => {
+  const ld = aboutPageJsonLd('https://newsedition.in/author/8seY/amit-gautam') as { '@graph': Array<Record<string, unknown>> }
+  const byType = (t: string) => ld['@graph'].filter((n) => n['@type'] === t)
+  const [page] = byType('AboutPage')
+  assert.equal(page.url, 'https://newsedition.in/about')
+  assert.deepEqual(page.mainEntity, { '@id': 'https://newsedition.in/#organization' })
+  const [org] = byType('NewsMediaOrganization')
+  assert.equal(org['@context'], undefined)
+  const founderRef = org.founder as Record<string, unknown>
+  assert.equal(founderRef['@id'], FOUNDER_ID)
+  const [person] = byType('Person')
+  assert.equal(person['@id'], FOUNDER_ID)
+  assert.equal(person.name, 'Amit Gautam')
+  assert.deepEqual(person.sameAs, ['https://newsedition.in/author/8seY/amit-gautam'])
+  assert.deepEqual(person.worksFor, { '@id': 'https://newsedition.in/#organization' })
+  // No author page found: the Person is still defined, without sameAs.
+  const bare = aboutPageJsonLd(null) as { '@graph': Array<Record<string, unknown>> }
+  assert.equal('sameAs' in bare['@graph'][2], false)
+  assert.equal(bare['@graph'][2]['@id'], FOUNDER_ID)
+})
+
+test('About page description is one complete sentence within the meta description limit', () => {
+  assert.ok(ABOUT_DESCRIPTION.length <= DESC_MAX, String(ABOUT_DESCRIPTION.length))
+  assert.ok(ABOUT_DESCRIPTION.length >= 120)
+  assert.ok(ABOUT_DESCRIPTION.endsWith('.'))
+  assert.ok(ABOUT_DESCRIPTION.includes('Amit Gautam'))
+})
+
+test('static pages keep the RSS alternate link: no page sets a bare canonical-only alternates (20 Dec 2026)', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const appDir = join(process.cwd(), 'src/app/(public)')
+  for (const dir of readdirSync(appDir)) {
+    let src = ''
+    try { src = readFileSync(join(appDir, dir, 'page.tsx'), 'utf8') } catch { continue }
+    assert.ok(!/alternates:\s*\{\s*canonical:/.test(src), `${dir}/page.tsx sets alternates without pageAlternates()`)
+  }
 })

@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { siteUrl, pageAlternates } from '@/lib/seo'
 import styles from '../static.module.scss'
 
 export const metadata: Metadata = {
   title: 'Careers',
   description: 'Join the NewsEdition team. We are looking for passionate interns in news publishing and marketing. Apply today.',
-  alternates: { canonical: '/careers' },
+  alternates: pageAlternates(`${siteUrl}/careers`),
 }
 
 const OPENINGS = [

@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { siteUrl, pageAlternates } from '@/lib/seo'
 import styles from '../static.module.scss'
 
 export const metadata: Metadata = {
   title: 'Cookie Policy',
   description: 'NewsEdition Cookie Policy — how we use cookies and similar tracking technologies, including Google Analytics and Google AdSense.',
-  alternates: { canonical: '/cookies' },
+  alternates: pageAlternates(`${siteUrl}/cookies`),
 }
 
 export default function CookiesPage() {
