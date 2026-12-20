@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { siteUrl, pageAlternates } from '@/lib/seo'
 import styles from '../static.module.scss'
 
 export const metadata: Metadata = {
   title: 'Advertise With Us',
   description: 'Advertise on NewsEdition: banner ads, sponsored articles and category sponsorships next to daily India, world, business and Haryana news. Email us for rates and current audience figures.',
-  alternates: { canonical: '/advertise' },
+  alternates: pageAlternates(`${siteUrl}/advertise`),
 }
 
 // No audience size, reader profile or price claims here on purpose: none of them is backed by

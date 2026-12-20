@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
+import { siteUrl, pageAlternates } from '@/lib/seo'
 import styles from '../static.module.scss'
 
 export const metadata: Metadata = {
   title: 'Contact Us',
   description: 'Get in touch with NewsEdition. Reach us by email, phone, or visit our office in Connaught Place, New Delhi.',
-  alternates: { canonical: '/contact' },
+  alternates: pageAlternates(`${siteUrl}/contact`),
 }
 
 const EmailIcon = () => (

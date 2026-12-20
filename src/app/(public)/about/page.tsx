@@ -1,11 +1,44 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { db } from '@/lib/db'
+import { articles, users } from '@/lib/db/schema'
+import { and, count, desc, eq, or, sql } from 'drizzle-orm'
+import { siteUrl, pageAlternates, authorPath, aboutPageJsonLd, ABOUT_DESCRIPTION, EDITOR_IN_CHIEF } from '@/lib/seo'
 import styles from '../static.module.scss'
+
+// The founder's author page is read from the database (rebuilt once a day); the rest of the page is static.
+export const revalidate = 86400
 
 export const metadata: Metadata = {
   title: 'About Us',
-  description: 'NewsEdition is an independent Indian digital news platform focused on business, politics, and all major stories that shape India and the world. Founded in 2024 by Amit Gautam.',
-  alternates: { canonical: '/about' },
+  // One complete sentence under 155 characters (the old text was 175 and was cut in search results).
+  description: ABOUT_DESCRIPTION,
+  // pageAlternates keeps the RSS <link rel="alternate"> of the root layout.
+  alternates: pageAlternates(`${siteUrl}/about`),
+}
+
+/**
+ * Author page of the founder and Editor-in-Chief: the staff account with his name that has the most published
+ * articles. Null when it cannot be found (the page then shows his name without a link).
+ */
+async function getFounderProfilePath(): Promise<string | null> {
+  try {
+    const [row] = await db.select({ id: users.id, name: users.name, n: count() })
+      .from(articles)
+      .innerJoin(users, eq(articles.authorId, users.id))
+      .where(and(
+        eq(articles.status, 'published'),
+        sql`lower(${users.name}) = ${EDITOR_IN_CHIEF.toLowerCase()}`,
+        or(eq(users.role, 'owner'), eq(users.role, 'admin')),
+      ))
+      .groupBy(users.id, users.name)
+      .orderBy(desc(count()))
+      .limit(1)
+    return row ? authorPath(row) : null
+  } catch (error) {
+    console.error('About page founder lookup failed:', error)
+    return null
+  }
 }
 
 const SOCIAL = [
@@ -62,9 +95,13 @@ const LINKEDIN_ICON = (
   </svg>
 )
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const founderPath = await getFounderProfilePath()
+  const ld = aboutPageJsonLd(founderPath ? `${siteUrl}${founderPath}` : null)
+
   return (
     <div className={styles.page}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld) }} />
       <div className={styles.hero}>
         <span className={styles.eyebrow}>About Us</span>
         <h1 className={styles.title}>India&apos;s Voice for News That Matters</h1>
@@ -119,7 +156,9 @@ export default function AboutPage() {
         <div className={styles.teamCard}>
           <div className={styles.teamAvatar}>A</div>
           <div>
-            <div className={styles.teamName}>Amit Gautam</div>
+            <div className={styles.teamName}>
+              {founderPath ? <Link href={founderPath}>{EDITOR_IN_CHIEF}</Link> : EDITOR_IN_CHIEF}
+            </div>
             <div className={styles.teamRole}>Founder &amp; Editor-in-Chief</div>
           </div>
         </div>
