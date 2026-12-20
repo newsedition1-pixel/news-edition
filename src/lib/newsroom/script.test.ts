@@ -1,0 +1,170 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  NEWSROOM_REUSE_MS, addNewsroomEntry, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript, pickNewsroomRows,
+  speechSeconds, storyText, uploadWords, usedRecently, type NewsroomLogEntry, type NewsroomRow,
+} from './script'
+import { finishInstagramReel, sendFacebookVideo, sendInstagramReel } from './meta'
+import type { ChannelConfig } from '../social/channels'
+
+const NOW = new Date('2026-12-20T06:00:00Z')
+const para = 'Canada has offered to invest 250 billion dollars in India over 15 years under the proposed trade pact, Commerce Minister Piyush Goyal said on Thursday. Bilateral trade is targeted at 50 billion dollars by 2030. '
+const content = `<p>${para.repeat(12)}</p><div class="article-sources"><p>Source: The Indian Express.</p></div>`
+
+function row(over: Partial<NewsroomRow> = {}): NewsroomRow {
+  return {
+    id: 1, slug: 'canada-cepa', title: 'Canada offers $250 billion investment to India', excerpt: 'Canada offered 250 billion dollars.', content,
+    isBreaking: false, isFeatured: false, publishedAt: new Date('2026-12-20T02:00:00Z'), categorySlug: 'business', categoryName: 'Business', ...over,
+  }
+}
+
+test('pickNewsroomRows: ranks breaking and featured first, skips old, thin, sensitive and recently used stories', () => {
+  const rows = [
+    row({ id: 1, slug: 'a' }),
+    row({ id: 2, slug: 'b', isBreaking: true }),
+    row({ id: 3, slug: 'c', publishedAt: new Date('2026-12-18T00:00:00Z') }),
+    row({ id: 4, slug: 'd', content: '<p>Too short.</p>' }),
+    row({ id: 5, slug: 'e', title: 'Man arrested for murder in Delhi' }),
+    row({ id: 6, slug: 'f', isFeatured: true }),
+  ]
+  const log: NewsroomLogEntry[] = [{ articleId: 6, slug: 'f', lang: 'en', at: new Date(NOW.getTime() - 3_600_000).toISOString(), title: 't' }]
+  assert.deepEqual(pickNewsroomRows(rows, log, NOW).map((r) => r.id), [2, 1])
+})
+
+test('usedRecently: a story can come back after the reuse window', () => {
+  const old: NewsroomLogEntry = { articleId: 9, slug: 'x', lang: 'hi', at: new Date(NOW.getTime() - NEWSROOM_REUSE_MS - 1000).toISOString(), title: 't' }
+  assert.equal(usedRecently([old], 9, NOW), false)
+  assert.equal(usedRecently([{ ...old, at: NOW.toISOString() }], 9, NOW), true)
+})
+
+test('newsroom log: parses safely and keeps one entry per story and language', () => {
+  assert.deepEqual(parseNewsroomLog('nope'), [])
+  assert.deepEqual(parseNewsroomLog('{"a":1}'), [])
+  const a: NewsroomLogEntry = { articleId: 1, slug: 'a', lang: 'hi', at: NOW.toISOString(), title: 'one' }
+  const log = addNewsroomEntry(addNewsroomEntry([], a), { ...a, title: 'two' })
+  assert.equal(log.length, 1)
+  assert.equal(log[0].title, 'two')
+  assert.equal(addNewsroomEntry(log, { ...a, lang: 'en' }).length, 2)
+})
+
+test('storyText drops the sources block', () => {
+  const t = storyText(content)
+  assert.ok(t.includes('Piyush Goyal'))
+  assert.ok(!t.includes('Indian Express'))
+})
+
+test('buildScriptPrompt asks for Devanagari Hindi or English and forbids naming sources', () => {
+  const hi = buildScriptPrompt({ title: 't', text: 'x', categoryName: null }, 'hi')
+  assert.match(hi.system, /Devanagari/)
+  assert.match(hi.system, /never name any newspaper/)
+  assert.doesNotMatch(buildScriptPrompt({ title: 't', text: 'x', categoryName: null }, 'en').system, /Devanagari/)
+})
+
+const words = (n: number) => Array.from({ length: n }, (_, i) => (i % 7 === 0 ? 'investment' : 'trade')).join(' ') + '.'
+
+function goodRaw(over: Record<string, unknown> = {}) {
+  return {
+    topic: 'India-Canada pact',
+    title: 'Canada offers $250 billion to India: what it means',
+    summary: 'Canada has offered to invest 250 billion dollars in India over 15 years.',
+    hashtags: ['#India Canada', 'Trade'],
+    ticker: ['250 billion dollars over 15 years', 'Trade target 50 billion by 2030', 'Pact proposed'],
+    segments: [
+      { id: 'open', role: 'anchor', strap: 'Big offer', text: words(35) },
+      { id: 'what', role: 'vo', strap: 'What happened', text: words(45), visual: { kind: 'headline', kicker: 'What', title: 'Canada: $250 billion in 15 years' } },
+      { id: 'numbers', role: 'vo', text: words(40), visual: { kind: 'compare', title: 'Targets', unit: 'bn $', items: [{ label: 'Investment', value: 250, highlight: true }, { label: 'Trade by 2030', value: 50 }] } },
+      { id: 'context', role: 'vo', text: words(45), visual: { kind: 'points', title: 'How it works', points: ['Direct investment', 'Long term'] } },
+      { id: 'proscons', role: 'vo', text: words(45), visual: { kind: 'proscons', title: 'Merits and demerits', prosLabel: 'Merits', consLabel: 'Demerits', pros: ['Jobs', 'Capital'], cons: ['Slow', 'Not binding'] } },
+      { id: 'close', role: 'anchor', text: words(25) },
+    ],
+    ...over,
+  }
+}
+
+test('parseScript + checkScript: a well-formed English script passes', () => {
+  const s = parseScript(goodRaw(), 'en')
+  assert.ok(s)
+  assert.deepEqual(s.hashtags, ['IndiaCanada', 'Trade'])
+  assert.equal(s.spec.aiBadge, 'AI anchor')
+  assert.deepEqual(checkScript(s, { text: storyText(content), content }), [])
+})
+
+test('checkScript: catches invented figures, a named source, a missing anchor close and a wrong length', () => {
+  const raw = goodRaw()
+  const segs = raw.segments as Record<string, unknown>[]
+  segs[2] = { ...segs[2], visual: { kind: 'number', value: '₹9,999 crore', label: 'cost' } }
+  segs[1] = { ...segs[1], text: `${words(40)} The Indian Express reported it.` }
+  segs[5] = { ...segs[5], role: 'vo' }
+  const s = parseScript(raw, 'en')
+  assert.ok(s)
+  const issues = checkScript(s, { text: storyText(content), content }).join(' | ')
+  assert.match(issues, /figure 9999/)
+  assert.match(issues, /The Indian Express/)
+  assert.match(issues, /last segment must be the anchor/)
+  const tooShort = parseScript(goodRaw({ segments: (goodRaw().segments as Record<string, unknown>[]).map((x) => ({ ...x, text: 'Short line.' })) }), 'en')
+  assert.ok(tooShort)
+  assert.match(checkScript(tooShort, { text: storyText(content), content }).join(' '), /reads in about/)
+})
+
+test('checkScript: a Hindi script must be in Devanagari', () => {
+  const s = parseScript(goodRaw(), 'hi')
+  assert.ok(s)
+  assert.match(checkScript(s, { text: storyText(content), content }).join(' '), /Devanagari/)
+})
+
+test('parseScript: makes segment ids unique and drops invalid visuals', () => {
+  const s = parseScript({ topic: 't', segments: [{ id: 'a', role: 'vo', text: 'x', visual: { kind: 'video', src: 'x' } }, { id: 'a', role: 'vo', text: 'y' }] }, 'en')
+  assert.ok(s)
+  assert.deepEqual(s.spec.segments.map((x) => x.id), ['a', 'ax'])
+  assert.equal(s.spec.segments[0].visual, undefined)
+  assert.equal(parseScript('nope', 'en'), null)
+})
+
+test('speechSeconds uses characters for Hindi and words for English', () => {
+  assert.ok(Math.abs(speechSeconds('क'.repeat(148), 'hi') - 10) < 0.01)
+  assert.ok(Math.abs(speechSeconds(words(26), 'en') - 10) < 0.5)
+})
+
+test('uploadWords: every upload carries the AI disclosure and the story link', () => {
+  const s = parseScript(goodRaw(), 'hi')
+  assert.ok(s)
+  const w = uploadWords(s, 'https://newsedition.in/article/canada-cepa')
+  assert.match(w.youtube.description, /AI-generated presenter/)
+  assert.match(w.youtube.description, /newsedition\.in\/article\/canada-cepa/)
+  assert.match(w.caption, /AI-generated presenter/)
+  assert.match(w.youtubeShort.title, /#Shorts$/)
+  assert.ok(w.youtube.title.length <= 100)
+})
+
+const cfg: ChannelConfig = { graphVersion: 'v23.0', xLinkMode: 'top', facebook: { pageId: 'P1', token: 'tok' }, instagram: { accountId: 'IG1', token: 'tok' } }
+
+function fakeFetch(answers: Record<string, unknown>[]) {
+  const calls: string[] = []
+  const fetch = async (url: string) => {
+    calls.push(url)
+    return new Response(JSON.stringify(answers.shift() ?? {}), { status: 200 })
+  }
+  return { calls, fetch }
+}
+
+test('sendInstagramReel: creates a Reel container, waits for it and publishes', async () => {
+  const f = fakeFetch([{ id: 'C1' }, { status_code: 'IN_PROGRESS' }, { status_code: 'FINISHED' }, { id: 'M1' }])
+  const r = await sendInstagramReel(cfg, { url: 'https://x.public.blob.vercel-storage.com/newsroom/a.mp4', caption: 'c' }, { fetch: f.fetch, sleep: async () => {} })
+  assert.deepEqual(r, { ok: true, ref: 'M1' })
+  assert.match(f.calls[0], /IG1\/media$/)
+  assert.match(f.calls[3], /media_publish$/)
+})
+
+test('finishInstagramReel: hands back pending when the video is still processing', async () => {
+  const f = fakeFetch([{ status_code: 'IN_PROGRESS' }])
+  const r = await finishInstagramReel(cfg, 'C1', { fetch: f.fetch, sleep: async () => {}, waitMs: 0 })
+  assert.deepEqual(r, { ok: false, pending: 'C1' })
+})
+
+test('sendFacebookVideo: posts the file URL to the Page', async () => {
+  const f = fakeFetch([{ id: 'V1' }])
+  const r = await sendFacebookVideo(cfg, { url: 'https://x/a.mp4', title: 't', description: 'd' }, { fetch: f.fetch })
+  assert.deepEqual(r, { ok: true, ref: 'V1' })
+  assert.match(f.calls[0], /graph-video\.facebook\.com\/v23\.0\/P1\/videos$/)
+  assert.equal((await sendFacebookVideo({ graphVersion: 'v23.0', xLinkMode: 'top' }, { url: 'u', title: 't', description: 'd' }, { fetch: f.fetch })).ok, false)
+})

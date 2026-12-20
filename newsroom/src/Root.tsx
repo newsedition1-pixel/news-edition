@@ -1,0 +1,21 @@
+import React from 'react'
+import { Composition, registerRoot } from 'remotion'
+import { FPS, News, totalFrames } from './News'
+import type { VideoSpec } from './types'
+import sample from '../specs/test-hi-canada-cepa.json'
+
+const s = sample as unknown as VideoSpec
+
+const Long: React.FC<{ spec: VideoSpec }> = ({ spec }) => <News spec={spec} />
+const Short: React.FC<{ spec: VideoSpec }> = ({ spec }) => <News spec={spec} vertical />
+
+const Root: React.FC = () => (
+  <>
+    <Composition id="NewsLong" component={Long} width={1920} height={1080} fps={FPS} durationInFrames={totalFrames(s)} defaultProps={{ spec: s }}
+      calculateMetadata={({ props }) => ({ durationInFrames: totalFrames(props.spec) })} />
+    <Composition id="NewsShort" component={Short} width={1080} height={1920} fps={FPS} durationInFrames={totalFrames(s)} defaultProps={{ spec: s }}
+      calculateMetadata={({ props }) => ({ durationInFrames: totalFrames(props.spec) })} />
+  </>
+)
+
+registerRoot(Root)

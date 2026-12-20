@@ -1,0 +1,105 @@
+/**
+ * Video uploads to Meta for the AI newsroom, with the Page token the site already uses for link posts
+ * (lib/social/channels.ts): the vertical Short as an Instagram Reel, the 16:9 video as a Facebook Page video.
+ * Both take a public HTTPS address of the MP4 (the workflow puts the files in the site's Blob store first).
+ * Never throws: the answer is `{ ok, ref | error | pending }`.
+ */
+import type { ChannelConfig, FetchFn } from '../social/channels'
+
+export interface VideoSendResult {
+  ok: boolean
+  ref?: string
+  error?: string
+  /** Instagram is still processing the Reel: finish it later with `finishInstagramReel(containerId)`. */
+  pending?: string
+}
+
+interface Deps {
+  fetch: FetchFn
+  sleep?: (ms: number) => Promise<void>
+  /** How long to wait for Instagram to process the video before handing back `pending`. */
+  waitMs?: number
+}
+
+const short = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 240)
+
+async function call(deps: Deps, url: string, init: RequestInit, timeoutMs = 30_000): Promise<{ status: number; body: Record<string, unknown>; text: string }> {
+  const res = await deps.fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+  const text = await res.text()
+  let body: Record<string, unknown> = {}
+  try {
+    const parsed = JSON.parse(text) as unknown
+    if (parsed && typeof parsed === 'object') body = parsed as Record<string, unknown>
+  } catch {
+    /* not JSON */
+  }
+  return { status: res.status, body, text }
+}
+
+function metaError(r: { status: number; body: Record<string, unknown>; text: string }): string {
+  const e = r.body.error as { message?: string; code?: number } | undefined
+  return short(`Meta ${r.status}: ${e?.message ?? r.text}${e?.code ? ` (code ${e.code})` : ''}`)
+}
+
+const form = (params: Record<string, string>) => ({ body: new URLSearchParams(params).toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+const ok = (r: { status: number }) => r.status >= 200 && r.status < 300
+
+/** The 16:9 video on the Facebook Page. */
+export async function sendFacebookVideo(cfg: ChannelConfig, video: { url: string; title: string; description: string }, deps: Deps): Promise<VideoSendResult> {
+  const fb = cfg.facebook
+  if (!fb) return { ok: false, error: 'not configured' }
+  try {
+    const r = await call(deps, `https://graph-video.facebook.com/${cfg.graphVersion}/${fb.pageId}/videos`, {
+      method: 'POST',
+      ...form({ file_url: video.url, title: video.title.slice(0, 250), description: video.description, access_token: fb.token }),
+    }, 120_000)
+    const id = r.body.id
+    return ok(r) && typeof id === 'string' ? { ok: true, ref: id } : { ok: false, error: metaError(r) }
+  } catch (err) {
+    return { ok: false, error: short(err instanceof Error ? err.message : String(err)) }
+  }
+}
+
+/** Publishes a Reel whose container is ready, or reports that it is still processing. */
+export async function finishInstagramReel(cfg: ChannelConfig, containerId: string, deps: Deps): Promise<VideoSendResult> {
+  const ig = cfg.instagram
+  if (!ig) return { ok: false, error: 'not configured' }
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((res) => setTimeout(res, ms)))
+  const deadline = Date.now() + (deps.waitMs ?? 150_000)
+  try {
+    let status = ''
+    for (;;) {
+      const s = await call(deps, `https://graph.facebook.com/${cfg.graphVersion}/${containerId}?fields=status_code&access_token=${encodeURIComponent(ig.token)}`, { method: 'GET' })
+      status = String(s.body.status_code ?? '')
+      if (status === 'FINISHED') break
+      if (status === 'ERROR' || status === 'EXPIRED') return { ok: false, error: `Instagram could not process the video (status ${status})` }
+      if (Date.now() >= deadline) return { ok: false, pending: containerId }
+      await sleep(8000)
+    }
+    const published = await call(deps, `https://graph.facebook.com/${cfg.graphVersion}/${ig.accountId}/media_publish`, {
+      method: 'POST',
+      ...form({ creation_id: containerId, access_token: ig.token }),
+    })
+    const id = published.body.id
+    return ok(published) && typeof id === 'string' ? { ok: true, ref: id } : { ok: false, error: metaError(published) }
+  } catch (err) {
+    return { ok: false, error: short(err instanceof Error ? err.message : String(err)) }
+  }
+}
+
+/** The vertical Short as an Instagram Reel (also shown in the feed). */
+export async function sendInstagramReel(cfg: ChannelConfig, video: { url: string; caption: string }, deps: Deps): Promise<VideoSendResult> {
+  const ig = cfg.instagram
+  if (!ig) return { ok: false, error: 'not configured' }
+  try {
+    const created = await call(deps, `https://graph.facebook.com/${cfg.graphVersion}/${ig.accountId}/media`, {
+      method: 'POST',
+      ...form({ media_type: 'REELS', video_url: video.url, caption: video.caption, share_to_feed: 'true', access_token: ig.token }),
+    })
+    const containerId = created.body.id
+    if (!ok(created) || typeof containerId !== 'string') return { ok: false, error: metaError(created) }
+    return finishInstagramReel(cfg, containerId, deps)
+  } catch (err) {
+    return { ok: false, error: short(err instanceof Error ? err.message : String(err)) }
+  }
+}

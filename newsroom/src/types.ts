@@ -1,0 +1,43 @@
+/**
+ * One news video, as the newsroom pipeline hands it to the renderer.
+ * The script writer fills this from the fact pack; the voice and anchor steps add the media paths and timings.
+ */
+export type Lang = 'hi' | 'en'
+
+export type Visual =
+  | { kind: 'headline'; title: string; kicker?: string }
+  | { kind: 'image'; src: string; caption?: string; ai?: boolean }
+  | { kind: 'compare'; title: string; unit: string; items: { label: string; value: number; highlight?: boolean }[] }
+  | { kind: 'points'; title: string; points: string[] }
+  | { kind: 'proscons'; title: string; pros: string[]; cons: string[]; prosLabel: string; consLabel: string }
+  | { kind: 'number'; value: string; label: string }
+
+export interface Segment {
+  id: string
+  /** anchor: the AI anchor is on screen; vo: voice over visuals. */
+  role: 'anchor' | 'vo'
+  text: string
+  /** Seconds. Set from the real voice length once the voice exists; an estimate before that. */
+  duration: number
+  /** Voice for this segment (mp3 path or URL), when made per segment. */
+  audio?: string
+  /** The anchor clip for an anchor segment (HeyGen output). Missing = placeholder frame. */
+  anchorVideo?: string
+  visual?: Visual
+  /** Lower-third line shown during the segment. */
+  strap?: string
+}
+
+export interface VideoSpec {
+  lang: Lang
+  /** Short label of the story for the top-left strap, e.g. "भारत-कनाडा समझौता". */
+  topic: string
+  segments: Segment[]
+  ticker: string[]
+  /** Text of the small disclosure badge shown while the anchor is on screen. */
+  aiBadge: string
+  handle: string
+  music?: string
+  /** Where the anchor sits across the picture (0 left, 1 right), so the vertical Short keeps her in frame. */
+  anchorFocusX?: number
+}
