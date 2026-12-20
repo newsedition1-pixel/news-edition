@@ -76,7 +76,7 @@ export function storyScore(row: NewsroomRow, now: Date): number {
   const ageH = (now.getTime() - row.publishedAt.getTime()) / 3_600_000
   const words = wordsOf(htmlToText(row.content))
   if (words < 250) return -1
-  return (row.isBreaking ? 30 : 0) + (row.isFeatured ? 20 : 0) + Math.min(words, 1200) / 60 - ageH * 1.5
+  return (row.isBreaking ? 30 : 0) + (row.isFeatured ? 20 : 0) + Math.min(words, 1200) / 60 - ageH * 0.2
 }
 
 /** The best recent stories for the next video (at most `limit`): safe topics, enough substance, no recent video. */

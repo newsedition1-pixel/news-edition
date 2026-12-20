@@ -2,7 +2,8 @@
  * NewsEdition newsroom: makes one video (16:9) and its vertical Short from a spec. Posts nothing.
  *
  * Steps: voice for every segment (ElevenLabs, with word timings) -> real segment lengths ->
- * anchor clips for anchor segments (HeyGen talking photo with that voice) -> spec with media paths -> render.
+ * anchor clips for anchor segments (a HeyGen studio avatar when NEWSROOM_AVATAR_ID is set, else the talking photo,
+ * with that voice) -> spec with media paths -> render.
  * Keys come from the environment (GitHub secrets): ELEVENLABS_API_KEY, HEYGEN_API_KEY.
  * Without a HeyGen key or an anchor picture the anchor slot stays a placeholder; without an ElevenLabs key the
  * video is silent with estimated lengths. Either way the render still runs.
@@ -93,6 +94,43 @@ async function anchorClip(seg, imageAsset) {
   throw new Error(`HeyGen video ${id} still not ready after 20 minutes`)
 }
 
+/**
+ * A HeyGen studio avatar (a licensed, actor-recorded presenter with natural head and hand movement) reading the
+ * segment's ElevenLabs voice. Used instead of the talking photo when NEWSROOM_AVATAR_ID is set.
+ */
+async function studioClip(seg, avatarId) {
+  const up = await fetch('https://upload.heygen.com/v1/asset', {
+    method: 'POST',
+    headers: { 'X-Api-Key': HG, 'Content-Type': 'audio/mpeg' },
+    body: readFileSync(join(PUB, `${seg.id}.mp3`)),
+  })
+  const upBody = await up.text()
+  if (!up.ok) throw new Error(`HeyGen audio upload ${up.status}: ${upBody.slice(0, 300)}`)
+  const audioAsset = JSON.parse(upBody).data?.id
+  const j = await heygen('/v2/video/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      video_inputs: [{ character: { type: 'avatar', avatar_id: avatarId, avatar_style: 'normal' }, voice: { type: 'audio', audio_asset_id: audioAsset } }],
+      dimension: { width: 1920, height: 1080 },
+    }),
+  })
+  const id = j.data?.video_id
+  if (!id) throw new Error(`HeyGen studio video: no id (${JSON.stringify(j).slice(0, 200)})`)
+  log(`studio anchor ${seg.id}: video ${id}`)
+  for (let i = 0; i < 120; i++) {
+    await sleep(10_000)
+    const d = (await heygen(`/v1/video_status.get?video_id=${id}`, { method: 'GET' })).data ?? {}
+    if (d.status === 'completed') {
+      const mp4 = join(PUB, `${seg.id}.mp4`)
+      writeFileSync(mp4, Buffer.from(await (await fetch(d.video_url)).arrayBuffer()))
+      return mp4
+    }
+    if (d.status === 'failed') throw new Error(`HeyGen studio video ${id} failed: ${JSON.stringify(d.error ?? d).slice(0, 300)}`)
+  }
+  throw new Error(`HeyGen studio video ${id} still not ready after 20 minutes`)
+}
+
 export async function produce(spec, { outDir = 'out', tag = 'news', formats = ['NewsLong', 'NewsShort'] } = {}) {
   const ANCHOR_IMG = `assets/anchor-${spec.lang}.jpg`
   mkdirSync(PUB, { recursive: true })
@@ -109,11 +147,13 @@ export async function produce(spec, { outDir = 'out', tag = 'news', formats = ['
   }
 
   // 2. Anchor clips
-  if (HG && EL && existsSync(ANCHOR_IMG)) {
+  const AVATAR = (process.env.NEWSROOM_AVATAR_ID || '').trim()
+  if (HG && EL && (AVATAR || existsSync(ANCHOR_IMG))) {
     try {
-      const imageAsset = await upload(ANCHOR_IMG)
+      const imageAsset = AVATAR ? null : await upload(ANCHOR_IMG)
+      if (AVATAR) log(`studio avatar: ${AVATAR}`)
       for (const seg of spec.segments.filter((s) => s.role === 'anchor')) {
-        const mp4 = await anchorClip(seg, imageAsset)
+        const mp4 = AVATAR ? await studioClip(seg, AVATAR) : await anchorClip(seg, imageAsset)
         seg.anchorVideo = mp4.replace(/^public\//, '')
       }
     } catch (e) {

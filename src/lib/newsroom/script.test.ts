@@ -31,6 +31,12 @@ test('pickNewsroomRows: ranks breaking and featured first, skips old, thin, sens
   assert.deepEqual(pickNewsroomRows(rows, log, NOW).map((r) => r.id), [2, 1])
 })
 
+test('pickNewsroomRows: a full story from earlier today or yesterday still gets a video (19:30 slot on 20 Dec found none)', () => {
+  const evening = new Date('2026-12-20T14:00:00Z')
+  const rows = [row({ id: 7, slug: 'g', publishedAt: new Date('2026-12-19T20:00:00Z') }), row({ id: 8, slug: 'h', publishedAt: new Date('2026-12-18T10:00:00Z') })]
+  assert.deepEqual(pickNewsroomRows(rows, [], evening).map((r) => r.id), [7])
+})
+
 test('usedRecently: a story can come back after the reuse window', () => {
   const old: NewsroomLogEntry = { articleId: 9, slug: 'x', lang: 'hi', at: new Date(NOW.getTime() - NEWSROOM_REUSE_MS - 1000).toISOString(), title: 't' }
   assert.equal(usedRecently([old], 9, NOW), false)

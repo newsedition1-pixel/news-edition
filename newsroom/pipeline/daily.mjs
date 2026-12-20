@@ -74,6 +74,54 @@ log(`story: ${story.slug} — ${story.script.title}`)
 summary(`**${LANG.toUpperCase()}**: ${story.script.title} (${story.url})`)
 writeFileSync('out-story.json', JSON.stringify(story, null, 2))
 
+// Licensed story pictures (Wikimedia Commons, or the site's own AI cover): shown full screen in voice-over segments
+// that would otherwise show only a headline card. Their credits go into every upload's description and caption.
+/** A licensed wide photo from Wikimedia Commons for the story, when the site sent none (older site versions). */
+async function commonsPhoto(query) {
+  const params = new URLSearchParams({
+    action: 'query', format: 'json', formatversion: '2', generator: 'search', gsrsearch: `${query} filetype:bitmap`,
+    gsrnamespace: '6', gsrlimit: '10', prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiurlwidth: '1600',
+  })
+  try {
+    const res = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`, { headers: { 'User-Agent': 'NewsEditionBot/1.0 (https://newsedition.in; newsroom video picture)' }, signal: AbortSignal.timeout(10_000) })
+    if (!res.ok) return null
+    for (const page of (await res.json()).query?.pages ?? []) {
+      const ii = page.imageinfo?.[0]
+      const meta = ii?.extmetadata ?? {}
+      const licence = String(meta.LicenseShortName?.value ?? '')
+      if (!ii?.thumburl || !(ii.width >= 1000 && ii.width >= ii.height * 1.2)) continue
+      if (!/^(CC BY(-SA)? [\d.]+|CC0|Public domain)/i.test(licence)) continue
+      const author = String(meta.Artist?.value ?? '').replace(/<[^>]+>/g, '').trim().slice(0, 80)
+      return { src: ii.thumburl, ai: false, credit: `Photo: ${page.title.replace(/^File:/, '').slice(0, 100)}${author ? ` by ${author}` : ''}, ${licence}, via Wikimedia Commons (${ii.descriptionurl})` }
+    }
+  } catch { /* no picture */ }
+  return null
+}
+
+if (!Array.isArray(story.photos) && LANG === 'en') {
+  const p = await commonsPhoto(story.script.topic || story.script.title)
+  story.photos = p ? [p] : []
+}
+const photos = (story.photos ?? []).filter((p) => p && /^https:/.test(p.src))
+if (photos.length) {
+  const slots = story.script.spec.segments.filter((s) => s.role === 'vo' && (!s.visual || s.visual.kind === 'headline'))
+  const targets = slots.length ? slots : story.script.spec.segments.filter((s) => s.role === 'vo').slice(0, 1)
+  targets.forEach((s, i) => {
+    const p = photos[i % photos.length]
+    s.visual = { kind: 'image', src: p.src, ai: p.ai, caption: p.ai ? undefined : 'Wikimedia Commons' }
+  })
+  const credits = photos.filter((p) => p.credit).map((p) => p.credit).join('\n')
+  if (credits) {
+    story.words.youtube.description = `${story.words.youtube.description}\n\n${credits}`.slice(0, 4900)
+    story.words.caption = `${story.words.caption}\n\n${credits}`.slice(0, 2000)
+    for (const sh of story.words.shorts ?? []) {
+      if (sh.youtube) sh.youtube.description = `${sh.youtube.description}\n\n${credits}`.slice(0, 4900)
+      if (sh.caption) sh.caption = `${sh.caption}\n\n${credits}`.slice(0, 2000)
+    }
+  }
+  log(`pictures: ${photos.map((p) => (p.ai ? 'AI cover' : 'Wikimedia')).join(', ')} on ${targets.map((s) => s.id).join(', ')}`)
+}
+
 const tag = 'news'
 const made = await produce(story.script.spec, { outDir: 'out', tag, formats: ['NewsLong'] })
 
