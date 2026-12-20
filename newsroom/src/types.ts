@@ -23,6 +23,8 @@ export interface Segment {
   audio?: string
   /** The anchor clip for an anchor segment (HeyGen output). Missing = placeholder frame. */
   anchorVideo?: string
+  /** Pixel size of the anchor clip, so a clip of another shape than the video is fitted, not blown up. */
+  anchorSize?: { w: number; h: number }
   visual?: Visual
   /** Lower-third line shown during the segment. */
   strap?: string
@@ -46,4 +48,6 @@ export interface VideoSpec {
   anchorFocusX?: number
   /** Today's date as shown on screen, e.g. "20 December 2026". */
   dateLine?: string
+  /** "bulletin": the TV bulletin layout with licensed clips; absent: the first layout (still used live until approved). */
+  look?: 'bulletin'
 }

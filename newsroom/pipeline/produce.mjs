@@ -148,6 +148,11 @@ export async function produce(spec, { outDir = 'out', tag = 'news', formats = ['
       for (const seg of spec.segments.filter((s) => s.role === 'anchor')) {
         const mp4 = AVATAR ? await studioClip(seg, AVATAR) : await anchorClip(seg, imageAsset)
         seg.anchorVideo = mp4.replace(/^public\//, '')
+        // The clip's own size: HeyGen may return a frame of another shape than asked, which the renderer then fits.
+        const [w, h] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', mp4]).toString().trim().split(',').map(Number)
+        if (w && h) seg.anchorSize = { w, h }
+        log(`anchor ${seg.id}: ${w}x${h}`)
+        if (process.env.NEWSROOM_STILLS === '1') printFrame(mp4, `anchor-raw-${seg.id}`)
       }
     } catch (e) {
       // The voice and graphics are still worth reviewing: render with the anchor slot empty.
@@ -203,6 +208,19 @@ export function printStills(comp, propsFile, frames, name, { half = true } = {})
     } catch (e) {
       log(`still ${name} ${f} failed: ${e.message}`)
     }
+  }
+}
+
+/** Prints one frame (2 s in) of a media file to the log like printStills, for checking a clip as it came. */
+export function printFrame(file, name) {
+  try {
+    mkdirSync('out/stills', { recursive: true })
+    const jpg = `out/stills/${name}.jpg`
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', '2', '-i', file, '-frames:v', '1', '-vf', 'scale=-2:540', '-q:v', '6', jpg])
+    const parts = readFileSync(jpg).toString('base64').match(/.{1,6000}/g) ?? []
+    parts.forEach((p, i) => console.log(`[still ${name} ${i + 1}/${parts.length}] ${p}`))
+  } catch (e) {
+    log(`frame ${name} failed: ${e.message}`)
   }
 }
 

@@ -53,8 +53,12 @@ const useIn = (delay = 0) => {
 
 /** Where a graphic sits. Over a clip it is a dark glass card (right half of the wide video), else the whole area. */
 const PanelCtx = React.createContext(false)
+/** True inside the bulletin layout, whose bottom band is taller than the first layout's ticker. */
+export const LookCtx = React.createContext(false)
 const Panel: React.FC<{ children: React.ReactNode; vertical: boolean }> = ({ children, vertical }) => {
   const overClip = React.useContext(PanelCtx)
+  const bulletin = React.useContext(LookCtx)
+  if (!bulletin) return <div style={{ position: 'absolute', inset: vertical ? '320px 50px 420px' : '170px 120px 170px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>{children}</div>
   const bottom = bandTop(vertical) + (vertical ? 40 : 40)
   if (overClip) {
     const box: React.CSSProperties = vertical

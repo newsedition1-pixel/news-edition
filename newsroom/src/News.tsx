@@ -7,7 +7,8 @@ import { AbsoluteFill, Audio, OffthreadVideo, Sequence, interpolate, staticFile,
 import type { Segment, VideoSpec } from './types'
 import { C, font } from './theme'
 import { AiBadge, DateLine, HeadlineBand, LogoBug, Ticker, Wipe, bandTop } from './scenes/Chrome'
-import { ClipReel, VisualOverClip, VisualView } from './scenes/Visuals'
+import * as Classic from './scenes/ChromeClassic'
+import { ClipReel, LookCtx, VisualOverClip, VisualView } from './scenes/Visuals'
 
 export const FPS = 30
 /** Media paths in the spec: full URLs stay as they are, other paths are files in public/. */
@@ -26,10 +27,23 @@ const Studio: React.FC = () => {
 }
 
 const AnchorShot: React.FC<{ seg: Segment; vertical: boolean; focusX: number }> = ({ seg, vertical, focusX }) => {
+  const { width, height } = useVideoConfig()
   if (seg.anchorVideo) {
+    const clip = seg.anchorSize ? seg.anchorSize.w / seg.anchorSize.h : width / height
+    const frameShape = width / height
+    // A clip narrower than the frame (a portrait clip in the wide video) is shown whole at full height, over a
+    // blurred copy of itself, instead of being blown up until only her chest fills the screen.
+    if (clip < frameShape * 0.85) {
+      return (
+        <AbsoluteFill style={{ overflow: 'hidden' }}>
+          <OffthreadVideo src={media(seg.anchorVideo)} muted style={{ position: 'absolute', inset: -40, width: 'calc(100% + 80px)', height: 'calc(100% + 80px)', objectFit: 'cover', filter: 'blur(28px) brightness(.55)' }} />
+          <OffthreadVideo src={media(seg.anchorVideo)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', objectPosition: `${Math.round(focusX * 100)}% 50%` }} />
+        </AbsoluteFill>
+      )
+    }
     return (
       <AbsoluteFill>
-        <OffthreadVideo src={media(seg.anchorVideo)} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${Math.round(focusX * 100)}% 50%` }} />
+        <OffthreadVideo src={media(seg.anchorVideo)} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${Math.round(focusX * 100)}% ${vertical ? 30 : 50}%` }} />
       </AbsoluteFill>
     )
   }
@@ -80,18 +94,57 @@ const SegmentPicture: React.FC<{ seg: Segment; spec: VideoSpec; vertical: boolea
   return seg.visual ? <VisualView v={seg.visual} vertical={vertical} /> : null
 }
 
+/** The headline in the band: the part's strap, else the title of its graphic. */
+const headlineOf = (seg: Segment) => seg.strap ?? (seg.visual && 'title' in seg.visual ? seg.visual.title : undefined)
+
 const SegmentView: React.FC<{ seg: Segment; spec: VideoSpec; vertical: boolean }> = ({ seg, spec, vertical }) => (
   <AbsoluteFill>
     <SegmentPicture seg={seg} spec={spec} vertical={vertical} />
     {seg.role === 'anchor' && <AiBadge text={spec.aiBadge} vertical={vertical} />}
     {/* Sound-off viewers of Shorts and Reels read the voice-over; the wide video shows the headline band only. */}
     {vertical && seg.role === 'vo' && seg.text && <Captions seg={seg} vertical={vertical} />}
-    <HeadlineBand label={spec.topic} text={seg.strap ?? (seg.visual?.kind === 'headline' ? seg.visual.title : spec.topic)} vertical={vertical} />
+    <HeadlineBand label={spec.topic} text={headlineOf(seg)} vertical={vertical} />
     {seg.audio && <Audio src={media(seg.audio)} />}
   </AbsoluteFill>
 )
 
-export const News: React.FC<{ spec: VideoSpec; vertical?: boolean }> = ({ spec, vertical = false }) => {
+/** The first layout, kept for the live videos until the bulletin layout is approved. */
+const ClassicCaptions: React.FC<{ seg: Segment; vertical: boolean }> = ({ seg, vertical }) => {
+  const frame = useCurrentFrame()
+  const total = framesOf(seg)
+  const parts = seg.text.split(/(?<=[।.?!])\s+/).filter(Boolean)
+  const lens = parts.map((p) => p.length)
+  const sum = lens.reduce((a, b) => a + b, 0) || 1
+  let acc = 0
+  let current = parts[0] ?? ''
+  for (let i = 0; i < parts.length; i++) {
+    const end = acc + (lens[i] / sum) * total
+    if (frame < end) { current = parts[i]; break }
+    acc = end
+  }
+  if (!current) return null
+  return (
+    <div style={{ position: 'absolute', left: vertical ? 50 : 200, right: vertical ? 50 : 200, bottom: vertical ? 300 : 92, textAlign: 'center' }}>
+      <span style={{ background: 'rgba(0,0,0,.6)', color: C.white, fontSize: vertical ? 46 : 38, fontWeight: 700, lineHeight: 1.5, padding: '6px 14px', boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>{current}</span>
+    </div>
+  )
+}
+
+const ClassicSegmentView: React.FC<{ seg: Segment; spec: VideoSpec; vertical: boolean }> = ({ seg, spec, vertical }) => (
+  <AbsoluteFill>
+    {seg.role === 'anchor' ? <AnchorShot seg={seg} vertical={vertical} focusX={spec.anchorFocusX ?? 0.72} /> : seg.visual ? <VisualView v={seg.visual} vertical={vertical} /> : null}
+    {seg.role === 'anchor' && <Classic.AiBadge text={spec.aiBadge} vertical={vertical} />}
+    {seg.strap && seg.role === 'anchor' && <Classic.LowerThird text={seg.strap} vertical={vertical} />}
+    {seg.strap && seg.role === 'vo' && <Classic.SectionTag text={seg.strap} vertical={vertical} />}
+    {seg.role === 'vo' && <ClassicCaptions seg={seg} vertical={vertical} />}
+    {seg.audio && <Audio src={media(seg.audio)} />}
+  </AbsoluteFill>
+)
+
+export const News: React.FC<{ spec: VideoSpec; vertical?: boolean }> = ({ spec, vertical = false }) =>
+  spec.look === 'bulletin' ? <Bulletin spec={spec} vertical={vertical} /> : <ClassicNews spec={spec} vertical={vertical} />
+
+const ClassicNews: React.FC<{ spec: VideoSpec; vertical: boolean }> = ({ spec, vertical }) => {
   const { width } = useVideoConfig()
   let from = 0
   return (
@@ -101,7 +154,33 @@ export const News: React.FC<{ spec: VideoSpec; vertical?: boolean }> = ({ spec, 
         const d = framesOf(seg)
         const el = (
           <Sequence key={seg.id} from={from} durationInFrames={d} name={seg.id}>
-            <SegmentView seg={seg} spec={spec} vertical={vertical} />
+            <ClassicSegmentView seg={seg} spec={spec} vertical={vertical} />
+          </Sequence>
+        )
+        from += d
+        return el
+      })}
+      {spec.music && <Audio src={media(spec.music)} volume={0.08} loop />}
+      <Classic.LogoBug vertical={vertical} />
+      <Classic.TopicStrap topic={spec.topic} vertical={vertical} />
+      <Classic.Ticker items={spec.ticker} vertical={vertical} label={spec.lang === 'hi' ? 'ताज़ा' : 'LATEST'} />
+    </AbsoluteFill>
+  )
+}
+
+const Bulletin: React.FC<{ spec: VideoSpec; vertical: boolean }> = ({ spec, vertical }) => {
+  const { width } = useVideoConfig()
+  let from = 0
+  return (
+    <AbsoluteFill style={{ fontFamily: font(spec.lang), width }}>
+      <Studio />
+      {spec.segments.map((seg) => {
+        const d = framesOf(seg)
+        const el = (
+          <Sequence key={seg.id} from={from} durationInFrames={d} name={seg.id}>
+            <LookCtx.Provider value>
+              <SegmentView seg={seg} spec={spec} vertical={vertical} />
+            </LookCtx.Provider>
           </Sequence>
         )
         from += d

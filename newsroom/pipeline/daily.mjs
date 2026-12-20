@@ -101,10 +101,14 @@ async function commonsPhoto(query) {
 
 // Licensed video clips (Pexels) under the news parts, found from the writer's English search terms. Needs the
 // PEXELS_API_KEY secret; parts without a clip keep their graphics (or a picture below).
-const clipCredits = await addClips(story.script.spec, slugQuery(story.slug))
+// The bulletin look (TV layout, clips, pictures) is on only when NEWSROOM_NEW_LOOK is 1: a run input for previews,
+// or the repository variable once the owner approves it. Until then live videos keep the first layout.
+const NEW_LOOK = process.env.NEWSROOM_NEW_LOOK === '1'
+if (NEW_LOOK) story.script.spec.look = 'bulletin'
+const clipCredits = NEW_LOOK ? await addClips(story.script.spec, slugQuery(story.slug)) : new Set()
 
 // Pictures are on only when NEWSROOM_PHOTOS is 1 (a run input or the repository variable), so they can be previewed first.
-const PHOTOS_ON = process.env.NEWSROOM_PHOTOS === '1'
+const PHOTOS_ON = NEW_LOOK || process.env.NEWSROOM_PHOTOS === '1'
 if (!PHOTOS_ON) story.photos = []
 else if (!Array.isArray(story.photos) && LANG === 'en') {
   const p = await commonsPhoto(story.script.topic || story.script.title)

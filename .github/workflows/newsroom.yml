@@ -40,8 +40,8 @@ on:
         description: 'HeyGen studio avatar id for this run (empty: the repository variable NEWSROOM_AVATAR_ID, else the talking photo)'
         type: string
         default: ''
-      photos:
-        description: 'Show licensed story pictures (Wikimedia, or the AI cover) in this run (else the repository variable NEWSROOM_PHOTOS)'
+      new_look:
+        description: 'Preview the bulletin look in this run: TV layout, licensed Pexels clips and story pictures (else the repository variable NEWSROOM_NEW_LOOK)'
         type: boolean
         default: false
       list_avatars:
@@ -102,7 +102,8 @@ jobs:
         if: ${{ !inputs.list_avatars && !inputs.sample }}
         env:
           NEWSROOM_AVATAR_ID: ${{ inputs.avatar || vars.NEWSROOM_AVATAR_ID }}
-          NEWSROOM_PHOTOS: ${{ (inputs.photos || vars.NEWSROOM_PHOTOS == '1') && '1' || '' }}
+          NEWSROOM_NEW_LOOK: ${{ (inputs.new_look || vars.NEWSROOM_NEW_LOOK == '1') && '1' || '' }}
+          NEWSROOM_PHOTOS: ${{ vars.NEWSROOM_PHOTOS == '1' && '1' || '' }}
           NEWSROOM_LANG: ${{ inputs.lang }}
           NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
