@@ -3,7 +3,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 import { getSetting, setSetting } from '@/lib/settings'
 
 /**
- * YouTube access for the AI newsroom, connected once by the site owner from /api/newsroom/youtube.
+ * YouTube access for the AI newsroom, connected once by a site admin from /api/newsroom/youtube.
  *
  * It reuses the site's existing Google OAuth client (the one made for the Indexing API, whose redirect address
  * is http://localhost:3001/oauth2callback) unless YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET / YOUTUBE_REDIRECT_URI
