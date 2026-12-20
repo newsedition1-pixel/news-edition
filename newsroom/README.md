@@ -1,12 +1,39 @@
-# NewsEdition newsroom (test stage)
+# NewsEdition AI newsroom
 
-Turns one story spec into a TV-style news video (16:9) and a vertical Short.
-Voice: ElevenLabs. AI anchor: HeyGen talking photo (Avatar IV). Graphics and edit: Remotion.
+Three anchored news videos a day from the site's own published stories: 09:00 IST Hindi, 14:00 IST English,
+19:30 IST Hindi. Each one is a 16:9 video (about two minutes) and a vertical Short.
+Script: the site's OpenAI key. Voice: ElevenLabs. AI anchor: HeyGen talking photo (Avatar IV). Graphics and edit: Remotion.
 
-- `specs/` one JSON per story (script, segments, graphics). The daily writer will produce these.
-- `assets/anchor-hi.jpg`, `assets/anchor-en.jpg` the two original AI anchor pictures (not a likeness of any real person).
-- `pipeline/make-test.mjs` voice -> anchor clips -> render. Posts nothing.
-- `.github/workflows/newsroom-test.yml` runs it on GitHub and keeps the videos as a download.
+## How a slot runs (`.github/workflows/newsroom.yml` -> `pipeline/daily.mjs`)
 
-Rules: an "AI" badge is on screen whenever the anchor is shown, and uploads set YouTube's synthetic-content flag.
-No news-channel footage or other publishers' photos. Site legal guards apply to every script.
+1. `GET /api/newsroom/story?lang=hi|en` (GitHub OIDC, no secret): the site picks the best recent story (breaking and
+   featured first; no crime, harm, faith or party politics; no story twice in four days), writes the script and checks it
+   (length, Devanagari Hindi, figures on screen must be in the story, no source outlet named), and returns it with the
+   upload words. Every description and caption says the presenter is AI-generated.
+2. `pipeline/produce.mjs`: voice for each segment, anchor clips for the open and the close, render of both formats.
+3. Uploads, by the repository variable `NEWSROOM_PUBLISH`:
+   - `off` (default): render only. The videos stay as a download on the run page for 7 days.
+   - `private`: YouTube private uploads (video + Short).
+   - `public`: YouTube public, plus Facebook Page video and Instagram Reel through `POST /api/newsroom/publish`, which
+     uses the Page token the site already has and only posts when the site's social posting is on.
+4. The schedule only runs when the repository variable `NEWSROOM_ENABLED` is `true`. A run started by hand with
+   "test" ticked renders a video from the next story and posts nothing.
+
+YouTube: the owner connects the channel once at `https://newsedition.in/api/newsroom/youtube` (reuses the site's
+Google OAuth client; the token is stored encrypted and the workflow only gets one-hour tokens from
+`/api/newsroom/youtube-token`). The YouTube Data API v3 must be turned on in that Google Cloud project.
+Until Google audits the project for the YouTube API, YouTube keeps API uploads private.
+
+## Files
+
+- `assets/anchor-hi.jpg`, `assets/anchor-en.jpg`: the AI anchor picture (an original AI image, not a likeness of any real person).
+- `specs/`: hand-written test specs. `pipeline/make-test.mjs` renders one (`.github/workflows/newsroom-test.yml`). Posts nothing.
+
+Rules: an "AI" badge is on screen whenever the anchor is shown, YouTube uploads set the synthetic-content flag, and
+captions say the presenter is AI-generated. No news-channel footage or other publishers' photos: the visuals are
+original graphics. Site legal guards apply to every script.
+
+## Cost (approximate)
+
+HeyGen Avatar IV for the two anchor parts (about 25 s a video, $2.31 a minute): about $1 a video, $90 a month for three a day.
+ElevenLabs: about 2,000 characters a video, inside the Creator plan. OpenAI script: a few cents a day. GitHub Actions: free.
