@@ -93,7 +93,7 @@ async function anchorClip(seg, imageAsset) {
   throw new Error(`HeyGen video ${id} still not ready after 20 minutes`)
 }
 
-export async function produce(spec, { outDir = 'out', tag = 'news' } = {}) {
+export async function produce(spec, { outDir = 'out', tag = 'news', formats = ['NewsLong', 'NewsShort'] } = {}) {
   const ANCHOR_IMG = `assets/anchor-${spec.lang}.jpg`
   mkdirSync(PUB, { recursive: true })
   mkdirSync(outDir, { recursive: true })
@@ -131,10 +131,18 @@ export async function produce(spec, { outDir = 'out', tag = 'news' } = {}) {
   writeFileSync(props, JSON.stringify({ spec }))
   const total = spec.segments.reduce((a, s) => a + s.duration, 0)
   log(`rendering ${total.toFixed(1)}s`)
-  for (const [comp, out] of [['NewsLong', join(outDir, `${tag}-long.mp4`)], ['NewsShort', join(outDir, `${tag}-short.mp4`)]]) {
+  for (const [comp, out] of [['NewsLong', join(outDir, `${tag}-long.mp4`)], ['NewsShort', join(outDir, `${tag}-short.mp4`)]].filter(([c]) => formats.includes(c))) {
     execFileSync('npx', ['remotion', 'render', 'src/Root.tsx', comp, out, `--props=${props}`, '--concurrency=2', '--log=info'], { stdio: 'inherit' })
   }
   writeFileSync(join(outDir, `${tag}.spec.json`), JSON.stringify(spec, null, 2))
-  log(`rendered ${tag}-long.mp4 and ${tag}-short.mp4`)
+  log(`rendered ${formats.join(', ')}`)
   return { long: join(outDir, `${tag}-long.mp4`), short: join(outDir, `${tag}-short.mp4`), spec }
+}
+
+/** Renders one vertical clip (a Short/Reel) from a spec whose voice and anchor media already exist. */
+export function renderClip(spec, outFile) {
+  const props = join(PUB, `clip-${basename(outFile, '.mp4')}.json`)
+  writeFileSync(props, JSON.stringify({ spec }))
+  execFileSync('npx', ['remotion', 'render', 'src/Root.tsx', 'NewsShort', outFile, `--props=${props}`, '--concurrency=2', '--log=error'], { stdio: 'inherit' })
+  return outFile
 }

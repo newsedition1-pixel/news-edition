@@ -1,7 +1,8 @@
 # NewsEdition AI newsroom
 
 Three anchored news videos a day from the site's own published stories: 09:00 IST Hindi, 14:00 IST English,
-19:30 IST Hindi. Each one is a 16:9 video (about two minutes) and a vertical Short.
+19:30 IST Hindi. Each one is a 16:9 video (2 to 3 minutes, never more than 3) and 2 to 4 vertical Shorts/Reels cut from it
+(a hook card, then 1 to 3 segments of the same video, each under a minute).
 Script: the site's OpenAI key. Voice: ElevenLabs. AI anchor: HeyGen talking photo (Avatar IV). Graphics and edit: Remotion.
 
 ## How a slot runs (`.github/workflows/newsroom.yml` -> `pipeline/daily.mjs`)
@@ -10,11 +11,14 @@ Script: the site's OpenAI key. Voice: ElevenLabs. AI anchor: HeyGen talking phot
    featured first; no crime, harm, faith or party politics; no story twice in four days), writes the script and checks it
    (length, Devanagari Hindi, figures on screen must be in the story, no source outlet named), and returns it with the
    upload words. Every description and caption says the presenter is AI-generated.
-2. `pipeline/produce.mjs`: voice for each segment, anchor clips for the open and the close, render of both formats.
+2. `pipeline/produce.mjs`: voice for each segment, anchor clips for the open and the close, render of the video; then
+   `renderClip` renders each Short from the same voice and anchor clips (no extra AI anchor cost).
 3. Uploads, by the repository variable `NEWSROOM_PUBLISH`:
    - `off` (default): render only. The videos stay as a download on the run page for 7 days.
-   - `private`: YouTube private uploads (video + Short).
-   - `public`: YouTube public, plus Facebook Page video and Instagram Reel through `POST /api/newsroom/publish`, which
+   - `private`: YouTube private uploads (video + `NEWSROOM_YT_SHORTS` Shorts, default 1: the default API quota allows
+     6 uploads a day).
+   - `public`: YouTube public, plus the video on the Facebook Page and every Short as an Instagram Reel through
+     `POST /api/newsroom/publish` (one upload per call), which
      uses the Page token the site already has and only posts when the site's social posting is on.
 4. The schedule only runs when the repository variable `NEWSROOM_ENABLED` is `true`. A run started by hand with
    "test" ticked renders a video from the next story and posts nothing.
