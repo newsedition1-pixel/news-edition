@@ -10,7 +10,8 @@ name: AI newsroom
 #
 # Secrets: ELEVENLABS_API_KEY, HEYGEN_API_KEY, and for YouTube YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET,
 # YOUTUBE_REFRESH_TOKEN. Facebook and Instagram use the Page token the site already has (Vercel env).
-# Run it by hand from the Actions tab with "test" ticked to render a video from the next story and post nothing.
+# Run it by hand from the Actions tab with "test" ticked to render a video from the next story and post nothing,
+# or with "publish: private" to also upload it to YouTube as a private video.
 
 on:
   schedule:
@@ -25,9 +26,14 @@ on:
         options: [hi, en]
         default: hi
       test:
-        description: 'Test: render from the next story and keep it as a download, post nothing'
+        description: 'Test: render from the next story (the story is not used up) and keep it as a download'
         type: boolean
         default: true
+      publish:
+        description: 'Uploads for this run: off, or private (YouTube private only; nothing public)'
+        type: choice
+        options: ['off', 'private']
+        default: 'off'
 
 concurrency:
   group: newsroom
@@ -59,7 +65,8 @@ jobs:
         env:
           NEWSROOM_LANG: ${{ github.event_name == 'workflow_dispatch' && inputs.lang || (github.event.schedule == '30 8 * * *' && 'en' || 'hi') }}
           NEWSROOM_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.test && '1' || '' }}
-          NEWSROOM_PUBLISH: ${{ vars.NEWSROOM_PUBLISH || 'off' }}
+          # A run started by hand can upload at most as private; public uploads only come from the schedule's variable.
+          NEWSROOM_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish || vars.NEWSROOM_PUBLISH || 'off' }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
