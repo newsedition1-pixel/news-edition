@@ -98,7 +98,11 @@ jobs:
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-        run: node pipeline/make-test.mjs specs/test-hi-canada-cepa.json
+          NEWSROOM_AI_SCENES: ${{ vars.NEWSROOM_AI_SCENES }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          node pipeline/pib.mjs probe || true
+          node pipeline/make-test.mjs specs/test-hi-canada-cepa.json
       - name: Make and upload the video
         if: ${{ !inputs.list_avatars && !inputs.sample }}
         env:
@@ -113,6 +117,12 @@ jobs:
           NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          # Photos of the matching PIB release for government stories (NEWSROOM_PIB=0 turns them off).
+          NEWSROOM_PIB: ${{ vars.NEWSROOM_PIB }}
+          # AI illustration scenes cost money on Google's bill: off unless the variable is 1 or 2 and the key is saved.
+          # Amit chose "not yet" on 20 Dec 2026, so neither is set.
+          NEWSROOM_AI_SCENES: ${{ vars.NEWSROOM_AI_SCENES }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           # A run started by hand can upload at most as private; public uploads only come from a slot run and the variable.
           NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}

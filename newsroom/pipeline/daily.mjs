@@ -22,6 +22,8 @@ import { put } from '@vercel/blob/client'
 import { produce, renderClip } from './produce.mjs'
 import { uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { addClips, slugQuery } from './pexels.mjs'
+import { addPibPhotos, pibPhotos } from './pib.mjs'
+import { addAiScenes } from './aiscenes.mjs'
 
 const SITE = (process.env.SITE_URL || 'https://newsedition.in').replace(/\/$/, '')
 const LANG = process.env.NEWSROOM_LANG === 'en' ? 'en' : 'hi'
@@ -106,6 +108,14 @@ async function commonsPhoto(query) {
 const NEW_LOOK = process.env.NEWSROOM_NEW_LOOK === '1'
 if (NEW_LOOK) story.script.spec.look = 'bulletin'
 const clipCredits = NEW_LOOK ? await addClips(story.script.spec, slugQuery(story.slug)) : new Set()
+// Government stories: photos of the matching PIB release open the first news parts (NEWSROOM_PIB=0 turns this off).
+const pibLine = NEW_LOOK && process.env.NEWSROOM_PIB !== '0'
+  ? addPibPhotos(story.script.spec, await pibPhotos([story.script.title, story.slug.replace(/-/g, ' ')], LANG))
+  : ''
+// AI illustration scenes: off unless NEWSROOM_AI_SCENES is 1 or 2 and GEMINI_API_KEY is set (they cost money).
+const aiLine = NEW_LOOK
+  ? await addAiScenes(story.script.spec, { topic: story.script.topic || story.script.title, sensitiveText: [story.script.title, story.slug] })
+  : ''
 
 // Pictures are on only when NEWSROOM_PHOTOS is 1 (a run input or the repository variable), so they can be previewed first.
 const PHOTOS_ON = NEW_LOOK || process.env.NEWSROOM_PHOTOS === '1'
@@ -134,8 +144,8 @@ if (photos.length) {
   log(`pictures: ${photos.map((p) => (p.ai ? 'AI cover' : 'Wikimedia')).join(', ')} on ${targets.map((s) => s.id).join(', ')}`)
 }
 
-if (clipCredits.size) {
-  const line = `Video clips: ${[...clipCredits].join(', ')}, used under the Pixabay Content License or the Pexels licence.`
+/** Adds a line to the description and caption of the video and of every Short. */
+function addLine(line) {
   story.words.youtube.description = `${story.words.youtube.description}\n\n${line}`.slice(0, 4900)
   story.words.caption = `${story.words.caption}\n\n${line}`.slice(0, 2000)
   for (const sh of story.words.shorts ?? []) {
@@ -143,6 +153,9 @@ if (clipCredits.size) {
     if (sh.caption) sh.caption = `${sh.caption}\n\n${line}`.slice(0, 2000)
   }
 }
+if (pibLine) addLine(pibLine)
+if (clipCredits.size) addLine(`Video clips: ${[...clipCredits].join(', ')}, used under the Pixabay Content License or the Pexels licence.`)
+if (aiLine) addLine(aiLine)
 
 // The date on screen (IST), and where a studio presenter stands: in the middle of her frame, so the vertical
 // Short centres on her (the talking photo stands at the right).
