@@ -97,6 +97,7 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: node pipeline/make-test.mjs specs/test-hi-canada-cepa.json
       - name: Make and upload the video
         if: ${{ !inputs.list_avatars && !inputs.sample }}
@@ -111,6 +112,7 @@ jobs:
           NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           # A run started by hand can upload at most as private; public uploads only come from a slot run and the variable.
           NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
