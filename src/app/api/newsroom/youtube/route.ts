@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireOwner } from '@/lib/dal'
+import { requireAdmin } from '@/lib/dal'
 import { parseReturn, youtubeClient, youtubeConnect, youtubeConsentUrl, youtubeDisconnect, youtubeStatus } from '@/lib/newsroom/youtube'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 /**
- * One page for the site owner to connect the NewsEdition YouTube channel to the AI newsroom, once:
+ * One page for a site admin or the owner to connect the NewsEdition YouTube channel to the AI newsroom, once:
  * step 1 opens Google, step 2 takes the address the browser lands on afterwards. Nothing is typed into chat.
  */
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
@@ -38,7 +38,7 @@ function isRedirect(error: unknown): boolean {
 
 export async function GET(request: NextRequest) {
   try {
-    await requireOwner()
+    await requireAdmin()
     // When YOUTUBE_REDIRECT_URI points back at this page, Google's answer arrives here directly.
     const back = parseReturn(request.nextUrl.search)
     if (back) {
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    await requireOwner()
+    await requireAdmin()
     const origin = request.headers.get('origin')
     if (origin && origin !== request.nextUrl.origin) return page('<p class="err">Open this page on the site itself.</p>', 403)
     const form = await request.formData()
