@@ -125,6 +125,34 @@ export default function PrivacyPage() {
             picture with us. We do not receive your Google password. Google&apos;s data sharing is
             governed by their Privacy Policy.
           </p>
+          <h3>YouTube API Services</h3>
+          <p>
+            NewsEdition uses YouTube API Services to upload our own news videos to our own YouTube
+            channel. By watching or interacting with our videos on YouTube, you agree to be bound by
+            the{' '}
+            <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">
+              YouTube Terms of Service
+            </a>
+            , and Google&apos;s use of your information is governed by the{' '}
+            <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">
+              Google Privacy Policy
+            </a>
+            .
+          </p>
+          <p>
+            Our use of YouTube API Services is limited to our own channel. We do not use it to access,
+            collect, store or share any information about YouTube viewers or other channels. The only
+            data we keep is an encrypted access authorisation for our own channel and the IDs of the
+            videos we have uploaded.
+          </p>
+          <p>
+            Our channel&apos;s access can be revoked at any time from the{' '}
+            <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">
+              Google security settings page
+            </a>
+            . When access is revoked or disconnected, we delete the stored authorisation immediately
+            and any related stored data within 30 days.
+          </p>
         </div>
       </div>
 
