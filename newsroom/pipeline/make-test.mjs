@@ -83,8 +83,8 @@ async function anchorClip(seg, imageAsset) {
       audio_asset_id: audioAsset,
       resolution: '1080p',
       aspect_ratio: 'auto',
-      expressiveness: 'medium',
-      motion_prompt: 'Professional television news anchor at a desk: calm, confident, natural blinking, small head movements, occasional subtle hand gesture.',
+      expressiveness: process.env.NEWSROOM_EXPRESSIVENESS || 'low',
+      motion_prompt: 'Professional television news anchor standing in a studio: serious, composed, confident; natural blinking, small head movements, occasional measured hand gesture while holding a tablet. Minimal smiling.',
     }),
   })
   const id = j.data?.video_id ?? j.video_id
