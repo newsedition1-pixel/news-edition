@@ -348,7 +348,7 @@ Protected via `src/middleware.ts` (cookie check) + `requireAdmin()` in each layo
 
 All public pages emit JSON-LD:
 - **Home**: `WebSite` (with `SearchAction`) + `NewsMediaOrganization`
-- **Article**: `NewsArticle` + `BreadcrumbList`
+- **Article**: `NewsArticle` + `BreadcrumbList` (+ `FAQPage` when FAQs are shown). `NewsArticle.speakable` points at `h1[data-speakable]` and `p[data-speakable]` (both attributes are on the article page). Haryana News stories carry `contentLocation`: the district town named in the headline, else the summary (`haryanaTownIn()`, 22 district towns with their other spellings such as Gurgaon, Hissar, Sonepat; Chandigarh as a city in India, since it is a Union Territory), else the state Haryana (weekly SEO run 20 Dec 2026). Other sections get no place.
 - **Category**: `CollectionPage` + `BreadcrumbList` + `ItemList`
 - **Author**: `Person`, or `Organization` with `parentOrganization` = NewsEdition when the byline is the newsroom (`isDeskByline()` in `lib/authors.ts`: "News Edition Desk", "NewsEdition Staff", "News Edition Web", desk/staff/bureau/newsroom names; weekly SEO run 20 Dec 2026, when 16 of the 50 newest stories carried the desk byline). The article's `author` uses the same type and `@id` (`#person` / `#organization`, `authorRefJsonLd()` / `authorProfileJsonLd()` in `seo.ts`). A Person has `sameAs` social links (cleaned by `profileUrls()` in `seo.ts`: share-tracking parameters such as `igsh`, `rdid`, `share_url`, `utm_*` and the `#` end removed, invite/share links such as `instagram.com/invites/...` and links to this site (an author page entered as "website") left out; the visible social buttons keep the URL the author pasted)
 

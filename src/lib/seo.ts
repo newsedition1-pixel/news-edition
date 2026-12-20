@@ -483,14 +483,69 @@ const SECTION_PLACES: Record<string, { name: string; type: 'AdministrativeArea' 
   'haryana-news': { name: 'Haryana', type: 'AdministrativeArea' },
 }
 
-/** `contentLocation` of an article of a place-specific section (Haryana News), else nothing. */
-export function contentLocationFor(categorySlug: string | null | undefined) {
+// Haryana's 22 districts by their headquarters town (spellings readers and reports use), plus Chandigarh, the
+// state capital, which is a Union Territory and not part of Haryana. Used to name the town a Haryana News story is
+// about (Local SEO, weekly SEO run 20 Dec 2026). The town is matched in the headline first, then in the summary.
+const HARYANA_TOWNS: { name: string; rx: RegExp }[] = [
+  { name: 'Gurugram', rx: /\b(gurugram|gurgaon)\b/i },
+  { name: 'Faridabad', rx: /\bfaridabad\b/i },
+  { name: 'Rohtak', rx: /\brohtak\b/i },
+  { name: 'Hisar', rx: /\bhiss?ar\b/i },
+  { name: 'Karnal', rx: /\bkarnal\b/i },
+  { name: 'Panipat', rx: /\bpanipat\b/i },
+  { name: 'Ambala', rx: /\bambala\b/i },
+  { name: 'Sonipat', rx: /\bsone?pat\b/i },
+  { name: 'Yamunanagar', rx: /\byamuna ?nagar\b/i },
+  { name: 'Kurukshetra', rx: /\bkurukshetra\b/i },
+  { name: 'Kaithal', rx: /\bkaithal\b/i },
+  { name: 'Jind', rx: /\bjind\b/i },
+  { name: 'Sirsa', rx: /\bsirsa\b/i },
+  { name: 'Fatehabad', rx: /\bfatehabad\b/i },
+  { name: 'Bhiwani', rx: /\bbhiwani\b/i },
+  { name: 'Charkhi Dadri', rx: /\bcharkhi dadri\b/i },
+  { name: 'Narnaul', rx: /\b(narnaul|mahendragarh)\b/i },
+  { name: 'Rewari', rx: /\brewari\b/i },
+  { name: 'Jhajjar', rx: /\bjhajjar\b/i },
+  { name: 'Palwal', rx: /\bpalwal\b/i },
+  { name: 'Nuh', rx: /\b(nuh|mewat)\b/i },
+  { name: 'Panchkula', rx: /\bpanchkula\b/i },
+]
+
+const INDIA = { '@type': 'Country', name: 'India' }
+const HARYANA = { '@type': 'AdministrativeArea', name: 'Haryana', containedInPlace: INDIA }
+
+/** First town of Haryana (or Chandigarh) named in the texts, searched in order (headline, then summary). */
+export function haryanaTownIn(...texts: (string | null | undefined)[]): { name: string; inHaryana: boolean } | null {
+  for (const text of texts) {
+    if (!text) continue
+    let best: { name: string; inHaryana: boolean; at: number } | null = null
+    for (const t of HARYANA_TOWNS) {
+      const m = t.rx.exec(text)
+      if (m && (!best || m.index < best.at)) best = { name: t.name, inHaryana: true, at: m.index }
+    }
+    const c = /\bchandigarh\b/i.exec(text)
+    if (c && (!best || c.index < best.at)) best = { name: 'Chandigarh', inHaryana: false, at: c.index }
+    if (best) return { name: best.name, inHaryana: best.inHaryana }
+  }
+  return null
+}
+
+/**
+ * `contentLocation` of an article of a place-specific section (Haryana News), else nothing. When the headline or
+ * summary names a Haryana district town, the place is that town inside Haryana (Chandigarh is listed as its own
+ * city in India: it is a Union Territory); otherwise the state.
+ */
+export function contentLocationFor(categorySlug: string | null | undefined, ...texts: (string | null | undefined)[]) {
   const place = categorySlug ? SECTION_PLACES[categorySlug] : undefined
   if (!place) return null
+  if (categorySlug === 'haryana-news') {
+    const town = haryanaTownIn(...texts)
+    if (town) return { '@type': 'City', name: town.name, containedInPlace: town.inHaryana ? HARYANA : INDIA }
+  }
   return {
     '@type': place.type,
     name: place.name,
-    containedInPlace: { '@type': 'Country', name: 'India' },
+    containedInPlace: INDIA,
   }
 }
 
@@ -545,6 +600,7 @@ export function authorProfileJsonLd(p: {
 export function newsArticleJsonLd(a: ArticleLdInput) {
   const url = `${siteUrl}/article/${a.slug}`
   const published = a.publishedAt?.toISOString()
+  const location = contentLocationFor(a.category?.slug, a.title, a.excerpt)
   return {
     '@context': 'https://schema.org',
     '@type': 'NewsArticle',
@@ -570,7 +626,7 @@ export function newsArticleJsonLd(a: ArticleLdInput) {
     keywords: a.tags?.join(', '),
     articleSection: a.category?.name,
     speakable: { '@type': 'SpeakableSpecification', cssSelector: SPEAKABLE_SELECTORS },
-    ...(contentLocationFor(a.category?.slug) ? { contentLocation: contentLocationFor(a.category?.slug) } : {}),
+    ...(location ? { contentLocation: location } : {}),
     ...(a.wordCount ? { wordCount: a.wordCount } : {}),
     ...(a.citations?.length
       ? { citation: a.citations.map((c) => ({ '@type': 'CreativeWork', name: c.name, url: c.url })) }
