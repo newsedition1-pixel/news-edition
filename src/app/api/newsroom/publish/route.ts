@@ -9,8 +9,9 @@ export const maxDuration = 300
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
 
 /**
- * POST JSON from the `newsroom.yml` workflow after the render: the Blob addresses of the two MP4s and what it
- * uploaded to YouTube. Posts to Facebook and Instagram when social posting is on, and records the results.
+ * POST JSON from the `newsroom.yml` workflow, one upload at a time: the 16:9 video to the Facebook Page, a vertical
+ * clip as an Instagram Reel, finishing a Reel that was still processing, or a note of its YouTube uploads.
+ * Posts only when the site's social posting is on, and records every result in the newsroom log.
  */
 export async function POST(request: NextRequest) {
   const auth = await authoriseCron(request.headers, 'newsroom.yml')
@@ -24,16 +25,28 @@ export async function POST(request: NextRequest) {
   const articleId = Number(body.articleId)
   const lang = body.lang
   if (!Number.isInteger(articleId) || articleId <= 0 || (lang !== 'hi' && lang !== 'en')) return NextResponse.json({ error: 'articleId and lang are required' }, { status: 400 })
-  const yt = (body.youtube ?? {}) as Record<string, unknown>
+  const target = body.target
+  if (target !== 'facebook' && target !== 'instagram' && target !== 'finish' && target !== 'record') return NextResponse.json({ error: 'target must be facebook, instagram, finish or record' }, { status: 400 })
+  const key = str(body.key, 40)
+  if (!key || !/^[a-z0-9-]+$/.test(key)) return NextResponse.json({ error: 'key is required' }, { status: 400 })
+  const youtube: Record<string, { id: string; privacy: string }> = {}
+  if (body.youtube && typeof body.youtube === 'object') {
+    for (const [k, v] of Object.entries(body.youtube as Record<string, unknown>).slice(0, 8)) {
+      const o = (v ?? {}) as Record<string, unknown>
+      const id = str(o.id, 40)
+      if (/^[a-z0-9-]{1,40}$/.test(k) && id) youtube[k] = { id, privacy: str(o.privacy, 12) ?? 'private' }
+    }
+  }
   const input: PublishInput = {
     articleId,
     lang,
-    longUrl: str(body.longUrl, 500),
-    shortUrl: str(body.shortUrl, 500),
-    instagramContainer: str(body.instagramContainer, 64),
+    target,
+    key,
+    url: str(body.url, 500),
+    container: str(body.container, 64),
     title: str(body.title, 250),
     caption: str(body.caption, 2200),
-    youtube: { long: str(yt.long, 40), short: str(yt.short, 40), privacy: str(yt.privacy, 12) },
+    youtube,
   }
   try {
     return NextResponse.json(await newsroomPublish(input))

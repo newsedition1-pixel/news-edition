@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  NEWSROOM_REUSE_MS, addNewsroomEntry, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript, pickNewsroomRows,
+  SHORT_MAX_S, planShorts, shortSeconds, shortSpec, NEWSROOM_REUSE_MS, addNewsroomEntry, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript, pickNewsroomRows,
   speechSeconds, storyText, uploadWords, usedRecently, type NewsroomLogEntry, type NewsroomRow,
 } from './script'
 import { finishInstagramReel, sendFacebookVideo, sendInstagramReel } from './meta'
@@ -22,7 +22,7 @@ test('pickNewsroomRows: ranks breaking and featured first, skips old, thin, sens
   const rows = [
     row({ id: 1, slug: 'a' }),
     row({ id: 2, slug: 'b', isBreaking: true }),
-    row({ id: 3, slug: 'c', publishedAt: new Date('2026-12-18T00:00:00Z') }),
+    row({ id: 3, slug: 'c', publishedAt: new Date('2026-12-17T00:00:00Z') }),
     row({ id: 4, slug: 'd', content: '<p>Too short.</p>' }),
     row({ id: 5, slug: 'e', title: 'Man arrested for murder in Delhi' }),
     row({ id: 6, slug: 'f', isFeatured: true }),
@@ -132,7 +132,9 @@ test('uploadWords: every upload carries the AI disclosure and the story link', (
   assert.match(w.youtube.description, /AI-generated presenter/)
   assert.match(w.youtube.description, /newsedition\.in\/article\/canada-cepa/)
   assert.match(w.caption, /AI-generated presenter/)
-  assert.match(w.youtubeShort.title, /#Shorts$/)
+  assert.ok(w.shorts.length >= 2)
+  assert.match(w.shorts[0].youtube.title, /#Shorts$/)
+  assert.match(w.shorts[0].caption, /AI-generated presenter/)
   assert.ok(w.youtube.title.length <= 100)
 })
 
@@ -167,4 +169,38 @@ test('sendFacebookVideo: posts the file URL to the Page', async () => {
   assert.deepEqual(r, { ok: true, ref: 'V1' })
   assert.match(f.calls[0], /graph-video\.facebook\.com\/v23\.0\/P1\/videos$/)
   assert.equal((await sendFacebookVideo({ graphVersion: 'v23.0', xLinkMode: 'top' }, { url: 'u', title: 't', description: 'd' }, { fetch: f.fetch })).ok, false)
+})
+
+test('checkScript: single digits on screen are not treated as invented figures', () => {
+  const raw = goodRaw()
+  const segs = raw.segments as Record<string, unknown>[]
+  segs[3] = { ...segs[3], visual: { kind: 'points', title: 'How it works', points: ['Step 1: direct investment', '2 sides gain'] } }
+  const s = parseScript(raw, 'en')
+  assert.ok(s)
+  assert.deepEqual(checkScript(s, { text: storyText(content), content }), [])
+})
+
+test('buildScriptPrompt gives a counted length budget', () => {
+  assert.match(buildScriptPrompt({ title: 't', text: 'x', categoryName: null }, 'hi').system, /1,800 to 2,400 Devanagari characters/)
+  assert.match(buildScriptPrompt({ title: 't', text: 'x', categoryName: null }, 'en').system, /300 to 420 words/)
+})
+
+test('planShorts: uses the writer plan when it holds, otherwise groups segments under a minute', () => {
+  const planned = parseScript(goodRaw({ shorts: [{ title: 'Why $250 billion?', segments: ['open', 'what'] }, { title: 'Who gains?', segments: ['proscons', 'close'] }, { title: 'bad', segments: ['what', 'context'] }] }), 'en')
+  assert.ok(planned)
+  assert.deepEqual(planShorts(planned).map((x) => x.title), ['Why $250 billion?', 'Who gains?'])
+  const fallback = parseScript(goodRaw(), 'en')
+  assert.ok(fallback)
+  const groups = planShorts(fallback)
+  assert.ok(groups.length >= 2 && groups.length <= 4)
+  for (const g of groups) assert.ok(shortSeconds(g, fallback.spec.segments) <= SHORT_MAX_S)
+  assert.equal(groups[0].segments[0], 'open')
+})
+
+test('shortSpec: a silent hook card, then only the chosen segments', () => {
+  const s = parseScript(goodRaw(), 'en')
+  assert.ok(s)
+  const clip = shortSpec(s.spec, { title: 'Hook', segments: ['proscons', 'close'] })
+  assert.deepEqual(clip.segments.map((x) => x.id), ['hook', 'proscons', 'close'])
+  assert.equal(clip.segments[0].text, '')
 })

@@ -57,6 +57,7 @@ const Captions: React.FC<{ seg: Segment; vertical: boolean }> = ({ seg, vertical
     if (frame < end) { current = parts[i]; break }
     acc = end
   }
+  if (!current) return null
   return (
     <div style={{ position: 'absolute', left: vertical ? 50 : 200, right: vertical ? 50 : 200, bottom: vertical ? 300 : 92, textAlign: 'center' }}>
       <span style={{ background: 'rgba(0,0,0,.6)', color: C.white, fontSize: vertical ? 46 : 38, fontWeight: 700, lineHeight: 1.5, padding: '6px 14px', boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>{current}</span>

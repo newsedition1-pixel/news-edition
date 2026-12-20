@@ -6,17 +6,19 @@
  *
  * 1. Asks the site (/api/newsroom/story) for the next story and its checked script. The run proves its identity
  *    with GitHub's OIDC token, so no site secret is stored on GitHub.
- * 2. Makes the voice, the AI anchor and the graphics, and renders the 16:9 video and the vertical Short.
+ * 2. Makes the voice, the AI anchor and the graphics, renders the 16:9 video (up to 3 minutes) and cuts 2 to 4
+ *    vertical Shorts/Reels from it (a hook card, then 1 to 3 segments; each under a minute).
  * 3. Uploads, depending on NEWSROOM_PUBLISH (a repository variable):
  *      off      (default) render only, post nothing
  *      private  YouTube uploads as private videos, nothing on Facebook or Instagram
- *      public   YouTube public (once Google has audited the API project), and Facebook + Instagram through
- *               the site, which only posts when the site's own social posting is on
+ *      public   YouTube public (once Google has audited the API project), the video on the Facebook Page and
+ *               every Short as an Instagram Reel, through the site, which only posts when its social posting is on
+ *    YouTube gets the video and NEWSROOM_YT_SHORTS Shorts (default 1, because of the daily API quota).
  *    NEWSROOM_TEST=1 renders a test video from the next story without reserving it, and posts nothing.
  */
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
-import { produce } from './produce.mjs'
+import { produce, renderClip } from './produce.mjs'
 import { uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 
 const SITE = (process.env.SITE_URL || 'https://newsedition.in').replace(/\/$/, '')
@@ -70,16 +72,30 @@ summary(`**${LANG.toUpperCase()}**: ${story.script.title} (${story.url})`)
 writeFileSync('out-story.json', JSON.stringify(story, null, 2))
 
 const tag = 'news'
-const made = await produce(story.script.spec, { outDir: 'out', tag })
+const made = await produce(story.script.spec, { outDir: 'out', tag, formats: ['NewsLong'] })
+
+// The vertical Shorts/Reels: a hook card, then 1 to 3 segments of the same video (voice and anchor reused).
+const clips = []
+for (const [i, sh] of (story.words.shorts ?? []).entries()) {
+  const hook = { id: 'hook', role: 'vo', text: '', duration: 2.2, visual: { kind: 'headline', kicker: 'NewsEdition', title: sh.hook } }
+  const spec = { ...made.spec, segments: [hook, ...made.spec.segments.filter((x) => sh.segments.includes(x.id))] }
+  const file = renderClip(spec, `out/${tag}-short-${i + 1}.mp4`)
+  clips.push({ file, words: sh, n: i + 1 })
+  log(`short ${i + 1}: ${sh.hook} (${spec.segments.reduce((a, x) => a + x.duration, 0).toFixed(1)} s)`)
+}
 
 if (MODE === 'off') {
-  log('render only: nothing was posted (NEWSROOM_PUBLISH is off or this is a test)')
-  summary('Rendered only; nothing was posted.')
+  log(`render only: nothing was posted (NEWSROOM_PUBLISH is off or this is a test); ${clips.length} shorts`)
+  summary(`Rendered the video and ${clips.length} shorts; nothing was posted.`)
   process.exit(0)
 }
 
-const results = {}
 const privacy = MODE === 'public' ? 'public' : 'private'
+// YouTube's default API quota (10,000 units a day) allows 6 uploads a day: one video and one Short per slot.
+// Raise NEWSROOM_YT_SHORTS once Google grants more quota.
+const YT_SHORTS = Math.max(0, Math.min(4, Number(process.env.NEWSROOM_YT_SHORTS ?? 1) || 0))
+const youtube = {}
+let ytError = null
 let ytToken = null
 if (!youtubeConfigured()) {
   const t = await site('/api/newsroom/youtube-token').catch((e) => ({ skip: e.message }))
@@ -89,49 +105,48 @@ if (!youtubeConfigured()) {
 if (youtubeConfigured() || ytToken) {
   try {
     const long = await uploadToYouTube(made.long, { ...story.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined })
-    results.youtubeLong = long
+    youtube.youtube = long
     log(`YouTube video: https://youtu.be/${long.id} (${long.privacy})`)
-    const short = await uploadToYouTube(made.short, { ...story.words.youtubeShort, lang: LANG, privacy, token: ytToken ?? undefined })
-    results.youtubeShort = short
-    log(`YouTube Short: https://youtu.be/${short.id} (${short.privacy})`)
+    for (const c of clips.slice(0, YT_SHORTS)) {
+      const r = await uploadToYouTube(c.file, { ...c.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined })
+      youtube[`youtube-short-${c.n}`] = r
+      log(`YouTube Short ${c.n}: https://youtu.be/${r.id} (${r.privacy})`)
+    }
   } catch (e) {
+    ytError = e.message
     log(`YOUTUBE FAILED: ${e.message}`)
-    results.youtubeError = e.message
   }
 }
 
-let longUrl, shortUrl
-if (MODE === 'public') {
-  try {
-    const base = `newsroom/${istDate()}/${story.slug.slice(0, 100)}-${LANG}`
-    longUrl = await toBlob(made.long, `${base}-long.mp4`)
-    shortUrl = await toBlob(made.short, `${base}-short.mp4`)
-  } catch (e) {
-    log(`BLOB UPLOAD FAILED, skipping Facebook and Instagram: ${e.message}`)
-  }
-}
-
-const publish = (extra) => site('/api/newsroom/publish', {
-  method: 'POST',
-  body: JSON.stringify({
-    articleId: story.articleId,
-    lang: LANG,
-    title: story.words.youtube.title,
-    caption: story.words.caption,
-    youtube: { long: results.youtubeLong?.id, short: results.youtubeShort?.id, privacy: results.youtubeLong?.privacy },
-    ...extra,
-  }),
-})
-let out = await publish(MODE === 'public' ? { longUrl, shortUrl } : {})
-// Instagram can take a few minutes to process a Reel: finish it once more after a pause.
-const pending = out.results?.instagram?.pending
-if (pending) {
-  await new Promise((r) => setTimeout(r, 120_000))
-  out = await publish({ instagramContainer: pending })
-}
-for (const [name, r] of Object.entries(out.results ?? {})) {
-  const line = `${name}: ${r.ok ? `posted ${r.ref ?? ''}` : r.skipped ?? r.error ?? 'not posted'}`
+const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: LANG, ...body }) })
+const report = (key, r) => {
+  const line = `${key}: ${r?.ok ? `posted ${r.ref ?? ''}` : r?.skipped ?? r?.error ?? 'not posted'}`
   log(line)
   summary(`- ${line}`)
 }
-if (results.youtubeError) process.exitCode = 1
+await publish({ target: 'record', key: 'youtube', youtube: Object.fromEntries(Object.entries(youtube).map(([k, v]) => [k, { id: v.id, privacy: v.privacy }])) })
+for (const [k, v] of Object.entries(youtube)) report(k, { ok: true, ref: `${v.id} (${v.privacy})` })
+
+if (MODE === 'public') {
+  const base = `newsroom/${istDate()}/${story.slug.slice(0, 100)}-${LANG}`
+  try {
+    const url = await toBlob(made.long, `${base}-long.mp4`)
+    const r = await publish({ target: 'facebook', key: 'facebook', url, title: story.words.youtube.title, caption: story.words.caption })
+    report('facebook', r.result)
+  } catch (e) {
+    log(`FACEBOOK STEP FAILED: ${e.message}`)
+  }
+  for (const c of clips) {
+    const key = `instagram-${c.n}`
+    try {
+      const url = await toBlob(c.file, `${base}-short-${c.n}.mp4`)
+      let r = (await publish({ target: 'instagram', key, url, caption: c.words.caption })).result
+      // Instagram can take a few minutes to process a Reel: try to finish it once more.
+      if (r?.pending) r = (await publish({ target: 'finish', key, container: r.pending })).result
+      report(key, r)
+    } catch (e) {
+      log(`${key.toUpperCase()} STEP FAILED: ${e.message}`)
+    }
+  }
+}
+if (ytError) process.exitCode = 1

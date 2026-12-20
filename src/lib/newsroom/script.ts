@@ -12,7 +12,7 @@ import { publisherOf } from '../social/xvideo'
 export type NewsroomLang = 'hi' | 'en'
 
 /** Stories older than this are not made into videos. */
-export const NEWSROOM_MAX_AGE_MS = 30 * 60 * 60 * 1000
+export const NEWSROOM_MAX_AGE_MS = 48 * 60 * 60 * 1000
 /** A story that already had a video in the last few days is not used again (in either language). */
 export const NEWSROOM_REUSE_MS = 4 * 24 * 60 * 60 * 1000
 /** How many stories one request may try before it gives up for this slot. */
@@ -123,7 +123,21 @@ export interface NewsroomSpec {
   anchorFocusX: number
 }
 
+/** A vertical Short/Reel cut from the video: a hook card, then consecutive segments of the same script. */
+export interface NewsroomShort {
+  title: string
+  segments: string[]
+}
+
+/** How long the hook card at the start of each Short stays on screen (seconds). */
+export const SHORT_HOOK_S = 2.2
+/** Shorts and Reels stay under a minute so that every platform treats them as Shorts. */
+export const SHORT_MAX_S = 58
+export const SHORT_MIN_S = 15
+export const SHORTS_MAX = 4
+
 export interface NewsroomScript {
+  shorts: NewsroomShort[]
   spec: NewsroomSpec
   /** A YouTube title without the channel name (added by `uploadWords`). */
   title: string
@@ -145,12 +159,12 @@ export function speechSeconds(text: string, lang: NewsroomLang): number {
 }
 
 const LIMITS = {
-  // Whole video: about 1:30 to 2:30.
-  total: { min: 85, max: 160 },
+  // Whole video: about 2 to 3 minutes (owner's limit: 3 minutes at most).
+  total: { min: 90, max: 180 },
   // The two anchor parts are paid by the second (AI anchor), so they stay short.
   anchor: { min: 6, max: 22 },
-  vo: { min: 5, max: 30 },
-  segments: { min: 5, max: 8 },
+  vo: { min: 5, max: 40 },
+  segments: { min: 5, max: 9 },
 }
 
 export function buildScriptPrompt(a: { title: string; text: string; categoryName: string | null }, lang: NewsroomLang): { system: string; user: string } {
@@ -169,9 +183,12 @@ export function buildScriptPrompt(a: { title: string; text: string; categoryName
     '6. "impact" (role "vo", visual "points" or "number"): what it means for ordinary people and what to watch next.',
     '7. "close" (role "anchor"): one line to sum up, then ask viewers for their view in the comments. 2 sentences.',
     'Rules: use only facts that are in the story; never invent figures, quotes, dates or names. Name people who made statements, but never name any newspaper, channel, agency or website as a source. No links, hashtags or emoji in "text". No opinions of your own beyond the merits and demerits. Neutral, factual tone; no clickbait words like "shocking".',
-    'The whole script is read in 90 to 150 seconds; the "open" and "close" parts together under 35 seconds.',
+    lang === 'hi'
+      ? 'Length (strict, it is counted): the whole script 1,800 to 2,400 Devanagari characters in "text" (2 to 2:45 minutes; never more than 3 minutes); "open" at most 280 characters, "close" at most 200, every other segment at most 500.'
+      : 'Length (strict, it is counted): the whole script 300 to 420 words in "text" (2 to 2:45 minutes; never more than 3 minutes); "open" at most 50 words, "close" at most 35, every other segment at most 95.',
+    'Also plan 2 to 4 vertical Shorts/Reels cut from the same script: each is 1 to 3 consecutive segments that make sense on their own and read in 20 to 55 seconds, with its own hook "title" (at most 60 characters, a question or the key fact, no clickbait). The first Short starts with "open". Return them as "shorts": [{"title": "...", "segments": ["open", "what"]}].',
     'Each segment has a short "strap" (lower-third line, at most 45 characters).',
-    'Return JSON: {"topic": "story label, at most 28 characters", "title": "video title, at most 80 characters, factual", "summary": "2 or 3 sentences for the video description", "hashtags": ["3 to 5 words without #"], "ticker": ["4 short facts from the story, at most 60 characters each"], "segments": [{"id": "open", "role": "anchor", "strap": "...", "text": "..."}, {"id": "what", "role": "vo", "strap": "...", "text": "...", "visual": {"kind": "headline", "kicker": "...", "title": "..."}}, ...]}.',
+    'Return JSON: {"shorts": [...], "topic": "story label, at most 28 characters", "title": "video title, at most 80 characters, factual", "summary": "2 or 3 sentences for the video description", "hashtags": ["3 to 5 words without #"], "ticker": ["4 short facts from the story, at most 60 characters each"], "segments": [{"id": "open", "role": "anchor", "strap": "...", "text": "..."}, {"id": "what", "role": "vo", "strap": "...", "text": "...", "visual": {"kind": "headline", "kicker": "...", "title": "..."}}, ...]}.',
     'Visual shapes: headline {kind, kicker, title}; compare {kind, title, unit, items: [{label, value (number), highlight (true on the main item)}] with 2 to 5 items}; number {kind, value (short text like "₹2.5 लाख करोड़"), label}; points {kind, title, points: [2 to 4 lines of at most 60 characters]}; proscons {kind, title, prosLabel, consLabel, pros: [2 or 3], cons: [2 or 3]}.',
   ].join('\n')
   const user = `Category: ${a.categoryName ?? 'News'}\nHeadline: ${a.title}\n\nStory:\n${a.text.slice(0, 9000)}`
@@ -240,7 +257,14 @@ export function parseScript(raw: unknown, lang: NewsroomLang): NewsroomScript | 
     while (seen.has(s.id)) s.id = `${s.id}x`
     seen.add(s.id)
   }
+  const shorts: NewsroomShort[] = Array.isArray(o.shorts)
+    ? o.shorts
+        .map((x) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {}))
+        .map((x) => ({ title: str(x.title, 70), segments: strs(x.segments, 4, 24).map((id) => id.toLowerCase()) }))
+        .filter((x) => x.title && x.segments.length > 0)
+    : []
   return {
+    shorts,
     spec: {
       lang,
       topic: str(o.topic, 32),
@@ -261,8 +285,11 @@ const LINK_OR_TAG = /https?:\/\/|www\.|#\w|@\w/i
 
 /** Figures on screen must come from the story: every number in a visual has to appear in the story text. */
 function numbersOf(s: string): string[] {
-  return (s.replace(/,/g, '').match(/\d+(?:\.\d+)?/g) ?? []).filter((n) => n.length > 0)
+  return s.replace(/,/g, '').match(/\d+(?:\.\d+)?/g) ?? []
 }
+
+/** Single digits (steps, "2 sides", "1 crore" written as words in the story) are not checked; real figures are. */
+const isFigure = (n: string) => Number(n) >= 10 || n.includes('.')
 
 function visualNumbers(v: NewsroomVisual | undefined): string[] {
   if (!v) return []
@@ -300,16 +327,69 @@ export function checkScript(s: NewsroomScript, story: { text: string; content: s
   }
   const storyNumbers = new Set(numbersOf(story.text))
   for (const x of segs) {
-    for (const n of visualNumbers(x.visual)) {
+    for (const n of visualNumbers(x.visual).filter(isFigure)) {
       if (!storyNumbers.has(n) && !storyNumbers.has(String(Number(n)))) issues.push(`the figure ${n} in "${x.id}" is not in the story`)
     }
   }
+  if (issues.length === 0 && planShorts(s).length < 2) issues.push('plan 2 to 4 shorts of consecutive segments, 20 to 55 seconds each')
   const publisher = publisherOf(story.content)
   if (publisher) {
     const everything = [s.title, s.summary, s.spec.topic, ...s.spec.ticker, ...segs.map((x) => `${x.text} ${x.strap ?? ''} ${JSON.stringify(x.visual ?? {})}`)].join(' ').toLowerCase()
     if (everything.includes(publisher.toLowerCase())) issues.push(`do not name the source "${publisher}"`)
   }
   return issues
+}
+
+/** Seconds a Short runs: the hook card and its segments. */
+export function shortSeconds(short: NewsroomShort, segs: { id: string; duration: number }[]): number {
+  return SHORT_HOOK_S + short.segments.reduce((a, id) => a + (segs.find((x) => x.id === id)?.duration ?? 0), 0)
+}
+
+function consecutive(ids: string[], order: string[]): boolean {
+  const idx = ids.map((id) => order.indexOf(id))
+  return idx.every((i, k) => i >= 0 && (k === 0 || i === idx[k - 1] + 1))
+}
+
+/**
+ * The Shorts to cut: the writer's plan where it holds (consecutive segments, 15 to 58 seconds, no segment used
+ * twice), otherwise segments grouped in order into clips of at most 58 seconds. 2 to 4 Shorts.
+ */
+export function planShorts(s: NewsroomScript): NewsroomShort[] {
+  const segs = s.spec.segments
+  const order = segs.map((x) => x.id)
+  const used = new Set<string>()
+  const planned: NewsroomShort[] = []
+  for (const sh of s.shorts) {
+    if (planned.length >= SHORTS_MAX) break
+    const len = shortSeconds(sh, segs)
+    if (!consecutive(sh.segments, order) || sh.segments.some((id) => used.has(id)) || len < SHORT_MIN_S || len > SHORT_MAX_S) continue
+    sh.segments.forEach((id) => used.add(id))
+    planned.push(sh)
+  }
+  if (planned.length >= 2) return planned
+  // Fallback: group in order. The hook is the segment's strap, or the video title for the first clip.
+  const groups: NewsroomShort[] = []
+  let cur: string[] = []
+  let curLen = SHORT_HOOK_S
+  const titleFor = (ids: string[]) => (groups.length === 0 ? s.title : segs.find((x) => x.id === ids[0])?.strap || s.spec.topic).slice(0, 70)
+  for (const x of segs) {
+    if (cur.length > 0 && curLen + x.duration > SHORT_MAX_S) {
+      if (curLen >= SHORT_MIN_S) groups.push({ title: titleFor(cur), segments: cur })
+      cur = []
+      curLen = SHORT_HOOK_S
+    }
+    if (SHORT_HOOK_S + x.duration > SHORT_MAX_S) continue
+    cur.push(x.id)
+    curLen += x.duration
+  }
+  if (cur.length > 0 && curLen >= SHORT_MIN_S) groups.push({ title: titleFor(cur), segments: cur })
+  return groups.slice(0, SHORTS_MAX)
+}
+
+/** The renderer spec for one Short: a silent hook card, then the chosen segments with their voice and anchor. */
+export function shortSpec<S extends { segments: { id: string }[] }>(spec: S, short: NewsroomShort, kicker = 'NewsEdition'): S {
+  const hook = { id: 'hook', role: 'vo' as const, text: '', duration: SHORT_HOOK_S, visual: { kind: 'headline' as const, kicker, title: short.title } }
+  return { ...spec, segments: [hook, ...spec.segments.filter((x) => short.segments.includes(x.id))] }
 }
 
 export function buildRetryNote(issues: string[]): string {
@@ -328,11 +408,20 @@ export function storyText(content: string): string {
 
 // ── the words for each upload ───────────────────────────────────────────────
 
+export interface ShortWords {
+  /** Which segments the clip shows, in order. */
+  segments: string[]
+  hook: string
+  youtube: { title: string; description: string; tags: string[] }
+  /** Instagram Reel caption. */
+  caption: string
+}
+
 export interface UploadWords {
   youtube: { title: string; description: string; tags: string[] }
-  youtubeShort: { title: string; description: string; tags: string[] }
-  /** Instagram Reel and Facebook video caption. */
+  /** Facebook video caption. */
   caption: string
+  shorts: ShortWords[]
 }
 
 const AI_NOTE = {
@@ -353,9 +442,15 @@ export function uploadWords(s: NewsroomScript, articleUrl: string): UploadWords 
   const hashLine = tags.map((t) => `#${t}`).join(' ')
   const title = cut(`${s.title} | NewsEdition`, 100)
   const description = [s.summary, '', `${READ_MORE[lang]} ${articleUrl}`, '', AI_NOTE[lang], '', hashLine].join('\n')
+  const caption = (hook: string) => cut([hook, '', s.summary, '', AI_NOTE[lang], `${READ_MORE[lang]} newsedition.in`, '', hashLine].join('\n'), 2000)
   return {
     youtube: { title, description, tags },
-    youtubeShort: { title: cut(`${s.title} #Shorts`, 100), description, tags },
-    caption: cut([s.summary, '', AI_NOTE[lang], `${READ_MORE[lang]} newsedition.in`, '', hashLine].join('\n'), 2000),
+    caption: caption(s.title),
+    shorts: planShorts(s).map((sh) => ({
+      segments: sh.segments,
+      hook: sh.title,
+      youtube: { title: cut(`${sh.title} #Shorts`, 100), description: [sh.title, '', description].join('\n'), tags },
+      caption: caption(sh.title),
+    })),
   }
 }

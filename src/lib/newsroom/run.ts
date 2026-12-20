@@ -106,7 +106,7 @@ export async function newsroomUploadToken(pathname: string): Promise<string | nu
   })
 }
 
-export const isNewsroomPath = (p: string) => /^newsroom\/\d{4}-\d{2}-\d{2}\/[a-z0-9-]{1,120}-(long|short)\.mp4$/.test(p)
+export const isNewsroomPath = (p: string) => /^newsroom\/\d{4}-\d{2}-\d{2}\/[a-z0-9-]{1,120}-(long|short-[1-4])\.mp4$/.test(p)
 
 /** Only files from the site's own Blob store are handed to Meta. */
 function isOwnBlob(url: string): boolean {
@@ -121,59 +121,54 @@ function isOwnBlob(url: string): boolean {
 export interface PublishInput {
   articleId: number
   lang: NewsroomLang
-  /** Public Blob addresses of the two MP4s. */
-  longUrl?: string
-  shortUrl?: string
-  /** What the workflow already uploaded to YouTube, recorded in the log. */
-  youtube?: { long?: string; short?: string; privacy?: string }
-  /** Finish an Instagram Reel that was still processing on the first call. */
-  instagramContainer?: string
-  /** The video title and the caption with the AI disclosure, as the story answer gave them. */
+  /**
+   * facebook: post `url` (the 16:9 video) to the Page · instagram: post `url` (a vertical clip) as a Reel ·
+   * finish: publish an Instagram Reel `container` that was still processing · record: only note `youtube` uploads.
+   */
+  target: 'facebook' | 'instagram' | 'finish' | 'record'
+  /** Name of this upload in the log, e.g. "instagram-2". */
+  key: string
+  url?: string
+  container?: string
   title?: string
   caption?: string
+  /** YouTube uploads the workflow made, recorded in the log: key -> video id and privacy. */
+  youtube?: Record<string, { id: string; privacy: string }>
 }
 
 type Results = Record<string, { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string }>
 
+const AI_NOTE = { hi: 'इस वीडियो में एंकर AI से बनाई गई है (AI-generated presenter)।', en: 'The presenter in this video is AI-generated.' }
+
 /**
- * Posts the videos to Facebook and Instagram when social posting is on (in preview mode nothing is sent),
- * and records every platform's result in the newsroom log.
+ * One upload to Facebook or Instagram (only when the site's social posting is on; in preview mode nothing is
+ * sent), or a note of YouTube uploads. Every result goes into the newsroom log entry of the story.
  */
-export async function newsroomPublish(input: PublishInput): Promise<{ results: Results }> {
+export async function newsroomPublish(input: PublishInput): Promise<{ result?: Results[string]; results: Results }> {
   const log = await loadLog()
   const entry = log.find((e) => e.articleId === input.articleId && e.lang === input.lang)
   const results: Results = { ...(entry?.results ?? {}) }
-  if (input.youtube?.long) results.youtube = { ok: true, ref: input.youtube.long, skipped: input.youtube.privacy === 'public' ? undefined : `uploaded as ${input.youtube.privacy ?? 'private'}` }
-  if (input.youtube?.short) results.youtubeShort = { ok: true, ref: input.youtube.short, skipped: input.youtube.privacy === 'public' ? undefined : `uploaded as ${input.youtube.privacy ?? 'private'}` }
-
-  const cfg = loadChannelConfig(process.env)
-  const mode = await getSocialMode()
-  const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) }
-  const record = (name: string, r: VideoSendResult) => {
-    results[name] = r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error }
+  for (const [k, v] of Object.entries(input.youtube ?? {})) {
+    results[k] = { ok: true, ref: v.id, skipped: v.privacy === 'public' ? undefined : `uploaded as ${v.privacy}` }
   }
-
-  if (input.instagramContainer) {
-    if (cfg.instagram && mode === 'on') record('instagram', await finishInstagramReel(cfg, input.instagramContainer, deps))
-  } else if (mode !== 'on') {
-    const why = mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off'
-    results.facebook = { ok: false, skipped: why }
-    results.instagram = { ok: false, skipped: why }
-  } else {
-    const aiNote = input.lang === 'hi' ? 'इस वीडियो में एंकर AI से बनाई गई है (AI-generated presenter)।' : 'The presenter in this video is AI-generated.'
-    // The caption always carries the AI disclosure, even if the workflow sent a caption without it.
-    const caption = (input.caption && /AI/.test(input.caption) ? input.caption : `${input.caption ?? entry?.title ?? ''}\n\n${aiNote}`).slice(0, 2000)
+  let result: Results[string] | undefined
+  if (input.target !== 'record') {
+    const cfg = loadChannelConfig(process.env)
+    const mode = await getSocialMode()
+    const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) }
+    const toResult = (r: VideoSendResult): Results[string] => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error })
+    // The caption always carries the AI disclosure, even if the workflow sent one without it.
+    const caption = (input.caption && /AI/.test(input.caption) ? input.caption : `${input.caption ?? entry?.title ?? ''}\n\n${AI_NOTE[input.lang]}`).slice(0, 2000)
     const title = (input.title || entry?.title || 'NewsEdition').slice(0, 250)
-    if (!cfg.facebook) results.facebook = { ok: false, skipped: 'Facebook is not set up' }
-    else if (!input.longUrl || !isOwnBlob(input.longUrl)) results.facebook = { ok: false, skipped: 'no video file' }
-    else record('facebook', await sendFacebookVideo(cfg, { url: input.longUrl, title, description: caption }, deps))
-    if (!cfg.instagram) results.instagram = { ok: false, skipped: 'Instagram is not set up' }
-    else if (!input.shortUrl || !isOwnBlob(input.shortUrl)) results.instagram = { ok: false, skipped: 'no video file' }
-    else record('instagram', await sendInstagramReel(cfg, { url: input.shortUrl, caption }, { ...deps, waitMs: 150_000 }))
+    if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
+    else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
+    else if (!input.url || !isOwnBlob(input.url)) result = { ok: false, skipped: 'no video file' }
+    else if (input.target === 'facebook') result = cfg.facebook ? toResult(await sendFacebookVideo(cfg, { url: input.url, title, description: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
+    else result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
+    results[input.key] = result
   }
-
   if (entry) await saveEntry({ ...entry, results })
-  return { results }
+  return { result, results }
 }
 
 /** The newest newsroom videos, for the admin and for checks. */
