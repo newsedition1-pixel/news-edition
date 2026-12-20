@@ -10,6 +10,21 @@ const GENERIC_ACCOUNT_RX = /^(admin|administrator|super ?admin|site ?admin|web ?
 
 export const STAFF_BYLINE = 'NewsEdition Staff'
 
+// Bylines that name the newsroom, not a person: "News Edition Desk" (about a third of the 50 newest stories on
+// 20 Dec 2026), the staff byline, an old "News Edition Web" account. "NewsEdition"/"News Edition" in an account name,
+// or a desk word, means the account is the newsroom.
+const DESK_BYLINE_RX = /\bnews ?edition|\b(desk|staff|bureau|newsroom)\b/i
+
+/**
+ * True when a byline is the newsroom (a desk) rather than a person. Structured data then describes it as an
+ * Organization that is part of NewsEdition: calling a desk a Person is a false statement to search engines.
+ */
+export function isDeskByline(name: string | null | undefined): boolean {
+  const n = String(name ?? '').trim()
+  if (!n) return false
+  return isGenericAccountName(n) || DESK_BYLINE_RX.test(n)
+}
+
 export function isGenericAccountName(name: string | null | undefined): boolean {
   return GENERIC_ACCOUNT_RX.test(String(name ?? '').trim())
 }
