@@ -108,10 +108,20 @@ async function studioClip(seg, avatar) {
   const base = { type: 'avatar', avatar_id: avatarId, audio_asset_id: audioAsset, resolution: '1080p', ...(engine ? { engine: { type: engine } } : {}) }
   let j
   let ext = 'webm'
-  try {
-    j = await heygen('/v3/videos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...base, aspect_ratio: 'auto', output_format: 'webm' }) })
-  } catch (e) {
-    log(`studio anchor ${seg.id}: no transparent version (${e.message.slice(0, 160)}); asking for MP4 on navy`)
+  // HeyGen sometimes answers a moment of overload (5xx): ask again before giving up the transparent version, so
+  // both presenter parts of a video look the same.
+  for (let attempt = 1; !j && attempt <= 3; attempt++) {
+    try {
+      j = await heygen('/v3/videos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...base, aspect_ratio: 'auto', output_format: 'webm' }) })
+    } catch (e) {
+      const busy = / 5\d\d:/.test(e.message)
+      log(`studio anchor ${seg.id}: transparent request failed (try ${attempt}): ${e.message.slice(0, 120)}`)
+      if (!busy) break
+      await sleep(15_000 * attempt)
+    }
+  }
+  if (!j) {
+    log(`studio anchor ${seg.id}: no transparent version; asking for MP4 on navy`)
     ext = 'mp4'
     j = await heygen('/v3/videos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...base, aspect_ratio: '16:9', fit: 'contain', background: { type: 'color', value: '#0F172A' } }) })
   }

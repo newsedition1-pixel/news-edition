@@ -101,8 +101,11 @@ jobs:
       - name: Make and upload the video
         if: ${{ !inputs.list_avatars && !inputs.sample }}
         env:
-          NEWSROOM_AVATAR_ID: ${{ inputs.avatar || vars.NEWSROOM_AVATAR_ID }}
-          NEWSROOM_NEW_LOOK: ${{ (inputs.new_look || vars.NEWSROOM_NEW_LOOK == '1') && '1' || '' }}
+          # Amit chose the bulletin look and presenter 10 (Freja, grey blazer) for the daily videos on 20 Dec 2026
+          # ("Haan, live karo"). The repository variables can still change them: NEWSROOM_NEW_LOOK=0 brings back
+          # the first layout, NEWSROOM_AVATAR_ID names another studio look, or "photo" for the talking-photo anchor.
+          NEWSROOM_AVATAR_ID: ${{ inputs.avatar || (vars.NEWSROOM_AVATAR_ID != 'photo' && (vars.NEWSROOM_AVATAR_ID || 'Freja_public_6@avatar_iii')) || '' }}
+          NEWSROOM_NEW_LOOK: ${{ (inputs.new_look || vars.NEWSROOM_NEW_LOOK != '0') && '1' || '' }}
           NEWSROOM_PHOTOS: ${{ vars.NEWSROOM_PHOTOS == '1' && '1' || '' }}
           NEWSROOM_LANG: ${{ inputs.lang }}
           NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
