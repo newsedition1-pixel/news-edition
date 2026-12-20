@@ -6,6 +6,7 @@ import { articles, categories } from '@/lib/db/schema'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
 import { loadChannelConfig } from '@/lib/social/channels'
 import { askJson } from '@/lib/social/xwriter'
+import { AI_COVER_LABEL, searchCommonsImage } from '@/lib/news/images'
 import type { Message } from '@/lib/social/xcopy'
 import { finishInstagramReel, sendFacebookVideo, sendInstagramReel, type VideoSendResult } from './meta'
 import {
@@ -31,6 +32,33 @@ export interface NewsroomStory {
   url: string
   script: NewsroomScript
   words: UploadWords
+  /** Licensed or AI pictures for the story, shown full screen in voice-over segments (never a publisher's photo). */
+  photos: NewsroomPhoto[]
+}
+
+export interface NewsroomPhoto {
+  src: string
+  /** Attribution for the video description (Wikimedia licences ask for it); empty for an AI illustration. */
+  credit: string
+  ai: boolean
+}
+
+/**
+ * Pictures a video may show: the story's cover only when it is the site's own AI illustration (a publisher's photo
+ * is someone else's copyright), and a licensed Wikimedia Commons photo found from the story's tags or title.
+ */
+async function storyPhotos(row: NewsroomRow & { tags?: string[] | null; coverImage?: string | null }): Promise<NewsroomPhoto[]> {
+  const photos: NewsroomPhoto[] = []
+  const subjects = (row.tags ?? []).filter(Boolean).slice(0, 3)
+  const img = await searchCommonsImage(subjects.length ? subjects : [row.title]).catch(() => null)
+  if (img && !img.portrait) {
+    const author = img.author && img.author !== 'Unknown author' ? ` by ${img.author}` : ''
+    photos.push({ src: img.url, credit: `Photo: ${img.title.replace(/^File:/, '').slice(0, 100)}${author}, ${img.license}, via Wikimedia Commons (${img.pageUrl})`, ai: false })
+  }
+  if (row.coverImage && /^https:/.test(row.coverImage) && row.content.includes(AI_COVER_LABEL)) {
+    photos.push({ src: row.coverImage, credit: '', ai: true })
+  }
+  return photos
 }
 
 /** A checked script for one story: the model writes it, the checks read it, and it gets one try to fix what they found. */
@@ -68,6 +96,7 @@ export async function newsroomStory(lang: NewsroomLang, opts: { test?: boolean; 
       id: articles.id, slug: articles.slug, title: articles.title, excerpt: articles.excerpt, content: articles.content,
       isBreaking: articles.isBreaking, isFeatured: articles.isFeatured, publishedAt: articles.publishedAt,
       categorySlug: categories.slug, categoryName: categories.name,
+      tags: articles.tags, coverImage: articles.coverImage,
     })
     .from(articles)
     .leftJoin(categories, eq(articles.categoryId, categories.id))
@@ -86,7 +115,8 @@ export async function newsroomStory(lang: NewsroomLang, opts: { test?: boolean; 
     }
     const url = `${siteUrl()}/article/${row.slug}`
     if (!opts.test) await saveEntry({ articleId: row.id, slug: row.slug, lang, at: now.toISOString(), title: script.title })
-    return { story: { articleId: row.id, slug: row.slug, url, script, words: uploadWords(script, url) } }
+    const photos = await storyPhotos(row)
+    return { story: { articleId: row.id, slug: row.slug, url, script, words: uploadWords(script, url), photos } }
   }
   return { skip: `no script passed the checks (${tried.join(' | ').slice(0, 600)})` }
 }

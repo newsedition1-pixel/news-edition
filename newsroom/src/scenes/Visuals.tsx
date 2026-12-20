@@ -42,6 +42,7 @@ export const VisualView: React.FC<{ v: Visual; vertical: boolean }> = ({ v, vert
           <Img src={/^https?:/.test(v.src) ? v.src : staticFile(v.src)} style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${z})` }} />
           <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(15,23,42,.25), rgba(15,23,42,.65))' }} />
           {v.ai && <div style={{ position: 'absolute', right: vertical ? 40 : 56, top: vertical ? 230 : 110, background: 'rgba(0,0,0,.55)', color: C.white, fontSize: 22, padding: '6px 12px', borderRadius: 6 }}>AI illustration</div>}
+          {!v.ai && v.caption && <div style={{ position: 'absolute', right: vertical ? 40 : 56, top: vertical ? 230 : 110, background: 'rgba(0,0,0,.45)', color: C.white, fontSize: 18, padding: '4px 10px', borderRadius: 6 }}>{`Photo: ${v.caption}`}</div>}
         </div>
       )
     }
