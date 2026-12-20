@@ -32,5 +32,6 @@ for (const a of picked.slice(0, Number(process.env.NEWSROOM_AVATAR_LIMIT || 120)
     saved++
   } catch { /* skip */ }
 }
+for (const a of picked) console.log(`[look] ${a.id} | ${a.name} | ${(a.tags ?? []).join(',')} | ${a.preferred_orientation ?? ''} | ${(a.supported_api_engines ?? []).join(',')} | ${a.preview_image_url ?? ''}`)
 console.log(`[newsroom] ${looks.length} studio looks, ${picked.length} ${want || 'any'}, ${saved} previews saved`)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${picked.length} ${want} studio looks, ${saved} previews in the artifact\n`)
