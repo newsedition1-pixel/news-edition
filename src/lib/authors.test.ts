@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isGenericAccountName, listNames, fallbackAuthorBio, STAFF_BYLINE } from './authors'
+import { isGenericAccountName, isDeskByline, listNames, fallbackAuthorBio, STAFF_BYLINE } from './authors'
 import { cleanName } from './seo'
 
 test('generic account names are recognised', () => {
@@ -44,4 +44,11 @@ test('only the named staff account is Editor-in-Chief', async () => {
   assert.equal(authorRoleLabel('admin', 'Sanjay Kumar'), 'Editor')
   assert.equal(authorRoleLabel('user', 'Amit Gautam'), 'Contributor')
   assert.equal(authorRoleLabel(null), 'Contributor')
+})
+
+test('desk bylines are recognised; names of people are not (20 Dec 2026: 16 of the 50 newest stories by "News Edition Desk")', () => {
+  for (const n of ['News Edition Desk', 'NEWS EDITION DESK', 'NewsEdition Staff', 'News Edition Web', 'News Edition1', 'Admin', 'City Desk', 'Delhi Bureau', 'Newsroom'])
+    assert.ok(isDeskByline(n), n)
+  for (const n of ['Amit Gautam', 'Gaurav', 'Sanjay Kumar', 'Rinki Gautam', 'Dr Priya Kaul', 'Deskin Rao', '', null, undefined])
+    assert.ok(!isDeskByline(n), String(n))
 })

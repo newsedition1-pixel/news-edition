@@ -11,8 +11,8 @@ import { auth } from '@/lib/auth'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import { slugify } from '@/lib/utils'
 import {
-  siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, DEFAULT_OG_IMAGE, pageAlternates, cleanName, publisherJsonLd, authorRoleLabel,
-  profileUrls, pageParam, pagedUrl, authorDescription,
+  siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, DEFAULT_OG_IMAGE, pageAlternates, cleanName, authorRoleLabel,
+  profileUrls, pageParam, pagedUrl, authorDescription, authorProfileJsonLd,
 } from '@/lib/seo'
 import styles from './page.module.scss'
 
@@ -129,26 +129,16 @@ export default async function AuthorPage({ params, searchParams }: Props) {
   const isOwnProfile = session?.user?.id === author.id
   const initial = author.name.charAt(0).toUpperCase()
   const roleLabel = authorRoleLabel(author.role, author.name)
-  const authorUrl = `${siteUrl}/author/${author.id}/${canonical}`
   // No bio written yet: a short factual profile from the database (role, article count, main sections).
   const bio = author.bio?.trim() || fallbackAuthorBio({ name: cleanName(author.name), roleLabel, total, topCategories })
 
   // Profile links only: share-tracking parameters removed, invite/share links left out (see profileUrls).
   const sameAs = profileUrls([author.twitterUrl, author.facebookUrl, author.instagramUrl, author.linkedinUrl, author.websiteUrl])
 
-  const personLd = {
-    '@context': 'https://schema.org',
-    '@type': 'Person',
-    '@id': `${authorUrl}#person`,
-    name: cleanName(author.name),
-    url: authorUrl,
-    ...(author.image && { image: { '@type': 'ImageObject', url: author.image } }),
-    description: bio,
-    jobTitle: roleLabel,
-    ...(topCategories.length > 0 && { knowsAbout: topCategories }),
-    worksFor: publisherJsonLd(),
-    ...(sameAs.length > 0 && { sameAs }),
-  }
+  // A person is a Person; a desk byline ("News Edition Desk") is an Organization that is part of NewsEdition.
+  const authorLd = authorProfileJsonLd({
+    id: author.id, name: author.name, image: author.image, description: bio, roleLabel, topCategories, sameAs,
+  })
 
   const socialLinks = [
     { url: author.twitterUrl, label: 'X (Twitter)', icon: (
@@ -170,7 +160,7 @@ export default async function AuthorPage({ params, searchParams }: Props) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(personLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(authorLd) }} />
     <div className={styles.page}>
       {/* Hero */}
       <div className={styles.hero}>

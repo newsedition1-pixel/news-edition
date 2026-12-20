@@ -3,7 +3,7 @@
 // Pure functions only (no DB, no Next imports) so they are easy to unit-test.
 
 import { slugify } from './utils'
-import { isGenericAccountName, STAFF_BYLINE } from './authors'
+import { isDeskByline, isGenericAccountName, STAFF_BYLINE } from './authors'
 import { mediaBase, shareImageUrl } from './media/keys'
 
 export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in'
@@ -494,6 +494,54 @@ export function contentLocationFor(categorySlug: string | null | undefined) {
   }
 }
 
+/**
+ * `@id` of an author entity: `#person` for a person, `#organization` for a desk byline ("News Edition Desk").
+ * The article and the author page use the same @id, so they describe one entity.
+ */
+export function authorEntityId(author: { id: string; name: string }): string {
+  return `${siteUrl}${authorPath(author)}${isDeskByline(author.name) ? '#organization' : '#person'}`
+}
+
+/** The article's author as a JSON-LD reference: a Person, or an Organization for a desk byline. */
+export function authorRefJsonLd(author: { id: string; name: string }) {
+  return {
+    '@type': isDeskByline(author.name) ? 'Organization' : 'Person',
+    '@id': authorEntityId(author),
+    name: cleanName(author.name),
+    url: `${siteUrl}${authorPath(author)}`,
+  }
+}
+
+/**
+ * Full entity for an author page. A person is a Person who works for NewsEdition; a desk byline is an Organization
+ * that is part of NewsEdition (no job title: a desk has none).
+ */
+export function authorProfileJsonLd(p: {
+  id: string
+  name: string
+  image?: string | null
+  description: string
+  roleLabel: string
+  topCategories: string[]
+  sameAs: string[]
+}) {
+  const url = `${siteUrl}${authorPath(p)}`
+  const common = {
+    '@context': 'https://schema.org',
+    '@id': authorEntityId(p),
+    name: cleanName(p.name),
+    url,
+    ...(p.image && { image: { '@type': 'ImageObject', url: p.image } }),
+    description: p.description,
+    ...(p.topCategories.length > 0 && { knowsAbout: p.topCategories }),
+    ...(p.sameAs.length > 0 && { sameAs: p.sameAs }),
+  }
+  if (isDeskByline(p.name)) {
+    return { '@type': 'Organization', ...common, parentOrganization: publisherJsonLd() }
+  }
+  return { '@type': 'Person', ...common, jobTitle: p.roleLabel, worksFor: publisherJsonLd() }
+}
+
 export function newsArticleJsonLd(a: ArticleLdInput) {
   const url = `${siteUrl}/article/${a.slug}`
   const published = a.publishedAt?.toISOString()
@@ -511,14 +559,10 @@ export function newsArticleJsonLd(a: ArticleLdInput) {
     dateModified: (a.updatedAt ?? a.publishedAt)?.toISOString() ?? published,
     inLanguage: SITE_LANGUAGE,
     isAccessibleForFree: true,
+    // Same @id as the entity on the author page, so the article and the author are one entity. A desk byline
+    // ("News Edition Desk") is an Organization, not a Person.
     author: a.author
-      ? [{
-          '@type': 'Person',
-          // Same @id as the Person on the author page, so the article and the author are one entity.
-          '@id': `${siteUrl}${authorPath(a.author)}#person`,
-          name: cleanName(a.author.name),
-          url: `${siteUrl}${authorPath(a.author)}`,
-        }]
+      ? [authorRefJsonLd(a.author)]
       : [{ '@type': 'Organization', name: SITE_NAME, url: siteUrl }],
     publisher: publisherJsonLd(),
     mainEntityOfPage: { '@type': 'WebPage', '@id': url },
