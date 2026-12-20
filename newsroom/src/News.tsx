@@ -36,7 +36,7 @@ const StudioSet: React.FC<{ spec: VideoSpec; vertical: boolean }> = ({ spec, ver
   const firstClips = spec.segments.find((s) => s.clips?.length)?.clips
   const headline = spec.segments.map((s) => s.visual).find((v) => v && v.kind === 'headline')
   const screen: React.CSSProperties = vertical
-    ? { left: 60, right: 60, top: 300, height: 560 }
+    ? { left: 60, right: 60, top: 250, height: 330 }
     : { left: 1060, right: 70, top: 170, bottom: bandTop(false) + 60 }
   const glow = 0.5 + 0.15 * Math.sin(frame / 25)
   return (
@@ -50,9 +50,9 @@ const StudioSet: React.FC<{ spec: VideoSpec; vertical: boolean }> = ({ spec, ver
         {firstClips ? (
           <ClipReel clips={firstClips} dim={0.1} />
         ) : (
-          <AbsoluteFill style={{ background: `linear-gradient(135deg, ${C.red}, ${C.redDark} 45%, ${C.navy})`, padding: vertical ? 40 : 46, justifyContent: 'flex-end' }}>
+          <AbsoluteFill style={{ background: `linear-gradient(135deg, ${C.red}, ${C.redDark} 45%, ${C.navy})`, padding: vertical ? 34 : 46, justifyContent: vertical ? 'flex-start' : 'flex-end' }}>
             <div style={{ color: C.white, fontWeight: 800, fontSize: vertical ? 30 : 30, letterSpacing: 2, opacity: 0.85 }}>NEWS EDITION</div>
-            <div style={{ color: C.white, fontWeight: 800, fontSize: vertical ? 50 : 52, lineHeight: 1.2, marginTop: 10 }}>{headline && 'title' in headline ? headline.title : spec.topic}</div>
+            <div style={{ color: C.white, fontWeight: 800, fontSize: vertical ? 44 : 52, lineHeight: 1.2, marginTop: 10 }}>{headline && 'title' in headline ? headline.title : spec.topic}</div>
           </AbsoluteFill>
         )}
       </div>
@@ -65,7 +65,7 @@ const AnchorShot: React.FC<{ seg: Segment; vertical: boolean; focusX: number; sp
   if (seg.anchorVideo && seg.anchorAlpha && spec) {
     // Her own framing, fitted to the area beside (wide) or in front of (Short) the screen, feet at the band.
     const area: React.CSSProperties = vertical
-      ? { left: 0, right: 0, top: 520, bottom: bandTop(true) }
+      ? { left: 0, right: 0, top: 560, bottom: bandTop(true) }
       : { left: 40, width: 1040, top: 120, bottom: bandTop(false) }
     return (
       <AbsoluteFill>
