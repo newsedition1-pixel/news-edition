@@ -38,4 +38,6 @@ export interface VideoSpec {
   aiBadge: string
   handle: string
   music?: string
+  /** Where the anchor sits across the picture (0 left, 1 right), so the vertical Short keeps her in frame. */
+  anchorFocusX?: number
 }

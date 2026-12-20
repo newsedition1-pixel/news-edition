@@ -82,7 +82,7 @@ async function anchorClip(seg, imageAsset) {
       image: { type: 'asset_id', asset_id: imageAsset },
       audio_asset_id: audioAsset,
       resolution: '1080p',
-      aspect_ratio: '16:9',
+      aspect_ratio: 'auto',
       expressiveness: 'medium',
       motion_prompt: 'Professional television news anchor at a desk: calm, confident, natural blinking, small head movements, occasional subtle hand gesture.',
     }),

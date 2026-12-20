@@ -25,11 +25,11 @@ const Studio: React.FC = () => {
   )
 }
 
-const AnchorShot: React.FC<{ seg: Segment; vertical: boolean }> = ({ seg, vertical }) => {
+const AnchorShot: React.FC<{ seg: Segment; vertical: boolean; focusX: number }> = ({ seg, vertical, focusX }) => {
   if (seg.anchorVideo) {
     return (
       <AbsoluteFill>
-        <OffthreadVideo src={media(seg.anchorVideo)} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        <OffthreadVideo src={media(seg.anchorVideo)} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${Math.round(focusX * 100)}% 50%` }} />
       </AbsoluteFill>
     )
   }
@@ -66,7 +66,7 @@ const Captions: React.FC<{ seg: Segment; vertical: boolean }> = ({ seg, vertical
 
 const SegmentView: React.FC<{ seg: Segment; spec: VideoSpec; vertical: boolean }> = ({ seg, spec, vertical }) => (
   <AbsoluteFill>
-    {seg.role === 'anchor' ? <AnchorShot seg={seg} vertical={vertical} /> : seg.visual ? <VisualView v={seg.visual} vertical={vertical} /> : null}
+    {seg.role === 'anchor' ? <AnchorShot seg={seg} vertical={vertical} focusX={spec.anchorFocusX ?? 0.72} /> : seg.visual ? <VisualView v={seg.visual} vertical={vertical} /> : null}
     {seg.role === 'anchor' && <AiBadge text={spec.aiBadge} vertical={vertical} />}
     {seg.strap && seg.role === 'anchor' && <LowerThird text={seg.strap} vertical={vertical} />}
     {seg.strap && seg.role === 'vo' && <SectionTag text={seg.strap} vertical={vertical} />}
