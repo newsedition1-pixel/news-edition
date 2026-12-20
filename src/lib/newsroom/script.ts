@@ -1,0 +1,361 @@
+/**
+ * The AI newsroom: three anchored news videos a day (one English, two Hindi) made from the site's own
+ * published stories. The `newsroom.yml` workflow on GitHub asks /api/newsroom/story for the next story and
+ * its script, makes the voice, the AI anchor and the graphics, renders a 16:9 video and a vertical Short,
+ * and uploads them. This file holds the pure parts: which story, the script prompt and its checks, and the
+ * words that go with each upload (title, description, captions, with the AI disclosure).
+ */
+import { htmlToText } from '../news/quality'
+import { isSensitive } from '../social/xcopy'
+import { publisherOf } from '../social/xvideo'
+
+export type NewsroomLang = 'hi' | 'en'
+
+/** Stories older than this are not made into videos. */
+export const NEWSROOM_MAX_AGE_MS = 30 * 60 * 60 * 1000
+/** A story that already had a video in the last few days is not used again (in either language). */
+export const NEWSROOM_REUSE_MS = 4 * 24 * 60 * 60 * 1000
+/** How many stories one request may try before it gives up for this slot. */
+export const NEWSROOM_TRIES = 3
+export const NEWSROOM_LOG_MAX = 60
+
+// ── which story ─────────────────────────────────────────────────────────────
+
+export interface NewsroomRow {
+  id: number
+  slug: string
+  title: string
+  excerpt: string | null
+  content: string
+  isBreaking: boolean
+  isFeatured: boolean
+  publishedAt: Date | null
+  categorySlug: string | null
+  categoryName: string | null
+}
+
+export interface NewsroomLogEntry {
+  articleId: number
+  slug: string
+  lang: NewsroomLang
+  at: string
+  title: string
+  /** Where each upload went: a platform's post id, or why it was not posted. */
+  results?: Record<string, { ok: boolean; ref?: string; error?: string; skipped?: string }>
+}
+
+export function parseNewsroomLog(raw: string | null): NewsroomLogEntry[] {
+  if (!raw) return []
+  try {
+    const v = JSON.parse(raw) as unknown
+    if (!Array.isArray(v)) return []
+    return v.filter((e): e is NewsroomLogEntry => !!e && typeof e === 'object' && typeof (e as NewsroomLogEntry).articleId === 'number' && typeof (e as NewsroomLogEntry).at === 'string')
+  } catch {
+    return []
+  }
+}
+
+/** Newest first, one entry per article and language, capped. */
+export function addNewsroomEntry(log: NewsroomLogEntry[], entry: NewsroomLogEntry, max = NEWSROOM_LOG_MAX): NewsroomLogEntry[] {
+  const rest = log.filter((e) => !(e.articleId === entry.articleId && e.lang === entry.lang))
+  return [entry, ...rest].slice(0, max)
+}
+
+export function usedRecently(log: NewsroomLogEntry[], articleId: number, now: Date): boolean {
+  return log.some((e) => e.articleId === articleId && now.getTime() - new Date(e.at).getTime() < NEWSROOM_REUSE_MS)
+}
+
+const wordsOf = (s: string) => s.split(/\s+/).filter(Boolean).length
+
+/**
+ * How strongly a story suits the video slot: breaking and featured stories first, then fuller stories,
+ * then the newest. A story needs enough substance (about 250 words) for a two-minute explainer.
+ */
+export function storyScore(row: NewsroomRow, now: Date): number {
+  if (!row.publishedAt) return -1
+  const ageH = (now.getTime() - row.publishedAt.getTime()) / 3_600_000
+  const words = wordsOf(htmlToText(row.content))
+  if (words < 250) return -1
+  return (row.isBreaking ? 30 : 0) + (row.isFeatured ? 20 : 0) + Math.min(words, 1200) / 60 - ageH * 1.5
+}
+
+/** The best recent stories for the next video (at most `limit`): safe topics, enough substance, no recent video. */
+export function pickNewsroomRows(rows: NewsroomRow[], log: NewsroomLogEntry[], now: Date, limit = NEWSROOM_TRIES): NewsroomRow[] {
+  return rows
+    .filter((r) => r.publishedAt && now.getTime() - r.publishedAt.getTime() <= NEWSROOM_MAX_AGE_MS)
+    .filter((r) => !usedRecently(log, r.id, now))
+    // Harm, crime, faith and party politics stay out of the videos: the site's legal guards (no victim
+    // identity, no suicide method, no religion or caste names) are easier to keep in text than in a script read aloud.
+    .filter((r) => !isSensitive({ title: r.title, excerpt: r.excerpt }))
+    .map((r) => ({ r, s: storyScore(r, now) }))
+    .filter((x) => x.s >= 0)
+    .sort((a, b) => b.s - a.s)
+    .slice(0, limit)
+    .map((x) => x.r)
+}
+
+// ── the script ──────────────────────────────────────────────────────────────
+
+export type NewsroomVisual =
+  | { kind: 'headline'; title: string; kicker?: string }
+  | { kind: 'compare'; title: string; unit: string; items: { label: string; value: number; highlight?: boolean }[] }
+  | { kind: 'points'; title: string; points: string[] }
+  | { kind: 'proscons'; title: string; pros: string[]; cons: string[]; prosLabel: string; consLabel: string }
+  | { kind: 'number'; value: string; label: string }
+
+export interface NewsroomSegment {
+  id: string
+  role: 'anchor' | 'vo'
+  text: string
+  duration: number
+  strap?: string
+  visual?: NewsroomVisual
+}
+
+/** The renderer's input (newsroom/src/types.ts VideoSpec), without the media the workflow adds. */
+export interface NewsroomSpec {
+  lang: NewsroomLang
+  topic: string
+  segments: NewsroomSegment[]
+  ticker: string[]
+  aiBadge: string
+  handle: string
+  anchorFocusX: number
+}
+
+export interface NewsroomScript {
+  spec: NewsroomSpec
+  /** A YouTube title without the channel name (added by `uploadWords`). */
+  title: string
+  /** Two or three plain sentences for the description. */
+  summary: string
+  hashtags: string[]
+}
+
+export const NEWSROOM_HANDLE = '@NewsEdition'
+/** Where the chosen anchor stands in her picture (0 left, 1 right), so the vertical Short keeps her in frame. */
+export const NEWSROOM_ANCHOR_FOCUS_X = 0.82
+
+/** Characters of Hindi, or words of English, per second of speech (measured on the first test videos). */
+const HI_CHARS_PER_S = 14.8
+const EN_WORDS_PER_S = 2.6
+
+export function speechSeconds(text: string, lang: NewsroomLang): number {
+  return lang === 'hi' ? text.length / HI_CHARS_PER_S : wordsOf(text) / EN_WORDS_PER_S
+}
+
+const LIMITS = {
+  // Whole video: about 1:30 to 2:30.
+  total: { min: 85, max: 160 },
+  // The two anchor parts are paid by the second (AI anchor), so they stay short.
+  anchor: { min: 6, max: 22 },
+  vo: { min: 5, max: 30 },
+  segments: { min: 5, max: 8 },
+}
+
+export function buildScriptPrompt(a: { title: string; text: string; categoryName: string | null }, lang: NewsroomLang): { system: string; user: string } {
+  const language = lang === 'hi'
+    ? 'Write everything in natural, proper spoken Hindi in Devanagari script, the way a Hindi TV news anchor speaks: clear, simple, no heavy Sanskrit words, common English terms (GDP, UPI) kept as Indians say them. Write numbers the way they are spoken in Hindi words in "text" (for example "ढाई सौ अरब डॉलर"), but use digits on screen ("title", "points", "value").'
+    : 'Write everything in clear Indian English, the way a prime-time English news anchor speaks.'
+  const system = [
+    'You are the script editor of NewsEdition, an Indian digital news channel. You turn one published news story into the script of a two-minute anchored news video.',
+    language,
+    'Structure, as JSON segments in this order:',
+    '1. "open" (role "anchor"): the hook. Lead with the most surprising or important fact and why it matters to the viewer. 2 to 3 sentences.',
+    '2. "what" (role "vo", visual "headline"): what happened, who said or decided what, when.',
+    '3. "numbers" (role "vo", visual "compare" or "number"): only if the story has real figures; use the figures exactly as in the story. Leave this segment out if there are no real figures.',
+    '4. "context" (role "vo", visual "points"): background and how it works, 2 to 4 short points on screen.',
+    '5. "proscons" (role "vo", visual "proscons"): analysis: merits and demerits, or who gains and who loses, 2 or 3 each, fair to every side.',
+    '6. "impact" (role "vo", visual "points" or "number"): what it means for ordinary people and what to watch next.',
+    '7. "close" (role "anchor"): one line to sum up, then ask viewers for their view in the comments. 2 sentences.',
+    'Rules: use only facts that are in the story; never invent figures, quotes, dates or names. Name people who made statements, but never name any newspaper, channel, agency or website as a source. No links, hashtags or emoji in "text". No opinions of your own beyond the merits and demerits. Neutral, factual tone; no clickbait words like "shocking".',
+    'The whole script is read in 90 to 150 seconds; the "open" and "close" parts together under 35 seconds.',
+    'Each segment has a short "strap" (lower-third line, at most 45 characters).',
+    'Return JSON: {"topic": "story label, at most 28 characters", "title": "video title, at most 80 characters, factual", "summary": "2 or 3 sentences for the video description", "hashtags": ["3 to 5 words without #"], "ticker": ["4 short facts from the story, at most 60 characters each"], "segments": [{"id": "open", "role": "anchor", "strap": "...", "text": "..."}, {"id": "what", "role": "vo", "strap": "...", "text": "...", "visual": {"kind": "headline", "kicker": "...", "title": "..."}}, ...]}.',
+    'Visual shapes: headline {kind, kicker, title}; compare {kind, title, unit, items: [{label, value (number), highlight (true on the main item)}] with 2 to 5 items}; number {kind, value (short text like "₹2.5 लाख करोड़"), label}; points {kind, title, points: [2 to 4 lines of at most 60 characters]}; proscons {kind, title, prosLabel, consLabel, pros: [2 or 3], cons: [2 or 3]}.',
+  ].join('\n')
+  const user = `Category: ${a.categoryName ?? 'News'}\nHeadline: ${a.title}\n\nStory:\n${a.text.slice(0, 9000)}`
+  return { system, user }
+}
+
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+const strs = (v: unknown, maxItems: number, maxLen: number) => (Array.isArray(v) ? v.map((x) => str(x, maxLen)).filter(Boolean).slice(0, maxItems) : [])
+
+function parseVisual(v: unknown): NewsroomVisual | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const o = v as Record<string, unknown>
+  switch (o.kind) {
+    case 'headline':
+      return str(o.title, 90) ? { kind: 'headline', title: str(o.title, 90), kicker: str(o.kicker, 30) || undefined } : undefined
+    case 'number':
+      return str(o.value, 24) && str(o.label, 70) ? { kind: 'number', value: str(o.value, 24), label: str(o.label, 70) } : undefined
+    case 'points': {
+      const points = strs(o.points, 4, 70)
+      return points.length >= 2 ? { kind: 'points', title: str(o.title, 60), points } : undefined
+    }
+    case 'proscons': {
+      const pros = strs(o.pros, 3, 70)
+      const cons = strs(o.cons, 3, 70)
+      if (pros.length < 2 || cons.length < 2) return undefined
+      return { kind: 'proscons', title: str(o.title, 60), pros, cons, prosLabel: str(o.prosLabel, 20) || 'Merits', consLabel: str(o.consLabel, 20) || 'Demerits' }
+    }
+    case 'compare': {
+      const items = Array.isArray(o.items)
+        ? o.items
+            .map((i) => (i && typeof i === 'object' ? (i as Record<string, unknown>) : {}))
+            .map((i) => ({ label: str(i.label, 28), value: Number(i.value), highlight: i.highlight === true || undefined }))
+            .filter((i) => i.label && Number.isFinite(i.value) && i.value > 0)
+            .slice(0, 5)
+        : []
+      return items.length >= 2 ? { kind: 'compare', title: str(o.title, 60), unit: str(o.unit, 16), items } : undefined
+    }
+    default:
+      return undefined
+  }
+}
+
+/** The script the model wrote, shaped for the renderer; null when it is not usable at all. */
+export function parseScript(raw: unknown, lang: NewsroomLang): NewsroomScript | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  if (!Array.isArray(o.segments)) return null
+  const segments: NewsroomSegment[] = o.segments
+    .map((s) => (s && typeof s === 'object' ? (s as Record<string, unknown>) : {}))
+    .map((s, i) => {
+      const role: 'anchor' | 'vo' = s.role === 'anchor' ? 'anchor' : 'vo'
+      const text = str(s.text, 900)
+      return {
+        id: (str(s.id, 20).replace(/[^a-z0-9-]/gi, '') || `s${i + 1}`).toLowerCase(),
+        role,
+        text,
+        duration: Math.round((speechSeconds(text, lang) + 0.4) * 10) / 10,
+        strap: str(s.strap, 50) || undefined,
+        visual: role === 'vo' ? parseVisual(s.visual) : undefined,
+      }
+    })
+    .filter((s) => s.text)
+  // Ids name the voice and anchor files, so they must be unique.
+  const seen = new Set<string>()
+  for (const s of segments) {
+    while (seen.has(s.id)) s.id = `${s.id}x`
+    seen.add(s.id)
+  }
+  return {
+    spec: {
+      lang,
+      topic: str(o.topic, 32),
+      segments,
+      ticker: strs(o.ticker, 5, 70),
+      aiBadge: lang === 'hi' ? 'AI एंकर' : 'AI anchor',
+      handle: NEWSROOM_HANDLE,
+      anchorFocusX: NEWSROOM_ANCHOR_FOCUS_X,
+    },
+    title: str(o.title, 90),
+    summary: str(o.summary, 400),
+    hashtags: strs(o.hashtags, 5, 30).map((h) => h.replace(/[#\s]/g, '')).filter(Boolean),
+  }
+}
+
+const DEVANAGARI = /[\u0900-\u097F]/g
+const LINK_OR_TAG = /https?:\/\/|www\.|#\w|@\w/i
+
+/** Figures on screen must come from the story: every number in a visual has to appear in the story text. */
+function numbersOf(s: string): string[] {
+  return (s.replace(/,/g, '').match(/\d+(?:\.\d+)?/g) ?? []).filter((n) => n.length > 0)
+}
+
+function visualNumbers(v: NewsroomVisual | undefined): string[] {
+  if (!v) return []
+  if (v.kind === 'compare') return v.items.map((i) => String(i.value))
+  if (v.kind === 'number') return numbersOf(v.value)
+  if (v.kind === 'points') return v.points.flatMap(numbersOf)
+  if (v.kind === 'headline') return numbersOf(v.title)
+  return []
+}
+
+/** What is wrong with the script (empty when it can be used). */
+export function checkScript(s: NewsroomScript, story: { text: string; content: string }): string[] {
+  const issues: string[] = []
+  const segs = s.spec.segments
+  if (!s.spec.topic) issues.push('topic is missing')
+  if (!s.title) issues.push('title is missing')
+  if (s.spec.ticker.length < 3) issues.push('ticker needs 3 to 5 facts')
+  if (segs.length < LIMITS.segments.min || segs.length > LIMITS.segments.max) issues.push(`${segs.length} segments; use ${LIMITS.segments.min} to ${LIMITS.segments.max}`)
+  if (segs[0]?.role !== 'anchor') issues.push('the first segment must be the anchor ("open")')
+  if (segs[segs.length - 1]?.role !== 'anchor') issues.push('the last segment must be the anchor ("close")')
+  if (segs.filter((x) => x.role === 'anchor').length > 2) issues.push('only the open and the close are anchor segments')
+  const total = segs.reduce((a, x) => a + x.duration, 0)
+  if (total < LIMITS.total.min || total > LIMITS.total.max) issues.push(`the script reads in about ${Math.round(total)} s; it must be ${LIMITS.total.min} to ${LIMITS.total.max} s`)
+  for (const x of segs) {
+    const lim = x.role === 'anchor' ? LIMITS.anchor : LIMITS.vo
+    if (x.duration < lim.min || x.duration > lim.max) issues.push(`segment "${x.id}" reads in about ${Math.round(x.duration)} s; keep it ${lim.min} to ${lim.max} s`)
+    if (x.role === 'vo' && !x.visual) issues.push(`segment "${x.id}" needs a valid visual`)
+    if (LINK_OR_TAG.test(x.text)) issues.push(`segment "${x.id}" has a link, hashtag or handle`)
+  }
+  if (s.spec.lang === 'hi') {
+    const all = segs.map((x) => x.text).join(' ')
+    const deva = (all.match(DEVANAGARI) ?? []).length
+    const letters = (all.match(/[A-Za-z\u0900-\u097F]/g) ?? []).length
+    if (letters > 0 && deva / letters < 0.85) issues.push('the Hindi script must be written in Devanagari')
+  }
+  const storyNumbers = new Set(numbersOf(story.text))
+  for (const x of segs) {
+    for (const n of visualNumbers(x.visual)) {
+      if (!storyNumbers.has(n) && !storyNumbers.has(String(Number(n)))) issues.push(`the figure ${n} in "${x.id}" is not in the story`)
+    }
+  }
+  const publisher = publisherOf(story.content)
+  if (publisher) {
+    const everything = [s.title, s.summary, s.spec.topic, ...s.spec.ticker, ...segs.map((x) => `${x.text} ${x.strap ?? ''} ${JSON.stringify(x.visual ?? {})}`)].join(' ').toLowerCase()
+    if (everything.includes(publisher.toLowerCase())) issues.push(`do not name the source "${publisher}"`)
+  }
+  return issues
+}
+
+export function buildRetryNote(issues: string[]): string {
+  return `Fix these problems and return the whole JSON again:\n- ${issues.slice(0, 8).join('\n- ')}`
+}
+
+/** The story text the script is written from: the article without its sources block. */
+export function storyText(content: string): string {
+  return htmlToText(content)
+    .split('\n')
+    .filter((l) => !/^\s*(sources?|स्रोत)\s*[:：]/i.test(l))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+// ── the words for each upload ───────────────────────────────────────────────
+
+export interface UploadWords {
+  youtube: { title: string; description: string; tags: string[] }
+  youtubeShort: { title: string; description: string; tags: string[] }
+  /** Instagram Reel and Facebook video caption. */
+  caption: string
+}
+
+const AI_NOTE = {
+  hi: 'इस वीडियो में एंकर AI से बनाई गई है (AI-generated presenter)। ख़बर NewsEdition की टीम की रिपोर्ट पर आधारित है।',
+  en: 'The presenter in this video is AI-generated. The story is based on NewsEdition reporting.',
+}
+
+const READ_MORE = { hi: 'पूरी ख़बर पढ़ें:', en: 'Read the full story:' }
+
+function cut(s: string, max: number): string {
+  if (s.length <= max) return s
+  return `${s.slice(0, max - 1).replace(/\s+\S*$/, '')}…`
+}
+
+export function uploadWords(s: NewsroomScript, articleUrl: string): UploadWords {
+  const lang = s.spec.lang
+  const tags = [...new Set([...s.hashtags, 'NewsEdition', lang === 'hi' ? 'HindiNews' : 'IndiaNews'])].slice(0, 8)
+  const hashLine = tags.map((t) => `#${t}`).join(' ')
+  const title = cut(`${s.title} | NewsEdition`, 100)
+  const description = [s.summary, '', `${READ_MORE[lang]} ${articleUrl}`, '', AI_NOTE[lang], '', hashLine].join('\n')
+  return {
+    youtube: { title, description, tags },
+    youtubeShort: { title: cut(`${s.title} #Shorts`, 100), description, tags },
+    caption: cut([s.summary, '', AI_NOTE[lang], `${READ_MORE[lang]} newsedition.in`, '', hashLine].join('\n'), 2000),
+  }
+}

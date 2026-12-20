@@ -1,0 +1,78 @@
+name: AI newsroom
+
+# Three anchored news videos a day from the site's own stories: 09:00 IST Hindi, 14:00 IST English, 19:30 IST Hindi.
+# Each run asks /api/newsroom/story for the next story and its checked script (GitHub OIDC, no site secret),
+# makes the voice (ElevenLabs), the AI anchor (HeyGen) and the graphics (Remotion), renders a 16:9 video and a
+# vertical Short, then uploads them as the repository variable NEWSROOM_PUBLISH says:
+#   off (default): render only · private: YouTube private uploads · public: YouTube + Facebook + Instagram.
+# The daily schedule runs only when the repository variable NEWSROOM_ENABLED is "true".
+# Every upload is labelled as AI-generated (YouTube's synthetic-media flag, the caption and the on-screen badge).
+#
+# Secrets: ELEVENLABS_API_KEY, HEYGEN_API_KEY, and for YouTube YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET,
+# YOUTUBE_REFRESH_TOKEN. Facebook and Instagram use the Page token the site already has (Vercel env).
+# Run it by hand from the Actions tab with "test" ticked to render a video from the next story and post nothing.
+
+on:
+  schedule:
+    - cron: '30 3 * * *' # 09:00 IST, Hindi
+    - cron: '30 8 * * *' # 14:00 IST, English
+    - cron: '0 14 * * *' # 19:30 IST, Hindi
+  workflow_dispatch:
+    inputs:
+      lang:
+        description: 'Language of the video'
+        type: choice
+        options: [hi, en]
+        default: hi
+      test:
+        description: 'Test: render from the next story and keep it as a download, post nothing'
+        type: boolean
+        default: true
+
+concurrency:
+  group: newsroom
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  video:
+    if: github.event_name == 'workflow_dispatch' || vars.NEWSROOM_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: newsroom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
+          npm ci --no-audit --no-fund
+          npx remotion browser ensure
+      - name: Make and upload the video
+        env:
+          NEWSROOM_LANG: ${{ github.event_name == 'workflow_dispatch' && inputs.lang || (github.event.schedule == '30 8 * * *' && 'en' || 'hi') }}
+          NEWSROOM_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.test && '1' || '' }}
+          NEWSROOM_PUBLISH: ${{ vars.NEWSROOM_PUBLISH || 'off' }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: node pipeline/daily.mjs
+      - name: Keep the video
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newsroom-${{ github.run_id }}
+          path: |
+            newsroom/out/
+            newsroom/out-story.json
+          if-no-files-found: ignore
+          retention-days: 7
