@@ -1,11 +1,13 @@
 name: AI newsroom
 
 # Three anchored news videos a day from the site's own stories: 09:00 IST Hindi, 14:00 IST English, 19:30 IST Hindi.
+# The site's Vercel cron starts each slot (vercel.json → /api/cron/newsroom → a run here with "scheduled" on), because
+# GitHub's own timer ran hours late or skipped runs (20 Dec 2026). A scheduled run behaves like the old timer did.
 # Each run asks /api/newsroom/story for the next story and its checked script (GitHub OIDC, no site secret),
 # makes the voice (ElevenLabs), the AI anchor (HeyGen) and the graphics (Remotion), renders a 16:9 video and a
 # vertical Short, then uploads them as the repository variable NEWSROOM_PUBLISH says:
 #   off (default): render only · private: YouTube private uploads · public: YouTube + Facebook + Instagram.
-# The daily schedule runs only when the repository variable NEWSROOM_ENABLED is "true".
+# The daily slots run only when the repository variable NEWSROOM_ENABLED is "true".
 # Every upload is labelled as AI-generated (YouTube's synthetic-media flag, the caption and the on-screen badge).
 #
 # Secrets: ELEVENLABS_API_KEY, HEYGEN_API_KEY, and for YouTube YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET,
@@ -14,10 +16,6 @@ name: AI newsroom
 # or with "publish: private" to also upload it to YouTube as a private video.
 
 on:
-  schedule:
-    - cron: '30 3 * * *' # 09:00 IST, Hindi
-    - cron: '30 8 * * *' # 14:00 IST, English
-    - cron: '0 14 * * *' # 19:30 IST, Hindi
   workflow_dispatch:
     inputs:
       lang:
@@ -34,6 +32,10 @@ on:
         type: choice
         options: ['off', 'private']
         default: 'off'
+      scheduled:
+        description: 'Daily slot run (set by the site timer): needs NEWSROOM_ENABLED, posts as NEWSROOM_PUBLISH says, ignores test and publish'
+        type: boolean
+        default: false
 
 concurrency:
   group: newsroom
@@ -45,7 +47,7 @@ permissions:
 
 jobs:
   video:
-    if: github.event_name == 'workflow_dispatch' || vars.NEWSROOM_ENABLED == 'true'
+    if: ${{ !inputs.scheduled || vars.NEWSROOM_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     defaults:
@@ -63,10 +65,10 @@ jobs:
           npx remotion browser ensure
       - name: Make and upload the video
         env:
-          NEWSROOM_LANG: ${{ github.event_name == 'workflow_dispatch' && inputs.lang || (github.event.schedule == '30 8 * * *' && 'en' || 'hi') }}
-          NEWSROOM_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.test && '1' || '' }}
-          # A run started by hand can upload at most as private; public uploads only come from the schedule's variable.
-          NEWSROOM_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish || vars.NEWSROOM_PUBLISH || 'off' }}
+          NEWSROOM_LANG: ${{ inputs.lang }}
+          NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
+          # A run started by hand can upload at most as private; public uploads only come from a slot run and the variable.
+          NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
