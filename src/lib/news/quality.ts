@@ -460,6 +460,49 @@ export function outletAttributions(text: string, publisherNames: string[]): stri
   return hits
 }
 
+/**
+ * Subheadings and FAQ questions that read like pasted keywords (weekly SEO run, 20 Dec 2026). Two live cases:
+ * "Who was affected by the Bangladesh clashes Hasina return?" (the focus keyword stub pasted into a sentence) and
+ * "Analysis: the broader impact of the australia cyberattacks" (a place name written in lower case because the
+ * focus keyword is lower case). Returns warnings; nothing is blocked.
+ */
+export function keywordStuffing(input: {
+  title: string
+  contentHtml: string
+  faqs?: { question: string; answer: string }[]
+  focusKeyword?: string
+}): string[] {
+  const issues: string[] = []
+  const headings = Array.from(input.contentHtml.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)).map((m) => htmlToText(m[1]).trim())
+  const lines = [...headings, ...(input.faqs ?? []).map((f) => f.question.trim())].filter(Boolean)
+  const kw = (input.focusKeyword || '').trim().toLowerCase()
+  // (a) the focus keyword pasted verbatim where the headline itself could not use it as a phrase
+  if (kw.split(/\s+/).length >= 2 && !input.title.toLowerCase().includes(kw)) {
+    const pasted = lines.filter((l) => l.toLowerCase().includes(kw))
+    if (pasted.length > 0) issues.push(`The focus keyword "${kw}" is pasted into ${pasted.length} subheading(s) or question(s), e.g. "${pasted[0]}"; write them as natural sentences.`)
+  }
+  // (b) a name the article writes with a capital letter (mid-sentence, never in lower case) appears in lower case
+  // Body text without the subheadings (a lower-cased name in a subheading must not count as the body's spelling).
+  const body = htmlToText(input.contentHtml.replace(/<h2\b[\s\S]*?<\/h2>/gi, ' '))
+  const capital = new Map<string, number>()
+  const lower = new Set<string>()
+  for (const sentence of body.split(/(?<=[.!?])\s+/)) {
+    const words = sentence.match(/\p{L}[\p{L}'’-]*/gu) || []
+    words.forEach((w, i) => {
+      const key = w.toLowerCase()
+      if (w === key) lower.add(key)
+      else if (i > 0 && /^\p{Lu}\p{Ll}/u.test(w)) capital.set(key, (capital.get(key) ?? 0) + 1)
+    })
+  }
+  const names = new Set([...capital].filter(([k, n]) => n >= 2 && !lower.has(k)).map(([k]) => k))
+  const lowered = new Set<string>()
+  for (const l of lines) {
+    for (const w of l.match(/\p{L}[\p{L}'’-]*/gu) || []) if (w === w.toLowerCase() && names.has(w)) lowered.add(w)
+  }
+  if (lowered.size > 0) issues.push(`Names written in lower case in a subheading or question: ${[...lowered].slice(0, 5).join(', ')}.`)
+  return issues
+}
+
 export function assessArticle(input: QualityInput): QualityReport {
   const minWords = input.minWords ?? MIN_WORDS_DEFAULT
   const bodyText = htmlToText(input.contentHtml)
@@ -517,6 +560,7 @@ export function assessArticle(input: QualityInput): QualityReport {
     blocking.push(`The article names a news outlet as its source (${outletHits.slice(0, 3).map((h) => `"${h}"`).join('; ')}). Never name a newspaper, agency, channel or website as the source: state the fact plainly, and name only the official, ministry, court or company that actually said or did it.`)
   }
 
+  warnings.push(...keywordStuffing(input))
   const repetition = repetitionIssues(bodyText, input.faqs ?? [])
   blocking.push(...repetition.blocking)
   warnings.push(...repetition.warnings)
