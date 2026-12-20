@@ -98,12 +98,14 @@ async function anchorClip(seg, imageAsset) {
  * A HeyGen studio avatar (a licensed, actor-recorded presenter with natural head and hand movement) reading the
  * segment's ElevenLabs voice. Used instead of the talking photo when NEWSROOM_AVATAR_ID is set.
  */
-async function studioClip(seg, avatarId) {
+async function studioClip(seg, avatar) {
+  // NEWSROOM_AVATAR_ID is a look id, optionally followed by @engine (e.g. avatar_iii) when the look needs one.
+  const [avatarId, engine] = avatar.split('@')
   const audioAsset = await upload(join(PUB, `${seg.id}.mp3`))
   const j = await heygen('/v3/videos', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'avatar', avatar_id: avatarId, audio_asset_id: audioAsset, resolution: '1080p', aspect_ratio: '16:9' }),
+    body: JSON.stringify({ type: 'avatar', avatar_id: avatarId, audio_asset_id: audioAsset, resolution: '1080p', aspect_ratio: '16:9', ...(engine ? { engine: { type: engine } } : {}) }),
   })
   const id = j.data?.video_id ?? j.video_id
   if (!id) throw new Error(`HeyGen studio video: no id (${JSON.stringify(j).slice(0, 200)})`)
