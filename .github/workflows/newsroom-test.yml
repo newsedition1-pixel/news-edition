@@ -1,60 +1,22 @@
 name: Newsroom test video
 
-# Makes ONE test news video (16:9) and its vertical Short from newsroom/specs, and keeps them as a download
-# (Actions run > Artifacts). It never posts anywhere. Keys are repository secrets: ELEVENLABS_API_KEY, HEYGEN_API_KEY.
-
+# Temporary check on the newsroom-test branch only: prints whether the two newsroom repository variables are set.
 on:
-  workflow_dispatch:
-    inputs:
-      spec:
-        description: 'Spec file in newsroom/specs'
-        default: 'specs/test-hi-canada-cepa.json'
   push:
     branches: [newsroom-test]
-    paths: ['newsroom/**', '.github/workflows/newsroom-test.yml']
-
-concurrency:
-  group: newsroom-test
-  cancel-in-progress: true
+    paths: ['.github/workflows/newsroom-test.yml']
 
 permissions:
   contents: read
 
 jobs:
-  render:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: newsroom
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
-          npm ci --no-audit --no-fund
-          npx remotion browser ensure
-      - name: Make the test video (posts nothing)
+      - name: Show the newsroom switches
         env:
-          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-          HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
-          SPEC: ${{ inputs.spec || 'specs/test-hi-canada-cepa.json' }}
-        run: node pipeline/make-test.mjs "$SPEC"
-      - name: Review stills (small frames printed into the log)
+          ENABLED: ${{ vars.NEWSROOM_ENABLED }}
+          PUBLISH: ${{ vars.NEWSROOM_PUBLISH }}
         run: |
-          for t in 3 16 33 48 68 92 108; do
-            ffmpeg -loglevel error -y -ss $t -i out/news-long.mp4 -frames:v 1 -vf scale=640:-1 -q:v 7 out/still_long_$t.jpg
-            echo "STILL_BEGIN long_$t"; base64 -w0 out/still_long_$t.jpg; echo; echo "STILL_END"
-          done
-          for t in 16 68; do
-            ffmpeg -loglevel error -y -ss $t -i out/news-short.mp4 -frames:v 1 -vf scale=-1:640 -q:v 7 out/still_short_$t.jpg
-            echo "STILL_BEGIN short_$t"; base64 -w0 out/still_short_$t.jpg; echo; echo "STILL_END"
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: newsroom-test-video
-          path: newsroom/out/
-          retention-days: 14
+          echo "NEWSROOM_ENABLED=[${ENABLED}]"
+          echo "NEWSROOM_PUBLISH=[${PUBLISH}]"
