@@ -26,8 +26,56 @@ const Studio: React.FC = () => {
   )
 }
 
-const AnchorShot: React.FC<{ seg: Segment; vertical: boolean; focusX: number }> = ({ seg, vertical, focusX }) => {
+/**
+ * The NewsEdition studio set behind a cut-out presenter: a lit navy wall with the logo, and a screen showing the
+ * story (its first licensed clip, else its headline). She stands left of the screen in the wide video, and in front
+ * of it in the Short.
+ */
+const StudioSet: React.FC<{ spec: VideoSpec; vertical: boolean }> = ({ spec, vertical }) => {
+  const frame = useCurrentFrame()
+  const firstClips = spec.segments.find((s) => s.clips?.length)?.clips
+  const headline = spec.segments.map((s) => s.visual).find((v) => v && v.kind === 'headline')
+  const screen: React.CSSProperties = vertical
+    ? { left: 60, right: 60, top: 300, height: 560 }
+    : { left: 1060, right: 70, top: 170, bottom: bandTop(false) + 60 }
+  const glow = 0.5 + 0.15 * Math.sin(frame / 25)
+  return (
+    <AbsoluteFill style={{ background: `radial-gradient(ellipse at ${vertical ? '50% 75%' : '28% 60%'}, #1d2d57 0%, ${C.navy} 55%, #050913 100%)` }}>
+      {/* light columns of the set */}
+      {[0.08, 0.22, 0.78, 0.92].map((x) => (
+        <div key={x} style={{ position: 'absolute', top: 0, bottom: 0, left: `${x * 100}%`, width: vertical ? 18 : 26, background: `linear-gradient(180deg, rgba(204,0,1,${glow}), rgba(204,0,1,0) 70%)`, filter: 'blur(6px)' }} />
+      ))}
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: bandTop(vertical), height: vertical ? 340 : 260, background: 'linear-gradient(0deg, rgba(0,0,0,.55), transparent)' }} />
+      <div style={{ position: 'absolute', ...screen, borderRadius: 10, overflow: 'hidden', border: '3px solid rgba(255,255,255,.18)', boxShadow: `0 0 60px rgba(204,0,1,.35), 0 20px 60px rgba(0,0,0,.6)`, background: '#000' }}>
+        {firstClips ? (
+          <ClipReel clips={firstClips} dim={0.1} />
+        ) : (
+          <AbsoluteFill style={{ background: `linear-gradient(135deg, ${C.red}, ${C.redDark} 45%, ${C.navy})`, padding: vertical ? 40 : 46, justifyContent: 'flex-end' }}>
+            <div style={{ color: C.white, fontWeight: 800, fontSize: vertical ? 30 : 30, letterSpacing: 2, opacity: 0.85 }}>NEWS EDITION</div>
+            <div style={{ color: C.white, fontWeight: 800, fontSize: vertical ? 50 : 52, lineHeight: 1.2, marginTop: 10 }}>{headline && 'title' in headline ? headline.title : spec.topic}</div>
+          </AbsoluteFill>
+        )}
+      </div>
+    </AbsoluteFill>
+  )
+}
+
+const AnchorShot: React.FC<{ seg: Segment; vertical: boolean; focusX: number; spec?: VideoSpec }> = ({ seg, vertical, focusX, spec }) => {
   const { width, height } = useVideoConfig()
+  if (seg.anchorVideo && seg.anchorAlpha && spec) {
+    // Her own framing, fitted to the area beside (wide) or in front of (Short) the screen, feet at the band.
+    const area: React.CSSProperties = vertical
+      ? { left: 0, right: 0, top: 520, bottom: bandTop(true) }
+      : { left: 40, width: 1040, top: 120, bottom: bandTop(false) }
+    return (
+      <AbsoluteFill>
+        <StudioSet spec={spec} vertical={vertical} />
+        <div style={{ position: 'absolute', ...area }}>
+          <OffthreadVideo src={media(seg.anchorVideo)} transparent style={{ width: '100%', height: '100%', objectFit: 'contain', objectPosition: '50% 100%' }} />
+        </div>
+      </AbsoluteFill>
+    )
+  }
   if (seg.anchorVideo) {
     const clip = seg.anchorSize ? seg.anchorSize.w / seg.anchorSize.h : width / height
     const frameShape = width / height
@@ -81,7 +129,7 @@ const Captions: React.FC<{ seg: Segment; vertical: boolean }> = ({ seg, vertical
 
 /** What fills the picture during a part: the presenter, licensed clips with the graphic over them, or the graphic. */
 const SegmentPicture: React.FC<{ seg: Segment; spec: VideoSpec; vertical: boolean }> = ({ seg, spec, vertical }) => {
-  if (seg.role === 'anchor') return <AnchorShot seg={seg} vertical={vertical} focusX={spec.anchorFocusX ?? 0.72} />
+  if (seg.role === 'anchor') return <AnchorShot seg={seg} vertical={vertical} focusX={spec.anchorFocusX ?? 0.72} spec={spec} />
   if (seg.clips?.length) {
     const graphic = seg.visual && seg.visual.kind !== 'headline' && seg.visual.kind !== 'image'
     return (

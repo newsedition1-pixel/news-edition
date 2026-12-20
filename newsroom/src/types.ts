@@ -25,6 +25,8 @@ export interface Segment {
   anchorVideo?: string
   /** Pixel size of the anchor clip, so a clip of another shape than the video is fitted, not blown up. */
   anchorSize?: { w: number; h: number }
+  /** The anchor clip has a transparent background (WebM): the renderer puts her in the studio set. */
+  anchorAlpha?: boolean
   visual?: Visual
   /** Lower-third line shown during the segment. */
   strap?: string
