@@ -116,10 +116,17 @@ for (const seg of spec.segments) {
 
 // 2. Anchor clips
 if (HG && EL && existsSync(ANCHOR_IMG)) {
-  const imageAsset = await upload(ANCHOR_IMG)
-  for (const seg of spec.segments.filter((s) => s.role === 'anchor')) {
-    const mp4 = await anchorClip(seg, imageAsset)
-    seg.anchorVideo = mp4.replace(/^public\//, '')
+  try {
+    const imageAsset = await upload(ANCHOR_IMG)
+    for (const seg of spec.segments.filter((s) => s.role === 'anchor')) {
+      const mp4 = await anchorClip(seg, imageAsset)
+      seg.anchorVideo = mp4.replace(/^public\//, '')
+    }
+  } catch (e) {
+    // The voice and graphics are still worth reviewing: render with the anchor slot empty.
+    console.log(`[newsroom] ANCHOR FAILED, rendering without the anchor: ${e.message}`)
+    for (const seg of spec.segments) delete seg.anchorVideo
+    process.exitCode = 0
   }
 } else {
   log(`anchor placeholder (HeyGen key: ${!!HG}, voice: ${!!EL}, picture ${ANCHOR_IMG}: ${existsSync(ANCHOR_IMG)})`)
