@@ -98,7 +98,10 @@ async function commonsPhoto(query) {
   return null
 }
 
-if (!Array.isArray(story.photos) && LANG === 'en') {
+// Pictures are on only when NEWSROOM_PHOTOS is 1 (a run input or the repository variable), so they can be previewed first.
+const PHOTOS_ON = process.env.NEWSROOM_PHOTOS === '1'
+if (!PHOTOS_ON) story.photos = []
+else if (!Array.isArray(story.photos) && LANG === 'en') {
   const p = await commonsPhoto(story.script.topic || story.script.title)
   story.photos = p ? [p] : []
 }
