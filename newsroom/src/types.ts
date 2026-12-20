@@ -26,6 +26,10 @@ export interface Segment {
   visual?: Visual
   /** Lower-third line shown during the segment. */
   strap?: string
+  /** Licensed stock video clips (paths in public/) played under the segment, in order, muted. */
+  clips?: { src: string; duration: number }[]
+  /** The writer's stock-footage search terms (used by the pipeline, not drawn). */
+  broll?: string[]
 }
 
 export interface VideoSpec {
@@ -40,4 +44,6 @@ export interface VideoSpec {
   music?: string
   /** Where the anchor sits across the picture (0 left, 1 right), so the vertical Short keeps her in frame. */
   anchorFocusX?: number
+  /** Today's date as shown on screen, e.g. "20 December 2026". */
+  dateLine?: string
 }

@@ -21,6 +21,7 @@ import { readFileSync, writeFileSync, appendFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { produce, renderClip } from './produce.mjs'
 import { uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { addClips, slugQuery } from './pexels.mjs'
 
 const SITE = (process.env.SITE_URL || 'https://newsedition.in').replace(/\/$/, '')
 const LANG = process.env.NEWSROOM_LANG === 'en' ? 'en' : 'hi'
@@ -98,6 +99,10 @@ async function commonsPhoto(query) {
   return null
 }
 
+// Licensed video clips (Pexels) under the news parts, found from the writer's English search terms. Needs the
+// PEXELS_API_KEY secret; parts without a clip keep their graphics (or a picture below).
+const clipCredits = await addClips(story.script.spec, slugQuery(story.slug))
+
 // Pictures are on only when NEWSROOM_PHOTOS is 1 (a run input or the repository variable), so they can be previewed first.
 const PHOTOS_ON = process.env.NEWSROOM_PHOTOS === '1'
 if (!PHOTOS_ON) story.photos = []
@@ -107,8 +112,8 @@ else if (!Array.isArray(story.photos) && LANG === 'en') {
 }
 const photos = (story.photos ?? []).filter((p) => p && /^https:/.test(p.src))
 if (photos.length) {
-  const slots = story.script.spec.segments.filter((s) => s.role === 'vo' && (!s.visual || s.visual.kind === 'headline'))
-  const targets = slots.length ? slots : story.script.spec.segments.filter((s) => s.role === 'vo').slice(0, 1)
+  const slots = story.script.spec.segments.filter((s) => s.role === 'vo' && !s.clips && (!s.visual || s.visual.kind === 'headline'))
+  const targets = slots.length ? slots : story.script.spec.segments.filter((s) => s.role === 'vo' && !s.clips).slice(0, 1)
   targets.forEach((s, i) => {
     const p = photos[i % photos.length]
     s.visual = { kind: 'image', src: p.src, ai: p.ai, caption: p.ai ? undefined : 'Wikimedia Commons' }
@@ -124,6 +129,22 @@ if (photos.length) {
   }
   log(`pictures: ${photos.map((p) => (p.ai ? 'AI cover' : 'Wikimedia')).join(', ')} on ${targets.map((s) => s.id).join(', ')}`)
 }
+
+if (clipCredits.size) {
+  const line = `Video clips: ${[...clipCredits].join(', ')} via Pexels (pexels.com), used under the Pexels licence.`
+  story.words.youtube.description = `${story.words.youtube.description}\n\n${line}`.slice(0, 4900)
+  story.words.caption = `${story.words.caption}\n\n${line}`.slice(0, 2000)
+  for (const sh of story.words.shorts ?? []) {
+    if (sh.youtube) sh.youtube.description = `${sh.youtube.description}\n\n${line}`.slice(0, 4900)
+    if (sh.caption) sh.caption = `${sh.caption}\n\n${line}`.slice(0, 2000)
+  }
+}
+
+// The date on screen (IST), and where a studio presenter stands: in the middle of her frame, so the vertical
+// Short centres on her (the talking photo stands at the right).
+const spec0 = story.script.spec
+spec0.dateLine = new Date(Date.now() + 330 * 60_000).toLocaleDateString(LANG === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+if ((process.env.NEWSROOM_AVATAR_ID || '').trim()) spec0.anchorFocusX = Number(process.env.NEWSROOM_ANCHOR_FOCUS || 0.5)
 
 const tag = 'news'
 const made = await produce(story.script.spec, { outDir: 'out', tag, formats: ['NewsLong'] })

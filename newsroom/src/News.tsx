@@ -6,8 +6,8 @@ import React from 'react'
 import { AbsoluteFill, Audio, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
 import type { Segment, VideoSpec } from './types'
 import { C, font } from './theme'
-import { AiBadge, LogoBug, LowerThird, SectionTag, Ticker, TopicStrap } from './scenes/Chrome'
-import { VisualView } from './scenes/Visuals'
+import { AiBadge, DateLine, HeadlineBand, LogoBug, Ticker, Wipe, bandTop } from './scenes/Chrome'
+import { ClipReel, VisualOverClip, VisualView } from './scenes/Visuals'
 
 export const FPS = 30
 /** Media paths in the spec: full URLs stay as they are, other paths are files in public/. */
@@ -59,19 +59,34 @@ const Captions: React.FC<{ seg: Segment; vertical: boolean }> = ({ seg, vertical
   }
   if (!current) return null
   return (
-    <div style={{ position: 'absolute', left: vertical ? 50 : 200, right: vertical ? 50 : 200, bottom: vertical ? 300 : 92, textAlign: 'center' }}>
-      <span style={{ background: 'rgba(0,0,0,.6)', color: C.white, fontSize: vertical ? 46 : 38, fontWeight: 700, lineHeight: 1.5, padding: '6px 14px', boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>{current}</span>
+    <div style={{ position: 'absolute', left: 50, right: 50, bottom: bandTop(vertical) + 30, textAlign: 'center' }}>
+      <span style={{ background: 'rgba(0,0,0,.66)', color: C.white, fontSize: 42, fontWeight: 700, lineHeight: 1.45, padding: '6px 14px', boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>{current}</span>
     </div>
   )
 }
 
+/** What fills the picture during a part: the presenter, licensed clips with the graphic over them, or the graphic. */
+const SegmentPicture: React.FC<{ seg: Segment; spec: VideoSpec; vertical: boolean }> = ({ seg, spec, vertical }) => {
+  if (seg.role === 'anchor') return <AnchorShot seg={seg} vertical={vertical} focusX={spec.anchorFocusX ?? 0.72} />
+  if (seg.clips?.length) {
+    const graphic = seg.visual && seg.visual.kind !== 'headline' && seg.visual.kind !== 'image'
+    return (
+      <AbsoluteFill>
+        <ClipReel clips={seg.clips} dim={graphic ? 0.45 : 0.15} />
+        {seg.visual && <VisualOverClip v={seg.visual} vertical={vertical} />}
+      </AbsoluteFill>
+    )
+  }
+  return seg.visual ? <VisualView v={seg.visual} vertical={vertical} /> : null
+}
+
 const SegmentView: React.FC<{ seg: Segment; spec: VideoSpec; vertical: boolean }> = ({ seg, spec, vertical }) => (
   <AbsoluteFill>
-    {seg.role === 'anchor' ? <AnchorShot seg={seg} vertical={vertical} focusX={spec.anchorFocusX ?? 0.72} /> : seg.visual ? <VisualView v={seg.visual} vertical={vertical} /> : null}
+    <SegmentPicture seg={seg} spec={spec} vertical={vertical} />
     {seg.role === 'anchor' && <AiBadge text={spec.aiBadge} vertical={vertical} />}
-    {seg.strap && seg.role === 'anchor' && <LowerThird text={seg.strap} vertical={vertical} />}
-    {seg.strap && seg.role === 'vo' && <SectionTag text={seg.strap} vertical={vertical} />}
-    {seg.role === 'vo' && <Captions seg={seg} vertical={vertical} />}
+    {/* Sound-off viewers of Shorts and Reels read the voice-over; the wide video shows the headline band only. */}
+    {vertical && seg.role === 'vo' && seg.text && <Captions seg={seg} vertical={vertical} />}
+    <HeadlineBand label={spec.topic} text={seg.strap ?? (seg.visual?.kind === 'headline' ? seg.visual.title : spec.topic)} vertical={vertical} />
     {seg.audio && <Audio src={media(seg.audio)} />}
   </AbsoluteFill>
 )
@@ -94,10 +109,26 @@ export const News: React.FC<{ spec: VideoSpec; vertical?: boolean }> = ({ spec, 
       })}
       {spec.music && <Audio src={media(spec.music)} volume={0.08} loop />}
       <LogoBug vertical={vertical} />
-      <TopicStrap topic={spec.topic} vertical={vertical} />
+      <DateLine text={spec.dateLine} vertical={vertical} />
       <Ticker items={spec.ticker} vertical={vertical} label={spec.lang === 'hi' ? 'ताज़ा' : 'LATEST'} />
+      {/* A wipe over every cut between two parts, centred on the cut. */}
+      {cuts(spec).map((at) => (
+        <Sequence key={`wipe-${at}`} from={Math.max(0, at - 8)} durationInFrames={16}>
+          <Wipe />
+        </Sequence>
+      ))}
     </AbsoluteFill>
   )
+}
+
+const cuts = (spec: VideoSpec) => {
+  const out: number[] = []
+  let at = 0
+  spec.segments.forEach((s, i) => {
+    if (i > 0) out.push(at)
+    at += framesOf(s)
+  })
+  return out
 }
 
 export const totalFrames = (spec: VideoSpec) => spec.segments.reduce((a, s) => a + framesOf(s), 0)

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  brollTerms,
   SHORT_MAX_S, planShorts, shortSeconds, shortSpec, NEWSROOM_REUSE_MS, addNewsroomEntry, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript, pickNewsroomRows,
   speechSeconds, storyText, uploadWords, usedRecently, type NewsroomLogEntry, type NewsroomRow,
 } from './script'
@@ -209,4 +210,10 @@ test('shortSpec: a silent hook card, then only the chosen segments', () => {
   const clip = shortSpec(s.spec, { title: 'Hook', segments: ['proscons', 'close'] })
   assert.deepEqual(clip.segments.map((x) => x.id), ['hook', 'proscons', 'close'])
   assert.equal(clip.segments[0].text, '')
+})
+
+test('brollTerms keeps plain English stock-footage terms and drops the rest', () => {
+  assert.deepEqual(brollTerms(['Hacker typing keyboard', 'सरकारी दफ्तर', 'server room, data centre!', 'x', 'city traffic night']), ['hacker typing keyboard', 'server room data centre', 'city traffic night'])
+  assert.equal(brollTerms('not a list'), undefined)
+  assert.equal(brollTerms([]), undefined)
 })

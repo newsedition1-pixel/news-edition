@@ -168,6 +168,10 @@ export async function produce(spec, { outDir = 'out', tag = 'news', formats = ['
     execFileSync('npx', ['remotion', 'render', 'src/Root.tsx', comp, out, `--props=${props}`, '--concurrency=2', '--log=info'], { stdio: 'inherit' })
   }
   writeFileSync(join(outDir, `${tag}.spec.json`), JSON.stringify(spec, null, 2))
+  if (process.env.NEWSROOM_STILLS === '1') {
+    if (formats.includes('NewsLong')) printStills('NewsLong', props, reviewFrames(spec), `${tag}-long`)
+    if (formats.includes('NewsShort')) printStills('NewsShort', props, reviewFrames(spec).slice(0, 4), `${tag}-short`)
+  }
   log(`rendered ${formats.join(', ')}`)
   return { long: join(outDir, `${tag}-long.mp4`), short: join(outDir, `${tag}-short.mp4`), spec }
 }
@@ -177,5 +181,39 @@ export function renderClip(spec, outFile) {
   const props = join(PUB, `clip-${basename(outFile, '.mp4')}.json`)
   writeFileSync(props, JSON.stringify({ spec }))
   execFileSync('npx', ['remotion', 'render', 'src/Root.tsx', 'NewsShort', outFile, `--props=${props}`, '--concurrency=2', '--log=error'], { stdio: 'inherit' })
+  if (process.env.NEWSROOM_STILLS === '1' && /-short-1$/.test(basename(outFile, '.mp4'))) printStills('NewsShort', props, reviewFrames(spec).slice(0, 4), basename(outFile, '.mp4'))
   return outFile
+}
+
+/**
+ * Review pictures for a test run: renders single frames and prints each as a small JPEG in base64 to the run log
+ * (lines "[still name i/n] ..."), so a reviewer who can only read the log can still see the layout.
+ */
+export function printStills(comp, propsFile, frames, name, { half = true } = {}) {
+  mkdirSync('out/stills', { recursive: true })
+  for (const f of frames) {
+    const png = `out/stills/${name}-${f}.png`
+    const jpg = `out/stills/${name}-${f}.jpg`
+    try {
+      execFileSync('npx', ['remotion', 'still', 'src/Root.tsx', comp, png, `--frame=${f}`, `--props=${propsFile}`, '--log=error'], { stdio: 'inherit' })
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', png, '-vf', half ? 'scale=iw/2:-2' : 'scale=iw:-2', '-q:v', '6', jpg])
+      const b64 = readFileSync(jpg).toString('base64')
+      const parts = b64.match(/.{1,6000}/g) ?? []
+      parts.forEach((p, i) => console.log(`[still ${name}-${f} ${i + 1}/${parts.length}] ${p}`))
+    } catch (e) {
+      log(`still ${name} ${f} failed: ${e.message}`)
+    }
+  }
+}
+
+/** Frames worth reviewing: about two seconds into every part, when its graphics have come in. */
+export function reviewFrames(spec, fps = 30) {
+  const out = []
+  let at = 0
+  for (const s of spec.segments) {
+    const len = Math.max(1, Math.round(s.duration * fps))
+    out.push(at + Math.min(len - 1, 60))
+    at += len
+  }
+  return [...new Set(out)]
 }
