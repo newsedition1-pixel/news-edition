@@ -110,7 +110,7 @@ export function buildLlmsTxt(categories: LlmsCategory[], recent: LlmsArticle[]):
     '',
     '- [Telegram channel](https://t.me/newsedition)',
     '- [YouTube](https://www.youtube.com/@newsedition1)',
-    '- [Instagram](https://www.instagram.com/news_edition1)',
+    '- [Instagram](https://www.instagram.com/newseditionofficial)',
     '',
   ].join('\n')
 }
