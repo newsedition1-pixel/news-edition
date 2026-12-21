@@ -28,8 +28,10 @@ test('pictures replace the stock clips and carry the AI label', async () => {
 
 test('no pictures for sensitive stories or with the switch off', async () => {
   assert.equal(sensitiveStory('सूरत में हादसा, 5 की मौत'), true)
+  process.env.NEWSROOM_AI_PICTURES = '1'
   const spec = { segments: segs() }
   assert.equal(await addAiPictures(spec, { illustrate: async () => { throw new Error('should not draw') }, context: 'Man killed in accident' }), '')
+  assert.deepEqual(spec.segments[0].clips, [])
   delete process.env.NEWSROOM_AI_PICTURES
   assert.equal(await addAiPictures(spec, { illustrate: async () => { throw new Error('should not draw') } }), '')
 })
