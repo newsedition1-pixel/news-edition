@@ -52,6 +52,10 @@ on:
         description: 'With list_avatars: comma-separated look ids for the picture sheets (empty: the news shortlist)'
         type: string
         default: ''
+      ai_pictures:
+        description: 'Draw AI illustrations for the news parts in this run (else the repository variable NEWSROOM_AI_PICTURES)'
+        type: boolean
+        default: false
       sample:
         description: 'Review run: render the sample story (specs/) with print-outs of frames in the log; posts nothing, works on any branch'
         type: boolean
@@ -116,6 +120,9 @@ jobs:
           NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          # AI illustrations (Amit chose them on 21 Dec 2026; about $0.40 a video on the site's OpenAI account).
+          # Off until the private test is approved: a run's ai_pictures input, or the variable NEWSROOM_AI_PICTURES=1.
+          NEWSROOM_AI_PICTURES: ${{ (inputs.ai_pictures || vars.NEWSROOM_AI_PICTURES == '1') && '1' || '' }}
           # A run started by hand can upload at most as private; public uploads only come from a slot run and the variable.
           NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}

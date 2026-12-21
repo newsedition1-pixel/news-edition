@@ -9,9 +9,10 @@ const log = (...a) => console.log('[newsroom]', ...a)
 
 /** The background: the first licensed photo, else a frame of the first licensed clip, else the story picture. */
 function background(spec, photos = []) {
-  const clips = spec.segments.flatMap((s) => s.clips ?? []).filter((c) => c.label !== 'AI illustration')
+  const clips = spec.segments.flatMap((s) => s.clips ?? [])
   const photo = clips.find((c) => c.image)
-  if (photo) return { bg: photo.src }
+  // An AI picture says so on the thumbnail too.
+  if (photo) return { bg: photo.src, bgAi: photo.label === 'AI illustration' }
   const clip = clips.find((c) => !c.image)
   if (clip) {
     try {

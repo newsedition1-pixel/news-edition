@@ -23,6 +23,7 @@ import { produce, renderClip } from './produce.mjs'
 import { accessToken, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { toVoiceBulletin, voiceDisclosure } from './bulletin.mjs'
 import { makeThumbnail, setYouTubeThumbnail } from './thumbnail.mjs'
+import { addAiPictures } from './aipictures.mjs'
 import { addClips, slugQuery } from './pexels.mjs'
 
 const SITE = (process.env.SITE_URL || 'https://newsedition.in').replace(/\/$/, '')
@@ -116,6 +117,16 @@ if (!ANCHOR_ON) {
   log('no presenter: voice-over bulletin')
 }
 const clipCredits = NEW_LOOK ? await addClips(story.script.spec, slugQuery(story.slug)) : new Set()
+// AI illustrations drawn for this story replace the stock clips of each part (NEWSROOM_AI_PICTURES=1).
+const aiPicLine = NEW_LOOK
+  ? await addAiPictures(story.script.spec, {
+    illustrate: async (scene, context) => (await site('/api/newsroom/illustrate', { method: 'POST', body: JSON.stringify({ scene, context }) })).image,
+    context: story.script.title,
+    sensitiveText: [story.slug],
+  })
+  : ''
+// Stock clips that an AI picture replaced are no longer in the video, so they are not credited.
+const usedClips = new Set(story.script.spec.segments.flatMap((s) => s.clips ?? []).map((c) => c.src))
 
 // Pictures are on only when NEWSROOM_PHOTOS is 1 (a run input or the repository variable), so they can be previewed first.
 const PHOTOS_ON = NEW_LOOK || process.env.NEWSROOM_PHOTOS === '1'
@@ -144,8 +155,11 @@ if (photos.length) {
   log(`pictures: ${photos.map((p) => (p.ai ? 'AI cover' : 'Wikimedia')).join(', ')} on ${targets.map((s) => s.id).join(', ')}`)
 }
 
-if (clipCredits.size) {
-  const line = `Video clips: ${[...clipCredits].join(', ')}, used under the Pixabay Content License or the Pexels licence.`
+const lines = [
+  aiPicLine,
+  clipCredits.size && [...usedClips].some((s) => s.startsWith('broll/')) ? `Video clips: ${[...clipCredits].join(', ')}, used under the Pixabay Content License or the Pexels licence.` : '',
+].filter(Boolean)
+for (const line of lines) {
   story.words.youtube.description = `${story.words.youtube.description}\n\n${line}`.slice(0, 4900)
   story.words.caption = `${story.words.caption}\n\n${line}`.slice(0, 2000)
   for (const sh of story.words.shorts ?? []) {
