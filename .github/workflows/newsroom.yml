@@ -122,7 +122,9 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           # AI illustrations, about $0.40 a video on the site's OpenAI account. Amit saw the private test and said
           # "Haan" to turning them on for every daily video (21 Dec 2026). The variable NEWSROOM_AI_PICTURES=0 turns them off.
-          NEWSROOM_AI_PICTURES: ${{ (inputs.ai_pictures || vars.NEWSROOM_AI_PICTURES != '0') && '1' || '' }}
+          # format() turns an unset variable into '' first: GitHub compares an unset variable (null) with '0' as
+          # numbers, 0 == 0, so a bare `vars.X != '0'` is false when the variable does not exist.
+          NEWSROOM_AI_PICTURES: ${{ (inputs.ai_pictures || format('{0}', vars.NEWSROOM_AI_PICTURES) != '0') && '1' || '' }}
           # A run started by hand can upload at most as private; public uploads only come from a slot run and the variable.
           NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
