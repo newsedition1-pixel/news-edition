@@ -19,6 +19,7 @@ import { allowedSoFar, istDayStart, parseDailyCap } from './pace'
 import { xBreakingMinPublishers } from '@/lib/social/xplan'
 import { flashMaxAgeMin, isFlashStory } from '@/lib/social/xflash'
 import { orgOfPublisher } from '@/lib/social/xposts'
+import { freshStories, parseMaxAgeMin, stillFresh } from './maxAge'
 import { BREAKING_LANE_MAX_ATTEMPTS, BREAKING_LANE_MAX_TRIES, BREAKING_MIN_GAP_MS, breakingCandidates, parseBreakingExtra } from './breaking'
 
 /** Two runs closer together than this are treated as one (GitHub can fire a late run right behind the next). */
@@ -196,8 +197,13 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
 
   const stories = opts.stories ?? (await discoverStories('')).stories
   if (stories.length === 0) return { ...out, message: 'No stories could be loaded from the trusted publishers right now.' }
-  const fresh = await dropCoveredStories(stories)
-  if (fresh.length === 0) return { ...out, message: 'Every current story has already been covered.' }
+  const notCovered = await dropCoveredStories(stories)
+  if (notCovered.length === 0) return { ...out, message: 'Every current story has already been covered.' }
+  // Only the latest news (owner 21 Dec 2026, lib/news/maxAge.ts): every report used must be at most NEWS_MAX_AGE_MIN (90) minutes old
+  // by the publisher's own time. Covered stories are dropped first, on all their reports, so an old report we used still counts.
+  const maxAgeMin = parseMaxAgeMin(process.env.NEWS_MAX_AGE_MIN)
+  const fresh = freshStories(notCovered, Date.now(), maxAgeMin)
+  if (fresh.length === 0) return { ...out, message: `No new story from the last ${maxAgeMin} minutes, so this run did nothing.` }
 
   const byCategory = new Map<string, Story[]>()
   const alternatives = new Map<Story, string[]>()
@@ -267,6 +273,9 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         built.categoryId = target.id
         console.log(`Category check: "${built.title.slice(0, 80)}" moved from ${planned.slug} to ${target.slug}`)
       }
+      // Writing takes minutes: the reports must still be inside the age limit when the article goes out (lib/news/maxAge.ts).
+      const age = stillFresh(story, Date.now(), maxAgeMin)
+      if (!age.ok) throw new SkipStory(`news older than ${maxAgeMin} minutes by the time the article was ready (oldest report ${age.oldestMin ?? '?'} min)`)
       // Only a story that just broke goes to X as breaking news (owner 18 Dec 2026, "naa ki koi purani news breaking krk post"); the
       // site's own publishing, ticker and placement do not change.
       const flash = isFlashStory(
@@ -282,7 +291,7 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         ...(breaking ? { breaking: true } : {}),
         flash,
       })
-      attempt.result = (saved.published ? 'published' : `draft (${saved.holdReason ?? 'auto-publish is off'})`) + (target !== planned ? ` (moved from ${planned.slug} to ${target.slug})` : '')
+      attempt.result = (saved.published ? 'published' : `draft (${saved.holdReason ?? 'auto-publish is off'})`) + (target !== planned ? ` (moved from ${planned.slug} to ${target.slug})` : '') + ` (news ${age.oldestMin} min old)`
       const lane = breaking ? ' through the breaking lane' : ''
       return {
         outcome: {
