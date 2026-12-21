@@ -13,9 +13,11 @@ export function illustrationPrompt(scene: string, context = ''): string {
   return [
     `Editorial photograph for a professional TV news bulletin, photorealistic, cinematic natural light, 35mm lens, shallow depth of field, calm documentary colour grade, wide 16:9 composition: ${what}.`,
     about ? `The report is about: ${about} (do not write this headline in the picture).` : '',
-    'If the story is about a country or its national team, show that country\'s correct national flag and team colours accurately (for India: the tricolour of saffron, white and green with a navy blue Ashoka Chakra, and India\'s blue team kit), and team jerseys may show the country name in plain letters, for example "INDIA".',
-    'Never draw the crest, emblem or logo of a cricket board, sports body, league, club, sponsor, company or brand, and never a wrong or invented flag.',
+    'If the story concerns a country, show that country\'s correct national flag where one naturally belongs (a government building, an official event, a national team), at most once (India: the saffron, white and green tricolour with a navy blue Ashoka Chakra), and never a wrong or invented flag.',
+    'Only when the story is about a national sports team: its players wear the team\'s correct colours (India: blue kit) and a jersey may show the country name in plain letters, for example "INDIA". In any other story, show no sports kits, players or sports grounds.',
+    'Never draw the crest, emblem or logo of a cricket board, sports body, league, club, sponsor, company or brand.',
     'Show a generic scene: no real, named or recognisable people, no politicians, athletes or celebrities, people only from behind, at a distance or out of focus.',
+    'Screens, boards, banknotes and papers show only blurred, abstract shapes and charts, never readable numbers or words.',
     'Apart from a country name on a jersey: no text, letters, numbers, captions, signs or watermarks. No violence, injuries, blood or weapons.',
   ].filter(Boolean).join(' ')
 }
