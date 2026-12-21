@@ -20,7 +20,9 @@
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { produce, renderClip } from './produce.mjs'
-import { uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { accessToken, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { toVoiceBulletin, voiceDisclosure } from './bulletin.mjs'
+import { makeThumbnail, setYouTubeThumbnail } from './thumbnail.mjs'
 import { addClips, slugQuery } from './pexels.mjs'
 
 const SITE = (process.env.SITE_URL || 'https://newsedition.in').replace(/\/$/, '')
@@ -105,6 +107,14 @@ async function commonsPhoto(query) {
 // or the repository variable once the owner approves it. Until then live videos keep the first layout.
 const NEW_LOOK = process.env.NEWSROOM_NEW_LOOK === '1'
 if (NEW_LOOK) story.script.spec.look = 'bulletin'
+// No presenter unless NEWSROOM_ANCHOR is "on": Amit asked on 21 Dec 2026 to remove the AI anchor ("professional
+// look nahi aa raha"). Every part is then voice over full-screen pictures, and the words say the voice is AI.
+const ANCHOR_ON = process.env.NEWSROOM_ANCHOR === 'on'
+if (!ANCHOR_ON) {
+  toVoiceBulletin(story.script.spec, { title: story.script.title, lang: LANG })
+  voiceDisclosure(story.words, LANG)
+  log('no presenter: voice-over bulletin')
+}
 const clipCredits = NEW_LOOK ? await addClips(story.script.spec, slugQuery(story.slug)) : new Set()
 
 // Pictures are on only when NEWSROOM_PHOTOS is 1 (a run input or the repository variable), so they can be previewed first.
@@ -152,11 +162,15 @@ if ((process.env.NEWSROOM_AVATAR_ID || '').trim()) spec0.anchorFocusX = Number(p
 
 const tag = 'news'
 const made = await produce(story.script.spec, { outDir: 'out', tag, formats: ['NewsLong'] })
+// The YouTube thumbnail: the first Short's hook (short and punchy), else the video title, over a story picture.
+const thumb = makeThumbnail(made.spec, { title: story.words.shorts?.[0]?.hook || story.script.title, label: made.spec.topic, photos: story.photos })
 
 // The vertical Shorts/Reels: a hook card, then 1 to 3 segments of the same video (voice and anchor reused).
 const clips = []
 for (const [i, sh] of (story.words.shorts ?? []).entries()) {
-  const hook = { id: 'hook', role: 'vo', text: '', duration: 2.2, visual: { kind: 'headline', kicker: 'NewsEdition', title: sh.hook } }
+  // The hook card plays over the first picture of the Short, so it does not open on an empty screen.
+  const first = made.spec.segments.find((x) => sh.segments.includes(x.id))
+  const hook = { id: 'hook', role: 'vo', text: '', duration: 2.2, visual: { kind: 'headline', kicker: 'NewsEdition', title: sh.hook }, ...(first?.clips?.length ? { clips: first.clips } : {}) }
   const spec = { ...made.spec, segments: [hook, ...made.spec.segments.filter((x) => sh.segments.includes(x.id))] }
   const file = renderClip(spec, `out/${tag}-short-${i + 1}.mp4`)
   clips.push({ file, words: sh, n: i + 1 })
@@ -186,6 +200,15 @@ if (youtubeConfigured() || ytToken) {
     const long = await uploadToYouTube(made.long, { ...story.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined })
     youtube.youtube = long
     log(`YouTube video: https://youtu.be/${long.id} (${long.privacy})`)
+    if (thumb) {
+      try {
+        await setYouTubeThumbnail(long.id, thumb, ytToken ?? (await accessToken()))
+        log('YouTube thumbnail set')
+      } catch (e) {
+        // Custom thumbnails need a verified YouTube channel (phone verification in YouTube Studio).
+        log(`YouTube thumbnail not set: ${e.message}`)
+      }
+    }
     for (const c of clips.slice(0, YT_SHORTS)) {
       const r = await uploadToYouTube(c.file, { ...c.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined })
       youtube[`youtube-short-${c.n}`] = r

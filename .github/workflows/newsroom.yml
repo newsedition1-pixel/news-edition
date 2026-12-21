@@ -41,7 +41,7 @@ on:
         type: string
         default: ''
       new_look:
-        description: 'Preview the bulletin look in this run: TV layout, licensed Pexels clips and story pictures (else the repository variable NEWSROOM_NEW_LOOK)'
+        description: 'Use the bulletin look in this run even if the repository variable NEWSROOM_LOOK is classic'
         type: boolean
         default: false
       list_avatars:
@@ -93,6 +93,7 @@ jobs:
         if: ${{ !inputs.list_avatars && inputs.sample }}
         env:
           NEWSROOM_AVATAR_ID: ${{ inputs.avatar || vars.NEWSROOM_AVATAR_ID }}
+          NEWSROOM_ANCHOR: ${{ inputs.avatar && 'on' || 'off' }}
           NEWSROOM_STILLS: '1'
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
@@ -102,11 +103,13 @@ jobs:
       - name: Make and upload the video
         if: ${{ !inputs.list_avatars && !inputs.sample }}
         env:
-          # Amit chose the bulletin look and presenter 10 (Freja, grey blazer) for the daily videos on 20 Dec 2026
-          # ("Haan, live karo"). The repository variables can still change them: NEWSROOM_NEW_LOOK=0 brings back
-          # the first layout, NEWSROOM_AVATAR_ID names another studio look, or "photo" for the talking-photo anchor.
+          # The bulletin look is the only look in use; the repository variable NEWSROOM_LOOK=classic brings back the
+          # first layout. (The older variable NEWSROOM_NEW_LOOK is no longer read.)
+          NEWSROOM_NEW_LOOK: ${{ (inputs.new_look || vars.NEWSROOM_LOOK != 'classic') && '1' || '' }}
+          # No presenter: Amit asked on 21 Dec 2026 to remove the AI anchor. NEWSROOM_ANCHOR=on (or a run's avatar
+          # input) brings back the studio presenter named by NEWSROOM_AVATAR_ID.
+          NEWSROOM_ANCHOR: ${{ (inputs.avatar || vars.NEWSROOM_ANCHOR == 'on') && 'on' || 'off' }}
           NEWSROOM_AVATAR_ID: ${{ inputs.avatar || (vars.NEWSROOM_AVATAR_ID != 'photo' && (vars.NEWSROOM_AVATAR_ID || 'Freja_public_6@avatar_iii')) || '' }}
-          NEWSROOM_NEW_LOOK: ${{ (inputs.new_look || vars.NEWSROOM_NEW_LOOK != '0') && '1' || '' }}
           NEWSROOM_PHOTOS: ${{ vars.NEWSROOM_PHOTOS == '1' && '1' || '' }}
           NEWSROOM_LANG: ${{ inputs.lang }}
           NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
