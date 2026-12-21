@@ -14,7 +14,9 @@ test('an illustration prompt describes a generic scene and keeps people, text an
 
 test('national teams keep their real flag and colours, and the country name may be on a jersey', () => {
   const p = illustrationPrompt('team lined up on the field', 'India U-19 women refuse Asia Cup trophy')
-  assert.match(p, /correct national flag and team colours/)
-  assert.match(p, /Ashoka Chakra/)
+  assert.match(p, /correct national flag where one naturally belongs/)
+  assert.match(p, /Only when the story is about a national sports team/)
   assert.match(p, /"INDIA"/)
+  assert.match(p, /In any other story, show no sports kits/)
+  assert.match(p, /never readable numbers or words/)
 })
