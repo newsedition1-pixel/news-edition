@@ -18,7 +18,10 @@ const src = (p: string) => (/^https?:/.test(p) ? p : staticFile(p))
 export const ClipReel: React.FC<{ clips: { src: string; duration: number; image?: boolean; label?: string }[]; dim: number; labels?: boolean }> = ({ clips, dim, labels = true }) => {
   const { durationInFrames } = useVideoConfig()
   const shots: { src: string; from: number; len: number; image?: boolean; label?: string }[] = []
-  const per = Math.max(4, Math.min(9, durationInFrames / FPS / Math.max(1, clips.length)))
+  // Pictures share the part evenly (one slow move each); video clips change every 4 to 9 seconds.
+  const stills = clips.every((c) => c.image)
+  const share = durationInFrames / FPS / Math.max(1, clips.length)
+  const per = stills ? share + 0.3 : Math.max(4, Math.min(9, share))
   let at = 0
   for (let i = 0; at < durationInFrames && i < 60; i++) {
     const c = clips[i % clips.length]
@@ -42,9 +45,11 @@ const Shot: React.FC<{ src: string; len: number; image?: boolean; label?: string
   const frame = useCurrentFrame()
   const { width, height } = useVideoConfig()
   const vertical = height > width
-  const z = interpolate(frame, [0, len], [1.0, 1.08])
+  // A picture moves a little more (slow zoom and drift) so it does not read as a still slide.
+  const z = interpolate(frame, [0, len], [1.0, image ? 1.14 : 1.08])
+  const drift = image ? interpolate(frame, [0, len], [-1.5, 1.5]) : 0
   const o = interpolate(frame, [0, 6], [0, 1], { extrapolateRight: 'clamp' })
-  const style: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${z})`, opacity: o }
+  const style: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${z}) translateX(${drift}%)`, opacity: o }
   return (
     <>
       {image ? <Img src={src(file)} style={style} /> : <OffthreadVideo src={src(file)} muted style={style} />}

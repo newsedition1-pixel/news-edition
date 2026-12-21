@@ -136,7 +136,7 @@ let workingImageModel: string | null = null
  * Generate a cover image, returned as a PNG data URI ready for Cloudinary. Tries OPENAI_IMAGE_MODEL and then
  * the models in imageModels.ts; only an "unavailable model" answer moves on to the next one.
  */
-export async function generateCoverImage(prompt: string): Promise<string> {
+export async function generateCoverImage(prompt: string, opts: { quality?: 'low' | 'medium' | 'high'; jpeg?: boolean } = {}): Promise<string> {
   const chain = imageModelChain(process.env.OPENAI_IMAGE_MODEL)
   const order = workingImageModel && chain.includes(workingImageModel) ? [workingImageModel, ...chain.filter((m) => m !== workingImageModel)] : chain
   const problems: string[] = []
@@ -150,8 +150,10 @@ export async function generateCoverImage(prompt: string): Promise<string> {
         model,
         prompt: prompt.slice(0, 900),
         size: '1536x1024',
-        quality: 'medium',
+        quality: opts.quality ?? 'medium',
         n: 1,
+        // A JPEG keeps a newsroom picture well under the size a function may answer with.
+        ...(opts.jpeg ? { output_format: 'jpeg', output_compression: 85 } : {}),
       }),
     })
 
@@ -170,7 +172,7 @@ export async function generateCoverImage(prompt: string): Promise<string> {
     const b64 = data.data?.[0]?.b64_json
     if (!b64) throw new Error(`OpenAI image returned no data (${model})`)
     workingImageModel = model
-    return `data:image/png;base64,${b64}`
+    return `data:image/${opts.jpeg ? 'jpeg' : 'png'};base64,${b64}`
   }
 
   throw new Error(`OpenAI image: no image model is available (${problems.join(', ') || 'all skipped'}). Set OPENAI_IMAGE_MODEL to one the account can use.`)
