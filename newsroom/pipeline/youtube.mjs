@@ -12,7 +12,7 @@ export function youtubeConfigured(env = process.env) {
   return !!(env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN)
 }
 
-async function accessToken(env) {
+export async function accessToken(env = process.env) {
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

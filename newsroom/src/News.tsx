@@ -33,7 +33,8 @@ const Studio: React.FC = () => {
  */
 const StudioSet: React.FC<{ spec: VideoSpec; vertical: boolean }> = ({ spec, vertical }) => {
   const frame = useCurrentFrame()
-  const firstClips = spec.segments.find((s) => s.clips?.length)?.clips
+  // The screen shows no AI scene (it would carry no label there).
+  const firstClips = spec.segments.map((s) => s.clips?.filter((c) => c.label !== 'AI illustration')).find((c) => c?.length)
   const headline = spec.segments.map((s) => s.visual).find((v) => v && v.kind === 'headline')
   const screen: React.CSSProperties = vertical
     ? { left: 60, right: 60, top: 250, height: 330 }
@@ -48,7 +49,7 @@ const StudioSet: React.FC<{ spec: VideoSpec; vertical: boolean }> = ({ spec, ver
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: bandTop(vertical), height: vertical ? 340 : 260, background: 'linear-gradient(0deg, rgba(0,0,0,.55), transparent)' }} />
       <div style={{ position: 'absolute', ...screen, borderRadius: 10, overflow: 'hidden', border: '3px solid rgba(255,255,255,.18)', boxShadow: `0 0 60px rgba(204,0,1,.35), 0 20px 60px rgba(0,0,0,.6)`, background: '#000' }}>
         {firstClips ? (
-          <ClipReel clips={firstClips} dim={0.1} />
+          <ClipReel clips={firstClips} dim={0.1} labels={false} />
         ) : (
           <AbsoluteFill style={{ background: `linear-gradient(135deg, ${C.red}, ${C.redDark} 45%, ${C.navy})`, padding: vertical ? 34 : 46, justifyContent: vertical ? 'flex-start' : 'flex-end' }}>
             <div style={{ color: C.white, fontWeight: 800, fontSize: vertical ? 30 : 30, letterSpacing: 2, opacity: 0.85 }}>NEWS EDITION</div>
@@ -148,7 +149,7 @@ const headlineOf = (seg: Segment) => seg.strap ?? (seg.visual && 'title' in seg.
 const SegmentView: React.FC<{ seg: Segment; spec: VideoSpec; vertical: boolean }> = ({ seg, spec, vertical }) => (
   <AbsoluteFill>
     <SegmentPicture seg={seg} spec={spec} vertical={vertical} />
-    {seg.role === 'anchor' && <AiBadge text={spec.aiBadge} vertical={vertical} />}
+    {(seg.role === 'anchor' || spec.voiceOnly) && <AiBadge text={spec.aiBadge} vertical={vertical} />}
     {/* Sound-off viewers of Shorts and Reels read the voice-over; the wide video shows the headline band only. */}
     {vertical && seg.role === 'vo' && seg.text && <Captions seg={seg} vertical={vertical} />}
     <HeadlineBand label={spec.topic} text={headlineOf(seg)} vertical={vertical} />

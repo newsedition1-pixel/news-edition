@@ -31,7 +31,7 @@ export interface Segment {
   /** Lower-third line shown during the segment. */
   strap?: string
   /** Licensed stock video clips (paths in public/) played under the segment, in order, muted. */
-  clips?: { src: string; duration: number }[]
+  clips?: { src: string; duration: number; image?: boolean; label?: string }[]
   /** The writer's stock-footage search terms (used by the pipeline, not drawn). */
   broll?: string[]
 }
@@ -52,4 +52,6 @@ export interface VideoSpec {
   dateLine?: string
   /** "bulletin": the TV bulletin layout with licensed clips; absent: the first layout (still used live until approved). */
   look?: 'bulletin'
+  /** No presenter: every part is voice over pictures, and the AI badge (now "AI voice") stays on screen. */
+  voiceOnly?: boolean
 }

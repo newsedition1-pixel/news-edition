@@ -15,22 +15,22 @@ const src = (p: string) => (/^https?:/.test(p) ? p : staticFile(p))
  * Licensed stock clips played one after another under a part (muted), each with a slow push-in, repeating the list
  * when the part is longer than the clips. Each clip shows for at most `per` seconds so long parts change shot.
  */
-export const ClipReel: React.FC<{ clips: { src: string; duration: number }[]; dim: number }> = ({ clips, dim }) => {
+export const ClipReel: React.FC<{ clips: { src: string; duration: number; image?: boolean; label?: string }[]; dim: number; labels?: boolean }> = ({ clips, dim, labels = true }) => {
   const { durationInFrames } = useVideoConfig()
-  const shots: { src: string; from: number; len: number }[] = []
+  const shots: { src: string; from: number; len: number; image?: boolean; label?: string }[] = []
   const per = Math.max(4, Math.min(9, durationInFrames / FPS / Math.max(1, clips.length)))
   let at = 0
   for (let i = 0; at < durationInFrames && i < 60; i++) {
     const c = clips[i % clips.length]
     const len = Math.max(1, Math.min(Math.round(Math.min(c.duration - 0.2, per) * FPS), durationInFrames - at))
-    shots.push({ src: c.src, from: at, len })
+    shots.push({ src: c.src, from: at, len, image: c.image, label: c.label })
     at += len
   }
   return (
     <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: '#000' }}>
       {shots.map((s, i) => (
         <Sequence key={i} from={s.from} durationInFrames={s.len}>
-          <Shot src={s.src} len={s.len} />
+          <Shot src={s.src} len={s.len} image={s.image} label={labels ? s.label : undefined} />
         </Sequence>
       ))}
       <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, rgba(6,11,24,${dim * 0.6}) 0%, rgba(6,11,24,${dim * 0.35}) 45%, rgba(6,11,24,${Math.min(0.85, dim + 0.25)}) 100%)` }} />
@@ -38,11 +38,20 @@ export const ClipReel: React.FC<{ clips: { src: string; duration: number }[]; di
   )
 }
 
-const Shot: React.FC<{ src: string; len: number }> = ({ src: file, len }) => {
+const Shot: React.FC<{ src: string; len: number; image?: boolean; label?: string }> = ({ src: file, len, image, label }) => {
   const frame = useCurrentFrame()
+  const { width, height } = useVideoConfig()
+  const vertical = height > width
   const z = interpolate(frame, [0, len], [1.0, 1.08])
   const o = interpolate(frame, [0, 6], [0, 1], { extrapolateRight: 'clamp' })
-  return <OffthreadVideo src={src(file)} muted style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${z})`, opacity: o }} />
+  const style: React.CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${z})`, opacity: o }
+  return (
+    <>
+      {image ? <Img src={src(file)} style={style} /> : <OffthreadVideo src={src(file)} muted style={style} />}
+      {/* Where the picture comes from: "Photo: PIB", or "AI illustration" for a made-up scene (never shown as real). */}
+      {label && <div style={{ position: 'absolute', right: vertical ? 40 : 56, top: vertical ? 230 : 110, zIndex: 5, background: 'rgba(0,0,0,.55)', color: '#fff', fontFamily: 'sans-serif', fontSize: vertical ? 26 : 20, fontWeight: 600, padding: '5px 12px', borderRadius: 6, opacity: o }}>{label}</div>}
+    </>
+  )
 }
 
 const useIn = (delay = 0) => {

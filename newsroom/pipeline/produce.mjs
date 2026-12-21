@@ -159,7 +159,9 @@ export async function produce(spec, { outDir = 'out', tag = 'news', formats = ['
 
   // 2. Anchor clips
   const AVATAR = (process.env.NEWSROOM_AVATAR_ID || '').trim()
-  if (HG && EL && (AVATAR || existsSync(ANCHOR_IMG))) {
+  if (!spec.segments.some((s) => s.role === 'anchor')) {
+    log('no anchor parts: voice-over bulletin, no HeyGen video')
+  } else if (HG && EL && (AVATAR || existsSync(ANCHOR_IMG))) {
     try {
       const imageAsset = AVATAR ? null : await upload(ANCHOR_IMG)
       if (AVATAR) log(`studio avatar: ${AVATAR}`)
