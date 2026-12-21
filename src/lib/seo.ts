@@ -32,7 +32,7 @@ export const SAME_AS = [
   'https://t.me/newsedition',
   'https://x.com/NewsEdition_1',
   'https://www.facebook.com/newsedition/',
-  'https://www.instagram.com/news_edition1',
+  'https://www.instagram.com/newseditionofficial',
   'https://www.youtube.com/@newsedition1',
 ]
 
