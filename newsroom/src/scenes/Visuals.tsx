@@ -68,7 +68,8 @@ const Panel: React.FC<{ children: React.ReactNode; vertical: boolean }> = ({ chi
   const overClip = React.useContext(PanelCtx)
   const bulletin = React.useContext(LookCtx)
   if (!bulletin) return <div style={{ position: 'absolute', inset: vertical ? '320px 50px 420px' : '170px 120px 170px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>{children}</div>
-  const bottom = bandTop(vertical) + (vertical ? 40 : 40)
+  // In Shorts the voice-over captions sit just above the band, so graphics stop well above them.
+  const bottom = bandTop(vertical) + (vertical ? 250 : 40)
   if (overClip) {
     const box: React.CSSProperties = vertical
       ? { left: 36, right: 36, top: 280, bottom }
@@ -88,7 +89,8 @@ export const VisualOverClip: React.FC<{ v: Visual; vertical: boolean }> = ({ v, 
   if (v.kind === 'image') return null
   if (v.kind === 'headline') {
     return (
-      <div style={{ position: 'absolute', left: vertical ? 36 : 56, right: vertical ? 36 : 700, bottom: bandTop(vertical) + 36, opacity: s, transform: `translateY(${(1 - s) * 24}px)` }}>
+      // In Shorts the headline sits under the logo, clear of the captions at the bottom.
+      <div style={{ position: 'absolute', left: vertical ? 36 : 56, right: vertical ? 36 : 700, ...(vertical ? { top: 250 } : { bottom: bandTop(vertical) + 36 }), opacity: s, transform: `translateY(${(1 - s) * 24}px)` }}>
         {v.kicker && <div style={{ display: 'inline-block', background: C.red, color: C.white, fontSize: vertical ? 32 : 28, fontWeight: 800, padding: '6px 16px', marginBottom: 14 }}>{v.kicker}</div>}
         <div style={{ color: C.white, fontSize: vertical ? 58 : 62, fontWeight: 800, lineHeight: 1.18, textShadow: '0 4px 18px rgba(0,0,0,.8)' }}>{v.title}</div>
       </div>
