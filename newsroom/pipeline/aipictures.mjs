@@ -64,7 +64,8 @@ export async function addAiPictures(spec, { illustrate, context = '', sensitiveT
     const pics = Array.from({ length: n }, (_, i) => made.get(`${seg.id}-${i}`)).filter(Boolean)
     if (!pics.length) continue
     // The pictures replace the stock clips of this part; each shows for half the part (or all of it).
-    seg.clips = pics.map((src) => ({ src, duration: Math.max(4, seg.duration / pics.length + 0.5), image: true, label: 'AI illustration' }))
+    // A picture has no length of its own: it shows for its whole share of the part, however long the voice runs.
+    seg.clips = pics.map((src) => ({ src, duration: 600, image: true, label: 'AI illustration' }))
     count += pics.length
     log(`AI pictures ${seg.id}: ${pics.length} ("${sceneOf(seg).slice(0, 80)}")`)
   }
