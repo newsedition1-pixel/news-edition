@@ -69,6 +69,7 @@ X_LINK_MODE=top             # always | top | never: a tweet with a link costs $0
 X_MODE=breaking             # breaking (default since 27 Nov 2026: only breaking news) | growth (20 curated posts a day, polls, photos, video) | legacy (every article, old behaviour)
 X_BREAKING_MIN_PUBLISHERS=  # breaking mode: trusted publishers a story with an urgent headline needs to be tweeted without the site's breaking flag (default 2, range 2-10; 3 or more = in practice only the site flag)
 NEWS_BREAKING_EXTRA=8        # articles a day the breaking fast lane may publish on top of NEWS_DAILY_CAP (default 8, 0-24)
+NEWS_MAX_AGE_MIN=90         # only the latest news becomes an article: every report used must be at most this many minutes old by the publisher's own time (default 90, range 30-360; reports with no time are left out; since 21 Dec 2026, lib/news/maxAge.ts)
 X_ALERTS=                   # set to off to stop the X breaking alerts (see "Breaking alert" below)
 X_ALERT_DAILY_CAP=10        # alerts a day (default 10, 0-30; 0 = none)
 X_ALERT_POSTS=              # set to off to stop reading official news accounts on X for alerts (see "Breaking alert")
