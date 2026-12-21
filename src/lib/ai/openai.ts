@@ -136,7 +136,7 @@ let workingImageModel: string | null = null
  * Generate a cover image, returned as a PNG data URI ready for Cloudinary. Tries OPENAI_IMAGE_MODEL and then
  * the models in imageModels.ts; only an "unavailable model" answer moves on to the next one.
  */
-export async function generateCoverImage(prompt: string, opts: { quality?: 'low' | 'medium' | 'high'; jpeg?: boolean } = {}): Promise<string> {
+export async function generateCoverImage(prompt: string, opts: { quality?: 'low' | 'medium' | 'high'; jpeg?: boolean; maxChars?: number } = {}): Promise<string> {
   const chain = imageModelChain(process.env.OPENAI_IMAGE_MODEL)
   const order = workingImageModel && chain.includes(workingImageModel) ? [workingImageModel, ...chain.filter((m) => m !== workingImageModel)] : chain
   const problems: string[] = []
@@ -148,7 +148,7 @@ export async function generateCoverImage(prompt: string, opts: { quality?: 'low'
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey()}` },
       body: JSON.stringify({
         model,
-        prompt: prompt.slice(0, 900),
+        prompt: prompt.slice(0, opts.maxChars ?? 900),
         size: '1536x1024',
         quality: opts.quality ?? 'medium',
         n: 1,

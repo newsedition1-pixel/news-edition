@@ -2,7 +2,7 @@
  * AI illustrations for the news parts (Amit chose "AI tasveerein" on 21 Dec 2026, about $0.40 a video on the
  * site's OpenAI account): one picture per part, two for a long part, at most 8 a video. Each picture slowly zooms
  * and pans, carries "AI illustration" on screen, and replaces the stock clips of its part. Stories about crime,
- * deaths, accidents or victims get no AI picture (they keep graphics and stock clips).
+ * deaths, accidents or victims get no AI picture and no stock clip (graphics and story photos only).
  * On only when NEWSROOM_AI_PICTURES is 1.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -37,7 +37,10 @@ export function plan(segments, max = MAX) {
 export async function addAiPictures(spec, { illustrate, context = '', sensitiveText = [] } = {}) {
   if (!aiPicturesOn()) return ''
   if (sensitiveStory(context, ...sensitiveText)) {
-    log('AI pictures: sensitive story (crime, death, accident or victims), so none')
+    // Stock clips only roughly match a story, which looks careless on a sad one: such stories show graphics
+    // and story photos only.
+    for (const s of spec.segments) if (s.clips) s.clips = s.clips.filter((c) => !c.src.startsWith('broll/'))
+    log('AI pictures: sensitive story (crime, death, accident or victims), so none, and no stock clips')
     return ''
   }
   mkdirSync('public/aipic', { recursive: true })

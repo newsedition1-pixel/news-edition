@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
   const prompt = illustrationPrompt(String(body.scene ?? ''), String(body.context ?? ''))
   if (!prompt) return NextResponse.json({ error: 'scene is required' }, { status: 400 })
   try {
-    return NextResponse.json({ image: await generateCoverImage(prompt, { quality: 'high', jpeg: true }) })
+    return NextResponse.json({ image: await generateCoverImage(prompt, { quality: 'high', jpeg: true, maxChars: 2500 }) })
   } catch (error) {
     console.error('Newsroom illustration error:', error)
     return NextResponse.json({ error: error instanceof Error ? error.message.slice(0, 300) : 'Server error' }, { status: 502 })
