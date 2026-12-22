@@ -6,7 +6,7 @@ import { askJson } from '@/lib/social/xwriter'
 import { fetchText } from '@/lib/news/feeds'
 import { parseFeed } from '@/lib/news/feedParse'
 import { extractArticle } from '@/lib/news/articleText'
-import { finishInstagramReel, instagramPublishingUsage, sendFacebookPhoto, sendFacebookVideo, sendInstagramImage, sendInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
+import { finishInstagramReel, instagramPublishingUsage, sendFacebookPhoto, sendFacebookReel, sendFacebookVideo, sendInstagramImage, sendInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
 import {
   QUOTE_FEEDS, addQuoteEntry, alreadyCarded, budgetReason, buildCaption, buildExtractPrompt, cardId, cardQuote, checkQuote, hindiDate,
   parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, roleIssue, type FeedEntry, type QuoteLogEntry,
@@ -205,7 +205,16 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
     else if (input.target === 'instagram-image') result = cfg.instagram ? toResult(await sendInstagramImage(cfg, { url: input.url, caption }, deps)) : { ok: false, skipped: 'Instagram is not set up' }
     else if (input.target === 'instagram-reel') result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
     else if (input.target === 'facebook-photo') result = cfg.facebook ? toResult(await sendFacebookPhoto(cfg, { url: input.url, message: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
-    else result = cfg.facebook ? toResult(await sendFacebookVideo(cfg, { url: input.url, title: caption.split('\n')[0].slice(0, 250), description: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
+    else if (!cfg.facebook) result = { ok: false, skipped: 'Facebook is not set up' }
+    else {
+      // A Page Reel first (the 6-second card was refused as an ordinary Page video on 22 Dec 2026), then a plain Page video.
+      const reel = await sendFacebookReel(cfg, { url: input.url, description: caption }, deps)
+      if (reel.ok) result = toResult(reel)
+      else {
+        const plain = await sendFacebookVideo(cfg, { url: input.url, title: 'NewsEdition', description: caption }, deps)
+        result = plain.ok ? toResult(plain) : { ok: false, error: `Reel: ${reel.error ?? '?'} | video: ${plain.error ?? '?'}`.slice(0, 400) }
+      }
+    }
     results[input.key] = result
   }
   if (entry) await saveEntry({ ...entry, results })

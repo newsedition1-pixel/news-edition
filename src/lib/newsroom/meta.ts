@@ -37,8 +37,9 @@ async function call(deps: Deps, url: string, init: RequestInit, timeoutMs = 30_0
 }
 
 function metaError(r: { status: number; body: Record<string, unknown>; text: string }): string {
-  const e = r.body.error as { message?: string; code?: number } | undefined
-  return short(`Meta ${r.status}: ${e?.message ?? r.text}${e?.code ? ` (code ${e.code})` : ''}`)
+  const e = r.body.error as { message?: string; code?: number; error_subcode?: number; error_user_msg?: string } | undefined
+  const detail = e?.error_user_msg ? ` ${e.error_user_msg}` : ''
+  return short(`Meta ${r.status}: ${e?.message ?? r.text}${detail}${e?.code ? ` (code ${e.code}${e.error_subcode ? `/${e.error_subcode}` : ''})` : ''}`)
 }
 
 const form = (params: Record<string, string>) => ({ body: new URLSearchParams(params).toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
@@ -161,5 +162,42 @@ export async function instagramPublishingUsage(cfg: ChannelConfig, deps: Deps): 
     return ok(r) && typeof data?.quota_usage === 'number' ? data.quota_usage : null
   } catch {
     return null
+  }
+}
+
+/**
+ * A vertical clip (a statement card's Reel) as a Facebook Page Reel, through the Reels publishing API: start an upload, let Facebook
+ * fetch the MP4 from its public address, then publish it with the caption.
+ */
+export async function sendFacebookReel(cfg: ChannelConfig, video: { url: string; description: string }, deps: Deps): Promise<VideoSendResult> {
+  const fb = cfg.facebook
+  if (!fb) return { ok: false, error: 'not configured' }
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((res) => setTimeout(res, ms)))
+  try {
+    const base = `https://graph.facebook.com/${cfg.graphVersion}/${fb.pageId}/video_reels`
+    const start = await call(deps, base, { method: 'POST', ...form({ upload_phase: 'start', access_token: fb.token }) })
+    const videoId = start.body.video_id
+    if (!ok(start) || typeof videoId !== 'string') return { ok: false, error: metaError(start) }
+    const up = await call(deps, `https://rupload.facebook.com/video-upload/${cfg.graphVersion}/${videoId}`, {
+      method: 'POST',
+      headers: { Authorization: `OAuth ${fb.token}`, file_url: video.url },
+    }, 120_000)
+    if (!ok(up)) return { ok: false, error: metaError(up) }
+    const finish = await call(deps, base, {
+      method: 'POST',
+      ...form({ upload_phase: 'finish', video_id: videoId, video_state: 'PUBLISHED', description: video.description, access_token: fb.token }),
+    }, 60_000)
+    if (!ok(finish)) return { ok: false, error: metaError(finish) }
+    // Facebook processes the Reel after the finish call; a short look says whether it was refused outright.
+    for (let i = 0; i < 6; i++) {
+      await sleep(5000)
+      const s = await call(deps, `https://graph.facebook.com/${cfg.graphVersion}/${videoId}?fields=status&access_token=${encodeURIComponent(fb.token)}`, { method: 'GET' })
+      const st = s.body.status as { video_status?: string; processing_phase?: { status?: string; error?: { message?: string } } } | undefined
+      if (st?.video_status === 'error' || st?.processing_phase?.status === 'error') return { ok: false, error: short(`Facebook could not process the Reel: ${st?.processing_phase?.error?.message ?? 'error'}`) }
+      if (st?.video_status === 'ready' || st?.video_status === 'published') break
+    }
+    return { ok: true, ref: videoId }
+  } catch (err) {
+    return { ok: false, error: short(err instanceof Error ? err.message : String(err)) }
   }
 }
