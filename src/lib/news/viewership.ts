@@ -135,9 +135,10 @@ export interface Candidate {
 }
 
 /**
- * Every (story, category) pair the run may write, highest expected readership first. A story is offered under its own category,
- * and also under an overdue category it fits second best (`alternatives`), as the old rotation did; each story appears once,
- * under whichever of those scores higher. Ties keep the discovery order.
+ * Every (story, category) pair the run may write, highest expected readership first. A story is offered under its own category.
+ * It is offered under a category it fits second best (`alternatives`) only when that category is overdue and has no fresh story
+ * of its own, as the old rotation did (first live run, 22 Dec 2026: with the overdue bonus a West Bank raid ranked under Business,
+ * ahead of its own World desk). Each story appears once, under whichever of those scores higher. Ties keep the discovery order.
  */
 export function rankCandidates(opts: {
   stories: Story[]
@@ -150,9 +151,10 @@ export function rankCandidates(opts: {
   now: number
 }): Candidate[] {
   const out: (Candidate & { index: number })[] = []
+  const withOwn = new Set(opts.stories.map((s) => opts.slugOf.get(s)).filter((s): s is string => !!s))
   opts.stories.forEach((story, index) => {
     const own = opts.slugOf.get(story)
-    const slugs = [own, ...(opts.alternatives.get(story) ?? []).filter((s) => opts.overdue.has(s))].filter(
+    const slugs = [own, ...(opts.alternatives.get(story) ?? []).filter((s) => opts.overdue.has(s) && !withOwn.has(s))].filter(
       (s, i, all): s is string => !!s && opts.usable.has(s) && all.indexOf(s) === i
     )
     let best: (Candidate & { index: number }) | null = null

@@ -91,3 +91,19 @@ test('rankCandidates orders by expected readers, offers an overdue category, and
   assert.equal(ranked[0].story, trending)
   assert.equal(ranked[1].slug, 'state') // the overdue category scores higher for the minor story than its own
 })
+
+test('rankCandidates does not borrow a story for an overdue category that has fresh stories of its own', () => {
+  const raid = story('Israel raids West Bank refugee camp, dismantles settler outpost', { publishers: 2 })
+  const markets = story('Sensex closes flat as investors await inflation data', { publishers: 1 })
+  const ranked = rankCandidates({
+    stories: [raid, markets],
+    slugOf: new Map<Story, string>([[raid, 'world'], [markets, 'business']]),
+    alternatives: new Map([[raid, ['business']]]),
+    usable: new Set(['world', 'business']),
+    overdue: new Set(['business']),
+    appetite: {},
+    lastSlug: null,
+    now: NOW,
+  })
+  assert.equal(ranked.find((c) => c.story === raid)?.slug, 'world')
+})

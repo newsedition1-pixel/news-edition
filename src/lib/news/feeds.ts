@@ -81,6 +81,7 @@ export async function discoverStories(hint = ''): Promise<DiscoverResult> {
   const failedPublishers = perPublisher.filter((x) => x.items.length === 0).map((x) => x.p.name)
   // The Trends feed also gives each term's search volume and the headlines under it (lib/news/viewership.ts, 22 Dec 2026).
   const trendEntries = mergeTrends(trends)
+  console.log(`Trends: ${trends.map((t) => `${t.geo} ${t.trends.length}`).join(', ')} terms (${trendEntries.length} after merging)`)
   let stories = buildStories(items, { trends: trendEntries })
   if (hint.trim()) stories = filterByHint(stories, hint)
   return { stories, failedPublishers, trendTerms: trendEntries.length }
