@@ -6,7 +6,7 @@ import type { Story } from './cluster'
 const NOW = Date.parse('2026-12-22T12:00:00Z')
 const minsAgo = (m: number) => new Date(NOW - m * 60_000).toISOString()
 
-function story(title: string, opts: { publishers?: number; trend?: string | null; traffic?: number; age?: number } = {}): Story {
+function story(title: string, opts: { publishers?: number; trend?: string | null; traffic?: number; geos?: string[]; age?: number } = {}): Story {
   const n = opts.publishers ?? 1
   const items = Array.from({ length: n }, (_, i) => ({
     title,
@@ -25,6 +25,7 @@ function story(title: string, opts: { publishers?: number; trend?: string | null
     score: 0,
     trendMatch: opts.trend ?? null,
     trendTraffic: opts.traffic ?? 0,
+    trendGeos: opts.geos ?? [],
     isExplainer: false,
     newestAt: items[0].publishedAt,
   }
@@ -36,6 +37,14 @@ test('trendPoints grows with search volume and is capped', () => {
   assert.equal(trendPoints('ind vs aus', 1000), 10)
   assert.equal(trendPoints('ind vs aus', 100000), 20)
   assert.equal(trendPoints('ind vs aus', 50_000_000), 25)
+  assert.equal(trendPoints('ind vs aus', 1000, ['IN', 'GB']), 15)
+  assert.equal(trendPoints('ind vs aus', 1000, ['IN', 'GB', 'AU', 'US']), 20) // extra countries capped at +10
+})
+
+test('a world story with no India angle is not marked down for the global site', () => {
+  const foreign = story('Small town mayor in Ohio resigns after council vote', { publishers: 1 })
+  const v = viewershipScore({ story: foreign, slug: 'world', now: NOW })
+  assert.ok(v.reasons.some((r) => r.startsWith('global readers')))
 })
 
 test('appetiteFromViews stays at 1 until there is enough data, then scales within bounds', () => {

@@ -67,3 +67,14 @@ test('parseTrends reads term, search volume and the news headlines under it', as
   assert.equal(parseTraffic('2 lakh+'), 200000)
   assert.equal(parseTraffic('lots'), 0)
 })
+
+test('mergeTrends combines one term across countries and sorts by searches', async () => {
+  const { mergeTrends } = await import('./feedParse')
+  const merged = mergeTrends([
+    { geo: 'IN', trends: [{ term: 'Champions Trophy', traffic: 50000, newsTitles: ['A'] }, { term: 'gold rate', traffic: 2000, newsTitles: [] }] },
+    { geo: 'GB', trends: [{ term: 'champions trophy', traffic: 20000, newsTitles: ['A', 'B'] }] },
+  ])
+  assert.equal(merged.length, 2)
+  assert.deepEqual(merged[0], { term: 'Champions Trophy', traffic: 70000, newsTitles: ['A', 'B'], geos: ['IN', 'GB'] })
+  assert.deepEqual(merged[1].geos, ['IN'])
+})

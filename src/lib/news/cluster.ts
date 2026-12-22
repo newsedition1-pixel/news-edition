@@ -35,6 +35,8 @@ export interface Story {
   trendMatch: string | null
   /** Approximate Google searches in India for the matched trend term (0 = no match or no volume given). */
   trendTraffic?: number
+  /** Countries where the matched trend term is trending (Google Trends geo codes). */
+  trendGeos?: string[]
   isExplainer: boolean
   newestAt: string | null
 }
@@ -129,6 +131,7 @@ export interface TrendInfo {
   term: string
   traffic: number
   newsTitles: string[]
+  geos?: string[]
 }
 
 /**
@@ -193,6 +196,7 @@ export function buildStories(
         score: scoreStory({ publisherCount: group.length, newestAt, summaryLength: lead.summary.length, isExplainer, trendMatch }, now),
         trendMatch,
         trendTraffic: trend?.traffic ?? 0,
+        trendGeos: trend?.geos ?? [],
         isExplainer,
         newestAt,
       }

@@ -117,6 +117,30 @@ export interface TrendEntry {
   traffic: number
   /** Headlines Google lists under the term (`<ht:news_item_title>`): a story can match these even when the term's words are not in its headline. */
   newsTitles: string[]
+  /** Countries (Google Trends geo codes) where the term is trending; set by mergeTrends. */
+  geos?: string[]
+}
+
+/**
+ * One list from the Trends feeds of several countries: the same term (case ignored) is merged, its searches added up, its
+ * headlines and countries combined. Highest total searches first.
+ */
+export function mergeTrends(perGeo: { geo: string; trends: TrendEntry[] }[]): TrendEntry[] {
+  const byTerm = new Map<string, TrendEntry & { geos: string[] }>()
+  for (const { geo, trends } of perGeo) {
+    for (const t of trends) {
+      const key = t.term.trim().toLowerCase()
+      const cur = byTerm.get(key)
+      if (!cur) {
+        byTerm.set(key, { term: t.term, traffic: t.traffic, newsTitles: [...t.newsTitles], geos: [geo] })
+        continue
+      }
+      cur.traffic += t.traffic
+      for (const n of t.newsTitles) if (!cur.newsTitles.includes(n)) cur.newsTitles.push(n)
+      if (!cur.geos.includes(geo)) cur.geos.push(geo)
+    }
+  }
+  return [...byTerm.values()].sort((a, b) => b.traffic - a.traffic)
 }
 
 /** "20,000+", "2K+", "1.5M+", "2 lakh+" → number of searches; 0 when unreadable. */
