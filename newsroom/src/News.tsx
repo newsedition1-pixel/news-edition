@@ -6,7 +6,7 @@ import React from 'react'
 import { AbsoluteFill, Audio, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
 import type { Segment, VideoSpec } from './types'
 import { C, font } from './theme'
-import { AiBadge, DateLine, HeadlineBand, LogoBug, Ticker, Wipe, bandTop } from './scenes/Chrome'
+import { AiBadge, DateLine, HeadlineBand, LogoBug, SAFE, Ticker, Wipe, bandTop } from './scenes/Chrome'
 import * as Classic from './scenes/ChromeClassic'
 import { ClipReel, LookCtx, VisualOverClip, VisualView } from './scenes/Visuals'
 
@@ -122,7 +122,7 @@ const Captions: React.FC<{ seg: Segment; vertical: boolean }> = ({ seg, vertical
   }
   if (!current) return null
   return (
-    <div style={{ position: 'absolute', left: 50, right: 50, bottom: bandTop(vertical) + 30, textAlign: 'center' }}>
+    <div style={{ position: 'absolute', left: SAFE.x - 10, right: SAFE.x - 10, bottom: bandTop(vertical) + 30, textAlign: 'center' }}>
       <span style={{ background: 'rgba(0,0,0,.66)', color: C.white, fontSize: 42, fontWeight: 700, lineHeight: 1.45, padding: '6px 14px', boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' }}>{current}</span>
     </div>
   )

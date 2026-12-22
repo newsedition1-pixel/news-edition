@@ -6,7 +6,7 @@ import React from 'react'
 import { Img, OffthreadVideo, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
 import type { Visual } from '../types'
 import { C } from '../theme'
-import { bandTop } from './Chrome'
+import { SAFE, bandTop } from './Chrome'
 
 const FPS = 30
 const src = (p: string) => (/^https?:/.test(p) ? p : staticFile(p))
@@ -54,7 +54,7 @@ const Shot: React.FC<{ src: string; len: number; image?: boolean; label?: string
     <>
       {image ? <Img src={src(file)} style={style} /> : <OffthreadVideo src={src(file)} muted style={style} />}
       {/* Where the picture comes from: "Photo: PIB", or "AI illustration" for a made-up scene (never shown as real). */}
-      {label && <div style={{ position: 'absolute', right: vertical ? 40 : 56, top: vertical ? 230 : 110, zIndex: 5, background: 'rgba(0,0,0,.55)', color: '#fff', fontFamily: 'sans-serif', fontSize: vertical ? 26 : 20, fontWeight: 600, padding: '5px 12px', borderRadius: 6, opacity: o }}>{label}</div>}
+      {label && <div style={{ position: 'absolute', right: vertical ? SAFE.x : 56, top: vertical ? SAFE.top + 86 : 110, zIndex: 5, background: 'rgba(0,0,0,.55)', color: '#fff', fontFamily: 'sans-serif', fontSize: vertical ? 26 : 20, fontWeight: 600, padding: '5px 12px', borderRadius: 6, opacity: o }}>{label}</div>}
     </>
   )
 }
@@ -77,7 +77,7 @@ const Panel: React.FC<{ children: React.ReactNode; vertical: boolean }> = ({ chi
   const bottom = bandTop(vertical) + (vertical ? 250 : 40)
   if (overClip) {
     const box: React.CSSProperties = vertical
-      ? { left: 36, right: 36, top: 280, bottom }
+      ? { left: SAFE.x, right: SAFE.x, top: 330, bottom }
       : { left: 860, right: 56, top: 150, bottom }
     return (
       <div style={{ position: 'absolute', ...box, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
@@ -85,7 +85,7 @@ const Panel: React.FC<{ children: React.ReactNode; vertical: boolean }> = ({ chi
       </div>
     )
   }
-  return <div style={{ position: 'absolute', top: vertical ? 300 : 160, left: vertical ? 50 : 120, right: vertical ? 50 : 120, bottom, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>{children}</div>
+  return <div style={{ position: 'absolute', top: vertical ? 340 : 160, left: vertical ? SAFE.x : 120, right: vertical ? SAFE.x : 120, bottom, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>{children}</div>
 }
 
 /** A graphic over the part's video clips (the headline card becomes a caption block at the lower left). */
@@ -95,7 +95,7 @@ export const VisualOverClip: React.FC<{ v: Visual; vertical: boolean }> = ({ v, 
   if (v.kind === 'headline') {
     return (
       // In Shorts the headline sits under the logo, clear of the captions at the bottom.
-      <div style={{ position: 'absolute', left: vertical ? 36 : 56, right: vertical ? 36 : 700, ...(vertical ? { top: 250 } : { bottom: bandTop(vertical) + 36 }), opacity: s, transform: `translateY(${(1 - s) * 24}px)` }}>
+      <div style={{ position: 'absolute', left: vertical ? SAFE.x : 56, right: vertical ? SAFE.x : 700, ...(vertical ? { top: 320 } : { bottom: bandTop(vertical) + 36 }), opacity: s, transform: `translateY(${(1 - s) * 24}px)` }}>
         {v.kicker && <div style={{ display: 'inline-block', background: C.red, color: C.white, fontSize: vertical ? 32 : 28, fontWeight: 800, padding: '6px 16px', marginBottom: 14 }}>{v.kicker}</div>}
         <div style={{ color: C.white, fontSize: vertical ? 58 : 62, fontWeight: 800, lineHeight: 1.18, textShadow: '0 4px 18px rgba(0,0,0,.8)' }}>{v.title}</div>
       </div>
@@ -132,8 +132,8 @@ export const VisualView: React.FC<{ v: Visual; vertical: boolean }> = ({ v, vert
         <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
           <Img src={/^https?:/.test(v.src) ? v.src : staticFile(v.src)} style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${z})` }} />
           <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(15,23,42,.25), rgba(15,23,42,.65))' }} />
-          {v.ai && <div style={{ position: 'absolute', right: vertical ? 40 : 56, top: vertical ? 230 : 110, background: 'rgba(0,0,0,.55)', color: C.white, fontSize: 22, padding: '6px 12px', borderRadius: 6 }}>AI illustration</div>}
-          {!v.ai && v.caption && <div style={{ position: 'absolute', right: vertical ? 40 : 56, top: vertical ? 230 : 110, background: 'rgba(0,0,0,.45)', color: C.white, fontSize: 18, padding: '4px 10px', borderRadius: 6 }}>{`Photo: ${v.caption}`}</div>}
+          {v.ai && <div style={{ position: 'absolute', right: vertical ? SAFE.x : 56, top: vertical ? SAFE.top + 86 : 110, background: 'rgba(0,0,0,.55)', color: C.white, fontSize: 22, padding: '6px 12px', borderRadius: 6 }}>AI illustration</div>}
+          {!v.ai && v.caption && <div style={{ position: 'absolute', right: vertical ? SAFE.x : 56, top: vertical ? SAFE.top + 86 : 110, background: 'rgba(0,0,0,.45)', color: C.white, fontSize: 18, padding: '4px 10px', borderRadius: 6 }}>{`Photo: ${v.caption}`}</div>}
         </div>
       )
     }
