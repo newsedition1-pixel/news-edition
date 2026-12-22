@@ -1,0 +1,50 @@
+name: Statement cards
+
+# NewsEdition statement cards for the social handles: a 1080x1350 poster and a 6-second vertical Reel/Short of a leader's reported
+# words, with the NewsEdition logo and a real, reuse-allowed photo (or none). Review runs render the samples in
+# newsroom/specs/quote-samples.json and print small frames into the log; they post nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sample:
+        description: 'Review run: render the sample cards and print frames to the log (posts nothing)'
+        type: boolean
+        default: true
+  push:
+    branches: [quote-cards-sample]
+    paths: ['newsroom/**', '.github/workflows/quote-cards.yml']
+
+concurrency:
+  group: quote-cards
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: newsroom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
+          npm ci --no-audit --no-fund
+          npx remotion browser ensure
+      - name: Render the sample cards (posts nothing)
+        run: node pipeline/quotecard.mjs specs/quote-samples.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quote-cards-${{ github.run_id }}
+          path: newsroom/out/
+          if-no-files-found: ignore
+          retention-days: 14
