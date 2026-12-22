@@ -62,7 +62,11 @@ export async function findPhoto({ name, nameEn, qid, lang = 'hi', width = 1200 }
       if (!ent) return false
       const human = claimIds(ent, 'P31').some((v) => v.id === 'Q5')
       const desc = `${ent.descriptions?.en?.value ?? ''} ${ent.descriptions?.hi?.value ?? ''}`
-      return human && (qid || PUBLIC_ROLE_RE.test(desc))
+      // The item's own name must be the one asked for, so a namesake's photo is never used.
+      const labels = [ent.labels?.en?.value, ent.labels?.hi?.value].filter(Boolean).map((l) => l.toLowerCase().replace(/\s+/g, ' ').trim())
+      const asked = [nameEn, name].filter(Boolean).map((l) => l.toLowerCase().replace(/\s+/g, ' ').trim())
+      const sameName = qid || labels.some((l) => asked.includes(l))
+      return human && sameName && (qid || PUBLIC_ROLE_RE.test(desc))
     })
     if (!person) return null
     const files = claimIds(person, 'P18')

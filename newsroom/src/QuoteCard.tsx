@@ -67,7 +67,9 @@ const Card: React.FC<QuoteProps & { vertical: boolean; t: number; fps: number }>
   const perWord = Math.min(0.12, 2.0 / Math.max(words.length, 1))
   const nameIn = ease(0.5 + words.length * perWord + 0.15, 0.5)
   const footIn = ease(0.2, 0.6)
-  const size = quoteSize(quote, vertical, !!photo)
+  // Without a photo the statement gets the room: bigger type, set lower so it sits in the middle of the card.
+  const size = quoteSize(quote, vertical, !!photo) + (photo ? 0 : 8)
+  const quoteTop = top + (vertical ? 120 : 108) + (photo ? 0 : vertical ? 180 : 120)
 
   // The photo takes the lower right; the name sits to its left, as on a printed quote card.
   // On a Reel the photo runs to the bottom edge (the app's caption covers that strip anyway), so no empty band is left.
@@ -91,7 +93,7 @@ const Card: React.FC<QuoteProps & { vertical: boolean; t: number; fps: number }>
         {date && <div style={{ color: C.grey, fontSize: vertical ? 30 : 28, fontWeight: 600 }}>{date}</div>}
       </div>
 
-      <div style={{ position: 'absolute', top: top + (vertical ? 120 : 108), left: padX, right: padX }}>
+      <div style={{ position: 'absolute', top: quoteTop, left: padX, right: padX }}>
         <div style={{ color: C.red, fontFamily: 'Georgia, serif', fontWeight: 700, fontSize: vertical ? 210 : 190, lineHeight: 0.8, height: vertical ? 120 : 110, opacity: ease(0, 0.4) }}>“</div>
         <div style={{ color: C.white, fontWeight: 800, fontSize: size, lineHeight: 1.28, textShadow: '0 4px 22px rgba(0,0,0,.65)', maxWidth: photo ? (vertical ? 860 : 900) : undefined }}>
           {words.map((w, i) => {

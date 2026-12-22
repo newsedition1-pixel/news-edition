@@ -1,16 +1,28 @@
 name: Statement cards
 
-# NewsEdition statement cards for the social handles: a 1080x1350 poster and a 6-second vertical Reel/Short of a leader's reported
-# words, with the NewsEdition logo and a real, reuse-allowed photo (or none). Review runs render the samples in
-# newsroom/specs/quote-samples.json and print small frames into the log; they post nothing.
+# NewsEdition statement cards for the social handles (owner 22 Dec 2026, design approved and "Meri haan hai live kro"): a 1080x1350
+# poster and a 6-second vertical Reel of a leader's exact words from a Hindi report, with the NewsEdition logo and a real,
+# reuse-allowed photo (or none). The site's Vercel cron starts a scheduled run at 10 AM, 1 PM, 5 PM and 9 PM IST
+# (/api/cron/quotes); the site picks and checks the words (/api/quotes/next, GitHub OIDC) and posts the files to Instagram
+# (poster + Reel) and the Facebook Page (photo + video) only while its social posting is on.
+# Repository variables: QUOTE_CARDS=off stops the scheduled runs; QUOTE_CARDS_YT_SHORTS=1 also uploads each Reel as a YouTube Short.
+# A run started by hand is a test unless "test" is unticked: it renders the next card, prints frames to the log and posts nothing.
 
 on:
   workflow_dispatch:
     inputs:
-      sample:
-        description: 'Review run: render the sample cards and print frames to the log (posts nothing)'
+      test:
+        description: 'Test: render the next card (not used up), print frames to the log, post nothing'
         type: boolean
         default: true
+      scheduled:
+        description: 'Slot run (set by the site timer)'
+        type: boolean
+        default: false
+      sample:
+        description: 'Render the sample cards in newsroom/specs/quote-samples.json only (posts nothing, works on any branch)'
+        type: boolean
+        default: false
   push:
     branches: [quote-cards-sample]
     paths: ['newsroom/**', '.github/workflows/quote-cards.yml']
@@ -20,10 +32,13 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  id-token: write
   contents: read
 
 jobs:
   cards:
+    # format() turns an unset variable into '' first (GitHub compares null with strings oddly).
+    if: ${{ !inputs.scheduled || format('{0}', vars.QUOTE_CARDS) != 'off' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -39,15 +54,22 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
           npm ci --no-audit --no-fund
           npx remotion browser ensure
-      - name: Hindi feed check (temporary)
-        run: node pipeline/hifeeds-diag.mjs
       - name: Render the sample cards (posts nothing)
-        if: false
+        if: ${{ inputs.sample || github.event_name == 'push' }}
         run: node pipeline/quotecard.mjs specs/quote-samples.json
+      - name: Make and post the card
+        if: ${{ !inputs.sample && github.event_name == 'workflow_dispatch' }}
+        env:
+          QUOTE_CARDS_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
+          QUOTE_CARDS_YT_SHORTS: ${{ vars.QUOTE_CARDS_YT_SHORTS == '1' && '1' || '' }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: node pipeline/quotes-daily.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: quote-cards-${{ github.run_id }}
           path: newsroom/out/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 7

@@ -9,7 +9,7 @@ import { GITHUB_JWKS_URL, tokenKeyId, verifyGithubOidc, type Jwks, type OidcPoli
  */
 const REPOSITORY = 'newsedition1-pixel/news-edition'
 
-export type CronWorkflow = 'news-schedule.yml' | 'x-video.yml' | 'media-copy.yml' | 'newsroom.yml'
+export type CronWorkflow = 'news-schedule.yml' | 'x-video.yml' | 'media-copy.yml' | 'newsroom.yml' | 'quote-cards.yml'
 
 let cachedJwks: { jwks: Jwks; at: number } | null = null
 

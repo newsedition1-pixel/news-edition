@@ -1,0 +1,203 @@
+import 'server-only'
+import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
+import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
+import { loadChannelConfig } from '@/lib/social/channels'
+import { askJson } from '@/lib/social/xwriter'
+import { fetchText } from '@/lib/news/feeds'
+import { parseFeed } from '@/lib/news/feedParse'
+import { extractArticle } from '@/lib/news/articleText'
+import { finishInstagramReel, sendFacebookPhoto, sendFacebookVideo, sendInstagramImage, sendInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
+import {
+  QUOTE_FEEDS, addQuoteEntry, alreadyCarded, budgetReason, buildCaption, buildExtractPrompt, cardId, cardQuote, checkQuote, hindiDate,
+  parseExtracted, parseQuoteLog, pickCandidates, quoteDailyCap, roleIssue, type FeedEntry, type QuoteLogEntry,
+} from './quotes'
+
+/**
+ * Statement cards for the social handles (see quotes.ts for the rules). Called by the `quote-cards.yml` workflow, which renders the
+ * poster and the Reel, puts them in the site's Blob store and asks this side to post them, only while the site's social posting is on.
+ */
+export const QUOTE_LOG_KEY = 'quoteCardLog'
+
+async function loadLog(): Promise<QuoteLogEntry[]> {
+  return parseQuoteLog(await getSetting(QUOTE_LOG_KEY))
+}
+async function saveEntry(entry: QuoteLogEntry): Promise<void> {
+  await setSetting(QUOTE_LOG_KEY, JSON.stringify(addQuoteEntry(await loadLog(), entry)))
+}
+
+/** Report pages are opened only on the feed's own site. */
+function sameSite(link: string, site: string): boolean {
+  try {
+    const a = new URL(link)
+    return a.protocol === 'https:' && (a.hostname === site || a.hostname.endsWith(`.${site}`))
+  } catch {
+    return false
+  }
+}
+
+async function loadEntries(): Promise<FeedEntry[]> {
+  const lists = await Promise.all(QUOTE_FEEDS.map(async (f) => {
+    const page = await fetchText(f.url, 10000)
+    if (!page) {
+      console.warn(`Quote feed not loaded: ${f.key}`)
+      return []
+    }
+    return parseFeed(page.text).filter((i) => sameSite(i.link, f.site)).map((i) => ({ ...i, feed: f.key }))
+  }))
+  return lists.flat()
+}
+
+export interface QuoteCard {
+  id: string
+  lang: 'hi'
+  quote: string
+  name: string
+  nameEn: string
+  role: string
+  date: string
+  context: string
+  /** The report the words were read from (kept in the log, never shown on the card). */
+  link: string
+  /** The caption without the photo credit; the workflow adds the credit of the photo it found. */
+  caption: string
+}
+
+/**
+ * The next statement card, or why there is none. A real run reserves the card in the log, so the next run picks another one even if a
+ * post fails; a test run reserves nothing and ignores the daily cap.
+ */
+export async function quotesNext(opts: { test?: boolean; now?: number } = {}): Promise<{ skip: string; tried?: string[] } | { card: QuoteCard }> {
+  const now = opts.now ?? Date.now()
+  if (!process.env.OPENAI_API_KEY) return { skip: 'OPENAI_API_KEY is not set' }
+  const log = await loadLog()
+  const budget = opts.test ? null : budgetReason(log, now, quoteDailyCap(process.env.QUOTE_CARDS_DAILY_CAP))
+  if (budget) return { skip: budget }
+  const picks = pickCandidates(await loadEntries(), log, now, 8)
+  if (!picks.length) return { skip: 'no fresh statement in the Hindi feeds' }
+  const tried: string[] = []
+  for (const e of picks) {
+    const page = await fetchText(e.link, 12000)
+    if (!page) {
+      tried.push(`${e.feed}: page not loaded`)
+      continue
+    }
+    const report = extractArticle(page.text, page.finalUrl)
+    const text = report.text
+    if (text.length < 300) {
+      tried.push(`${e.feed}: too little text`)
+      continue
+    }
+    const prompt = buildExtractPrompt({ title: e.title, text })
+    const raw = await askJson([{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }], 600)
+    let parsed: unknown = null
+    try {
+      parsed = raw ? JSON.parse(raw) : null
+    } catch {
+      parsed = null
+    }
+    const x = parseExtracted(parsed)
+    if (!x) {
+      tried.push(`${e.feed}: no statement`)
+      continue
+    }
+    const issues = checkQuote({ quote: x.quote, speaker: x.speakerHi, role: x.roleHi, text })
+    const role = roleIssue(x.roleHi, text)
+    if (role) issues.push(role)
+    if (issues.length) {
+      tried.push(`${e.feed}: ${issues.join('; ')}`)
+      continue
+    }
+    const quote = cardQuote(x.quote)
+    if (alreadyCarded(log, x.speakerHi, quote, now)) {
+      tried.push(`${e.feed}: carded recently`)
+      continue
+    }
+    const at = e.publishedAt ? Date.parse(e.publishedAt) : now
+    const card: QuoteCard = {
+      id: cardId(quote, now),
+      lang: 'hi',
+      quote,
+      name: x.speakerHi,
+      nameEn: x.speakerEn,
+      role: x.roleHi,
+      date: hindiDate(at),
+      context: x.context,
+      link: e.link,
+      caption: buildCaption({ quote, name: x.speakerHi, nameEn: x.speakerEn, role: x.roleHi, context: `${e.title} ${x.context}` }),
+    }
+    if (!opts.test) await saveEntry({ id: card.id, link: e.link, speaker: card.name, quote, at: new Date(now).toISOString() })
+    return { card }
+  }
+  return { skip: 'no statement passed the checks', tried }
+}
+
+/** quotes/YYYY-MM-DD/<id>-poster.jpg or -reel.mp4 */
+export const isQuotePath = (p: string) => /^quotes\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}-[a-z0-9]{1,12}(-test)?-(poster\.jpg|reel\.mp4)$/.test(p)
+
+/** A one-hour token that lets the workflow put one card file in the site's Blob store. */
+export async function quoteUploadToken(pathname: string): Promise<string | null> {
+  const token = process.env.BLOB_READ_WRITE_TOKEN
+  if (!token) return null
+  return generateClientTokenFromReadWriteToken({
+    token,
+    pathname,
+    allowedContentTypes: pathname.endsWith('.mp4') ? ['video/mp4'] : ['image/jpeg'],
+    maximumSizeInBytes: 60 * 1024 * 1024,
+    validUntil: Date.now() + 60 * 60 * 1000,
+    addRandomSuffix: false,
+    allowOverwrite: true,
+  })
+}
+
+function isOwnBlob(url: string): boolean {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'https:' && u.hostname.endsWith('.public.blob.vercel-storage.com') && u.pathname.startsWith('/quotes/')
+  } catch {
+    return false
+  }
+}
+
+export type QuoteTarget = 'instagram-image' | 'instagram-reel' | 'facebook-photo' | 'facebook-video' | 'finish' | 'record'
+export interface QuotePublishInput {
+  id: string
+  target: QuoteTarget
+  key: string
+  url?: string
+  container?: string
+  caption?: string
+  youtube?: Record<string, { id: string; privacy: string }>
+}
+
+type Results = NonNullable<QuoteLogEntry['results']>
+
+/** One post of a card (only when the site's social posting is on), or a note of YouTube uploads; every result goes in the log. */
+export async function quotesPublish(input: QuotePublishInput): Promise<{ result?: Results[string]; results: Results }> {
+  const log = await loadLog()
+  const entry = log.find((e) => e.id === input.id)
+  const results: Results = { ...(entry?.results ?? {}) }
+  for (const [k, v] of Object.entries(input.youtube ?? {})) results[k] = { ok: true, ref: v.id, skipped: v.privacy === 'public' ? undefined : `uploaded as ${v.privacy}` }
+  let result: Results[string] | undefined
+  if (input.target !== 'record') {
+    const cfg = loadChannelConfig(process.env)
+    const mode = await getSocialMode()
+    const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) }
+    const toResult = (r: VideoSendResult): Results[string] => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error })
+    const caption = (input.caption ?? '').slice(0, 2000)
+    if (!entry) result = { ok: false, skipped: 'no such card (a test card is never posted)' }
+    else if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
+    else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
+    else if (!input.url || !isOwnBlob(input.url)) result = { ok: false, skipped: 'no file' }
+    else if (input.target === 'instagram-image') result = cfg.instagram ? toResult(await sendInstagramImage(cfg, { url: input.url, caption }, deps)) : { ok: false, skipped: 'Instagram is not set up' }
+    else if (input.target === 'instagram-reel') result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
+    else if (input.target === 'facebook-photo') result = cfg.facebook ? toResult(await sendFacebookPhoto(cfg, { url: input.url, message: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
+    else result = cfg.facebook ? toResult(await sendFacebookVideo(cfg, { url: input.url, title: caption.split('\n')[0].slice(0, 250), description: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
+    results[input.key] = result
+  }
+  if (entry) await saveEntry({ ...entry, results })
+  return { result, results }
+}
+
+export async function quoteLog(): Promise<QuoteLogEntry[]> {
+  return loadLog()
+}
