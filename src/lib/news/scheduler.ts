@@ -6,12 +6,13 @@ import { discoverStories } from './feeds'
 import { dropCoveredStories } from './fresh'
 import { buildArticleFromStory, SkipStory, type StoryRef } from './pipeline'
 import { saveBuiltArticle } from './publish'
-import { alternativeCategories, classifyStory, DESKS, lastActivity, pickAuthorId, refileCategory, rotationOrder, SCHEDULE_SLUGS } from './desks'
+import { alternativeCategories, classifyStory, DESKS, pickAuthorId, refileCategory, SCHEDULE_SLUGS } from './desks'
 import { findRepeatedArticle, recentPublished } from './sameEventDb'
 import type { RecentOwn } from './sameEvent'
 import { htmlToText } from '@/lib/seo'
-import { categoryCounts24h } from './coverage'
-import { getNewsAutoPublish, getNewsScheduleEnabled, getNewsWordLength, getSetting, setSetting, NEWS_SCHEDULE_FAILED_KEY, NEWS_SCHEDULE_TRIED_KEY } from '@/lib/settings'
+import { categoryCounts24h, categoryViews } from './coverage'
+import { appetiteFromViews, rankCandidates } from './viewership'
+import { getNewsAutoPublish, getNewsScheduleEnabled, getNewsWordLength, getSetting, setSetting, NEWS_SCHEDULE_FAILED_KEY } from '@/lib/settings'
 import { addFailed, hasFailed, parseFailed } from './failed'
 import { expireBreaking } from './placementDb'
 import type { Story } from './cluster'
@@ -32,6 +33,8 @@ const MAX_ATTEMPTS = 4
 const MAX_TRIES = 9
 /** Stories tried per category before moving on. */
 const PER_CATEGORY = 3
+/** How many of the top-ranked stories are written to the runtime log with their reasons. */
+const RANK_LOG = 5
 const SCHEDULE_FAQS = 6
 
 export interface DeskStatus {
@@ -110,9 +113,9 @@ function toStoryRef(s: Story): StoryRef {
 }
 
 /**
- * One scheduled run: pick the category that has waited longest, take the best fresh story of that
- * category, write and publish it under that category's author. If no story fits (or it fails the
- * checks), try the next category. Publishes at most one article per run.
+ * One scheduled run: rank every fresh story by expected readership (lib/news/viewership.ts, owner 22 Dec 2026) and write the
+ * highest under its category's author. If it fails the checks, try the next one. Publishes at most one article per run.
+ * Until 22 Dec 2026 the run took the category that had waited longest first, whatever its stories were worth.
  *
  * Breaking news goes first (owner decision 28 Nov 2026, lib/news/breaking.ts): a fresh story carried by 2+ trusted
  * publishers with an urgent headline is written before the category rotation, may use the gap after a recent article
@@ -181,7 +184,7 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
   }
   if (usable.size === 0) return { ...out, status: 'failed', message: 'No category has both an active category and an author account, so nothing can be published.' }
 
-  // Rotation: the category that has gone longest without a scheduled article goes first.
+  // When each category last had a scheduled article: the most recent one's category gets a small penalty in the ranking.
   const lastRows = await db
     .select({ slug: categories.slug, at: max(articles.publishedAt) })
     .from(articles)
@@ -191,9 +194,7 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
   const last: Record<string, number | null> = {}
   for (const slug of usable.keys()) last[slug] = null
   for (const r of lastRows) last[r.slug] = r.at ? new Date(r.at as unknown as string | Date).getTime() : null
-  // A category that was only tried (and failed) recently goes to the back too, so one that keeps failing cannot starve the rest.
-  const tried = parseFailed(await getSetting(NEWS_SCHEDULE_TRIED_KEY), Date.now())
-  const order = rotationOrder(lastActivity(last, tried))
+  const lastSlug = Object.entries(last).reduce<[string, number] | null>((best, [slug, at]) => (at !== null && (!best || at > best[1]) ? [slug, at] : best), null)?.[0] ?? null
 
   const stories = opts.stories ?? (await discoverStories('')).stories
   if (stories.length === 0) return { ...out, message: 'No stories could be loaded from the trusted publishers right now.' }
@@ -215,16 +216,20 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
     byCategory.set(slug, [...(byCategory.get(slug) ?? []), s])
     alternatives.set(s, alternativeCategories(text))
   }
-  // Every category should get an article every day: one with none in the last 24 hours may also take a
-  // story that fits it second best, when it has too few stories of its own.
-  const counts = await categoryCounts24h([...usable.keys()]).catch(() => ({}) as Record<string, number>)
+  // Every category should get an article every day: one with none in the last 24 hours gets a bonus in the ranking and may
+  // also take a story that fits it second best.
+  const [counts, views] = await Promise.all([
+    categoryCounts24h([...usable.keys()]).catch(() => ({}) as Record<string, number>),
+    categoryViews([...usable.keys()]).catch(() => []),
+  ])
   const overdue = new Set([...usable.keys()].filter((slug) => counts[slug] === 0))
+  // How well each category is read on the site (1 = average, or not enough data yet).
+  const appetite = appetiteFromViews(views)
 
   const [wordLength, autoPublish] = await Promise.all([getNewsWordLength(), getNewsAutoPublish()])
 
   // Stories that failed recently are not tried again (they would fail the same way).
   let failed = parseFailed(await getSetting(NEWS_SCHEDULE_FAILED_KEY), Date.now())
-  let triedNow = tried
   let modelAttempts = 0
   let looked = 0
 
@@ -338,28 +343,33 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
     if (blocked) return { ...out, message: blocked }
   }
 
-  for (const slug of order) {
-    const target = usable.get(slug)
-    if (!target) continue
-    const own = byCategory.get(slug) ?? []
-    const borrowed = overdue.has(slug) ? fresh.filter((s) => !own.includes(s) && alternatives.get(s)?.includes(slug)) : []
-    const pool = [...own, ...borrowed].filter((s) => !hasFailed(failed, s.publishers.map((p) => p.url)))
-    if (pool.length === 0) continue
-
-    triedNow = addFailed(triedNow, [slug], Date.now())
-    await setSetting(NEWS_SCHEDULE_TRIED_KEY, JSON.stringify(triedNow)).catch(() => undefined)
-
-    for (const story of pool.slice(0, PER_CATEGORY)) {
-      if (modelAttempts >= MAX_ATTEMPTS || looked >= MAX_TRIES || Date.now() - startedAt > START_BUDGET_MS) {
-        return { ...out, message: 'No article passed the checks in this run (time or attempt limit reached).' }
-      }
-      looked++
-      const r = await tryStory(story, slug, target, false)
-      if ('outcome' in r) return r.outcome
-      if (r.cheap) continue // cheap: try the next story of this category
-      modelAttempts++
-      break // the model wrote it and the checks said no: move on to the next category
+  // Most readers first (lib/news/viewership.ts): reader reach, Google search demand and the site's own views per category.
+  const ranked = rankCandidates({
+    stories: fresh.filter((s) => !hasFailed(failed, s.publishers.map((p) => p.url))),
+    slugOf,
+    alternatives,
+    usable: new Set(usable.keys()),
+    overdue,
+    appetite,
+    lastSlug,
+    now: Date.now(),
+  })
+  console.log(`Story ranking (expected readers): ${ranked.slice(0, RANK_LOG).map((c) => `[${c.score}] ${c.slug}: ${c.story.lead.title.slice(0, 70)} (${c.reasons.join(', ')})`).join(' | ') || 'none'}`)
+  const perCategory = new Map<string, number>()
+  const rejected = new Set<string>()
+  for (const c of ranked) {
+    const target = usable.get(c.slug)
+    if (!target || rejected.has(c.slug) || (perCategory.get(c.slug) ?? 0) >= PER_CATEGORY) continue
+    if (modelAttempts >= MAX_ATTEMPTS || looked >= MAX_TRIES || Date.now() - startedAt > START_BUDGET_MS) {
+      return { ...out, message: 'No article passed the checks in this run (time or attempt limit reached).' }
     }
+    looked++
+    perCategory.set(c.slug, (perCategory.get(c.slug) ?? 0) + 1)
+    const r = await tryStory(c.story, c.slug, target, false)
+    if ('outcome' in r) return r.outcome
+    if (r.cheap) continue // cheap: try the next story
+    modelAttempts++
+    rejected.add(c.slug) // the model wrote it and the checks said no: this category sits out the rest of the run
   }
   return { ...out, message: 'No fresh story matched a category that could be published, or none passed the checks.' }
 }

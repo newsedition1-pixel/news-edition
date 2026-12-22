@@ -85,3 +85,19 @@ test('live blogs with a "LIVE:" label are not rewritten (15 Dec 2026)', () => {
   assert.equal(isRewriteWorthy({ title: 'Families who live near the Palar river welcome the tannery closures' }), true)
   assert.equal(isRewriteWorthy({ title: 'Live-in partner arrested in Gurugram murder case, police say' }), true)
 })
+
+test('buildStories matches a trend through the headlines Google lists under it, with its search volume', async () => {
+  const { buildStories } = await import('./cluster')
+  const now = Date.parse('2026-12-22T12:00:00Z')
+  const items = [
+    { title: 'India beat Australia by six wickets in Perth Test, take series lead', link: 'https://a.com/1', summary: '', publishedAt: '2026-12-22T11:40:00Z', publisherKey: 'a', publisherName: 'A' },
+    { title: 'Parliament winter session adjourned after uproar over bill', link: 'https://b.com/2', summary: '', publishedAt: '2026-12-22T11:30:00Z', publisherKey: 'b', publisherName: 'B' },
+  ]
+  const stories = buildStories(items, { now, trends: [{ term: 'ind vs aus', traffic: 200000, newsTitles: ['India beat Australia by 6 wickets in Perth Test'] }] })
+  const cricket = stories.find((s) => s.lead.link === 'https://a.com/1')!
+  const politics = stories.find((s) => s.lead.link === 'https://b.com/2')!
+  assert.equal(cricket.trendMatch, 'ind vs aus')
+  assert.equal(cricket.trendTraffic, 200000)
+  assert.equal(politics.trendMatch, null)
+  assert.equal(politics.trendTraffic, 0)
+})

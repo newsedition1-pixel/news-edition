@@ -33,6 +33,8 @@ export interface Story {
   publisherCount: number
   score: number
   trendMatch: string | null
+  /** Approximate Google searches in India for the matched trend term (0 = no match or no volume given). */
+  trendTraffic?: number
   isExplainer: boolean
   newestAt: string | null
 }
@@ -123,6 +125,26 @@ export function matchTrend(titles: string[], trendTerms: string[]): string | nul
   return best
 }
 
+export interface TrendInfo {
+  term: string
+  traffic: number
+  newsTitles: string[]
+}
+
+/**
+ * The Google Trends entry a story is about: its term's words are in the headlines (`matchTrend`), or, failing that, one of
+ * the news headlines Google lists under the term tells the same story (a trend such as "ind vs aus" whose words a report
+ * on the match does not use).
+ */
+export function matchTrendEntry(titles: string[], trends: TrendInfo[]): TrendInfo | null {
+  const term = matchTrend(titles, trends.map((t) => t.term))
+  if (term) return trends.find((t) => t.term === term) ?? null
+  for (const t of trends) {
+    if (t.newsTitles.some((n) => titles.some((title) => titleSimilarity(n, title) >= SAME_STORY_THRESHOLD))) return t
+  }
+  return null
+}
+
 export function scoreStory(
   parts: { publisherCount: number; newestAt: string | null; summaryLength: number; isExplainer: boolean; trendMatch: string | null },
   now: number
@@ -139,11 +161,12 @@ export function scoreStory(
 
 export function buildStories(
   items: StoryItem[],
-  opts: { trendTerms?: string[]; now?: number; maxAgeHours?: number } = {}
+  opts: { trendTerms?: string[]; trends?: TrendInfo[]; now?: number; maxAgeHours?: number } = {}
 ): Story[] {
   const now = opts.now ?? Date.now()
   const maxAge = (opts.maxAgeHours ?? 48) * 3_600_000
-  const trendTerms = opts.trendTerms ?? []
+  // Plain terms (older callers) are trends without a volume or headlines.
+  const trends: TrendInfo[] = opts.trends ?? (opts.trendTerms ?? []).map((term) => ({ term, traffic: 0, newsTitles: [] }))
 
   const fresh = items.filter((i) => {
     if (!isRewriteWorthy(i)) return false
@@ -159,7 +182,8 @@ export function buildStories(
       const lead = [...group].sort((a, b) => b.summary.length - a.summary.length)[0]
       const newestAt = group.map((g) => g.publishedAt).filter((d): d is string => !!d).sort().pop() ?? null
       const isExplainer = group.some((g) => looksLikeExplainer(g.title))
-      const trendMatch = matchTrend(group.map((g) => g.title), trendTerms)
+      const trend = matchTrendEntry(group.map((g) => g.title), trends)
+      const trendMatch = trend?.term ?? null
       return {
         id: normalizeTitle(lead.title),
         lead,
@@ -168,6 +192,7 @@ export function buildStories(
         publisherCount: group.length,
         score: scoreStory({ publisherCount: group.length, newestAt, summaryLength: lead.summary.length, isExplainer, trendMatch }, now),
         trendMatch,
+        trendTraffic: trend?.traffic ?? 0,
         isExplainer,
         newestAt,
       }
