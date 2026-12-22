@@ -39,7 +39,10 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
           npm ci --no-audit --no-fund
           npx remotion browser ensure
+      - name: Hindi feed check (temporary)
+        run: node pipeline/hifeeds-diag.mjs
       - name: Render the sample cards (posts nothing)
+        if: false
         run: node pipeline/quotecard.mjs specs/quote-samples.json
       - uses: actions/upload-artifact@v4
         if: always()
