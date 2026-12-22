@@ -157,6 +157,7 @@ export function checkQuote(c: QuoteCheckInput): string[] {
     if (!nameParts.some((p) => near.includes(p)) && !/उन्होंने|उनका कहना/.test(before)) issues.push('the speaker is not named near the statement')
   }
   if (!c.role.trim()) issues.push('no post or party for the speaker')
+  else if ([...c.role.trim()].length > 45) issues.push('the post under the name is too long for the card')
   const blocked = blockedReason(`${bare} ${c.speaker} ${c.role}`)
   if (blocked) issues.push(`the statement ${blocked}`)
   return issues
@@ -261,12 +262,13 @@ export function buildExtractPrompt(report: { title: string; text: string }): { s
   return {
     system: [
       'You read one Hindi news report and pick the single most newsworthy statement made by a named Indian public figure (a political leader, minister, official, or party spokesperson).',
+      'Prefer a pointed line that readers would share: an attack on a rival, a claim, a promise or a challenge. Skip routine instructions to party workers and procedural lines.',
       'Copy the statement EXACTLY as the report prints it, character for character: either the words inside quotation marks, or the whole clause that follows "ने कहा कि" / "बोले कि" in the report.',
       'Never translate, reword, shorten in the middle, join two sentences, or fix grammar. You may only stop at the end of a sentence.',
       'Skip a clause that speaks about the leader in the third person (उन्होंने, उनकी, उनके, वे ...): that is the reporter\'s sentence, not the leader\'s.',
       'Skip statements that name a religious group or a caste, call for violence, abuse someone, or are about sexual violence or suicide.',
       'The statement must be 12 to 170 characters.',
-      'Answer JSON: {"found": true|false, "quote": "...", "speaker_hi": "name in Hindi as in the report", "speaker_en": "the same name in English, e.g. Akhilesh Yadav", "role_hi": "their post or party in a few Hindi words, as the report gives it, e.g. सपा अध्यक्ष or केंद्रीय मंत्री", "context": "one short English line on what the statement is about"}.',
+      'Answer JSON: {"found": true|false, "quote": "...", "speaker_hi": "name in Hindi as in the report", "speaker_en": "the same name in English, e.g. Akhilesh Yadav", "role_hi": "their post or party in at most 5 Hindi words, as the report gives it, clear without the report (name the state or party, never just प्रदेश), e.g. सपा अध्यक्ष, केंद्रीय मंत्री, यूपी भाजपा चुनाव प्रभारी", "context": "one short English line on what the statement is about"}.',
       'If the report has no such statement, answer {"found": false}.',
     ].join('\n'),
     user: `Headline: ${report.title}\n\nReport:\n${report.text.slice(0, 9000)}`,

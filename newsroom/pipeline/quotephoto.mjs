@@ -49,21 +49,25 @@ const claimIds = (entity, prop) => (entity?.claims?.[prop] ?? []).map((c) => c?.
  */
 export async function findPhoto({ name, nameEn, qid, lang = 'hi', width = 1200 }) {
   try {
+    // Search the English and the Hindi name both: the model's English spelling can differ from Wikidata's (Bhupendra / Bhupender).
     let ids = qid ? [qid] : []
-    for (const [q, l] of [[nameEn, 'en'], [name, 'hi']]) {
-      if (ids.length || !q) continue
-      const s = await getJson(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&type=item&limit=6&language=${l}&uselang=${l}&search=${encodeURIComponent(q)}`)
-      ids = (s.search ?? []).map((r) => r.id)
+    if (!qid) {
+      for (const [q, l] of [[nameEn, 'en'], [name, 'hi']]) {
+        if (!q) continue
+        const s = await getJson(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&type=item&limit=6&language=${l}&uselang=${l}&search=${encodeURIComponent(q)}`)
+        for (const r of s.search ?? []) if (!ids.includes(r.id)) ids.push(r.id)
+      }
+      ids = ids.slice(0, 12)
     }
     if (!ids.length) return null
-    const e = await getJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims|descriptions|labels&languages=en|hi&ids=${ids.join('|')}`)
+    const e = await getJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims|descriptions|labels|aliases&languages=en|hi&ids=${ids.join('|')}`)
     // A person (instance of human, Q5) whose description says they are a public figure, in search order.
     const person = ids.map((id) => e.entities?.[id]).find((ent) => {
       if (!ent) return false
       const human = claimIds(ent, 'P31').some((v) => v.id === 'Q5')
       const desc = `${ent.descriptions?.en?.value ?? ''} ${ent.descriptions?.hi?.value ?? ''}`
       // The item's own name must be the one asked for, so a namesake's photo is never used.
-      const labels = [ent.labels?.en?.value, ent.labels?.hi?.value].filter(Boolean).map((l) => l.toLowerCase().replace(/\s+/g, ' ').trim())
+      const labels = [ent.labels?.en?.value, ent.labels?.hi?.value, ...(ent.aliases?.en ?? []).map((a) => a.value), ...(ent.aliases?.hi ?? []).map((a) => a.value)].filter(Boolean).map((l) => l.toLowerCase().replace(/\s+/g, ' ').trim())
       const asked = [nameEn, name].filter(Boolean).map((l) => l.toLowerCase().replace(/\s+/g, ' ').trim())
       const sameName = qid || labels.some((l) => asked.includes(l))
       return human && sameName && (qid || PUBLIC_ROLE_RE.test(desc))
