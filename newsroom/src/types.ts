@@ -54,4 +54,9 @@ export interface VideoSpec {
   look?: 'bulletin'
   /** No presenter: every part is voice over pictures, and the AI badge (now "AI voice") stays on screen. */
   voiceOnly?: boolean
+  /**
+   * Shorts and Reels: the hook, drawn big over the first spoken part for its first seconds. The voice starts on the
+   * first frame (a silent title card lost most viewers in the first 2 to 3 seconds, Dec 2026).
+   */
+  hook?: { text: string; seconds: number }
 }

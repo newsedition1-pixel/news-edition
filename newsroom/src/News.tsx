@@ -6,7 +6,7 @@ import React from 'react'
 import { AbsoluteFill, Audio, OffthreadVideo, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig } from 'remotion'
 import type { Segment, VideoSpec } from './types'
 import { C, font } from './theme'
-import { AiBadge, DateLine, HeadlineBand, LogoBug, SAFE, Ticker, Wipe, bandTop } from './scenes/Chrome'
+import { AiBadge, DateLine, HeadlineBand, HookOverlay, LogoBug, SAFE, Ticker, Wipe, bandTop } from './scenes/Chrome'
 import * as Classic from './scenes/ChromeClassic'
 import { ClipReel, LookCtx, VisualOverClip, VisualView } from './scenes/Visuals'
 
@@ -239,6 +239,11 @@ const Bulletin: React.FC<{ spec: VideoSpec; vertical: boolean }> = ({ spec, vert
       <LogoBug vertical={vertical} />
       <DateLine text={spec.dateLine} vertical={vertical} />
       <Ticker items={spec.ticker} vertical={vertical} label={spec.lang === 'hi' ? 'ताज़ा' : 'LATEST'} />
+      {vertical && spec.hook?.text && (
+        <Sequence from={0} durationInFrames={Math.max(1, Math.round(spec.hook.seconds * FPS))} name="hook">
+          <HookOverlay text={spec.hook.text} frames={Math.max(1, Math.round(spec.hook.seconds * FPS))} />
+        </Sequence>
+      )}
       {/* A wipe over every cut between two parts, centred on the cut. */}
       {cuts(spec).map((at) => (
         <Sequence key={`wipe-${at}`} from={Math.max(0, at - 8)} durationInFrames={16}>

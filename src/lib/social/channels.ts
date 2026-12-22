@@ -5,7 +5,8 @@
  *
  * Telegram     Bot API, a bot that is an admin of the channel.
  * X            POST /2/tweets, OAuth 1.0a with the four keys of the account; a picture or a poll or a video attached.
- * Facebook     Graph API, a Page access token: a link post (Facebook builds the card from the page).
+ * Facebook     Graph API, a Page access token: the cover photo with the text, and the article link as the first
+ *              comment (FACEBOOK_POST_STYLE=link brings back the old link post with Facebook's card).
  * Instagram    Graph API, an Instagram professional account linked to the Page: one image post.
  * Webhook      Everything as JSON to a Make / Zapier / n8n URL, for any platform not covered above.
  */
@@ -19,6 +20,13 @@ export const TOP_ONLY: ChannelName[] = ['facebook', 'instagram']
 
 export type XLinkMode = 'always' | 'top' | 'never'
 
+/**
+ * photo: the cover photo with the text, the link in the first comment. Facebook shows link posts (posts that send
+ * people off Facebook) to very few people: NewsEdition's link posts of 15-21 Dec 2026 reached 1 person each.
+ * link: the old link post with Facebook's card.
+ */
+export type FacebookStyle = 'photo' | 'link'
+
 export interface ChannelConfig {
   telegram?: { token: string; chatId: string }
   x?: { consumerKey: string; consumerSecret: string; token: string; tokenSecret: string }
@@ -27,6 +35,8 @@ export interface ChannelConfig {
   webhook?: { url: string; secret?: string }
   graphVersion: string
   xLinkMode: XLinkMode
+  /** How a story goes to the Facebook Page (FACEBOOK_POST_STYLE, default photo). */
+  facebookStyle?: FacebookStyle
 }
 
 type Env = Record<string, string | undefined>
@@ -36,6 +46,7 @@ export function loadChannelConfig(env: Env): ChannelConfig {
   const cfg: ChannelConfig = {
     graphVersion: v('META_GRAPH_VERSION') || 'v23.0',
     xLinkMode: (['always', 'top', 'never'] as const).find((m) => m === v('X_LINK_MODE')) ?? 'top',
+    facebookStyle: v('FACEBOOK_POST_STYLE') === 'link' ? 'link' : 'photo',
   }
   if (v('TELEGRAM_BOT_TOKEN') && v('TELEGRAM_CHAT_ID')) cfg.telegram = { token: v('TELEGRAM_BOT_TOKEN'), chatId: v('TELEGRAM_CHAT_ID') }
   if (v('X_API_KEY') && v('X_API_SECRET') && v('X_ACCESS_TOKEN') && v('X_ACCESS_TOKEN_SECRET')) {
@@ -290,18 +301,42 @@ function metaError(r: { status: number; body: Record<string, unknown>; text: str
   return short(`Meta ${r.status}: ${e?.message ?? r.text}${e?.code ? ` (code ${e.code})` : ''}`)
 }
 
+/** The line a photo post carries, since its link is in the first comment. */
+export const FACEBOOK_LINK_NOTE = 'Full story: link in the first comment.'
+
 export async function sendFacebook(all: ChannelConfig, post: ComposedPost, deps: SendDeps): Promise<SendResult> {
   const cfg = all.facebook
   if (!cfg) return { ok: false, error: 'not configured' }
   try {
-    const f = form({ message: post.text, ...(post.link ? { link: post.link } : {}), access_token: cfg.token })
-    const r = await call(deps, graph(all, `${cfg.pageId}/feed`), { method: 'POST', ...f }, FACEBOOK_TIMEOUT_MS)
-    const id = r.body.id
-    if (r.status >= 200 && r.status < 300 && typeof id === 'string') return { ok: true, ref: id }
-    return { ok: false, error: metaError(r) }
+    if ((all.facebookStyle ?? 'photo') === 'photo' && post.imageUrl && post.link) {
+      const photo = await facebookPhoto(all, cfg, post, deps)
+      if (photo.ok) return photo
+      // The photo was refused (for example the picture could not be fetched): post the link as before.
+      const fallback = await facebookLink(all, cfg, post, deps)
+      return fallback.ok ? { ...fallback, note: `posted as a link post: ${photo.error ?? 'the photo was refused'}` } : fallback
+    }
+    return await facebookLink(all, cfg, post, deps)
   } catch (err) {
     return failure(err)
   }
+}
+
+async function facebookLink(all: ChannelConfig, cfg: NonNullable<ChannelConfig['facebook']>, post: ComposedPost, deps: SendDeps): Promise<SendResult> {
+  const f = form({ message: post.text, ...(post.link ? { link: post.link } : {}), access_token: cfg.token })
+  const r = await call(deps, graph(all, `${cfg.pageId}/feed`), { method: 'POST', ...f }, FACEBOOK_TIMEOUT_MS)
+  const id = r.body.id
+  if (r.status >= 200 && r.status < 300 && typeof id === 'string') return { ok: true, ref: id }
+  return { ok: false, error: metaError(r) }
+}
+
+async function facebookPhoto(all: ChannelConfig, cfg: NonNullable<ChannelConfig['facebook']>, post: ComposedPost, deps: SendDeps): Promise<SendResult> {
+  const message = `${post.text}\n\n${FACEBOOK_LINK_NOTE}`
+  const r = await call(deps, graph(all, `${cfg.pageId}/photos`), { method: 'POST', ...form({ url: post.imageUrl!, message, access_token: cfg.token }) }, FACEBOOK_TIMEOUT_MS)
+  const postId = typeof r.body.post_id === 'string' ? r.body.post_id : typeof r.body.id === 'string' ? `${cfg.pageId}_${r.body.id}` : ''
+  if (r.status < 200 || r.status >= 300 || !postId) return { ok: false, error: metaError(r) }
+  const c = await call(deps, graph(all, `${postId}/comments`), { method: 'POST', ...form({ message: `Read the full story: ${post.link}`, access_token: cfg.token }) })
+  if (c.status >= 200 && c.status < 300 && typeof c.body.id === 'string') return { ok: true, ref: postId }
+  return { ok: true, ref: postId, note: `the link comment was refused: ${metaError(c)}` }
 }
 
 // ── Instagram ───────────────────────────────────────────────────────────────
