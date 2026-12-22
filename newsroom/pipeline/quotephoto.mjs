@@ -13,6 +13,9 @@ export const FREE_LICENCE_RE = /^(public domain|pd\b.*|cc0.*|cc by(-sa)? \d(\.\d
 /** Wikidata items of people who make statements in the news: politicians, officials, judges, business and sports figures. */
 const PUBLIC_ROLE_RE = /politician|minister|chief minister|member of|leader|president|prime minister|governor|party|spokesperson|official|judge|diplomat|ambassador|businessperson|executive|cricketer|athlete|actor|actress|activist|economist|civil servant|राजनेता|मंत्री|नेता/i
 
+/** File names of photos with more than one person in them. */
+export const GROUP_FILE_RE = /\b(with|and|meets?|meeting|calls? on|receiv\w*|greets?|delegation|group|along|together|ceremony|swearing)\b|\s&\s|\bदौरान\b/i
+
 const strip = (html = '') => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
 
 /** Is this a licence that lets NewsEdition reuse the photo? Pure, for the tests. */
@@ -64,10 +67,13 @@ export async function findPhoto({ name, nameEn, qid, lang = 'hi', width = 1200 }
     if (!person) return null
     const files = claimIds(person, 'P18')
     for (const file of files) {
-      const c = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata|mime&iiurlwidth=${width}&titles=${encodeURIComponent(`File:${file}`)}`)
+      const c = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=${width}&titles=${encodeURIComponent(`File:${file}`)}`)
       const page = Object.values(c.query?.pages ?? {})[0]
       const info = page?.imageinfo?.[0]
       if (!info || !/^image\/(jpeg|png|webp)$/.test(info.mime ?? '')) continue
+      // A group or meeting photo would put someone else in the frame; a tiny one looks blurred on a 1080 px card.
+      if (GROUP_FILE_RE.test(file)) { log(`photo of ${person.id} not used: looks like a group photo (${file})`); continue }
+      if ((info.width ?? 0) < 400) { log(`photo of ${person.id} not used: only ${info.width} px wide`); continue }
       const meta = Object.fromEntries(Object.entries(info.extmetadata ?? {}).map(([k, v]) => [k, v?.value]))
       if (!isReusable(meta)) {
         log(`photo of ${person.id} not used: licence "${meta.LicenseShortName ?? '?'}"`)

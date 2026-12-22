@@ -70,20 +70,21 @@ const Card: React.FC<QuoteProps & { vertical: boolean; t: number; fps: number }>
   const size = quoteSize(quote, vertical, !!photo)
 
   // The photo takes the lower right; the name sits to its left, as on a printed quote card.
-  const photoW = vertical ? 760 : 640
-  const photoH = vertical ? 1000 : 780
+  // On a Reel the photo runs to the bottom edge (the app's caption covers that strip anyway), so no empty band is left.
+  const photoW = vertical ? 800 : 640
+  const photoH = vertical ? 1340 : 780
 
   return (
     <AbsoluteFill style={{ fontFamily: font(lang), background: BG, overflow: 'hidden' }}>
       {photo && (
-        <div style={{ position: 'absolute', right: 0, bottom: bottomBar, width: photoW, height: photoH, opacity: photoIn, overflow: 'hidden',
+        <div style={{ position: 'absolute', right: 0, bottom: 0, width: photoW, height: photoH, opacity: photoIn, overflow: 'hidden',
           WebkitMaskImage: 'linear-gradient(90deg, transparent 0%, #000 34%), linear-gradient(180deg, transparent 0%, #000 26%)',
           WebkitMaskComposite: 'source-in', maskImage: 'linear-gradient(90deg, transparent 0%, #000 34%), linear-gradient(180deg, transparent 0%, #000 26%)', maskComposite: 'intersect' }}>
-          <Img src={src(photo)} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 18%', transform: `scale(${zoom})`, transformOrigin: '60% 30%' }} />
+          <Img src={src(photo)} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: vertical ? '50% 12%' : '50% 18%', transform: `scale(${zoom})`, transformOrigin: '60% 30%' }} />
         </div>
       )}
       {/* Thin red rule down the left edge: NewsEdition's red, nothing borrowed from anyone else's card. */}
-      <div style={{ position: 'absolute', left: 0, top: 0, bottom: bottomBar, width: 14, background: `linear-gradient(180deg, ${C.red}, ${C.redDark})` }} />
+      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 14, background: `linear-gradient(180deg, ${C.red}, ${C.redDark})` }} />
 
       <div style={{ position: 'absolute', top, left: padX, right: padX, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Logo scale={vertical ? 1.05 : 0.95} />

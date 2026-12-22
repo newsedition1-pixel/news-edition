@@ -35,10 +35,12 @@ export async function renderCard(card, key, { stills = false } = {}) {
   // Instagram and YouTube want an audio track on a Reel/Short: a silent one.
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `out/${key}-reel.mp4`, '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-shortest', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', `out/${key}-reel-a.mp4`])
   if (stills) {
-    printStill(`out/${key}-poster.jpg`, `${key}-poster`, 'scale=640:-2')
-    for (const t of [0.6, 2, 5.5]) {
-      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(t), '-i', `out/${key}-reel-a.mp4`, '-frames:v', '1', `out/${key}-reel-${t}.png`])
-      printStill(`out/${key}-reel-${t}.png`, `${key}-reel-${t}`, 'scale=-2:900')
+    printStill(`out/${key}-poster.jpg`, `${key}-poster`, 'scale=1080:-2')
+    // Frames every half second, enough to rebuild the Reel as a moving preview.
+    for (let i = 0; i < 12; i++) {
+      const t = (i * 0.5 + 0.05).toFixed(2)
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', t, '-i', `out/${key}-reel-a.mp4`, '-frames:v', '1', `out/${key}-reel-f${i}.png`])
+      printStill(`out/${key}-reel-f${i}.png`, `${key}-reel-f${String(i).padStart(2, '0')}`, 'scale=-2:960')
     }
   }
   return { poster: `out/${key}-poster.jpg`, reel: `out/${key}-reel-a.mp4`, photo: found ?? null }
