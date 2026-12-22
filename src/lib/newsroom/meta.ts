@@ -150,3 +150,16 @@ export async function sendInstagramImage(cfg: ChannelConfig, photo: { url: strin
     return { ok: false, error: short(err instanceof Error ? err.message : String(err)) }
   }
 }
+
+/** Posts the Instagram account published through the API in the last 24 hours (Instagram's own count), or null if it would not say. */
+export async function instagramPublishingUsage(cfg: ChannelConfig, deps: Deps): Promise<number | null> {
+  const ig = cfg.instagram
+  if (!ig) return null
+  try {
+    const r = await call(deps, `https://graph.facebook.com/${cfg.graphVersion}/${ig.accountId}/content_publishing_limit?fields=quota_usage&access_token=${encodeURIComponent(ig.token)}`, { method: 'GET' })
+    const data = (r.body.data as { quota_usage?: number }[] | undefined)?.[0]
+    return ok(r) && typeof data?.quota_usage === 'number' ? data.quota_usage : null
+  } catch {
+    return null
+  }
+}

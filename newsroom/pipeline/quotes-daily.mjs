@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * One statement-card run (quote-cards.yml). Asks the site for the next card (/api/quotes/next: a leader's exact words from a Hindi
- * report, checked there), renders the poster and the 6-second Reel with a real, reuse-allowed photo or none (quotecard.mjs), puts
+ * One statement-card run (quote-cards.yml), after quotes-next.mjs found a card (a leader's exact words from a Hindi report, checked
+ * by the site) and wrote it to out-card.json. Renders the poster and the 6-second Reel with a real, reuse-allowed photo or none (quotecard.mjs), puts
  * both in the site's Blob store and asks the site to post them: Instagram (poster + Reel) and the Facebook Page (photo + video).
  * The site posts only while its social posting is on. QUOTE_CARDS_TEST=1 renders a card without reserving it and posts nothing.
  * YouTube Shorts only with QUOTE_CARDS_YT_SHORTS=1 (the newsroom videos use up the daily YouTube upload quota until Google raises it).
@@ -10,35 +10,12 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { renderCard } from './quotecard.mjs'
 import { accessToken, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { site } from './site.mjs'
 
-const SITE = (process.env.SITE_URL || 'https://newsedition.in').replace(/\/$/, '')
 const TEST = process.env.QUOTE_CARDS_TEST === '1'
 const YT = process.env.QUOTE_CARDS_YT_SHORTS === '1'
 const log = (...a) => console.log('[quotes]', ...a)
 const summary = (line) => process.env.GITHUB_STEP_SUMMARY && appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`)
-
-async function oidcToken() {
-  const base = process.env.ACTIONS_ID_TOKEN_REQUEST_URL
-  if (!base) throw new Error('no GitHub OIDC token (the workflow needs permissions: id-token: write)')
-  const res = await fetch(`${base}${base.includes('?') ? '&' : '?'}audience=${encodeURIComponent('https://newsedition.in')}`, {
-    headers: { Authorization: `bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` },
-  })
-  if (!res.ok) throw new Error(`OIDC token request failed: ${res.status}`)
-  return (await res.json()).value
-}
-
-async function site(path, init = {}) {
-  const res = await fetch(`${SITE}${path}`, {
-    ...init,
-    headers: { Authorization: `Bearer ${await oidcToken()}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
-    signal: AbortSignal.timeout(300_000),
-  })
-  const text = await res.text()
-  let body = {}
-  try { body = JSON.parse(text) } catch { /* not JSON */ }
-  if (!res.ok) throw new Error(`${path} ${res.status}: ${body.error ?? text.slice(0, 200)}${body.reason ? ` (${body.reason})` : ''}`)
-  return body
-}
 
 async function toBlob(file, pathname, contentType) {
   const { token } = await site('/api/quotes/upload-token', { method: 'POST', body: JSON.stringify({ pathname }) })
@@ -46,14 +23,8 @@ async function toBlob(file, pathname, contentType) {
   return blob.url
 }
 
-const answer = await site(`/api/quotes/next${TEST ? '?test=1' : ''}`)
-if (answer.skip) {
-  log(`no card this run: ${answer.skip}`)
-  for (const t of answer.tried ?? []) log(`  tried: ${t}`)
-  summary(`No card: ${answer.skip}`)
-  process.exit(0)
-}
-const card = answer.card
+// The card comes from quotes-next.mjs (out-card.json), which ran before the install.
+const card = JSON.parse(readFileSync('out-card.json', 'utf8'))
 log(`card ${card.id}: ${card.name} (${card.role}): ${card.quote}`)
 summary(`**${card.name}** (${card.role}): ${card.quote}`)
 

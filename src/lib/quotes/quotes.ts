@@ -27,16 +27,19 @@ export const QUOTE_FEEDS: { key: string; url: string; site: string }[] = [
   { key: 'tv9', url: 'https://www.tv9hindi.com/feed', site: 'tv9hindi.com' },
 ]
 
-/** Cards a day (IST), unless QUOTE_CARDS_DAILY_CAP says otherwise (0-8). */
-export const QUOTE_DAILY_CAP_DEFAULT = 4
+/**
+ * No daily cap by default (owner 22 Dec 2026: "Roz 4 jaisi koi limit mat rakho .. jo latest update ho use post/upload kro"): every
+ * fresh statement that passes the checks is carded, one per run, runs every 15 minutes. The only ceiling is Instagram's own API
+ * publishing limit (checked before each Instagram post, run.ts). QUOTE_CARDS_DAILY_CAP (0-200) can still set one.
+ */
 export const quoteDailyCap = (raw: string | undefined) => {
   const n = Number(raw)
-  return raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n <= 8 ? n : QUOTE_DAILY_CAP_DEFAULT
+  return raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n <= 200 ? n : Infinity
 }
-/** Reports older than this are not used: a card is for today's statements. */
-export const QUOTE_MAX_AGE_MS = 6 * 60 * 60 * 1000
-/** The same leader is not carded twice within this time. */
-export const SAME_SPEAKER_GAP_MS = 12 * 60 * 60 * 1000
+/** Reports older than this are not used: a card is for the latest statements. */
+export const QUOTE_MAX_AGE_MS = 3 * 60 * 60 * 1000
+/** The same leader is not carded twice within this time, so one press conference does not flood the feed. */
+export const SAME_SPEAKER_GAP_MS = 60 * 60 * 1000
 
 export interface FeedEntry {
   title: string
@@ -71,8 +74,10 @@ export function candidateScore(e: FeedEntry, now: number): number | null {
 }
 
 /** Candidates in order, without reports or headlines already carded. */
-export function pickCandidates(entries: FeedEntry[], log: QuoteLogEntry[], now: number, max = 8): FeedEntry[] {
-  const usedLinks = new Set(log.map((l) => l.link))
+export function pickCandidates(entries: FeedEntry[], log: QuoteLogEntry[], now: number, max = 8, rejected: string[] = []): FeedEntry[] {
+  // Reports already carded, and reports already read without a usable statement (each is read once, so a run every 15 minutes
+  // does not pay the model again for the same page).
+  const usedLinks = new Set([...log.map((l) => l.link), ...rejected])
   const seenTitles = new Set<string>()
   return entries
     .map((e) => ({ e, s: candidateScore(e, now) }))
@@ -202,6 +207,7 @@ export const istDay = (ms: number) => new Date(ms + 330 * 60_000).toISOString().
 /** Why no new card may be made now, or null. */
 export function budgetReason(log: QuoteLogEntry[], now: number, cap: number): string | null {
   if (cap <= 0) return 'statement cards are switched off (cap 0)'
+  if (!Number.isFinite(cap)) return null
   const today = log.filter((e) => istDay(Date.parse(e.at)) === istDay(now)).length
   return today >= cap ? `today's ${cap} cards are done` : null
 }
@@ -298,4 +304,28 @@ export function roleIssue(role: string, text: string): string | null {
   const posts = POSTS.filter((p) => role.includes(p))
   if (!posts.length) return null
   return posts.some((p) => normalizeText(text).includes(p)) ? null : 'the post under the name is not in the report'
+}
+
+/**
+ * Instagram lets one account publish at most 50 posts through the API in 24 hours (its content_publishing_limit), and the site's own
+ * story posts and the newsroom Reels use the same allowance. A card's Instagram posts stop while the account has used this many,
+ * so the last few stay free for breaking stories (QUOTE_CARDS_IG_MAX, 10-50).
+ */
+export const IG_API_DAILY_LIMIT = 50
+export const quoteIgMax = (raw: string | undefined) => {
+  const n = Number(raw)
+  return raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 10 && n <= IG_API_DAILY_LIMIT ? n : 44
+}
+
+/** Reports read without a usable statement: { link, at }, kept for a day. */
+export interface RejectedEntry { link: string; at: string }
+export function parseRejected(raw: string | null, now: number): RejectedEntry[] {
+  if (!raw) return []
+  try {
+    const v = JSON.parse(raw) as unknown
+    if (!Array.isArray(v)) return []
+    return (v as RejectedEntry[]).filter((e) => e && typeof e.link === 'string' && now - Date.parse(e.at) < 24 * 60 * 60 * 1000).slice(0, 600)
+  } catch {
+    return []
+  }
 }

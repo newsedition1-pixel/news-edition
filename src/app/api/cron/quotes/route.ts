@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 const WORKFLOW_URL = 'https://api.github.com/repos/newsedition1-pixel/news-edition/actions/workflows/quote-cards.yml/dispatches'
 
 /**
- * Starts one statement card run (vercel.json: 9 AM, 1 PM, 5 PM and 9 PM IST). Like the newsroom timer, it only asks GitHub to run
+ * Starts one statement card run (vercel.json: every 15 minutes; each run cards the newest fresh statement, if there is one). Like the newsroom timer, it only asks GitHub to run
  * quote-cards.yml with `scheduled: true`; the repository variable QUOTE_CARDS=off stops the runs there. Needs NEWSROOM_GITHUB_TOKEN.
  */
 export async function GET(request: NextRequest) {
