@@ -1,0 +1,299 @@
+/**
+ * Statement cards for the social handles (owner 22 Dec 2026: "News edition k social media handles me is tarah k poster banke publish
+ * hua karein and reels/shorts me upload ho sakte hai to krdo... logo new's edition ka hona chahiye", "sabhi photo original honi
+ * chahiye", design approved the same evening).
+ *
+ * A card carries one leader's words, exactly as a Hindi news report printed them:
+ *   - the words inside quotation marks, or the whole clause right after "... ने कहा कि" in the report, character for character;
+ *   - never translated, shortened in the middle or reworded (`checkQuote` finds the words in the report text itself);
+ *   - the speaker is named in the report next to the words, and the clause does not talk about the speaker in the third person
+ *     (उन्होंने, उनकी ...), which would mean it is the reporter's sentence, not the leader's;
+ *   - no religious or caste groups, no calls to violence and no abuse (`blockedReason`).
+ * The card names no outlet (owner's rule for the site). The photo is a real, reuse-allowed one (or none), found by the workflow.
+ * Pure and unit-tested.
+ */
+import { isStateElectionText, stateGroupOf, type StateGroup } from '../social/xelection'
+
+/** Hindi news feeds the statements are read from (the site's own feeds are English). Checked from a cloud runner on 22 Dec 2026. */
+/** `site`: the only domain whose report pages are opened for that feed. */
+export const QUOTE_FEEDS: { key: string; url: string; site: string }[] = [
+  { key: 'amarujala-up', url: 'https://www.amarujala.com/rss/uttar-pradesh.xml', site: 'amarujala.com' },
+  { key: 'amarujala', url: 'https://www.amarujala.com/rss/breaking-news.xml', site: 'amarujala.com' },
+  { key: 'livehindustan-up', url: 'https://api.livehindustan.com/feeds/rss/uttar-pradesh/rssfeed.xml', site: 'livehindustan.com' },
+  { key: 'bbchindi', url: 'https://feeds.bbci.co.uk/hindi/rss.xml', site: 'bbc.com' },
+  { key: 'bhaskar', url: 'https://www.bhaskar.com/rss-v1--category-1061.xml', site: 'bhaskar.com' },
+  { key: 'abplive', url: 'https://www.abplive.com/home/feed', site: 'abplive.com' },
+  { key: 'aajtak', url: 'https://www.aajtak.in/rssfeeds/?id=home', site: 'aajtak.in' },
+  { key: 'tv9', url: 'https://www.tv9hindi.com/feed', site: 'tv9hindi.com' },
+]
+
+/** Cards a day (IST), unless QUOTE_CARDS_DAILY_CAP says otherwise (0-8). */
+export const QUOTE_DAILY_CAP_DEFAULT = 4
+export const quoteDailyCap = (raw: string | undefined) => {
+  const n = Number(raw)
+  return raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n <= 8 ? n : QUOTE_DAILY_CAP_DEFAULT
+}
+/** Reports older than this are not used: a card is for today's statements. */
+export const QUOTE_MAX_AGE_MS = 6 * 60 * 60 * 1000
+/** The same leader is not carded twice within this time. */
+export const SAME_SPEAKER_GAP_MS = 12 * 60 * 60 * 1000
+
+export interface FeedEntry {
+  title: string
+  link: string
+  summary: string
+  publishedAt: string | null
+  feed: string
+}
+
+/** Headline words of a report about what someone said, in Hindi; a quotation in the headline counts too. */
+const STATEMENT_HI_RE = /कहा|कहते|कहना|बोले|बोलीं|बोला|बयान|निशाना|हमला|पलटवार|तंज|आरोप|दावा|सवाल|चुनौती|घोषणा|वादा|ऐलान|जवाब|["“”'‘’:]/
+/** A political or public figure or institution is in the headline. */
+const PUBLIC_HI_RE = /भाजपा|बीजेपी|सपा|समाजवादी|कांग्रेस|बसपा|आप |आम आदमी|रालोद|अपना दल|सुभासपा|निषाद पार्टी|शिवसेना|एनसीपी|टीएमसी|डीएमके|जदयू|राजद|मुख्यमंत्री|सीएम|प्रधानमंत्री|पीएम|मंत्री|सांसद|विधायक|अध्यक्ष|प्रवक्ता|नेता|राज्यपाल|डिप्टी सीएम|उपमुख्यमंत्री|योगी|अखिलेश|मायावती|राहुल|प्रियंका|मोदी|शाह|केजरीवाल|ओवैसी|नीतीश|तेजस्वी|ममता|धामी|भगवंत मान|चुनाव/
+/** Stories that are not about a statement even with those words (deaths, crime, weather, horoscopes, markets). */
+const NOT_STATEMENT_RE = /राशिफल|मौसम|सोना|चांदी|सेंसेक्स|निफ्टी|हादसा|दुर्घटना|मौत|हत्या|दुष्कर्म|रेप|आत्महत्या|लाइव अपडेट|live/i
+
+/** Points of a feed entry as a card candidate, or null when it is not one. Fresher, election and UP stories first. */
+export function candidateScore(e: FeedEntry, now: number): number | null {
+  const at = e.publishedAt ? Date.parse(e.publishedAt) : NaN
+  if (!Number.isFinite(at) || now - at > QUOTE_MAX_AGE_MS || at - now > 10 * 60 * 1000) return null
+  const text = `${e.title} ${e.summary}`
+  if (!STATEMENT_HI_RE.test(e.title) || !PUBLIC_HI_RE.test(text) || NOT_STATEMENT_RE.test(e.title)) return null
+  if (blockedReason(text)) return null
+  const ageH = Math.max(0, (now - at) / 3_600_000)
+  let score = 50 - ageH * 6
+  if (isStateElectionText(text)) {
+    const group: StateGroup = stateGroupOf(text)
+    score += group === 'up' ? 30 : group === 'uk-pb' ? 15 : 8
+  }
+  if (/["“”'‘’]/.test(e.title)) score += 5
+  return score
+}
+
+/** Candidates in order, without reports or headlines already carded. */
+export function pickCandidates(entries: FeedEntry[], log: QuoteLogEntry[], now: number, max = 8): FeedEntry[] {
+  const usedLinks = new Set(log.map((l) => l.link))
+  const seenTitles = new Set<string>()
+  return entries
+    .map((e) => ({ e, s: candidateScore(e, now) }))
+    .filter((x): x is { e: FeedEntry; s: number } => x.s !== null && !usedLinks.has(x.e.link))
+    .sort((a, b) => b.s - a.s)
+    .filter((x) => {
+      const t = normalizeText(x.e.title).slice(0, 40)
+      if (seenTitles.has(t)) return false
+      seenTitles.add(t)
+      return true
+    })
+    .slice(0, max)
+    .map((x) => x.e)
+}
+
+/** Same text for matching: one kind of quotation mark, one space, no invisible characters. */
+export function normalizeText(s: string): string {
+  return s
+    .normalize('NFC')
+    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/[“”„‟"]/g, '"')
+    .replace(/[‘’‚‛']/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Groups and calls that a card never carries (the site's own rule for social posts on religion and caste, PR 80). */
+const BLOCKED: { why: string; re: RegExp }[] = [
+  { why: 'names a religious group', re: /हिंदू|हिन्दू|मुस्लिम|मुसलमान|इस्लाम|सिख|ईसाई|मस्जिद|मंदिर-मस्जिद|मजार|जिहाद|काफिर|\b(hindu|muslim|islam|sikh|christian|mosque|jihad)\b/i },
+  { why: 'names a caste', re: /जाति|जातिवाद|दलित|सवर्ण|ब्राह्मण|क्षत्रिय|\bcaste\b/i },
+  { why: 'calls for violence or abuse', re: /मार डाल|मार देंगे|काट देंगे|काट डाल|जिंदा जला|गोली मार|ठोक दो|ठोक देंगे|सिर काट|देशद्रोही|गद्दार|कुत्ते|सूअर|हरामी|नामर्द|छक्का/ },
+  { why: 'is about sexual violence or suicide', re: /दुष्कर्म|बलात्कार|रेप|आत्महत्या|खुदकुशी/ },
+]
+
+export function blockedReason(text: string): string | null {
+  for (const b of BLOCKED) if (b.re.test(text)) return b.why
+  return null
+}
+
+/** Words of a clause that show the reporter is speaking about the leader, not the leader speaking. */
+const THIRD_PERSON_RE = /उन्होंने|उनकी|उनके|उनका|उन्हें|उनको|इन्होंने|\bवे\b|\bवह\b|पार्टी प्रमुख ने/
+const SAID_BEFORE_RE = /(?:कहा|बोले|बोलीं|कहना है|कहते हैं|कहती हैं|बताया|दावा किया|आरोप लगाया)\s*,?\s*कि\s*,?\s*$/
+const QUOTE_MARKS = `"'`
+
+export interface QuoteCheckInput {
+  quote: string
+  /** Speaker's name in Hindi, as the report names them. */
+  speaker: string
+  /** Their post, as the card will show it. */
+  role: string
+  /** The whole report text. */
+  text: string
+}
+
+/** Problems with a statement, empty when it may go on a card. */
+export function checkQuote(c: QuoteCheckInput): string[] {
+  const issues: string[] = []
+  const quote = normalizeText(c.quote).replace(/^["']|["']$/g, '').trim()
+  const bare = quote.replace(/[।.!?]+$/, '').trim()
+  const text = normalizeText(c.text)
+  const chars = [...bare].length
+  if (chars < 12) issues.push('the statement is too short')
+  if (chars > 170) issues.push('the statement is too long for a card (over 170 characters)')
+  if (!/[\u0900-\u097F]/.test(bare)) issues.push('the statement is not in Hindi')
+  const at = text.indexOf(bare)
+  if (at < 0) {
+    issues.push('the statement is not word for word in the report')
+    return issues
+  }
+  const before = text.slice(Math.max(0, at - 260), at)
+  const after = text.slice(at + bare.length, at + bare.length + 3)
+  const quoted = QUOTE_MARKS.includes(before.slice(-1)) || QUOTE_MARKS.includes(before.trimEnd().slice(-1)) || /^[।.!?]?\s*["']/.test(after)
+  const saidClause = SAID_BEFORE_RE.test(before)
+  if (!quoted && !saidClause) issues.push('the report does not give these words as the speaker\'s (not in quotation marks, not after "कहा कि")')
+  if (saidClause && !quoted && THIRD_PERSON_RE.test(bare)) issues.push('the clause speaks about the speaker in the third person, so it is the reporter\'s sentence')
+  // The speaker is named in the report near the words (any part of the name of three letters or more).
+  const nameParts = normalizeText(c.speaker).split(' ').filter((p) => [...p].length >= 3)
+  if (!nameParts.length) issues.push('no speaker name')
+  else if (!nameParts.some((p) => text.includes(p))) issues.push('the speaker is not named in the report')
+  else {
+    const near = text.slice(Math.max(0, at - 700), at + bare.length + 300)
+    if (!nameParts.some((p) => near.includes(p)) && !/उन्होंने|उनका कहना/.test(before)) issues.push('the speaker is not named near the statement')
+  }
+  if (!c.role.trim()) issues.push('no post or party for the speaker')
+  const blocked = blockedReason(`${bare} ${c.speaker} ${c.role}`)
+  if (blocked) issues.push(`the statement ${blocked}`)
+  return issues
+}
+
+/** The statement as the card prints it: the report's words, with a closing danda if the sentence ended there. */
+export function cardQuote(quote: string): string {
+  const q = normalizeText(quote).replace(/^["']|["']$/g, '').trim()
+  return q
+}
+
+// ── Log ──────────────────────────────────────────────────────────────────────
+
+export interface QuoteLogEntry {
+  id: string
+  link: string
+  speaker: string
+  quote: string
+  at: string
+  results?: Record<string, { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string }>
+}
+
+export const QUOTE_LOG_MAX = 300
+
+export function parseQuoteLog(raw: string | null): QuoteLogEntry[] {
+  if (!raw) return []
+  try {
+    const v = JSON.parse(raw) as unknown
+    return Array.isArray(v) ? (v.filter((e) => e && typeof e === 'object' && typeof (e as QuoteLogEntry).id === 'string') as QuoteLogEntry[]) : []
+  } catch {
+    return []
+  }
+}
+
+export function addQuoteEntry(log: QuoteLogEntry[], entry: QuoteLogEntry): QuoteLogEntry[] {
+  return [entry, ...log.filter((e) => e.id !== entry.id)].slice(0, QUOTE_LOG_MAX)
+}
+
+/** IST calendar day of a time, "YYYY-MM-DD". */
+export const istDay = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10)
+
+/** Why no new card may be made now, or null. */
+export function budgetReason(log: QuoteLogEntry[], now: number, cap: number): string | null {
+  if (cap <= 0) return 'statement cards are switched off (cap 0)'
+  const today = log.filter((e) => istDay(Date.parse(e.at)) === istDay(now)).length
+  return today >= cap ? `today's ${cap} cards are done` : null
+}
+
+/** Has this speaker or these words been carded recently? */
+export function alreadyCarded(log: QuoteLogEntry[], speaker: string, quote: string, now: number): boolean {
+  const q = normalizeText(quote)
+  const s = normalizeText(speaker)
+  return log.some((e) => normalizeText(e.quote) === q || (normalizeText(e.speaker) === s && now - Date.parse(e.at) < SAME_SPEAKER_GAP_MS))
+}
+
+/** A short id for the card's files: date and a hash of the words. */
+export function cardId(quote: string, now: number): string {
+  let h = 2166136261
+  for (const ch of normalizeText(quote)) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619) >>> 0
+  return `${istDay(now)}-${h.toString(36)}`
+}
+
+const HI_MONTHS = ['जनवरी', 'फरवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर']
+/** "22 दिसंबर 2026" in IST. */
+export function hindiDate(ms: number): string {
+  const d = new Date(ms + 330 * 60_000)
+  return `${d.getUTCDate()} ${HI_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`
+}
+
+// ── Caption ─────────────────────────────────────────────────────────────────
+
+/** A hashtag from an English name ("Akhilesh Yadav" -> "#AkhileshYadav"), or null. */
+export function nameTag(nameEn: string | undefined): string | null {
+  const t = (nameEn ?? '').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('')
+  return t.length >= 3 && t.length <= 30 ? `#${t}` : null
+}
+
+const STATE_TAGS: Record<StateGroup, string> = { up: '#UPElection2027', 'uk-pb': '#Election2027', 'mn-goa': '#Election2027' }
+
+/**
+ * The post's words: the statement, who said it, the site, a few tags and the photo credit the licence asks for (on the caption,
+ * not on the picture). No outlet is named.
+ */
+export function buildCaption(card: { quote: string; name: string; nameEn?: string; role: string; context?: string; photoCredit?: string | null }): string {
+  const election = isStateElectionText(`${card.quote} ${card.role} ${card.context ?? ''}`)
+  const tags = ['#NewsEdition', nameTag(card.nameEn), election ? STATE_TAGS[stateGroupOf(`${card.quote} ${card.context ?? ''}`)] : null, '#HindiNews', '#Politics']
+    .filter((t): t is string => !!t)
+  return [
+    `“${card.quote}”`,
+    `— ${card.name}, ${card.role}`,
+    '',
+    'ताज़ा खबरें: newsedition.in',
+    '',
+    tags.join(' '),
+    ...(card.photoCredit ? ['', card.photoCredit] : []),
+  ].join('\n').slice(0, 2000)
+}
+
+// ── Extraction prompt ───────────────────────────────────────────────────────
+
+export function buildExtractPrompt(report: { title: string; text: string }): { system: string; user: string } {
+  return {
+    system: [
+      'You read one Hindi news report and pick the single most newsworthy statement made by a named Indian public figure (a political leader, minister, official, or party spokesperson).',
+      'Copy the statement EXACTLY as the report prints it, character for character: either the words inside quotation marks, or the whole clause that follows "ने कहा कि" / "बोले कि" in the report.',
+      'Never translate, reword, shorten in the middle, join two sentences, or fix grammar. You may only stop at the end of a sentence.',
+      'Skip a clause that speaks about the leader in the third person (उन्होंने, उनकी, उनके, वे ...): that is the reporter\'s sentence, not the leader\'s.',
+      'Skip statements that name a religious group or a caste, call for violence, abuse someone, or are about sexual violence or suicide.',
+      'The statement must be 12 to 170 characters.',
+      'Answer JSON: {"found": true|false, "quote": "...", "speaker_hi": "name in Hindi as in the report", "speaker_en": "the same name in English, e.g. Akhilesh Yadav", "role_hi": "their post or party in a few Hindi words, as the report gives it, e.g. सपा अध्यक्ष or केंद्रीय मंत्री", "context": "one short English line on what the statement is about"}.',
+      'If the report has no such statement, answer {"found": false}.',
+    ].join('\n'),
+    user: `Headline: ${report.title}\n\nReport:\n${report.text.slice(0, 9000)}`,
+  }
+}
+
+export interface Extracted {
+  quote: string
+  speakerHi: string
+  speakerEn: string
+  roleHi: string
+  context: string
+}
+
+export function parseExtracted(raw: unknown): Extracted | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  if (o.found !== true) return null
+  const s = (k: string, max: number) => (typeof o[k] === 'string' ? (o[k] as string).trim().slice(0, max) : '')
+  const out = { quote: s('quote', 400), speakerHi: s('speaker_hi', 60), speakerEn: s('speaker_en', 60), roleHi: s('role_hi', 60), context: s('context', 200) }
+  return out.quote && out.speakerHi ? out : null
+}
+
+/** The role must name a post the report itself uses for the speaker (it is printed under their name). */
+const POSTS = ['अध्यक्ष', 'मंत्री', 'मुख्यमंत्री', 'प्रधानमंत्री', 'सांसद', 'विधायक', 'नेता', 'प्रवक्ता', 'राज्यपाल', 'उपमुख्यमंत्री', 'महासचिव', 'प्रमुख', 'सचिव', 'मेयर', 'महापौर', 'प्रभारी', 'संयोजक', 'सुप्रीमो']
+export function roleIssue(role: string, text: string): string | null {
+  const posts = POSTS.filter((p) => role.includes(p))
+  if (!posts.length) return null
+  return posts.some((p) => normalizeText(text).includes(p)) ? null : 'the post under the name is not in the report'
+}

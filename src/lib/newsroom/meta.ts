@@ -103,3 +103,50 @@ export async function sendInstagramReel(cfg: ChannelConfig, video: { url: string
     return { ok: false, error: short(err instanceof Error ? err.message : String(err)) }
   }
 }
+
+/** A picture (a statement card) as a Facebook Page photo post. */
+export async function sendFacebookPhoto(cfg: ChannelConfig, photo: { url: string; message: string }, deps: Deps): Promise<VideoSendResult> {
+  const fb = cfg.facebook
+  if (!fb) return { ok: false, error: 'not configured' }
+  try {
+    const r = await call(deps, `https://graph.facebook.com/${cfg.graphVersion}/${fb.pageId}/photos`, {
+      method: 'POST',
+      ...form({ url: photo.url, message: photo.message, access_token: fb.token }),
+    }, 60_000)
+    const id = typeof r.body.post_id === 'string' ? r.body.post_id : r.body.id
+    return ok(r) && typeof id === 'string' ? { ok: true, ref: id } : { ok: false, error: metaError(r) }
+  } catch (err) {
+    return { ok: false, error: short(err instanceof Error ? err.message : String(err)) }
+  }
+}
+
+/** A picture (a statement card) as an Instagram feed post. */
+export async function sendInstagramImage(cfg: ChannelConfig, photo: { url: string; caption: string }, deps: Deps): Promise<VideoSendResult> {
+  const ig = cfg.instagram
+  if (!ig) return { ok: false, error: 'not configured' }
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((res) => setTimeout(res, ms)))
+  try {
+    const created = await call(deps, `https://graph.facebook.com/${cfg.graphVersion}/${ig.accountId}/media`, {
+      method: 'POST',
+      ...form({ image_url: photo.url, caption: photo.caption, access_token: ig.token }),
+    })
+    const containerId = created.body.id
+    if (!ok(created) || typeof containerId !== 'string') return { ok: false, error: metaError(created) }
+    let status = ''
+    for (let i = 0; i < 8; i++) {
+      const s = await call(deps, `https://graph.facebook.com/${cfg.graphVersion}/${containerId}?fields=status_code&access_token=${encodeURIComponent(ig.token)}`, { method: 'GET' })
+      status = String(s.body.status_code ?? '')
+      if (status === 'FINISHED' || status === 'ERROR' || status === 'EXPIRED') break
+      await sleep(2000)
+    }
+    if (status !== 'FINISHED') return { ok: false, error: `Instagram did not accept the picture (status ${status || 'unknown'})` }
+    const published = await call(deps, `https://graph.facebook.com/${cfg.graphVersion}/${ig.accountId}/media_publish`, {
+      method: 'POST',
+      ...form({ creation_id: containerId, access_token: ig.token }),
+    })
+    const id = published.body.id
+    return ok(published) && typeof id === 'string' ? { ok: true, ref: id } : { ok: false, error: metaError(published) }
+  } catch (err) {
+    return { ok: false, error: short(err instanceof Error ? err.message : String(err)) }
+  }
+}
