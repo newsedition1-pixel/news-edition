@@ -121,6 +121,12 @@ export const PUBLISHERS: Publisher[] = [
 
 /** Google Trends "trending now" RSS for India. Optional signal; failures are ignored. */
 export const TRENDS_FEED = 'https://trends.google.com/trending/rss?geo=IN'
+/**
+ * Google Trends countries read for story picks (owner, 22 Dec 2026: the site's readers are global). India first, then the largest
+ * English-reading audiences; a story trending in several of them ranks higher (lib/news/viewership.ts).
+ */
+export const TREND_GEOS = ['IN', 'US', 'GB', 'CA', 'AU', 'AE'] as const
+export const trendsFeedFor = (geo: string) => `https://trends.google.com/trending/rss?geo=${geo}`
 
 function hostOf(raw: string | null | undefined): string | null {
   if (!raw) return null

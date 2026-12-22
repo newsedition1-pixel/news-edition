@@ -109,3 +109,62 @@ export function parseFeed(xml: string): RawFeedItem[] {
 export function parseTrendTerms(xml: string): string[] {
   return parseFeed(xml).map((i) => i.title).filter(Boolean)
 }
+
+export interface TrendEntry {
+  /** The search term, e.g. "india vs australia". */
+  term: string
+  /** Approximate searches in India, from `<ht:approx_traffic>` ("20,000+", "2K+", "1M+"); 0 when the feed gave none. */
+  traffic: number
+  /** Headlines Google lists under the term (`<ht:news_item_title>`): a story can match these even when the term's words are not in its headline. */
+  newsTitles: string[]
+  /** Countries (Google Trends geo codes) where the term is trending; set by mergeTrends. */
+  geos?: string[]
+}
+
+/**
+ * One list from the Trends feeds of several countries: the same term (case ignored) is merged, its searches added up, its
+ * headlines and countries combined. Highest total searches first.
+ */
+export function mergeTrends(perGeo: { geo: string; trends: TrendEntry[] }[]): TrendEntry[] {
+  const byTerm = new Map<string, TrendEntry & { geos: string[] }>()
+  for (const { geo, trends } of perGeo) {
+    for (const t of trends) {
+      const key = t.term.trim().toLowerCase()
+      const cur = byTerm.get(key)
+      if (!cur) {
+        byTerm.set(key, { term: t.term, traffic: t.traffic, newsTitles: [...t.newsTitles], geos: [geo] })
+        continue
+      }
+      cur.traffic += t.traffic
+      for (const n of t.newsTitles) if (!cur.newsTitles.includes(n)) cur.newsTitles.push(n)
+      if (!cur.geos.includes(geo)) cur.geos.push(geo)
+    }
+  }
+  return [...byTerm.values()].sort((a, b) => b.traffic - a.traffic)
+}
+
+/** "20,000+", "2K+", "1.5M+", "2 lakh+" → number of searches; 0 when unreadable. */
+export function parseTraffic(raw: string | null | undefined): number {
+  const text = decodeEntities(stripCdata(raw ?? '')).trim().toLowerCase().replace(/,/g, '').replace(/\+/g, '')
+  const m = text.match(/^(\d+(?:\.\d+)?)\s*(k|m|lakh|l|cr|crore)?$/)
+  if (!m) return 0
+  const n = Number(m[1])
+  const mult = { k: 1e3, m: 1e6, lakh: 1e5, l: 1e5, cr: 1e7, crore: 1e7 }[m[2] ?? ''] ?? 1
+  return Number.isFinite(n) ? Math.round(n * mult) : 0
+}
+
+/** Terms of the Google Trends RSS with their search volume and the news headlines Google lists under them. */
+export function parseTrends(xml: string): TrendEntry[] {
+  const blocks = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) || []
+  const out: TrendEntry[] = []
+  for (const block of blocks) {
+    const rawTitle = tagInner(block, 'title')
+    const term = rawTitle ? stripTags(rawTitle) : ''
+    if (!term) continue
+    const newsTitles = (block.match(/<ht:news_item_title>[\s\S]*?<\/ht:news_item_title>/gi) || [])
+      .map((b) => stripTags(stripCdata(b.replace(/^<ht:news_item_title>/i, '').replace(/<\/ht:news_item_title>$/i, ''))))
+      .filter(Boolean)
+    out.push({ term, traffic: parseTraffic(tagInner(block, 'ht:approx_traffic')), newsTitles })
+  }
+  return out
+}

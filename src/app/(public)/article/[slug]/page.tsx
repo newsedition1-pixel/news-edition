@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { articles, categories, users, comments } from '@/lib/db/schema'
 import { eq, and, desc, ne } from 'drizzle-orm'
 import { ShareButtons } from '@/components/news/ShareButtons'
+import { ViewBeacon } from '@/components/news/ViewBeacon'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import { NewsletterSignup } from '@/components/news/NewsletterSignup'
 import { WhatsAppFollow } from '@/components/news/WhatsAppFollow'
@@ -201,6 +202,7 @@ export default async function ArticlePage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
       {faqLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />}
 
+      <ViewBeacon slug={article.slug} />
       <div className={styles.page}>
         <article className={styles.article}>
           {/* Breadcrumb */}

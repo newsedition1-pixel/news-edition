@@ -1,8 +1,9 @@
 import 'server-only'
-import { and, count, eq, gte, inArray, max } from 'drizzle-orm'
+import { and, count, eq, gte, inArray, lte, max, sum } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { articles, categories } from '@/lib/db/schema'
 import { SCHEDULE_SLUGS } from './desks'
+import type { CategoryViews } from './viewership'
 
 /** Published articles per category in the last 24 hours (all authors), for the given category slugs. */
 export async function categoryCounts24h(slugs: string[], now = new Date()): Promise<Record<string, number>> {
@@ -45,4 +46,26 @@ export async function getCoverageStatus(): Promise<CoverageRow[]> {
     const at = l?.at ? new Date(l.at as unknown as string | Date).toISOString() : null
     return { slug, name: c?.name ?? null, active: !!c?.isActive, last24h: counts[slug] ?? 0, lastPublishedAt: at }
   })
+}
+
+/**
+ * Views per category on the site (articles.viewCount, counted by /api/views) for articles published 6 hours to 14 days ago:
+ * old enough to have been read, recent enough to show what readers want now. Feeds lib/news/viewership.ts appetiteFromViews.
+ */
+export async function categoryViews(slugs: string[], now = new Date()): Promise<CategoryViews[]> {
+  if (slugs.length === 0) return []
+  const rows = await db
+    .select({ slug: categories.slug, n: count(), views: sum(articles.viewCount) })
+    .from(articles)
+    .innerJoin(categories, eq(articles.categoryId, categories.id))
+    .where(
+      and(
+        eq(articles.status, 'published'),
+        gte(articles.publishedAt, new Date(now.getTime() - 14 * 24 * 3_600_000)),
+        lte(articles.publishedAt, new Date(now.getTime() - 6 * 3_600_000)),
+        inArray(categories.slug, slugs)
+      )
+    )
+    .groupBy(categories.slug)
+  return rows.map((r) => ({ slug: r.slug, articles: Number(r.n), views: Number(r.views ?? 0) }))
 }

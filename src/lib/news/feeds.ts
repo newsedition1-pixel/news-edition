@@ -1,6 +1,6 @@
 import 'server-only'
-import { PUBLISHERS, TRENDS_FEED, isTrustedUrl, publisherForUrl, type Publisher } from './publishers'
-import { parseFeed, parseTrendTerms } from './feedParse'
+import { PUBLISHERS, TREND_GEOS, isTrustedUrl, publisherForUrl, trendsFeedFor, type Publisher } from './publishers'
+import { mergeTrends, parseFeed, parseTrends } from './feedParse'
 import { buildStories, filterByHint, type Story, type StoryItem } from './cluster'
 import { extractArticle, type ExtractedArticle } from './articleText'
 
@@ -74,14 +74,16 @@ export async function discoverStories(hint = ''): Promise<DiscoverResult> {
   const [perPublisher, trends] = await Promise.all([
     // A publisher with no feed (blocked, see publishers.ts) is not polled and not reported as failed.
     Promise.all(PUBLISHERS.filter((p) => p.feeds.length > 0).map((p) => loadPublisherFeeds(p).then((items) => ({ p, items })))),
-    fetchText(TRENDS_FEED, 6000),
+    // Global readers (owner 22 Dec 2026): what India and the largest English-reading countries are searching for.
+    Promise.all(TREND_GEOS.map((geo) => fetchText(trendsFeedFor(geo), 6000).then((page) => ({ geo, trends: page ? parseTrends(page.text) : [] })))),
   ])
   const items = perPublisher.flatMap((x) => x.items)
   const failedPublishers = perPublisher.filter((x) => x.items.length === 0).map((x) => x.p.name)
-  const trendTerms = trends ? parseTrendTerms(trends.text) : []
-  let stories = buildStories(items, { trendTerms })
+  // The Trends feed also gives each term's search volume and the headlines under it (lib/news/viewership.ts, 22 Dec 2026).
+  const trendEntries = mergeTrends(trends)
+  let stories = buildStories(items, { trends: trendEntries })
   if (hint.trim()) stories = filterByHint(stories, hint)
-  return { stories, failedPublishers, trendTerms: trendTerms.length }
+  return { stories, failedPublishers, trendTerms: trendEntries.length }
 }
 
 export interface TrustedArticle extends ExtractedArticle {
