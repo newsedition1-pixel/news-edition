@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ELECTION_DAILY_CAP_DEFAULT, ELECTION_HOURLY_CAP_DEFAULT, alertLanguageOf, electionBudgetAllows, electionCandidates, electionDailyCap, electionHourlyCap,
-  hindiElectionsOn, isElectionUpdate, isStateElectionText,
+  groupCaps, hasAttribution, hasAttributionHi, hindiElectionsOn, isElectionUpdate, isStatementStory, isStateElectionText, stateGroupOf,
 } from './xelection'
 import type { Story } from '../news/cluster'
 
@@ -69,4 +69,34 @@ test('the lane has its own caps and no evening reserve', () => {
   assert.deepEqual(electionBudgetAllows({ sentToday: 3, sentLastHour: 2, dailyCap: 20, hourlyCap: 6 }), { ok: true })
   assert.equal(electionBudgetAllows({ sentToday: 20, sentLastHour: 0, dailyCap: 20, hourlyCap: 6 }).ok, false)
   assert.equal(electionBudgetAllows({ sentToday: 5, sentLastHour: 6, dailyCap: 20, hourlyCap: 6 }).ok, false)
+})
+
+test('UP first: the state group of a story, and the 80/15/5 shares of the day', () => {
+  assert.equal(stateGroupOf('Akhilesh Yadav attacks Yogi govt ahead of UP polls'), 'up')
+  assert.equal(stateGroupOf('Bhagwant Mann says AAP will sweep Punjab assembly elections'), 'uk-pb')
+  assert.equal(stateGroupOf('Dhami releases BJP list for Uttarakhand polls'), 'uk-pb')
+  assert.equal(stateGroupOf('Goa polls: Congress names candidates'), 'mn-goa')
+  assert.equal(stateGroupOf('EC announces dates for five states'), 'up')
+  assert.deepEqual(groupCaps(25), { up: 20, 'uk-pb': 4, 'mn-goa': 1 })
+  assert.deepEqual(groupCaps(20), { up: 16, 'uk-pb': 3, 'mn-goa': 1 })
+  assert.deepEqual(groupCaps(0), { up: 0, 'uk-pb': 0, 'mn-goa': 0 })
+})
+
+test('a group that used its share waits, unless the story is a top story', () => {
+  const base = { sentToday: 5, sentLastHour: 1, dailyCap: 25, hourlyCap: 8, topScore: 70 }
+  assert.equal(electionBudgetAllows({ ...base, group: 'mn-goa', groupSentToday: 1, score: 50 }).ok, false)
+  assert.equal(electionBudgetAllows({ ...base, group: 'mn-goa', groupSentToday: 1, score: 75 }).ok, true)
+  assert.equal(electionBudgetAllows({ ...base, group: 'up', groupSentToday: 4, score: 40 }).ok, true)
+  assert.equal(electionBudgetAllows({ ...base, group: 'uk-pb', groupSentToday: 4, score: 40 }).ok, false)
+})
+
+test("leaders' statements count as election updates, and a line must say who said it", () => {
+  assert.ok(isStatementStory(['Akhilesh Yadav slams Yogi over jobs, says BJP fears defeat in UP']))
+  assert.ok(isStatementStory(['मायावती का सपा पर हमला, कहा- दलितों को धोखा दिया']))
+  assert.ok(!isStatementStory(['Polling begins in 58 seats of western UP']))
+  assert.ok(isElectionUpdate(['Akhilesh Yadav slams Yogi over jobs ahead of UP polls']))
+  assert.ok(hasAttribution('Akhilesh Yadav said the BJP fears defeat in Uttar Pradesh.'))
+  assert.ok(!hasAttribution('The BJP fears defeat in Uttar Pradesh.'))
+  assert.ok(hasAttributionHi('अखिलेश यादव ने कहा कि भाजपा उत्तर प्रदेश में हार से डरी हुई है।'))
+  assert.ok(!hasAttributionHi('भाजपा उत्तर प्रदेश में हार से डरी हुई है।'))
 })

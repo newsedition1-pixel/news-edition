@@ -23,7 +23,7 @@ import { plain, weightedLength, X_LIMIT } from './compose'
 import { cleanLine, retryPrompt, type Message } from './xcopy'
 import { istDay } from './policy'
 import { careIssues, carePrompt, HELPLINE_LINE, HELPLINE_LINE_HI, type CareKind } from './xcare'
-import type { AlertLang } from './xelection'
+import { hasAttribution, hasAttributionHi, type AlertLang, type StateGroup } from './xelection'
 
 /** Settings-row prefixes: one row per story, so "reserve this story" is one atomic insert (see xalertRun.ts). */
 export const ALERT_PREFIX = 'xAlert:'
@@ -80,6 +80,8 @@ export interface AlertRecord {
   lang?: AlertLang
   /** `election`: the five-state election lane (xelection.ts), counted on its own budget. Missing: an ordinary alert. */
   lane?: 'election'
+  /** Election lane: the state group the alert counts against (80% UP, 15% Uttarakhand and Punjab, 5% Manipur and Goa). */
+  group?: StateGroup
   /** Preview mode: the line was written and logged, nothing was sent. */
   dry: boolean
   /** writing: reserved, not finished (a crash leaves this and the story is never alerted twice); sent; failed; skipped (no safe line). */
@@ -171,6 +173,11 @@ export interface AlertInput {
    * (`checkHindiLine`). Only the Hindi is posted. No extra model call, so no extra wait.
    */
   lang?: AlertLang
+  /**
+   * The story is a leader's statement, attack, allegation or row (election lane, xelection.ts `isStatementStory`): the line must say who
+   * said it, so the claim reads as that person's words and never as fact.
+   */
+  statement?: boolean
 }
 
 const reportText = (r: AlertReport) => `${plain(r.title)}. ${plain(r.summary)}`.trim()
@@ -243,6 +250,8 @@ export function checkAlertLine(line: string, input: AlertInput, publisherNames: 
   if (unsupported.length) issues.push(`These strong words are not used by ${whom}: ${unsupported.join(', ')}. Describe the event plainly instead.`)
 
   if (copyStats(source, line).longestRun >= 8) issues.push('The line copies a run of 8 or more words from a report. Say it in your own words.')
+  if (input.statement && !hasAttribution(line))
+    issues.push('This story is about what someone said: name the person and say they said, alleged or claimed it ("X said ..."). Never state the claim as fact.')
   issues.push(...careIssues(line, input.care))
   return issues
 }
@@ -251,6 +260,12 @@ export function checkAlertLine(line: string, input: AlertInput, publisherNames: 
 
 /** The Hindi words for "Full report:" in the link reply under a Hindi alert. */
 export const FULL_REPORT_HI = 'पूरी खबर:'
+
+/** Extra rules for a leader's statement (election lane): attributed, never as fact, nothing abusive. */
+const STATEMENT_PROMPT = [
+  'This story is about what a political leader said about a rival, a party or the government. Say who said it and about whom, and make it clear these are their words: "X said ...", "X alleged ...", "X accused Y of ...". Never state the claim itself as fact.',
+  'Report the remark plainly. Do not add your own judgement ("slammed", "destroyed"), do not repeat an abusive word, slur or personal insult even if it was said, and do not repeat an accusation of a crime unless the reports give it as an accusation, and then only as one.',
+]
 
 const HINDI_PROMPT = [
   'This alert goes out in HINDI only. First write "line" in English exactly as described above. Then write "hindi": the same sentence in plain, natural Hindi (Devanagari script), the way a Hindi news channel writes a breaking line.',
@@ -311,6 +326,8 @@ export function checkHindiLine(hindi: string, line: string, input: AlertInput, p
   if (strongHi && !new RegExp(STRONG_CLAIM_RE.source, 'i').test(line))
     issues.push(`The Hindi line uses a strong word (${strongHi[0]}) that the English line does not have. Translate the English line plainly.`)
 
+  if (input.statement && !hasAttributionHi(hindi))
+    issues.push('The Hindi line must say who said it, as the English line does ("X ने कहा", "X ने आरोप लगाया"). Never state the claim as fact.')
   if (wordCount(hindi) > Math.ceil(wordCount(line) * 1.7) + 4) issues.push('The Hindi line is much longer than the English line: translate it, do not add to it.')
 
   if (input.care?.includes('suicide') && SUICIDE_METHOD_HI_RE.test(hindi)) issues.push('In a suicide story never say how the person died (in Hindi too): leave the method out.')
@@ -339,6 +356,7 @@ export function buildAlertPrompt(input: AlertInput): { system: string; user: str
     'Do not give a cause, blame, motive, suspect or "terror"/"murder"/"massacre" unless at least two reports use that word (with one report: unless it does).',
     'No "Breaking" (the code adds it), no clickbait, no exclamation marks, no capital-letter shouting, no emoji, no hashtags, no links.',
     ...carePrompt(input.care),
+    ...(input.statement ? STATEMENT_PROMPT : []),
     ...(input.lang === 'hi' ? HINDI_PROMPT : []),
   ].join('\n')
   const user = input.reports

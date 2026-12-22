@@ -10,6 +10,12 @@
  *   - Election alerts have their own budget (`X_ELECTION_DAILY_CAP`, `X_ELECTION_HOURLY_CAP`), so they never use up, or wait for, the
  *     ordinary alert budget, and the evening reserve does not hold them. A story in the lane gets `ELECTION_POINTS` on its score.
  *   - `X_ALERT_HINDI_ELECTIONS=off` switches the whole lane off (election stories are then ordinary English alerts again).
+ *   - Uttar Pradesh first (owner 22 Dec 2026: "80 % uttar pradesh, 15 % me uttrakhand and punjab and remaining 5% Manipur and Goa"):
+ *     the lane's daily budget is shared out 80/15/5 between the three groups (`stateGroupOf`, `groupCaps`), and UP stories get more
+ *     points (`GROUP_POINTS`), so they go first. A top story (score `VIRAL_TOP_SCORE` or more) is never held by its group's share.
+ *   - Leaders' statements ("kis political leader ne kya statement diya hai kiske against diya ... jo viral post ban sakta ho"): a fresh
+ *     statement, attack, allegation or row about the election counts as an update (`isStatementStory`), without the war-of-words
+ *     penalty; the line must say who said it, never state the claim as fact (`checkAlertLine` / `checkHindiLine`).
  * Pure and unit-tested.
  */
 import type { Story } from '../news/cluster'
@@ -29,9 +35,39 @@ const PAKISTAN_RE = /\b(pakistan|pakistani|lahore|rawalpindi|maryam nawaz|pml-?n
 const ELECTION_RE =
   /\b(elections?|electoral|polls?|polling|poll-bound|vot(?:e|es|ed|ing|ers?)|assembly (?:polls|elections?)|vidhan sabha|chunav|candidates?|nominations?|manifesto|election campaign|poll campaign|campaign trail|campaigning|election commission|eci|model code|evms?|exit polls?|counting|constituenc(?:y|ies)|seat-sharing|seat sharing|bypolls?|by-elections?|ticket distribution)\b|चुनाव|मतदान|वोट|विधानसभा|प्रत्याशी|उम्मीदवार|नामांकन|घोषणापत्र|मतगणना|एग्जिट पोल|आचार संहिता|चुनाव आयोग/i
 
+/**
+ * A leader's statement, attack, allegation or row: the words of a headline that reports what someone said about someone else, or a
+ * remark that is drawing attention. Election-lane only (owner 22 Dec 2026, "kis political leader ne kya statement diya hai kiske against diya").
+ */
+const STATEMENT_WORDS =
+  String.raw`says?|said|slams?|attacks?|attacked|hits? out|lashes out|targets?|targeted|accuses?|accused|alleges?|alleged|claims?|claimed|dares?|jibes?|swipes?|takes? (?:a )?dig|mocks?|taunts?|retorts?|hits? back|counters?|questions?|calls? (?:him|her|them|it|the)|terms?|termed|remarks?|row|controvers(?:y|ial)|backlash|viral|apologi[sz]es?|ec notice|show-cause|fir against|warns?|vows?|promises?|announces?`
+const STATEMENT_WORDS_HI = String.raw`कहा|बोले|बोलीं|बयान|हमला|निशाना|आरोप|पलटवार|तंज|दावा|सवाल|चुनौती|विवाद|वायरल|माफी|घोषणा|वादा`
+/** Words that say who said it: a statement line must carry one, so the claim reads as that person's, not as fact. */
+const ATTRIBUTION_RE =
+  /\b(says?|said|saying|alleges?|alleged|alleging|accuses?|accused|claims?|claimed|told|tells|asks?|asked|calls?|called|slams?|slammed|attacks?|attacked|hits? out|hit back|targets?|targeted|dares?|dared|questions?|questioned|terms?|termed|describes?|described|remarks?|remarked|charges?|charged|warns?|warned|vows?|vowed|promises?|promised|announces?|announced|retorts?|retorted|mocks?|mocked|taunts?|taunted)\b/i
+const ATTRIBUTION_HI_RE = /कहा|कहते|कहना|बोले|बोलीं|बोला|आरोप|दावा|निशाना|हमला बोला|पलटवार|तंज|सवाल उठा|बताया|करार दिया|चेतावनी|वादा|घोषणा/
+
+/** The story is about what a leader said (a statement, attack, allegation or row), from its headlines. */
+export function isStatementStory(titles: string[]): boolean {
+  const re = new RegExp(String.raw`\b(${STATEMENT_WORDS})\b|${STATEMENT_WORDS_HI}`, 'i')
+  return titles.some((t) => re.test(t))
+}
+
+/** Does an English line say who said it? */
+export function hasAttribution(line: string): boolean {
+  return ATTRIBUTION_RE.test(line)
+}
+
+/** Does a Hindi line say who said it? */
+export function hasAttributionHi(line: string): boolean {
+  return ATTRIBUTION_HI_RE.test(line)
+}
+
 /** A fresh turn in an election race: the update an election follower wants at once. */
-const ELECTION_UPDATE_RE =
-  /\b(results?|wins?|won|winning|leads?|leading|trails?|trailing|landslide|majority|counting|sworn in|oath|schedule|dates? announced|announces? (?:poll|election)|phases?|polling (?:begins|ends|underway|concludes|starts)|voting (?:begins|ends|underway|concludes|starts|today)|votes? today|turnout|candidates? list|list of (?:\d+ )?candidates|releases? (?:its |the )?(?:first |second |third |final )?list|first list|second list|names? candidates?|fields?|files? nomination|nominations? (?:filed|rejected)|manifesto|seat-sharing|seat sharing|alliance|ties? up|joins?|joined|quits?|resigns?|resignation|defects?|switches to|ticket|denied ticket|cm face|chief ministerial (?:face|candidate)|exit polls?|evms?|model code|re-?poll|repolling|countermanded|disqualified|clean sweep|hung assembly)\b|नतीजे|परिणाम|जीत|बढ़त|मतगणना|शपथ|तारीख|चरण|मतदान|सूची|नामांकन|गठबंधन|इस्तीफा|शामिल|एग्जिट पोल/i
+const ELECTION_UPDATE_RE = new RegExp(
+  String.raw`\b(results?|wins?|won|winning|leads?|leading|trails?|trailing|landslide|majority|counting|sworn in|oath|schedule|dates? announced|announces? (?:poll|election)|phases?|polling (?:begins|ends|underway|concludes|starts)|voting (?:begins|ends|underway|concludes|starts|today)|votes? today|turnout|candidates? list|list of (?:\d+ )?candidates|releases? (?:its |the )?(?:first |second |third |final )?list|first list|second list|names? candidates?|fields?|files? nomination|nominations? (?:filed|rejected)|manifesto|seat-sharing|seat sharing|alliance|ties? up|joins?|joined|quits?|resigns?|resignation|defects?|switches to|ticket|denied ticket|cm face|chief ministerial (?:face|candidate)|exit polls?|evms?|model code|re-?poll|repolling|countermanded|disqualified|clean sweep|hung assembly|${STATEMENT_WORDS})\b|नतीजे|परिणाम|जीत|बढ़त|मतगणना|शपथ|तारीख|चरण|मतदान|सूची|नामांकन|गठबंधन|इस्तीफा|शामिल|एग्जिट पोल|${STATEMENT_WORDS_HI}`,
+  'i',
+)
 
 /** Is the lane switched on? On unless `X_ALERT_HINDI_ELECTIONS=off`. */
 export function hindiElectionsOn(raw: string | undefined): boolean {
@@ -82,16 +118,55 @@ export function electionCandidates(stories: Story[], now: number, minPublishers:
   })
 }
 
+// ── Uttar Pradesh first: 80 / 15 / 5 (owner 22 Dec 2026) ───────────────────
+
+/** `up`: Uttar Pradesh; `uk-pb`: Uttarakhand and Punjab; `mn-goa`: Manipur and Goa. */
+export type StateGroup = 'up' | 'uk-pb' | 'mn-goa'
+
+/** Each group's share of the lane's daily budget. */
+export const GROUP_SHARE: Record<StateGroup, number> = { up: 0.8, 'uk-pb': 0.15, 'mn-goa': 0.05 }
+/** Points on the score, so a UP story goes first when several wait (added to `ELECTION_POINTS`). */
+export const GROUP_POINTS: Record<StateGroup, number> = { up: 10, 'uk-pb': 4, 'mn-goa': 0 }
+
+const GROUP_RES: [StateGroup, RegExp][] = [
+  ['up', /\b(uttar pradesh|lucknow|ayodhya|varanasi|gorakhpur|kanpur|prayagraj|noida|ghaziabad|meerut|agra|bareilly|azamgarh|amethi|rae ?bareli|rampur|yogi adityanath|akhilesh|mayawati|samajwadi|bsp)\b|(?<![A-Za-z.])(?:UP|U\.P\.)(?![A-Za-z])|उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|वाराणसी|गोरखपुर|योगी|अखिलेश|मायावती|सपा|बसपा/i],
+  ['uk-pb', /\b(uttarakhand|dehradun|haridwar|nainital|punjab|amritsar|ludhiana|jalandhar|patiala|mohali|bhagwant mann|pushkar (?:singh )?dhami|harish rawat|sukhbir badal|akali)\b|उत्तराखंड|उत्तराखण्ड|देहरादून|पंजाब|धामी|भगवंत मान|अकाली/i],
+  ['mn-goa', /\b(manipur|imphal|goa|panaji|margao)\b|मणिपुर|गोवा/i],
+]
+
+/**
+ * The group a story counts against: the group whose places and leaders it names most; a tie goes to the higher share, and a story about
+ * all five states ("five states", no single state named more) counts as UP.
+ */
+export function stateGroupOf(text: string): StateGroup {
+  let best: StateGroup = 'up'
+  let bestHits = 0
+  for (const [group, re] of GROUP_RES) {
+    const hits = (text.match(new RegExp(re.source, 'gi')) ?? []).length
+    if (hits > bestHits) {
+      best = group
+      bestHits = hits
+    }
+  }
+  return best
+}
+
+/** Each group's share of a daily cap, rounded, at least 1 while the cap is above 0. */
+export function groupCaps(dailyCap: number): Record<StateGroup, number> {
+  const share = (g: StateGroup) => (dailyCap > 0 ? Math.max(1, Math.round(dailyCap * GROUP_SHARE[g])) : 0)
+  return { up: share('up'), 'uk-pb': share('uk-pb'), 'mn-goa': share('mn-goa') }
+}
+
 // ── the lane's own budget ───────────────────────────────────────────────────
 
 /** Points an election-lane story gets on its viral score (an election update rarely has deaths or disasters to score with). */
 export const ELECTION_POINTS = 15
 
-/** Election alerts in one IST day (`X_ELECTION_DAILY_CAP`, 0-40, default 20; 0 = none), on top of the ordinary alert budget. */
-export const ELECTION_DAILY_CAP_DEFAULT = 20
+/** Election alerts in one IST day (`X_ELECTION_DAILY_CAP`, 0-40, default 25 = UP 20, Uttarakhand+Punjab 4, Manipur+Goa 1; 0 = none), on top of the ordinary alert budget. */
+export const ELECTION_DAILY_CAP_DEFAULT = 25
 export const ELECTION_DAILY_CAP_MAX = 40
-/** Election alerts in any 60 minutes (`X_ELECTION_HOURLY_CAP`, 1-15, default 6): a counting day moves fast. */
-export const ELECTION_HOURLY_CAP_DEFAULT = 6
+/** Election alerts in any 60 minutes (`X_ELECTION_HOURLY_CAP`, 1-15, default 8): a counting day, or a war of words, moves fast. */
+export const ELECTION_HOURLY_CAP_DEFAULT = 8
 export const ELECTION_HOURLY_CAP_MAX = 15
 /** Election alerts in one run (every 2 minutes), apart from the ordinary `ALERTS_PER_RUN`. */
 export const ELECTION_ALERTS_PER_RUN = 3
@@ -106,9 +181,25 @@ function capOf(raw: string | undefined, def: number, min: number, max: number): 
 export const electionDailyCap = (raw: string | undefined) => capOf(raw, ELECTION_DAILY_CAP_DEFAULT, 0, ELECTION_DAILY_CAP_MAX)
 export const electionHourlyCap = (raw: string | undefined) => capOf(raw, ELECTION_HOURLY_CAP_DEFAULT, 1, ELECTION_HOURLY_CAP_MAX)
 
-/** May one more election alert go out now? Only the lane's own daily and hourly caps; no evening reserve. */
-export function electionBudgetAllows(b: { sentToday: number; sentLastHour: number; dailyCap: number; hourlyCap: number }): { ok: true } | { ok: false; reason: string } {
+/**
+ * May one more election alert go out now? The lane's own daily and hourly caps, and the group's share of the day (80/15/5); a top story
+ * (`topScore` or more) is not held by its group's share. No evening reserve.
+ */
+export function electionBudgetAllows(b: {
+  sentToday: number
+  sentLastHour: number
+  dailyCap: number
+  hourlyCap: number
+  group?: StateGroup
+  groupSentToday?: number
+  score?: number
+  topScore?: number
+}): { ok: true } | { ok: false; reason: string } {
   if (b.sentToday >= b.dailyCap) return { ok: false, reason: `election daily cap reached (${b.sentToday}/${b.dailyCap})` }
   if (b.sentLastHour >= b.hourlyCap) return { ok: false, reason: `election hourly cap reached (${b.sentLastHour} in the last hour)` }
+  if (b.group && b.groupSentToday !== undefined && !(b.score !== undefined && b.topScore !== undefined && b.score >= b.topScore)) {
+    const cap = groupCaps(b.dailyCap)[b.group]
+    if (b.groupSentToday >= cap) return { ok: false, reason: `${b.group} share of today's election alerts used (${b.groupSentToday}/${cap})` }
+  }
   return { ok: true }
 }

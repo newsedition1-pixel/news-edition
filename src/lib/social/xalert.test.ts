@@ -293,3 +293,19 @@ test('one story is alerted once, whatever language its alert went out in', () =>
   const recs: AlertRecord[] = [{ at: new Date().toISOString(), dry: false, status: 'sent', titles: [poll.reports[0].title], lang: 'hi', lane: 'election', text: `ब्रेकिंग: ${POLL_HI}` }]
   assert.ok(isAlerted(recs, ['Samajwadi Party releases first list of 40 candidates for Uttar Pradesh polls'], false))
 })
+
+test("a leader's statement is posted as that leader's words, never as fact (English and Hindi)", () => {
+  const said: AlertInput = {
+    lang: 'hi',
+    statement: true,
+    reports: [{ title: 'Akhilesh Yadav says BJP fears defeat in Uttar Pradesh polls', summary: 'The SP chief spoke at a rally in Azamgarh on Monday.' }],
+  }
+  const told = 'The BJP fears defeat in the Uttar Pradesh polls, the SP chief told a rally in Azamgarh on Monday.'
+  assert.deepEqual(checkAlertLine(told, said, NAMES), [])
+  const bare = 'BJP is afraid of losing the Uttar Pradesh polls, as the campaign heats up in Azamgarh this week.'
+  assert.ok(checkAlertLine(bare, said, NAMES).some((i) => /what someone said/.test(i)))
+  const ok = 'Akhilesh Yadav said at a rally in Azamgarh that the BJP fears defeat in the Uttar Pradesh polls.'
+  assert.deepEqual(checkHindiLine('अखिलेश यादव ने आजमगढ़ की रैली में कहा कि भाजपा उत्तर प्रदेश चुनाव में हार से डरी है।', ok, said, NAMES), [])
+  assert.ok(checkHindiLine('भाजपा उत्तर प्रदेश चुनाव में हार से डरी हुई है, आजमगढ़ में चुनावी माहौल गर्म है।', ok, said, NAMES).some((i) => /who said it/.test(i)))
+  assert.match(buildAlertPrompt(said).system, /Never state the claim itself as fact/)
+})
