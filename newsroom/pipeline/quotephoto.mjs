@@ -13,6 +13,27 @@ export const FREE_LICENCE_RE = /^(public domain|pd\b.*|cc0.*|cc by(-sa)? \d(\.\d
 /** Wikidata items of people who make statements in the news: politicians, officials, judges, business and sports figures. */
 const PUBLIC_ROLE_RE = /politician|minister|chief minister|member of|leader|president|prime minister|governor|party|spokesperson|official|judge|diplomat|ambassador|businessperson|executive|cricketer|athlete|actor|actress|activist|economist|civil servant|राजनेता|मंत्री|नेता/i
 
+/** Levenshtein distance, for spellings of one name (Bhupendra / Bhupender). */
+function distance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
+  for (let j = 1; j <= b.length; j++) d[0][j] = j
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+  return d[a.length][b.length]
+}
+/** Hindi spellings of one name: न्द / ंद, chandrabindu, nukta and halant do not count. */
+const hiKey = (s) => s.normalize('NFC').replace(/न्(?=[क-ह])/g, 'ं').replace(/[ंँ़्\s]/g, '')
+const enKey = (s) => s.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim()
+
+/** Is a Wikidata label or alias the same person's name as the one asked for? Same surname, at most 2 letters apart. */
+export function sameNameAs(label, { name, nameEn }) {
+  if (/[\u0900-\u097F]/.test(label)) return !!name && hiKey(label) === hiKey(name)
+  if (!nameEn) return false
+  const a = enKey(label)
+  const b = enKey(nameEn)
+  if (!a || !b) return false
+  return a.split(' ').at(-1) === b.split(' ').at(-1) && distance(a, b) <= 2
+}
+
 /** File names of photos with more than one person in them. */
 export const GROUP_FILE_RE = /\b(with|and|meets?|meeting|calls? on|receiv\w*|greets?|delegation|group|along|together|ceremony|swearing)\b|\s&\s|\bदौरान\b/i
 
@@ -49,26 +70,32 @@ const claimIds = (entity, prop) => (entity?.claims?.[prop] ?? []).map((c) => c?.
  */
 export async function findPhoto({ name, nameEn, qid, lang = 'hi', width = 1200 }) {
   try {
+    // Search the English and the Hindi name both: the model's English spelling can differ from Wikidata's (Bhupendra / Bhupender).
     let ids = qid ? [qid] : []
-    for (const [q, l] of [[nameEn, 'en'], [name, 'hi']]) {
-      if (ids.length || !q) continue
-      const s = await getJson(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&type=item&limit=6&language=${l}&uselang=${l}&search=${encodeURIComponent(q)}`)
-      ids = (s.search ?? []).map((r) => r.id)
+    if (!qid) {
+      for (const [q, l] of [[nameEn, 'en'], [name, 'hi']]) {
+        if (!q) continue
+        const s = await getJson(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&type=item&limit=6&language=${l}&uselang=${l}&search=${encodeURIComponent(q)}`)
+        for (const r of s.search ?? []) if (!ids.includes(r.id)) ids.push(r.id)
+      }
+      ids = ids.slice(0, 12)
     }
     if (!ids.length) return null
-    const e = await getJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims|descriptions|labels&languages=en|hi&ids=${ids.join('|')}`)
+    const e = await getJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims|descriptions|labels|aliases&languages=en|hi&ids=${ids.join('|')}`)
     // A person (instance of human, Q5) whose description says they are a public figure, in search order.
     const person = ids.map((id) => e.entities?.[id]).find((ent) => {
       if (!ent) return false
       const human = claimIds(ent, 'P31').some((v) => v.id === 'Q5')
       const desc = `${ent.descriptions?.en?.value ?? ''} ${ent.descriptions?.hi?.value ?? ''}`
       // The item's own name must be the one asked for, so a namesake's photo is never used.
-      const labels = [ent.labels?.en?.value, ent.labels?.hi?.value].filter(Boolean).map((l) => l.toLowerCase().replace(/\s+/g, ' ').trim())
-      const asked = [nameEn, name].filter(Boolean).map((l) => l.toLowerCase().replace(/\s+/g, ' ').trim())
-      const sameName = qid || labels.some((l) => asked.includes(l))
+      const labels = [ent.labels?.en?.value, ent.labels?.hi?.value, ...(ent.aliases?.en ?? []).map((a) => a.value), ...(ent.aliases?.hi ?? []).map((a) => a.value)].filter(Boolean)
+      const sameName = qid || labels.some((l) => sameNameAs(l, { name, nameEn }))
       return human && sameName && (qid || PUBLIC_ROLE_RE.test(desc))
     })
-    if (!person) return null
+    if (!person) {
+      log(`no Wikidata person found for ${name} / ${nameEn ?? '-'}`)
+      return null
+    }
     const files = claimIds(person, 'P18')
     for (const file of files) {
       const c = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=${width}&titles=${encodeURIComponent(`File:${file}`)}`)
