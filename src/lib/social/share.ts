@@ -8,6 +8,7 @@ import { configuredChannels, loadChannelConfig, secretsOf, sendFacebook, sendIns
 import { postReply } from './xread'
 import { alertLinkText } from './xalert'
 import { findAlertFor, markAlertLinked } from './xalertRun'
+import { alertLanguageOf, type AlertLang } from './xelection'
 import { FEED_DAILY_CAP, feedDecision } from './policy'
 import { addEntry, alreadyShared, chosenToday, lastChosenAt, parseLog, scrub, type ChannelResult, type ShareEntry, type XNote } from './log'
 import { X_LINK_DAILY_CAP, X_POLL_DAILY_CAP, planBreaking, planX, xBreakingMinPublishers, xBreakingVerdict, xDailyCap, xDay, xModeOf, type XMode } from './xplan'
@@ -104,7 +105,7 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
     let xSkip: string | null = null
     // Alert first, link after (owner decision 28 Nov 2026): when the breaking alert (lib/social/xalert.ts) already told this story on X,
     // the article's link goes under it as a reply instead of a second tweet about the same event.
-    let alertUnder: { key: string; tweetId: string } | null = null
+    let alertUnder: { key: string; tweetId: string; lang: AlertLang } | null = null
     let linkReply: string | null = null
     const xMode = xModeOf(process.env.X_MODE)
     if (cfg.x && xMode !== 'legacy') {
@@ -159,12 +160,18 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
         if (xMode === 'breaking' && !dry && plan.format === 'post') {
           alertUnder = await findAlertFor({ title: article.title, excerpt: article.excerpt, tags: article.tags }, now)
           if (alertUnder && plan.link) {
-            linkReply = alertLinkText(draft?.fact, article.title, article.url, composed.hashtags)
+            linkReply = alertLinkText(draft?.fact, article.title, article.url, composed.hashtags, alertUnder.lang)
             xNote = { format: 'post', link: true, image: false, reason: `link under the breaking alert (${plan.reason})`, copy: composed.copy }
           } else if (alertUnder) {
             xSkip = 'the breaking alert already told this story and no link is allowed now'
             xNote = { format: 'skip', link: false, image: false, reason: xSkip }
           }
+        }
+        // The five-state elections go to X in Hindi only (owner 22 Dec 2026, xelection.ts): the Hindi alert tells the story and the
+        // article's link goes under it. With no Hindi alert to reply to, no English article tweet goes out about it either.
+        if (xMode === 'breaking' && !alertUnder && alertLanguageOf(`${article.title} . ${article.excerpt ?? ''}`) === 'hi') {
+          xSkip = 'state election story: X gets it in Hindi only, through the breaking alert'
+          xNote = { format: 'skip', link: false, image: false, reason: xSkip }
         }
       }
     }
@@ -184,6 +191,8 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
           await markAlertLinked(under.key, reply.ref ?? 'reply').catch(() => undefined)
           return { ...reply, note: 'link posted under the breaking alert' }
         }
+        // Under a Hindi alert (state elections) no English tweet takes its place: one story, one language.
+        if (under.lang === 'hi') return { ok: false, error: `reply under the Hindi alert failed (${reply.error ?? 'unknown'}); no English tweet instead` }
         // The reply was refused (the alert was deleted, say): the article gets its own tweet, as it would without an alert.
         const own = await sendX(cfg.x!, xPost, deps)
         return own.ok ? { ...own, note: `reply under the alert failed (${reply.error ?? 'unknown'}); posted on its own` } : own

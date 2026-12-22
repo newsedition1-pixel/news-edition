@@ -114,3 +114,5 @@ export function carePrompt(care: CareKind[] = []): string[] {
 
 /** Under every suicide alert: the government's free mental-health helpline. */
 export const HELPLINE_LINE = 'Need support? Tele-MANAS helpline: 14416 (free, 24x7)'
+/** The same line under a Hindi alert (the five-state election lane, xelection.ts). */
+export const HELPLINE_LINE_HI = 'मदद चाहिए? Tele-MANAS हेल्पलाइन: 14416 (मुफ़्त, 24x7)'

@@ -22,7 +22,8 @@ import { findSameStory } from '../news/dedupe'
 import { plain, weightedLength, X_LIMIT } from './compose'
 import { cleanLine, retryPrompt, type Message } from './xcopy'
 import { istDay } from './policy'
-import { careIssues, carePrompt, HELPLINE_LINE, type CareKind } from './xcare'
+import { careIssues, carePrompt, HELPLINE_LINE, HELPLINE_LINE_HI, type CareKind } from './xcare'
+import { hasAttribution, hasAttributionHi, type AlertLang, type StateGroup } from './xelection'
 
 /** Settings-row prefixes: one row per story, so "reserve this story" is one atomic insert (see xalertRun.ts). */
 export const ALERT_PREFIX = 'xAlert:'
@@ -55,6 +56,8 @@ export function alertMinSources(raw: string | undefined): number {
 export const LINE_MIN = 50
 export const LINE_MAX = 220
 export const ALERT_PREFIX_TEXT = 'BREAKING: '
+/** The prefix of a Hindi alert (the state-election lane, xelection.ts). */
+export const ALERT_PREFIX_TEXT_HI = 'ब्रेकिंग: '
 
 export function alertDailyCap(raw: string | undefined): number {
   const text = (raw ?? '').trim()
@@ -73,6 +76,12 @@ export interface AlertRecord {
   postId?: string
   /** The viral score (xviral.ts) the story had when it was alerted, for tuning. */
   score?: number
+  /** The language the alert went out in (missing on older rows: English). One story gets one alert, in one language only. */
+  lang?: AlertLang
+  /** `election`: the five-state election lane (xelection.ts), counted on its own budget. Missing: an ordinary alert. */
+  lane?: 'election'
+  /** Election lane: the state group the alert counts against (80% UP, 15% Uttarakhand and Punjab, 5% Manipur and Goa). */
+  group?: StateGroup
   /** Preview mode: the line was written and logged, nothing was sent. */
   dry: boolean
   /** writing: reserved, not finished (a crash leaves this and the story is never alerted twice); sent; failed; skipped (no safe line). */
@@ -115,10 +124,18 @@ export function isAlerted(records: AlertRecord[], titles: string[], dry: boolean
   return records.some((r) => r.dry === dry && findSameStory({ titles }, r.titles.map((title) => ({ title }))) !== null)
 }
 
-/** Alerts that went out (or, in preview, were written) on the Indian calendar day of `now`. */
-export function alertsToday(records: AlertRecord[], now: Date, dry: boolean): number {
+/**
+ * Alerts that went out (or, in preview, were written) on the Indian calendar day of `now`. `lane`: only the election lane, or only the
+ * ordinary alerts (`general`); every alert when it is left out.
+ */
+export function alertsToday(records: AlertRecord[], now: Date, dry: boolean, lane?: 'election' | 'general'): number {
   const day = istDay(now)
-  return records.filter((r) => r.dry === dry && r.status === 'sent' && istDay(new Date(r.at)) === day).length
+  return records.filter((r) => r.dry === dry && r.status === 'sent' && istDay(new Date(r.at)) === day && inLane(r, lane)).length
+}
+
+/** Is the record in the lane (`election`, `general`, or any when left out)? */
+export function inLane(r: AlertRecord, lane?: 'election' | 'general'): boolean {
+  return !lane || (lane === 'election' ? r.lane === 'election' : r.lane !== 'election')
 }
 
 /** The newest sent, not yet linked alert that is about the same story as our article, or null. */
@@ -150,6 +167,17 @@ export interface AlertInput {
   reports: AlertReport[]
   /** Sensitive subjects in the story (xcare.ts): extra rules for the line, and a helpline under a suicide alert. */
   care?: CareKind[]
+  /**
+   * `hi`: the alert goes out in Hindi only (the five-state election lane, xelection.ts). The writer still writes the English line, which
+   * gets every check below against the reports, and in the same answer its Hindi translation, which must say the same and no more
+   * (`checkHindiLine`). Only the Hindi is posted. No extra model call, so no extra wait.
+   */
+  lang?: AlertLang
+  /**
+   * The story is a leader's statement, attack, allegation or row (election lane, xelection.ts `isStatementStory`): the line must say who
+   * said it, so the claim reads as that person's words and never as fact.
+   */
+  statement?: boolean
 }
 
 const reportText = (r: AlertReport) => `${plain(r.title)}. ${plain(r.summary)}`.trim()
@@ -222,7 +250,94 @@ export function checkAlertLine(line: string, input: AlertInput, publisherNames: 
   if (unsupported.length) issues.push(`These strong words are not used by ${whom}: ${unsupported.join(', ')}. Describe the event plainly instead.`)
 
   if (copyStats(source, line).longestRun >= 8) issues.push('The line copies a run of 8 or more words from a report. Say it in your own words.')
+  if (input.statement && !hasAttribution(line))
+    issues.push('This story is about what someone said: name the person and say they said, alleged or claimed it ("X said ..."). Never state the claim as fact.')
   issues.push(...careIssues(line, input.care))
+  return issues
+}
+
+// ── the Hindi line (the five-state election lane, xelection.ts) ─────────────
+
+/** The Hindi words for "Full report:" in the link reply under a Hindi alert. */
+export const FULL_REPORT_HI = 'पूरी खबर:'
+
+/** Extra rules for a leader's statement (election lane): attributed, never as fact, nothing abusive. */
+const STATEMENT_PROMPT = [
+  'This story is about what a political leader said about a rival, a party or the government. Say who said it and about whom, and make it clear these are their words: "X said ...", "X alleged ...", "X accused Y of ...". Never state the claim itself as fact.',
+  'Report the remark plainly. Do not add your own judgement ("slammed", "destroyed"), do not repeat an abusive word, slur or personal insult even if it was said, and do not repeat an accusation of a crime unless the reports give it as an accusation, and then only as one.',
+]
+
+const HINDI_PROMPT = [
+  'This alert goes out in HINDI only. First write "line" in English exactly as described above. Then write "hindi": the same sentence in plain, natural Hindi (Devanagari script), the way a Hindi news channel writes a breaking line.',
+  'hindi must say exactly what line says and nothing more: the same facts, the same names, the same numbers written as numerals (0-9), no new detail, no cause, blame or strong word that line does not have.',
+  'In hindi write party names and acronyms the way Hindi news does (भाजपा, कांग्रेस, सपा, बसपा, आप; or BJP, SP in Latin letters), names of people and places in Devanagari. No English sentence, no "Breaking"/"ब्रेकिंग" (the code adds it), no outlet or agency name, no "सूत्रों के मुताबिक" or "रिपोर्ट के अनुसार".',
+]
+
+/** Outlets and agencies as Hindi text writes them. */
+const OUTLETS_HI_RE =
+  /पीटीआई|एएनआई|आईएएनएस|रॉयटर्स|रायटर्स|बीबीसी|एनडीटीवी|सीएनएन|एएफपी|ब्लूमबर्ग|अल ?जज़ीरा|अल ?जजीरा|हिंदुस्तान टाइम्स|टाइम्स ऑफ इंडिया|इंडियन एक्सप्रेस|द हिंदू|इंडिया टुडे|न्यूज़ ?18|न्यूज ?18|आज ?तक|एबीपी|ज़ी न्यूज़|जी न्यूज|रिपब्लिक|स्क्रॉल|बिज़नेस स्टैंडर्ड|बिजनेस स्टैंडर्ड|अल जज़ीरा/
+/** "Sources say", "according to the report": never in an alert. */
+const HEARSAY_HI_RE = /सूत्रों के (?:मुताबिक|अनुसार|हवाले)|रिपोर्ट के (?:मुताबिक|अनुसार)|के हवाले से|बताया जा रहा है|कथित तौर पर/
+/** Words that make an event sound worse or different: allowed only when the checked English line has a strong word too. */
+const STRONG_HI_RE = /आतंक|हत्या|नरसंहार|कत्लेआम|क़त्लेआम|आत्महत्या|खुदकुशी|ख़ुदकुशी|साज़िश|साजिश|जानबूझकर|तख्तापलट|तख़्तापलट|आक्रमण|युद्ध अपराध|नरसंहार/
+/** How a person died, in Hindi (never in a suicide story). */
+const SUICIDE_METHOD_HI_RE = /फांसी|फाँसी|फंदा|फंदे|ज़हर|जहर|कीटनाशक|नींद की गोलियां|गोलियां खा|कूदकर|कूद कर|कूद गया|कूद गई|नस काट|डूबकर|डूब कर|आग लगा|खुद को गोली|ट्रेन के आगे|पटरी पर/
+/** Religious and caste groups, in Hindi (never named in a communal story). */
+const RELIGION_HI_RE = /हिंदू|हिन्दू|मुस्लिम|मुसलमान|सिख|ईसाई|इसाई|जैन|बौद्ध|दलित|ब्राह्मण|ठाकुर|जाट|यादव|वाल्मीकि|पारसी/
+const DEVANAGARI_LETTER_RE = /[\u0900-\u097F]/gu
+const LATIN_LETTER_RE = /[A-Za-z]/g
+const DEVANAGARI_DIGITS = '०१२३४५६७८९'
+const toAsciiDigits = (s: string) => s.replace(/[०-९]/g, (d) => String(DEVANAGARI_DIGITS.indexOf(d)))
+const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length
+
+/**
+ * What is wrong with the Hindi translation of a checked English line; empty when it can be posted. The English `line` has already passed
+ * `checkAlertLine` against the reports, so the Hindi is held to the line: the same numbers, no Latin name that is in neither the line
+ * nor the reports, no outlet, no hearsay, no strong word the line does not have, and the care rules in Hindi. A line that is much longer
+ * than the English one is refused too, because it adds something.
+ */
+export function checkHindiLine(hindi: string, line: string, input: AlertInput, publisherNames: string[]): string[] {
+  const issues: string[] = []
+  if (!hindi) return ['The Hindi line ("hindi") is missing.']
+  if (hindi.length < 25 || hindi.length > LINE_MAX) issues.push(`The Hindi line must be 25 to ${LINE_MAX} characters (it is ${hindi.length}).`)
+  const deva = (hindi.match(DEVANAGARI_LETTER_RE) ?? []).length
+  const latin = (hindi.match(LATIN_LETTER_RE) ?? []).length
+  if (deva < 15 || deva < latin * 3) issues.push('The Hindi line must be written in Hindi (Devanagari script), not in English.')
+  if (/^(breaking|ब्रेकिंग)/i.test(hindi)) issues.push('Do not start the Hindi line with "Breaking" or "ब्रेकिंग": the code adds it.')
+  if (/!/.test(hindi)) issues.push('The Hindi line has an exclamation mark.')
+  if (CLICKBAIT_RE.test(hindi)) issues.push('The Hindi line uses clickbait wording.')
+  if (/(\.\.\.|…)$/.test(hindi)) issues.push('The Hindi line trails off.')
+
+  const latinOutlets = mentionedOutlets(hindi, publisherNames)
+  const hindiOutlets = hindi.match(OUTLETS_HI_RE)
+  if (latinOutlets.length || hindiOutlets) issues.push(`The Hindi line names a news outlet or agency (${[...latinOutlets, ...(hindiOutlets ?? [])].join(', ')}); never name a source.`)
+  if (HEARSAY_HI_RE.test(hindi)) issues.push('The Hindi line says "sources say" or "according to the report": leave that out.')
+
+  // Numbers: the Hindi gives only numbers the checked English line gives.
+  const lineFigures = figureSet(withDigits(line))
+  const extra = [...figureSet(toAsciiDigits(hindi))].filter((f) => !lineFigures.has(f))
+  if (extra.length) issues.push(`The Hindi line has numbers the English line does not have: ${extra.join(', ')}. Use exactly the numbers of the English line.`)
+
+  // Names in Latin letters must be in the English line or the reports.
+  const names = ungroundedProperNouns(hindi.replace(/\b([A-Z]{2,6})s\b/g, '$1'), `${line}\n${input.reports.map(reportText).join('\n')}`)
+  if (names.length) issues.push(`The Hindi line names things that are not in the reports: ${names.join(', ')}.`)
+
+  const strongHi = hindi.match(STRONG_HI_RE)
+  if (strongHi && !new RegExp(STRONG_CLAIM_RE.source, 'i').test(line))
+    issues.push(`The Hindi line uses a strong word (${strongHi[0]}) that the English line does not have. Translate the English line plainly.`)
+
+  if (input.statement && !hasAttributionHi(hindi))
+    issues.push('The Hindi line must say who said it, as the English line does ("X ने कहा", "X ने आरोप लगाया"). Never state the claim as fact.')
+  if (wordCount(hindi) > Math.ceil(wordCount(line) * 1.7) + 4) issues.push('The Hindi line is much longer than the English line: translate it, do not add to it.')
+
+  if (input.care?.includes('suicide') && SUICIDE_METHOD_HI_RE.test(hindi)) issues.push('In a suicide story never say how the person died (in Hindi too): leave the method out.')
+  if (input.care?.includes('communal') && RELIGION_HI_RE.test(hindi)) issues.push('In a communal story do not name a religious or caste group (in Hindi too).')
+  if (input.care?.includes('sexual-violence') || input.care?.includes('child-victim')) {
+    const lineWords = new Set(line.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean))
+    const added = (hindi.match(/[A-Za-z][A-Za-z0-9-]*/g) ?? []).filter((w) => !lineWords.has(w.toLowerCase()))
+    if (added.length)
+      issues.push(`In a sexual-violence or child-victim story the Hindi line names nobody (${added.join(', ')}): use roles only, as the English line does.`)
+  }
   return issues
 }
 
@@ -231,7 +346,9 @@ export function buildAlertPrompt(input: AlertInput): { system: string; user: str
     'You write the first line of a breaking-news alert for NewsEdition, an Indian news site, on X (Twitter).',
     'You are given the headlines and short summaries that one or more trusted news organisations have just published about the same event.',
     'Write ONE plain sentence that says what happened, using only what these reports state. Nothing from memory, no background, no guesses.',
-    'Return JSON: {"line": string, "tags": string[]}, or {"line": null} when the reports do not clearly describe the same event or do not agree enough for a safe one-line alert.',
+    input.lang === 'hi'
+      ? 'Return JSON: {"line": string, "hindi": string, "tags": string[]}, or {"line": null} when the reports do not clearly describe the same event or do not agree enough for a safe one-line alert.'
+      : 'Return JSON: {"line": string, "tags": string[]}, or {"line": null} when the reports do not clearly describe the same event or do not agree enough for a safe one-line alert.',
     `line: ${LINE_MIN} to ${LINE_MAX} characters, in your own words (never copy a headline), who/what/where first, plain active voice, same language as the headlines. Put the place or person the event is about in the first words, so the keyword is seen at once.`,
     'tags: 1 to 3 topic keywords of 1 to 3 words each (the place, person, organisation or topic the event is about), spelled exactly as the reports spell them, for example "Gaza City" or "Doctors Without Borders". Words only, no hashtag signs, no generic words (news, breaking, world, india), no outlet or agency names.',
     'Numbers: write numerals, and only a number that at least two reports give (with one report: a number it gives). If the reports differ on a number, leave the number out.',
@@ -239,6 +356,8 @@ export function buildAlertPrompt(input: AlertInput): { system: string; user: str
     'Do not give a cause, blame, motive, suspect or "terror"/"murder"/"massacre" unless at least two reports use that word (with one report: unless it does).',
     'No "Breaking" (the code adds it), no clickbait, no exclamation marks, no capital-letter shouting, no emoji, no hashtags, no links.',
     ...carePrompt(input.care),
+    ...(input.statement ? STATEMENT_PROMPT : []),
+    ...(input.lang === 'hi' ? HINDI_PROMPT : []),
   ].join('\n')
   const user = input.reports
     .map((r, i) => `Report ${i + 1}: ${plain(r.title)}${plain(r.summary) ? `\nSummary ${i + 1}: ${plain(r.summary).slice(0, 320)}` : ''}`)
@@ -254,14 +373,14 @@ export async function writeAlertLine(
   ask: (messages: Message[]) => Promise<string | null>,
   input: AlertInput,
   publisherNames: string[],
-): Promise<{ line: string | null; tags: string[]; issues: string[] }> {
-  if (input.reports.length < 1) return { line: null, tags: [], issues: ['An alert needs at least one report.'] }
+): Promise<{ line: string | null; hindi: string | null; tags: string[]; issues: string[] }> {
+  if (input.reports.length < 1) return { line: null, hindi: null, tags: [], issues: ['An alert needs at least one report.'] }
   const { system, user } = buildAlertPrompt(input)
   const messages: Message[] = [{ role: 'system', content: system }, { role: 'user', content: user }]
   let issues: string[] = []
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = await ask(messages)
-    if (!raw) return { line: null, tags: [], issues: ['The writer did not answer.'] }
+    if (!raw) return { line: null, hindi: null, tags: [], issues: ['The writer did not answer.'] }
     let parsed: unknown = null
     try {
       parsed = JSON.parse(raw)
@@ -269,14 +388,18 @@ export async function writeAlertLine(
       /* handled below */
     }
     const value = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>).line : undefined
-    if (value === null) return { line: null, tags: [], issues: ['The writer found no safe line in the reports.'] }
+    if (value === null) return { line: null, hindi: null, tags: [], issues: ['The writer found no safe line in the reports.'] }
     const line = cleanLine(value)
     issues = line ? checkAlertLine(line, input, publisherNames) : ['The answer was not the JSON that was asked for.']
+    // Hindi only: the translation must pass too. Never an English alert instead (owner 22 Dec 2026: election news only in Hindi).
+    const hindi = input.lang === 'hi' && line ? cleanLine((parsed as Record<string, unknown>).hindi) : ''
+    if (input.lang === 'hi' && line) issues.push(...checkHindiLine(hindi, line, input, publisherNames))
     // Keywords never cost the alert: a bad one is dropped, the line stands.
-    if (line && issues.length === 0) return { line, tags: cleanAlertTags((parsed as Record<string, unknown>).tags, input, line, publisherNames), issues }
+    if (line && issues.length === 0)
+      return { line, hindi: input.lang === 'hi' ? hindi : null, tags: cleanAlertTags((parsed as Record<string, unknown>).tags, input, line, publisherNames), issues }
     messages.push({ role: 'assistant', content: raw }, { role: 'user', content: retryPrompt(issues) })
   }
-  return { line: null, tags: [], issues }
+  return { line: null, hindi: null, tags: [], issues }
 }
 
 const wordsOf = (text: string): string[] => text.normalize('NFKC').toLowerCase().replace(/['’`]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
@@ -316,9 +439,11 @@ export function cleanAlertTags(raw: unknown, input: AlertInput, line: string, pu
  * The alert as posted: the prefix is added here, never by the model, then the hashtags on a line of their own. When the tweet is
  * too long the last hashtag goes first (the brand tag, then the second keyword ...); the line itself is never cut for a tag.
  */
-export function alertTweetText(line: string, hashtags: string[] = [], care: CareKind[] = []): string {
+export function alertTweetText(line: string, hashtags: string[] = [], care: CareKind[] = [], lang: AlertLang = 'en'): string {
   // A suicide alert always carries the helpline; hashtags give way to it.
-  const base = `${ALERT_PREFIX_TEXT}${line}${care.includes('suicide') ? `\n\n${HELPLINE_LINE}` : ''}`
+  const prefix = lang === 'hi' ? ALERT_PREFIX_TEXT_HI : ALERT_PREFIX_TEXT
+  const helpline = lang === 'hi' ? HELPLINE_LINE_HI : HELPLINE_LINE
+  const base = `${prefix}${line}${care.includes('suicide') ? `\n\n${helpline}` : ''}`
   for (let n = hashtags.length; n > 0; n--) {
     const text = `${base}\n\n${hashtags.slice(0, n).join(' ')}`
     if (weightedLength(text) <= X_LIMIT) return text
@@ -330,7 +455,15 @@ export function alertTweetText(line: string, hashtags: string[] = [], care: Care
  * The reply that carries the article's link once the article is published: the checked fact line when there is one, the link, and
  * the article's hashtags. Too long: fewer hashtags first, then no fact line, then no hashtags.
  */
-export function alertLinkText(fact: string | null | undefined, title: string, url: string, hashtags: string[] = []): string {
+export function alertLinkText(fact: string | null | undefined, title: string, url: string, hashtags: string[] = [], lang: AlertLang = 'en'): string {
+  // Under a Hindi alert no English line follows (one story, one language): only the link, in Hindi words.
+  if (lang === 'hi') {
+    for (let n = hashtags.length; n >= 0; n--) {
+      const body = `${FULL_REPORT_HI} ${url}${n > 0 ? `\n\n${hashtags.slice(0, n).join(' ')}` : ''}`
+      if (weightedLength(body) <= X_LIMIT) return body
+    }
+    return `${FULL_REPORT_HI} ${url}`
+  }
   const lead = (fact ?? '').trim() || plain(title)
   const build = (head: string, n: number) => `${head}${head ? '\n\n' : ''}Full report: ${url}${n > 0 ? `\n\n${hashtags.slice(0, n).join(' ')}` : ''}`
   for (const head of [lead, '']) {

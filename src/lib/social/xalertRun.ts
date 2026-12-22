@@ -19,11 +19,15 @@ import { askJson } from './xwriter'
 import { xDailyCap, xDay, xModeOf } from './xplan'
 import { flashMaxAgeMin, flashVerdict, OLD_EVENT_WINDOW_HOURS, type EarlierStory } from './xflash'
 import { careKinds } from './xcare'
-import { alertHourlyCap, budgetAllows, sensitiveReason, viralMinScore, viralScore, type ViralScore } from './xviral'
-import { istHours } from './policy'
+import { VIRAL_TOP_SCORE, alertHourlyCap, budgetAllows, sensitiveReason, viralMinScore, viralScore, type ViralScore } from './xviral'
+import { istDay, istHours } from './policy'
+import {
+  ELECTION_ALERTS_PER_RUN, ELECTION_POINTS, GROUP_POINTS, alertLanguageOf, electionBudgetAllows, electionCandidates, electionDailyCap, electionHourlyCap,
+  isStatementStory, stateGroupOf, type AlertLang, type StateGroup,
+} from './xelection'
 import {
   ALERT_DRY_PREFIX, ALERT_KEEP_DAYS, ALERT_MAX_AGE_HOURS, ALERT_PREFIX, ALERT_SKIPPED_RETRY_MS, ALERTS_PER_RUN, alertDailyCap, alertKeyOf, alertsToday,
-  alertMinSources, alertTweetText, isAlerted, matchAlertForArticle, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
+  alertMinSources, alertTweetText, inLane, isAlerted, matchAlertForArticle, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
 } from './xalert'
 
 /**
@@ -79,6 +83,18 @@ async function prune(now: Date): Promise<void> {
 
 const alertsOff = () => (process.env.X_ALERTS ?? '').trim().toLowerCase() === 'off'
 
+/** `election`: the five-state election lane (Hindi alerts, own budget, xelection.ts); `general`: every other alert. */
+type AlertLane = 'election' | 'general'
+
+/**
+ * An election-lane story's score with `ELECTION_POINTS` added (an election update rarely scores on deaths or disasters), and its state
+ * group's points, so Uttar Pradesh goes first (owner 22 Dec 2026: 80% UP).
+ */
+function withElectionPoints(score: ViralScore, group: StateGroup): ViralScore {
+  const extra = ELECTION_POINTS + GROUP_POINTS[group]
+  return { score: Math.min(100, score.score + extra), reasons: [...score.reasons, `state election, ${group} (Hindi lane) +${extra}`] }
+}
+
 export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): Promise<AlertRun> {
   try {
     if (alertsOff()) return { ran: false, message: 'X alerts are off (X_ALERTS=off).' }
@@ -96,11 +112,20 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const stale = allRows.filter((r) => r.rec.status === 'skipped' && now.getTime() - new Date(r.rec.at).getTime() > ALERT_SKIPPED_RETRY_MS)
     await Promise.all(stale.map((r) => db.delete(settings).where(eq(settings.key, r.key))))
     const records = allRows.filter((r) => !stale.includes(r)).map((r) => r.rec)
-    // The day's budget: the alert cap, and X_DAILY_CAP over article tweets and alerts together.
-    const sentToday = alertsToday(records, now, dry)
+    // The day's budget: the alert cap, and X_DAILY_CAP over article tweets and alerts together. The five-state election lane (Hindi
+    // alerts, xelection.ts) has its own budget on top, so it never waits for, or uses up, the ordinary one (owner 22 Dec 2026).
+    const sentToday = alertsToday(records, now, dry, 'general')
     const room = Math.min(alertDailyCap(process.env.X_ALERT_DAILY_CAP) - sentToday, xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts - sentToday, ALERTS_PER_RUN)
-    if (room <= 0) return { ran: true, message: `Alert budget used up today (${sentToday} sent).` }
+    const electionToday = alertsToday(records, now, dry, 'election')
+    const electionCap = electionDailyCap(process.env.X_ELECTION_DAILY_CAP)
+    const electionRoom = Math.min(electionCap - electionToday, ELECTION_ALERTS_PER_RUN)
+    if (room <= 0 && electionRoom <= 0) return { ran: true, message: `Alert budget used up today (${sentToday} sent, ${electionToday} election).` }
     let sent = 0
+    let sentElection = 0
+    const sentByGroup: Record<StateGroup, number> = { up: 0, 'uk-pb': 0, 'mn-goa': 0 }
+    const groupToday = (g: StateGroup) => records.filter((r) => r.dry === dry && r.status === 'sent' && r.lane === 'election' && (r.group ?? 'up') === g && istDay(new Date(r.at)) === istDay(now)).length + sentByGroup[g]
+    /** Is there room in this run for one more alert of this lane? */
+    const laneHasRoom = (lane: AlertLane) => (lane === 'election' ? sentElection < electionRoom : sent < room)
     // Only fresh flashes that can spread (owner 18 Dec 2026, xflash.ts and xviral.ts): the score decides the order and the bar, the
     // hourly cap and the evening reserve decide whether one more alert may go out now.
     const dailyCap = Math.min(alertDailyCap(process.env.X_ALERT_DAILY_CAP), xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts)
@@ -108,7 +133,10 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const minScore = viralMinScore(process.env.X_VIRAL_MIN_SCORE)
     const maxAgeMin = flashMaxAgeMin(process.env.X_FLASH_MAX_AGE_MIN)
     const minSources = alertMinSources(process.env.X_ALERT_MIN_SOURCES)
-    const sentRecently = records.filter((r) => r.dry === dry && r.status === 'sent' && now.getTime() - new Date(r.at).getTime() < 3_600_000).length
+    const recentIn = (lane: AlertLane) => records.filter((r) => r.dry === dry && r.status === 'sent' && inLane(r, lane) && now.getTime() - new Date(r.at).getTime() < 3_600_000).length
+    const sentRecently = recentIn('general')
+    const electionRecently = recentIn('election')
+    const electionHourly = electionHourlyCap(process.env.X_ELECTION_HOURLY_CAP)
     const earlier: EarlierStory[] = records
       .filter((r) => r.dry === dry && (r.status === 'sent' || r.status === 'writing') && now.getTime() - new Date(r.at).getTime() <= OLD_EVENT_WINDOW_HOURS * 3_600_000)
       .map((r) => ({ titles: [...r.titles, ...(r.text ? [r.text] : [])], at: r.at }))
@@ -124,12 +152,24 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const held: string[] = []
     const notFlash: string[] = []
     /** May this story go out now? Writes why not into the notes. */
-    const mayAlert = (label: string, score: ViralScore): boolean => {
+    const mayAlert = (label: string, score: ViralScore, lane: AlertLane = 'general', group: StateGroup = 'up'): boolean => {
       if (score.score < minScore) {
         held.push(`${label.slice(0, 50)} (score ${score.score} < ${minScore})`)
         return false
       }
-      const budget = budgetAllows({ sentToday: sentToday + sent, sentLastHour: sentRecently + sent, dailyCap, hourlyCap, istHour: istHours(now), score: score.score })
+      const budget =
+        lane === 'election'
+          ? electionBudgetAllows({
+              sentToday: electionToday + sentElection,
+              sentLastHour: electionRecently + sentElection,
+              dailyCap: electionCap,
+              hourlyCap: electionHourly,
+              group,
+              groupSentToday: groupToday(group),
+              score: score.score,
+              topScore: VIRAL_TOP_SCORE,
+            })
+          : budgetAllows({ sentToday: sentToday + sent, sentLastHour: sentRecently + sent, dailyCap, hourlyCap, istHour: istHours(now), score: score.score })
       if (!budget.ok) {
         held.push(`${label.slice(0, 50)} (score ${score.score}; ${budget.reason})`)
         return false
@@ -145,8 +185,9 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
 
     /** Writes the line for a story this run has reserved, and tweets it (preview: logs it). True when an alert went out. */
     const announce = async (key: string, base: AlertRecord, input: AlertInput, label: string, score: ViralScore): Promise<boolean> => {
-      const why = `score ${score.score}: ${score.reasons.join(', ')}${input.care?.length ? `; care: ${input.care.join(', ')}` : ''}`
-      const { line, tags, issues } = await writeAlertLine((messages) => askJson(messages, 300), input, names)
+      const why = `score ${score.score}: ${score.reasons.join(', ')}${input.care?.length ? `; care: ${input.care.join(', ')}` : ''}${input.lang === 'hi' ? '; Hindi only' : ''}`
+      // A Hindi alert carries the English line and its Hindi translation in one answer: more room for the Devanagari, still one call.
+      const { line, hindi, tags, issues } = await writeAlertLine((messages) => askJson(messages, input.lang === 'hi' ? 700 : 300), input, names)
       if (!line) {
         const reason = issues.join(' ').slice(0, 300)
         await save(key, { ...base, status: 'skipped', reason })
@@ -155,7 +196,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       }
       // Keywords as hashtags (owner 28 Nov 2026): the writer's checked keywords, the desk tag when there are fewer than two, #NewsEdition.
       const desk = deskOf({ titles: input.reports.map((r) => r.title), summary: input.reports[0]?.summary })
-      const text = alertTweetText(line, alertHashtags(tags, desk), input.care)
+      const text = input.lang === 'hi' && hindi ? alertTweetText(hindi, alertHashtags(tags, desk), input.care, 'hi') : alertTweetText(line, alertHashtags(tags, desk), input.care)
       if (dry) {
         await save(key, { ...base, status: 'sent', text, reason: 'preview only' })
         notes.push(`(preview, ${why}) ${text}`)
@@ -178,10 +219,13 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     // Owner 18 Dec 2026 ("Dusre sources se wait mat kiya kro post kr diya kro"): the first trusted source is enough (X_ALERT_MIN_SOURCES).
     const minPublishers = minSources
     // Only real breaking news: the strict urgent words, and no entertainment or sports story without something grave (lib/news/realBreaking.ts).
-    const candidates = breakingCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS).filter(isRealBreakingStory)
+    const strict = breakingCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS).filter(isRealBreakingStory)
+    // The five-state election lane (xelection.ts): a fresh election update counts as breaking too, and goes out in Hindi only.
+    const strictIds = new Set(strict.map((s) => s.id))
+    const candidates = [...strict, ...electionCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS).filter((s) => !strictIds.has(s.id))]
     // A story we already wrote about is covered by its own article tweet.
     const open = candidates.length ? (await dropCoveredStories(candidates)).filter((s) => !isAlerted(records, s.items.map((i) => i.title), dry)) : []
-    const ready: { story: Story; score: ViralScore }[] = []
+    const ready: { story: Story; score: ViralScore; lang: AlertLang; group: StateGroup; statement: boolean }[] = []
     for (const story of open) {
       const titles = [story.lead.title, ...story.items.map((i) => i.title).filter((t) => t !== story.lead.title)]
       const verdict = flashVerdict({ titles, times: story.items.map((i) => i.publishedAt), sources: story.items.map((i) => orgOfPublisher(i.publisherKey)) }, await withOwn(), now.getTime(), maxAgeMin)
@@ -194,20 +238,30 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
         held.push(`${story.lead.title.slice(0, 50)} (${sensitive}: not alerted automatically)`)
         continue
       }
-      ready.push({ story, score: viralScore({ titles, summary: story.lead.summary, publisherCount: story.publisherCount, times: story.items.map((i) => i.publishedAt), now: now.getTime() }) })
+      const text = [...titles, story.lead.summary].join(' . ')
+      const lang = alertLanguageOf(text)
+      const group = stateGroupOf(text)
+      const raw = viralScore({ titles, summary: story.lead.summary, publisherCount: story.publisherCount, times: story.items.map((i) => i.publishedAt), now: now.getTime(), electionLane: lang === 'hi' })
+      ready.push({ story, score: lang === 'hi' ? withElectionPoints(raw, group) : raw, lang, group, statement: lang === 'hi' && isStatementStory(titles) })
     }
     ready.sort((a, b) => b.score.score - a.score.score)
-    for (const { story, score } of ready) {
-      if (sent >= room) break
-      if (!mayAlert(story.lead.title, score)) continue
+    for (const { story, score, lang, group, statement } of ready) {
+      const lane: AlertLane = lang === 'hi' ? 'election' : 'general'
+      if (!laneHasRoom(lane)) continue
+      if (!mayAlert(story.lead.title, score, lane, group)) continue
       const key = alertKeyOf(story.lead.title, dry)
-      const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles: story.items.map((i) => i.title), source: 'feeds', score: score.score }
+      const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles: story.items.map((i) => i.title), source: 'feeds', score: score.score, lang, ...(lane === 'election' ? { lane, group } : {}) }
       if (!(await reserve(key, base))) continue
       records.push(base)
       earlier.push({ titles: base.titles, at: base.at })
       const reports = story.items.map((i) => ({ title: i.title, summary: i.summary }))
       const care = careKinds(reports.map((r) => `${r.title} . ${r.summary}`).join(' . '))
-      if (await announce(key, base, { reports, care }, story.lead.title, score)) sent++
+      if (await announce(key, base, { reports, care, lang, ...(statement ? { statement } : {}) }, story.lead.title, score)) {
+        if (lane === 'election') {
+          sentElection++
+          sentByGroup[group]++
+        } else sent++
+      }
     }
 
     // 2. A breaking post of an official news organisation on X (xposts.ts). It is a claim until a SECOND organisation says the same:
@@ -238,7 +292,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
           .map((i) => ({ publisherKey: i.publisherKey, title: i.title, summary: i.summary, ...(i.publishedAt ? { at: i.publishedAt } : {}) }))
         let own: Awaited<ReturnType<typeof recentOwnArticles>> | null = null
         for (const post of waiting) {
-          if (sent >= room) {
+          if (!laneHasRoom('general') && !laneHasRoom('election')) {
             stillWaiting.push(post)
             continue
           }
@@ -262,20 +316,35 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
             held.push(`${post.text.slice(0, 50)} (${sensitive}: not alerted automatically)`)
             continue
           }
-          const score = viralScore({ titles, publisherCount: evidence.length, times, now: now.getTime(), officialMark: !!post.marked })
-          if (!mayAlert(post.text, score)) {
+          const postText = [post.text, ...titles, ...evidence.map((e) => e.summary)].join(' . ')
+          const lang = alertLanguageOf(postText)
+          const group = stateGroupOf(postText)
+          const statement = lang === 'hi' && isStatementStory([post.text, ...titles])
+          const lane: AlertLane = lang === 'hi' ? 'election' : 'general'
+          if (!laneHasRoom(lane)) {
+            stillWaiting.push(post)
+            continue
+          }
+          const rawScore = viralScore({ titles, publisherCount: evidence.length, times, now: now.getTime(), officialMark: !!post.marked, electionLane: lang === 'hi' })
+          const score = lang === 'hi' ? withElectionPoints(rawScore, group) : rawScore
+          if (!mayAlert(post.text, score, lane, group)) {
             // A weak story may get stronger as more organisations confirm it: it keeps waiting while it is fresh.
             if (score.score < minScore) stillWaiting.push(post)
             continue
           }
           const key = alertKeyOf(post.text, dry)
-          const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles, source: 'post', postId: `${post.username}/${post.id}`, score: score.score }
+          const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles, source: 'post', postId: `${post.username}/${post.id}`, score: score.score, lang, ...(lane === 'election' ? { lane, group } : {}) }
           if (!(await reserve(key, base))) continue
           records.push(base)
           earlier.push({ titles: base.titles, at: base.at })
           const reports = evidence.map((e) => ({ title: e.title, summary: e.summary }))
           const care = careKinds(reports.map((r) => `${r.title} . ${r.summary}`).join(' . '))
-          if (await announce(key, base, { reports, care }, post.text, score)) sent++
+          if (await announce(key, base, { reports, care, lang, ...(statement ? { statement } : {}) }, post.text, score)) {
+            if (lane === 'election') {
+              sentElection++
+              sentByGroup[group]++
+            } else sent++
+          }
         }
       }
       await setSetting(POST_STATE_KEY, JSON.stringify({ ...(sinceId ? { sinceId } : {}), ...(readAt ? { readAt } : {}), pending: stillPending(stillWaiting, now) }))
@@ -291,10 +360,10 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
 }
 
 /** The sent, not yet linked alert about the same story as this article, or null. Never throws. */
-export async function findAlertFor(article: { title: string; excerpt: string | null; tags: string[] }, now = new Date()): Promise<{ key: string; tweetId: string } | null> {
+export async function findAlertFor(article: { title: string; excerpt: string | null; tags: string[] }, now = new Date()): Promise<{ key: string; tweetId: string; lang: AlertLang } | null> {
   try {
     const hit = matchAlertForArticle(await loadRows(), article, now)
-    return hit?.rec.tweetId ? { key: hit.key, tweetId: hit.rec.tweetId } : null
+    return hit?.rec.tweetId ? { key: hit.key, tweetId: hit.rec.tweetId, lang: hit.rec.lang ?? 'en' } : null
   } catch {
     return null
   }

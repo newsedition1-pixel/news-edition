@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ALERT_DAILY_CAP_DEFAULT, alertDailyCap, alertMinSources, alertKeyOf, alertLinkText, alertsToday, alertTweetText, buildAlertPrompt, checkAlertLine, cleanAlertTags,
-  isAlerted, matchAlertForArticle, mentionedOutlets, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
+  checkHindiLine, isAlerted, matchAlertForArticle, mentionedOutlets, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
 } from './xalert'
 import { weightedLength, X_LIMIT } from './compose'
 
@@ -216,4 +216,96 @@ test('X_ALERT_DAILY_CAP: 0..30, default 10', () => {
   assert.equal(alertDailyCap('30'), 30)
   assert.equal(alertDailyCap('31'), ALERT_DAILY_CAP_DEFAULT)
   assert.equal(alertDailyCap('lots'), ALERT_DAILY_CAP_DEFAULT)
+})
+
+// ── Hindi alerts (the five-state election lane, owner 22 Dec 2026) ─────────
+
+const poll: AlertInput = {
+  lang: 'hi',
+  reports: [
+    { title: 'SP releases first list of 40 candidates for Uttar Pradesh assembly polls', summary: 'Akhilesh Yadav announced the names in Lucknow on Monday.' },
+  ],
+}
+const POLL_LINE = 'Akhilesh Yadav has named 40 candidates in the first list for the Uttar Pradesh assembly polls.'
+const POLL_HI = 'अखिलेश यादव ने उत्तर प्रदेश विधानसभा चुनाव के लिए 40 उम्मीदवारों की पहली सूची जारी की।'
+
+test('a faithful Hindi translation of a checked line passes', () => {
+  assert.deepEqual(checkAlertLine(POLL_LINE, poll, NAMES), [])
+  assert.deepEqual(checkHindiLine(POLL_HI, POLL_LINE, poll, NAMES), [])
+})
+
+test('the Hindi line may not add numbers, outlets, hearsay or strong words, and must be Hindi', () => {
+  const has = (hindi: string, re: RegExp) => checkHindiLine(hindi, POLL_LINE, poll, NAMES).some((i) => re.test(i))
+  assert.ok(has('अखिलेश यादव ने उत्तर प्रदेश चुनाव के लिए 45 उम्मीदवारों की पहली सूची जारी की।', /numbers the English line does not have: 45/))
+  assert.ok(has('पीटीआई के अनुसार अखिलेश यादव ने उत्तर प्रदेश चुनाव के लिए 40 उम्मीदवारों की सूची जारी की।', /outlet/))
+  assert.ok(has('सूत्रों के मुताबिक अखिलेश यादव ने उत्तर प्रदेश चुनाव के लिए 40 उम्मीदवारों की सूची जारी की।', /sources say/))
+  assert.ok(has('अखिलेश यादव ने साजिश का आरोप लगाते हुए 40 उम्मीदवारों की पहली सूची जारी की।', /strong word/))
+  assert.ok(has(POLL_LINE, /written in Hindi/))
+  assert.ok(has('ब्रेकिंग: अखिलेश यादव ने उत्तर प्रदेश चुनाव के लिए 40 उम्मीदवारों की सूची जारी की।', /code adds it/))
+  assert.ok(has('', /missing/))
+  // Devanagari digits count as the same numbers.
+  assert.deepEqual(checkHindiLine('अखिलेश यादव ने उत्तर प्रदेश विधानसभा चुनाव के लिए ४० उम्मीदवारों की पहली सूची जारी की।', POLL_LINE, poll, NAMES), [])
+})
+
+test('care rules hold in Hindi too', () => {
+  const suicide: AlertInput = { ...poll, care: ['suicide'] }
+  assert.ok(checkHindiLine('लखनऊ में एक नेता ने फांसी लगाकर आत्महत्या की, पुलिस जांच कर रही है।', 'A leader in Lucknow died by suicide, police said.', suicide, NAMES).some((i) => /method/.test(i)))
+  const communal: AlertInput = { ...poll, care: ['communal'] }
+  assert.ok(checkHindiLine('लखनऊ में चुनावी रैली के बाद मुस्लिम और हिंदू गुटों में झड़प हुई।', 'Clashes broke out after an election rally in Lucknow, police said.', communal, NAMES).some((i) => /religious/.test(i)))
+})
+
+test('writeAlertLine in Hindi returns the Hindi line, and never the English one alone', async () => {
+  const ok = await writeAlertLine(async () => JSON.stringify({ line: POLL_LINE, hindi: POLL_HI, tags: ['Uttar Pradesh'] }), poll, NAMES)
+  assert.equal(ok.line, POLL_LINE)
+  assert.equal(ok.hindi, POLL_HI)
+  // No Hindi in either answer: no alert at all, not an English one.
+  let calls = 0
+  const none = await writeAlertLine(async () => (calls++, JSON.stringify({ line: POLL_LINE })), poll, NAMES)
+  assert.equal(calls, 2)
+  assert.equal(none.line, null)
+  assert.equal(none.hindi, null)
+  // An English alert asks for no Hindi.
+  assert.equal((await writeAlertLine(async () => JSON.stringify({ line: GOOD }), blast, NAMES)).hindi, null)
+  assert.match(buildAlertPrompt(poll).system, /"hindi": string/)
+  assert.doesNotMatch(buildAlertPrompt(blast).system, /"hindi"/)
+})
+
+test('a Hindi alert has the Hindi prefix and helpline, and its link reply has no English line', () => {
+  assert.equal(alertTweetText(POLL_HI, ['#UttarPradesh'], [], 'hi'), `ब्रेकिंग: ${POLL_HI}\n\n#UttarPradesh`)
+  assert.match(alertTweetText(POLL_HI, [], ['suicide'], 'hi'), /हेल्पलाइन: 14416/)
+  assert.equal(alertLinkText('An English fact line.', 'Title', 'https://newsedition.in/a', ['#UP'], 'hi'), 'पूरी खबर: https://newsedition.in/a\n\n#UP')
+})
+
+test('the election lane is counted on its own', () => {
+  const now = new Date('2027-02-10T10:00:00Z')
+  const at = now.toISOString()
+  const recs: AlertRecord[] = [
+    { at, dry: false, status: 'sent', titles: ['a'] },
+    { at, dry: false, status: 'sent', titles: ['b'], lang: 'hi', lane: 'election' },
+    { at, dry: false, status: 'sent', titles: ['c'], lang: 'hi', lane: 'election' },
+  ]
+  assert.equal(alertsToday(recs, now, false), 3)
+  assert.equal(alertsToday(recs, now, false, 'general'), 1)
+  assert.equal(alertsToday(recs, now, false, 'election'), 2)
+})
+
+test('one story is alerted once, whatever language its alert went out in', () => {
+  const recs: AlertRecord[] = [{ at: new Date().toISOString(), dry: false, status: 'sent', titles: [poll.reports[0].title], lang: 'hi', lane: 'election', text: `ब्रेकिंग: ${POLL_HI}` }]
+  assert.ok(isAlerted(recs, ['Samajwadi Party releases first list of 40 candidates for Uttar Pradesh polls'], false))
+})
+
+test("a leader's statement is posted as that leader's words, never as fact (English and Hindi)", () => {
+  const said: AlertInput = {
+    lang: 'hi',
+    statement: true,
+    reports: [{ title: 'Akhilesh Yadav says BJP fears defeat in Uttar Pradesh polls', summary: 'The SP chief spoke at a rally in Azamgarh on Monday.' }],
+  }
+  const told = 'The BJP fears defeat in the Uttar Pradesh polls, the SP chief told a rally in Azamgarh on Monday.'
+  assert.deepEqual(checkAlertLine(told, said, NAMES), [])
+  const bare = 'BJP is afraid of losing the Uttar Pradesh polls, as the campaign heats up in Azamgarh this week.'
+  assert.ok(checkAlertLine(bare, said, NAMES).some((i) => /what someone said/.test(i)))
+  const ok = 'Akhilesh Yadav said at a rally in Azamgarh that the BJP fears defeat in the Uttar Pradesh polls.'
+  assert.deepEqual(checkHindiLine('अखिलेश यादव ने आजमगढ़ की रैली में कहा कि भाजपा उत्तर प्रदेश चुनाव में हार से डरी है।', ok, said, NAMES), [])
+  assert.ok(checkHindiLine('भाजपा उत्तर प्रदेश चुनाव में हार से डरी हुई है, आजमगढ़ में चुनावी माहौल गर्म है।', ok, said, NAMES).some((i) => /who said it/.test(i)))
+  assert.match(buildAlertPrompt(said).system, /Never state the claim itself as fact/)
 })
