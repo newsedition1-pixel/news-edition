@@ -107,7 +107,7 @@ export const HookOverlay: React.FC<{ text: string; frames: number }> = ({ text, 
   const out = interpolate(frame, [frames - 8, frames], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
   const size = text.length > 38 ? 70 : text.length > 26 ? 82 : 96
   return (
-    <div style={{ position: 'absolute', left: SAFE.x - 20, right: SAFE.x - 20, top: 430, display: 'flex', justifyContent: 'center', opacity: out }}>
+    <div style={{ position: 'absolute', left: SAFE.x - 20, right: SAFE.x - 20, top: 780, display: 'flex', justifyContent: 'center', opacity: out }}>
       <div style={{ transform: `scale(${0.6 + 0.4 * pop})`, opacity: Math.min(1, pop * 1.4), textAlign: 'center' }}>
         <span style={{ background: C.gold, color: C.navy, fontWeight: 800, fontSize: size, lineHeight: 1.22, padding: '8px 22px', boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone', boxShadow: '0 14px 40px rgba(0,0,0,.55)' }}>{text}</span>
       </div>
