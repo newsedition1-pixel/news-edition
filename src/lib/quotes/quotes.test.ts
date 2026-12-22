@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   addQuoteEntry, alreadyCarded, blockedReason, budgetReason, buildCaption, candidateScore, cardId, checkQuote, hindiDate, nameTag,
-  parseExtracted, pickCandidates, quoteDailyCap, roleIssue, type FeedEntry, type QuoteLogEntry,
+  parseExtracted, pickCandidates, quoteDailyCap, quoteIgMax, roleIssue, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
 
 const NOW = Date.parse('2026-12-22T15:00:00Z')
@@ -53,7 +53,7 @@ const entry = (over: Partial<FeedEntry>): FeedEntry => ({ title: 'अखिल�
 
 test('fresh statement headlines about public figures are candidates, UP elections first', () => {
   assert.ok(candidateScore(entry({}), NOW) !== null)
-  assert.equal(candidateScore(entry({ publishedAt: '2026-12-22T06:00:00Z' }), NOW), null, 'older than 6 hours')
+  assert.equal(candidateScore(entry({ publishedAt: '2026-12-22T11:30:00Z' }), NOW), null, 'older than 3 hours')
   assert.equal(candidateScore(entry({ title: 'आज का राशिफल: मेष राशि वालों को लाभ' }), NOW), null)
   assert.equal(candidateScore(entry({ title: 'सड़क हादसे में पांच की मौत' }), NOW), null)
   const up = candidateScore(entry({ title: 'यूपी चुनाव: अखिलेश यादव ने कहा, भाजपा हारेगी' }), NOW)!
@@ -73,13 +73,18 @@ test('daily cap and repeats', () => {
   for (let i = 0; i < 4; i++) l = addQuoteEntry(l, { id: `i${i}`, link: `l${i}`, speaker: `s${i}`, quote: `q${i}`, at: '2026-12-22T10:00:00Z' })
   assert.ok(budgetReason(l, NOW, 4))
   assert.equal(budgetReason(l, NOW, 5), null)
+  assert.equal(budgetReason(l, NOW, Infinity), null, 'no cap by default')
   assert.ok(budgetReason([], NOW, 0))
-  assert.ok(alreadyCarded(l, 's1', 'new words', NOW), 'same speaker within 12 hours')
+  assert.ok(!alreadyCarded(l, 's1', 'new words', NOW), 'same speaker after an hour is fine')
+  assert.ok(alreadyCarded(addQuoteEntry(l, { id: 'n', link: 'n', speaker: 's9', quote: 'x', at: '2026-12-22T14:30:00Z' }), 's9', 'new words', NOW), 'same speaker within the hour')
   assert.ok(alreadyCarded(l, 'other', 'q2', NOW), 'same words')
   assert.ok(!alreadyCarded(l, 'other', 'new words', NOW))
-  assert.equal(quoteDailyCap(undefined), 4)
+  assert.equal(quoteDailyCap(undefined), Infinity)
   assert.equal(quoteDailyCap('6'), 6)
-  assert.equal(quoteDailyCap('99'), 4)
+  assert.equal(quoteDailyCap('999'), Infinity)
+  assert.equal(quoteIgMax(undefined), 44)
+  assert.equal(quoteIgMax('48'), 48)
+  assert.equal(quoteIgMax('80'), 44)
 })
 
 test('caption names no outlet and carries the credit', () => {
@@ -98,4 +103,11 @@ test('model answer parsing, ids and dates', () => {
   assert.equal(e?.speakerEn, 'Name')
   assert.match(cardId('कुछ शब्द', NOW), /^2026-12-22-[a-z0-9]+$/)
   assert.equal(hindiDate(NOW), '22 दिसंबर 2026')
+})
+
+test('reports read without a usable statement are not read again for a day', async () => {
+  const { parseRejected } = await import('./quotes')
+  const rej = parseRejected(JSON.stringify([{ link: 'https://x.in/b', at: '2026-12-22T14:00:00Z' }, { link: 'https://x.in/old', at: '2026-12-20T14:00:00Z' }]), NOW)
+  assert.deepEqual(rej.map((r) => r.link), ['https://x.in/b'])
+  assert.equal(pickCandidates([entry({ link: 'https://x.in/b' })], [], NOW, 8, rej.map((r) => r.link)).length, 0)
 })

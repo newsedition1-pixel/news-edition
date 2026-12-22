@@ -6,10 +6,10 @@ import { askJson } from '@/lib/social/xwriter'
 import { fetchText } from '@/lib/news/feeds'
 import { parseFeed } from '@/lib/news/feedParse'
 import { extractArticle } from '@/lib/news/articleText'
-import { finishInstagramReel, sendFacebookPhoto, sendFacebookVideo, sendInstagramImage, sendInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
+import { finishInstagramReel, instagramPublishingUsage, sendFacebookPhoto, sendFacebookVideo, sendInstagramImage, sendInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
 import {
   QUOTE_FEEDS, addQuoteEntry, alreadyCarded, budgetReason, buildCaption, buildExtractPrompt, cardId, cardQuote, checkQuote, hindiDate,
-  parseExtracted, parseQuoteLog, pickCandidates, quoteDailyCap, roleIssue, type FeedEntry, type QuoteLogEntry,
+  parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, roleIssue, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
 
 /**
@@ -17,6 +17,7 @@ import {
  * poster and the Reel, puts them in the site's Blob store and asks this side to post them, only while the site's social posting is on.
  */
 export const QUOTE_LOG_KEY = 'quoteCardLog'
+export const QUOTE_REJECTED_KEY = 'quoteCardRejected'
 
 async function loadLog(): Promise<QuoteLogEntry[]> {
   return parseQuoteLog(await getSetting(QUOTE_LOG_KEY))
@@ -72,9 +73,15 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
   const log = await loadLog()
   const budget = opts.test ? null : budgetReason(log, now, quoteDailyCap(process.env.QUOTE_CARDS_DAILY_CAP))
   if (budget) return { skip: budget }
-  const picks = pickCandidates(await loadEntries(), log, now, 8)
-  if (!picks.length) return { skip: 'no fresh statement in the Hindi feeds' }
+  const rejected = parseRejected(await getSetting(QUOTE_REJECTED_KEY), now)
+  const picks = pickCandidates(await loadEntries(), log, now, 6, rejected.map((r) => r.link))
+  if (!picks.length) return { skip: 'no new statement in the Hindi feeds' }
   const tried: string[] = []
+  const reject = async (link: string) => {
+    if (opts.test) return
+    rejected.unshift({ link, at: new Date(now).toISOString() })
+    await setSetting(QUOTE_REJECTED_KEY, JSON.stringify(rejected.slice(0, 600)))
+  }
   for (const e of picks) {
     const page = await fetchText(e.link, 12000)
     if (!page) {
@@ -85,6 +92,7 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
     const text = report.text
     if (text.length < 300) {
       tried.push(`${e.feed}: too little text`)
+      await reject(e.link)
       continue
     }
     const prompt = buildExtractPrompt({ title: e.title, text })
@@ -98,6 +106,7 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
     const x = parseExtracted(parsed)
     if (!x) {
       tried.push(`${e.feed}: no statement`)
+      if (raw) await reject(e.link)
       continue
     }
     const issues = checkQuote({ quote: x.quote, speaker: x.speakerHi, role: x.roleHi, text })
@@ -105,11 +114,13 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
     if (role) issues.push(role)
     if (issues.length) {
       tried.push(`${e.feed}: ${issues.join('; ')}`)
+      await reject(e.link)
       continue
     }
     const quote = cardQuote(x.quote)
     if (alreadyCarded(log, x.speakerHi, quote, now)) {
       tried.push(`${e.feed}: carded recently`)
+      await reject(e.link)
       continue
     }
     const at = e.publishedAt ? Date.parse(e.publishedAt) : now
@@ -188,6 +199,9 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
     else if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
     else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
     else if (!input.url || !isOwnBlob(input.url)) result = { ok: false, skipped: 'no file' }
+    else if (input.target.startsWith('instagram') && cfg.instagram && ((await instagramPublishingUsage(cfg, deps)) ?? 0) >= quoteIgMax(process.env.QUOTE_CARDS_IG_MAX)) {
+      result = { ok: false, skipped: "Instagram's 24-hour API post limit is nearly used up; kept free for breaking stories" }
+    }
     else if (input.target === 'instagram-image') result = cfg.instagram ? toResult(await sendInstagramImage(cfg, { url: input.url, caption }, deps)) : { ok: false, skipped: 'Instagram is not set up' }
     else if (input.target === 'instagram-reel') result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
     else if (input.target === 'facebook-photo') result = cfg.facebook ? toResult(await sendFacebookPhoto(cfg, { url: input.url, message: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
