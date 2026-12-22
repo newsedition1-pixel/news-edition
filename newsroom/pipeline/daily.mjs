@@ -7,7 +7,7 @@
  * 1. Asks the site (/api/newsroom/story) for the next story and its checked script. The run proves its identity
  *    with GitHub's OIDC token, so no site secret is stored on GitHub.
  * 2. Makes the voice, the AI anchor and the graphics, renders the 16:9 video (up to 3 minutes) and cuts 2 to 4
- *    vertical Shorts/Reels from it (a hook card, then 1 to 3 segments; each under a minute).
+ *    vertical Shorts/Reels from it (1 to 3 segments with the hook drawn over the first seconds; each under a minute).
  * 3. Uploads, depending on NEWSROOM_PUBLISH (a repository variable):
  *      off      (default) render only, post nothing
  *      private  YouTube uploads as private videos, nothing on Facebook or Instagram
@@ -179,13 +179,13 @@ const made = await produce(story.script.spec, { outDir: 'out', tag, formats: ['N
 // The YouTube thumbnail: the first Short's hook (short and punchy), else the video title, over a story picture.
 const thumb = makeThumbnail(made.spec, { title: story.words.shorts?.[0]?.hook || story.script.title, label: made.spec.topic, photos: story.photos })
 
-// The vertical Shorts/Reels: a hook card, then 1 to 3 segments of the same video (voice and anchor reused).
+// The vertical Shorts/Reels: 1 to 3 segments of the same video (voice and anchor reused), with the hook drawn big
+// over the first seconds while the voice already runs. (Until Dec 2026 a silent 2.2 s title card came first, and
+// most viewers swiped away within it.)
+const HOOK_S = 2.6
 const clips = []
 for (const [i, sh] of (story.words.shorts ?? []).entries()) {
-  // The hook card plays over the first picture of the Short, so it does not open on an empty screen.
-  const first = made.spec.segments.find((x) => sh.segments.includes(x.id))
-  const hook = { id: 'hook', role: 'vo', text: '', duration: 2.2, visual: { kind: 'headline', kicker: 'NewsEdition', title: sh.hook }, ...(first?.clips?.length ? { clips: first.clips } : {}) }
-  const spec = { ...made.spec, segments: [hook, ...made.spec.segments.filter((x) => sh.segments.includes(x.id))] }
+  const spec = { ...made.spec, hook: { text: sh.hook, seconds: HOOK_S }, segments: made.spec.segments.filter((x) => sh.segments.includes(x.id)) }
   const file = renderClip(spec, `out/${tag}-short-${i + 1}.mp4`)
   clips.push({ file, words: sh, n: i + 1 })
   log(`short ${i + 1}: ${sh.hook} (${spec.segments.reduce((a, x) => a + x.duration, 0).toFixed(1)} s)`)

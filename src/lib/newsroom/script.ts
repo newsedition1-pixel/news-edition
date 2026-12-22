@@ -68,15 +68,34 @@ export function usedRecently(log: NewsroomLogEntry[], articleId: number, now: Da
 const wordsOf = (s: string) => s.split(/\s+/).filter(Boolean).length
 
 /**
- * How strongly a story suits the video slot: breaking and featured stories first, then fuller stories,
- * then the newest. A story needs enough substance (about 250 words) for a two-minute explainer.
+ * What viewers actually watch, from NewsEdition's own Shorts and Reels (YouTube and Instagram, 8 to 22 Dec 2026):
+ * entertainment, sports, people-in-the-news and practical city news (traffic, trains, flights, weather) got 100 to
+ * 730 views, while summit declarations, treaties, ministry guidance and monthly inflation figures got 0 to 10.
+ * Video slots lean towards the first kind; the site itself still publishes everything.
+ */
+const CATEGORY_APPEAL: Record<string, number> = {
+  entertainment: 14, sports: 12, technology: 4, 'haryana-news': 4, state: 3, business: 0, india: 0, world: -2, governance: -4, politics: -6,
+}
+const PULL = /\b(bigg boss|box office|trailer|wedding|actor|actress|film|movie|ipl|cricket|world cup|match|wins?|winner|champion|traffic|metro|train|flights?|airport|holiday|exam|results?|salary|jobs?|price|petrol|diesel|gold|weather|cyclone|rain|tiger|viral|record|youngest|first ever)\b/i
+const DULL = /\b(g20|summit|declaration|treaty|mou|memorandum|strategic partnership|bilateral|in-principle|guidance|framework|wholesale inflation|wpi|cpi|retail inflation|consultation paper|committee meeting)\b/i
+
+export function appealScore(row: Pick<NewsroomRow, 'title' | 'categorySlug'>): number {
+  return (CATEGORY_APPEAL[row.categorySlug ?? ''] ?? 0) + (PULL.test(row.title) ? 8 : 0) - (DULL.test(row.title) ? 10 : 0)
+}
+
+/**
+ * How strongly a story suits the video slot: breaking and featured stories first, then what viewers watch (see
+ * appealScore), then fuller stories, then the newest. A story needs enough substance (about 250 words) for a
+ * two-minute explainer.
  */
 export function storyScore(row: NewsroomRow, now: Date): number {
   if (!row.publishedAt) return -1
   const ageH = (now.getTime() - row.publishedAt.getTime()) / 3_600_000
   const words = wordsOf(htmlToText(row.content))
   if (words < 250) return -1
-  return (row.isBreaking ? 30 : 0) + (row.isFeatured ? 20 : 0) + Math.min(words, 1200) / 60 - ageH * 0.2
+  const base = (row.isBreaking ? 30 : 0) + (row.isFeatured ? 20 : 0) + Math.min(words, 1200) / 60 - ageH * 0.2
+  // The appeal only reorders the stories that suit a video; it never lets in or shuts out a story by itself.
+  return base < 0 ? base : base + 40 + appealScore(row)
 }
 
 /** The best recent stories for the next video (at most `limit`): safe topics, enough substance, no recent video. */
@@ -123,6 +142,8 @@ export interface NewsroomSpec {
   aiBadge: string
   handle: string
   anchorFocusX: number
+  /** Shorts only: the hook drawn over the first seconds. */
+  hook?: { text: string; seconds: number }
 }
 
 /** A vertical Short/Reel cut from the video: a hook card, then consecutive segments of the same script. */
@@ -131,8 +152,13 @@ export interface NewsroomShort {
   segments: string[]
 }
 
-/** How long the hook card at the start of each Short stays on screen (seconds). */
-export const SHORT_HOOK_S = 2.2
+/**
+ * Seconds a Short spends before its first spoken word. Zero: the hook is drawn over the first part while the voice
+ * already runs (a silent 2.2 s title card came first until Dec 2026, and most viewers swiped away within it).
+ */
+export const SHORT_HOOK_S = 0
+/** How long the hook stays drawn big over the start of a Short. */
+export const SHORT_HOOK_DRAW_S = 2.6
 /** Shorts and Reels stay under a minute so that every platform treats them as Shorts. */
 export const SHORT_MAX_S = 58
 export const SHORT_MIN_S = 15
@@ -177,7 +203,7 @@ export function buildScriptPrompt(a: { title: string; text: string; categoryName
     'You are the script editor of NewsEdition, an Indian digital news channel. You turn one published news story into the script of a two-minute anchored news video.',
     language,
     'Structure, as JSON segments in this order:',
-    '1. "open" (role "anchor"): the hook. Lead with the most surprising or important fact and why it matters to the viewer. 2 to 3 sentences.',
+    '1. "open" (role "anchor"): the hook. Its FIRST sentence is the hook itself, spoken in the first two seconds: the most surprising concrete fact (a number, a name, a first or a record) or a direct question the story answers. No greeting, no "namaskar", no "aaj ki khabar", no "in today\'s news" lead-in. Then why it matters to the viewer. 2 to 3 sentences.',
     '2. "what" (role "vo", visual "headline"): what happened, who said or decided what, when.',
     '3. "numbers" (role "vo", visual "compare" or "number"): only if the story has real figures; use the figures exactly as in the story. Leave this segment out if there are no real figures.',
     '4. "context" (role "vo", visual "points"): background and how it works, 2 to 4 short points on screen.',
@@ -188,7 +214,7 @@ export function buildScriptPrompt(a: { title: string; text: string; categoryName
     lang === 'hi'
       ? 'Length (strict, it is counted): the whole script 1,800 to 2,400 Devanagari characters in "text" (2 to 2:45 minutes; never more than 3 minutes); "open" at most 280 characters, "close" at most 200, every other segment at most 500.'
       : 'Length (strict, it is counted): the whole script 300 to 420 words in "text" (2 to 2:45 minutes; never more than 3 minutes); "open" at most 50 words, "close" at most 35, every other segment at most 95.',
-    'Also plan 2 to 4 vertical Shorts/Reels cut from the same script: each is 1 to 3 consecutive segments that make sense on their own and read in 20 to 55 seconds, with its own hook "title" (at most 60 characters, a question or the key fact, no clickbait). The first Short starts with "open". Return them as "shorts": [{"title": "...", "segments": ["open", "what"]}].',
+    'Also plan 2 to 4 vertical Shorts/Reels cut from the same script: each is 1 to 3 consecutive segments that make sense on their own and read in 20 to 55 seconds, with its own hook "title". The title is drawn big on screen in the first 2.6 seconds while the voice starts, and it is the YouTube Short title: at most 45 characters, in the language of the script, a concrete number or name, or a question the clip answers ("₹50 लाख किसे मिले?", "Why 300 flights were cancelled"). Never a label like "Why in the news", never the channel name, no clickbait. The first spoken sentence of the first segment of every Short must work as a hook on its own. The first Short starts with "open". Return them as "shorts": [{"title": "...", "segments": ["open", "what"]}].',
     'Each segment has a short "strap" (lower-third line, at most 45 characters).',
     'Each segment also has "broll": 2 or 3 English search terms (2 to 4 words each) for licensed stock video clips that fit what is being said, things a camera can film, for example "hacker typing keyboard", "parliament building exterior", "farmers wheat field India". Never real people\'s names, logos, brands or news events by name; the clips are generic footage.',
     'Return JSON: {"shorts": [...], "topic": "story label, at most 28 characters", "title": "video title, at most 80 characters, factual", "summary": "2 or 3 sentences for the video description", "hashtags": ["3 to 5 words without #"], "ticker": ["4 short facts from the story, at most 60 characters each"], "segments": [{"id": "open", "role": "anchor", "strap": "...", "text": "...", "broll": ["...", "..."]}, {"id": "what", "role": "vo", "strap": "...", "text": "...", "broll": ["...", "..."], "visual": {"kind": "headline", "kicker": "...", "title": "..."}}, ...]}.',
@@ -353,7 +379,7 @@ export function checkScript(s: NewsroomScript, story: { text: string; content: s
   return issues
 }
 
-/** Seconds a Short runs: the hook card and its segments. */
+/** Seconds a Short runs: its segments (the hook is drawn over them and adds no time). */
 export function shortSeconds(short: NewsroomShort, segs: { id: string; duration: number }[]): number {
   return SHORT_HOOK_S + short.segments.reduce((a, id) => a + (segs.find((x) => x.id === id)?.duration ?? 0), 0)
 }
@@ -399,10 +425,9 @@ export function planShorts(s: NewsroomScript): NewsroomShort[] {
   return groups.slice(0, SHORTS_MAX)
 }
 
-/** The renderer spec for one Short: a silent hook card, then the chosen segments with their voice and anchor. */
-export function shortSpec<S extends { segments: { id: string }[] }>(spec: S, short: NewsroomShort, kicker = 'NewsEdition'): S {
-  const hook = { id: 'hook', role: 'vo' as const, text: '', duration: SHORT_HOOK_S, visual: { kind: 'headline' as const, kicker, title: short.title } }
-  return { ...spec, segments: [hook, ...spec.segments.filter((x) => short.segments.includes(x.id))] }
+/** The renderer spec for one Short: the chosen segments with their voice and anchor, the hook drawn over the start. */
+export function shortSpec<S extends { segments: { id: string }[] }>(spec: S, short: NewsroomShort): S & { hook: { text: string; seconds: number } } {
+  return { ...spec, hook: { text: short.title, seconds: SHORT_HOOK_DRAW_S }, segments: spec.segments.filter((x) => short.segments.includes(x.id)) }
 }
 
 export function buildRetryNote(issues: string[]): string {

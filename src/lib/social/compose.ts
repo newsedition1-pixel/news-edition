@@ -206,8 +206,10 @@ function composeFacebook(a: ArticleForSocial, headline: string, tags: string[]):
   const summary = summaryOf(a.excerpt, 400)
   const parts = [headline]
   if (summary) parts.push(summary)
+  if (hasAiCover(a.content)) parts.push(AI_IMAGE_NOTE)
   if (tags.length) parts.push(tags.join(' '))
-  return { text: parts.join('\n\n'), hashtags: tags, link: a.url, imageUrl: null }
+  // The cover goes with it, so the Page can post a photo with the link in the first comment (see sendFacebook).
+  return { text: parts.join('\n\n'), hashtags: tags, link: a.url, imageUrl: cloudinaryVariant(a.imageUrl, TELEGRAM_IMAGE) }
 }
 
 function composeInstagram(a: ArticleForSocial, headline: string, tags: string[], keywords: string[]): ComposedPost {

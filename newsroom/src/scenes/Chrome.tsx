@@ -95,3 +95,22 @@ export const Wipe: React.FC = () => {
     </div>
   )
 }
+
+/**
+ * The hook of a Short or Reel: a big headline that pops in on the first frame, over the picture and with the voice
+ * already running, then gets out of the way. Placed in the upper middle, inside the safe area and above the band.
+ */
+export const HookOverlay: React.FC<{ text: string; frames: number }> = ({ text, frames }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const pop = spring({ frame, fps, config: { damping: 12, stiffness: 180 }, durationInFrames: 10 })
+  const out = interpolate(frame, [frames - 8, frames], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+  const size = text.length > 38 ? 70 : text.length > 26 ? 82 : 96
+  return (
+    <div style={{ position: 'absolute', left: SAFE.x - 20, right: SAFE.x - 20, top: 430, display: 'flex', justifyContent: 'center', opacity: out }}>
+      <div style={{ transform: `scale(${0.6 + 0.4 * pop})`, opacity: Math.min(1, pop * 1.4), textAlign: 'center' }}>
+        <span style={{ background: C.gold, color: C.navy, fontWeight: 800, fontSize: size, lineHeight: 1.22, padding: '8px 22px', boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone', boxShadow: '0 14px 40px rgba(0,0,0,.55)' }}>{text}</span>
+      </div>
+    </div>
+  )
+}

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   brollTerms,
-  SHORT_MAX_S, planShorts, shortSeconds, shortSpec, NEWSROOM_REUSE_MS, addNewsroomEntry, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript, pickNewsroomRows,
+  SHORT_MAX_S, appealScore, planShorts, shortSeconds, shortSpec, NEWSROOM_REUSE_MS, addNewsroomEntry, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript, pickNewsroomRows,
   speechSeconds, storyText, uploadWords, usedRecently, type NewsroomLogEntry, type NewsroomRow,
 } from './script'
 import { finishInstagramReel, sendFacebookVideo, sendInstagramReel } from './meta'
@@ -204,12 +204,30 @@ test('planShorts: uses the writer plan when it holds, otherwise groups segments 
   assert.equal(groups[0].segments[0], 'open')
 })
 
-test('shortSpec: a silent hook card, then only the chosen segments', () => {
+test('shortSpec: only the chosen segments, voice from the first frame, the hook drawn over the start', () => {
   const s = parseScript(goodRaw(), 'en')
   assert.ok(s)
   const clip = shortSpec(s.spec, { title: 'Hook', segments: ['proscons', 'close'] })
-  assert.deepEqual(clip.segments.map((x) => x.id), ['hook', 'proscons', 'close'])
-  assert.equal(clip.segments[0].text, '')
+  assert.deepEqual(clip.segments.map((x) => x.id), ['proscons', 'close'])
+  assert.deepEqual(clip.hook, { text: 'Hook', seconds: 2.6 })
+  assert.equal(shortSeconds({ title: 'Hook', segments: ['proscons', 'close'] }, s.spec.segments), clip.segments.reduce((a, x) => a + x.duration, 0))
+})
+
+test('appealScore: what viewers watch ranks above summit and treaty stories', () => {
+  assert.ok(appealScore({ title: 'Yung DSA becomes youngest Bigg Boss 20 winner', categorySlug: 'entertainment' }) > 20)
+  assert.ok(appealScore({ title: 'Mumbai traffic advisory for Fred Again concerts', categorySlug: 'india' }) > 0)
+  assert.ok(appealScore({ title: "G20's Doral Declaration reflects India's priorities", categorySlug: 'world' }) < 0)
+  assert.ok(appealScore({ title: 'Wholesale inflation eases to 11.92% in November', categorySlug: 'business' }) < 0)
+})
+
+test('pickNewsroomRows: an entertainment story beats a summit story of the same size and age', () => {
+  const body = '<p>' + 'word '.repeat(600) + '</p>'
+  const at = new Date(NOW.getTime() - 3 * 3_600_000)
+  const rows = [
+    { id: 1, slug: 'g20', title: 'G20 summit adopts declaration on energy', excerpt: null, content: body, isBreaking: false, isFeatured: false, publishedAt: at, categorySlug: 'world', categoryName: 'World' },
+    { id: 2, slug: 'bb', title: 'Bigg Boss winner takes home Rs 50 lakh', excerpt: null, content: body, isBreaking: false, isFeatured: false, publishedAt: at, categorySlug: 'entertainment', categoryName: 'Entertainment' },
+  ]
+  assert.deepEqual(pickNewsroomRows(rows, [], NOW).map((r) => r.id), [2, 1])
 })
 
 test('brollTerms keeps plain English stock-footage terms and drops the rest', () => {
