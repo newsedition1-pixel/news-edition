@@ -11,15 +11,20 @@ import { C } from '../theme'
 export const BAND = {
   long: { ticker: 64, head: 92, bottom: 0 },
   // Shorts keep the band clear of the platform's own buttons and caption area at the bottom.
-  short: { ticker: 70, head: 150, bottom: 250 },
+  short: { ticker: 70, head: 150, bottom: 320 },
 }
+/**
+ * The safe area of a Short or Reel. Phones taller than 9:16 fill the screen with the video and cut up to about
+ * 110 px off each side, and the status bar and the app's own header cover the top, so text stays this far in.
+ */
+export const SAFE = { x: 110, top: 150 }
 export const bandTop = (vertical: boolean) => {
   const b = vertical ? BAND.short : BAND.long
   return b.bottom + b.ticker + b.head
 }
 
 export const LogoBug: React.FC<{ vertical: boolean }> = ({ vertical }) => (
-  <div style={{ position: 'absolute', top: vertical ? 90 : 36, left: vertical ? 40 : 48, display: 'flex', alignItems: 'stretch', boxShadow: '0 8px 28px rgba(0,0,0,.45)', borderRadius: 4, overflow: 'hidden' }}>
+  <div style={{ position: 'absolute', top: vertical ? SAFE.top : 36, left: vertical ? SAFE.x : 48, display: 'flex', alignItems: 'stretch', boxShadow: '0 8px 28px rgba(0,0,0,.45)', borderRadius: 4, overflow: 'hidden' }}>
     <div style={{ background: `linear-gradient(180deg, ${C.red}, ${C.redDark})`, color: C.white, fontWeight: 800, fontSize: vertical ? 42 : 34, padding: vertical ? '10px 18px' : '8px 16px', letterSpacing: 1.5 }}>NEWS</div>
     <div style={{ background: C.white, color: C.navy, fontWeight: 800, fontSize: vertical ? 42 : 34, padding: vertical ? '10px 18px' : '8px 16px', letterSpacing: 1.5 }}>EDITION</div>
   </div>
@@ -27,14 +32,14 @@ export const LogoBug: React.FC<{ vertical: boolean }> = ({ vertical }) => (
 
 export const DateLine: React.FC<{ text?: string; vertical: boolean }> = ({ text, vertical }) =>
   text ? (
-    <div style={{ position: 'absolute', top: vertical ? 98 : 42, right: vertical ? 40 : 48, color: C.white, fontSize: vertical ? 30 : 26, fontWeight: 700, background: 'rgba(15,23,42,.78)', padding: '8px 16px', borderRadius: 4, borderBottom: `3px solid ${C.gold}` }}>
+    <div style={{ position: 'absolute', top: vertical ? SAFE.top + 8 : 42, right: vertical ? SAFE.x : 48, color: C.white, fontSize: vertical ? 30 : 26, fontWeight: 700, background: 'rgba(15,23,42,.78)', padding: '8px 16px', borderRadius: 4, borderBottom: `3px solid ${C.gold}` }}>
       {text}
     </div>
   ) : null
 
 /** The disclosure that the presenter is AI-generated, shown whenever she is on screen. */
 export const AiBadge: React.FC<{ text: string; vertical: boolean }> = ({ text, vertical }) => (
-  <div style={{ position: 'absolute', top: vertical ? 176 : 104, left: vertical ? 40 : 48, background: 'rgba(255,255,255,.92)', color: C.navy, fontSize: vertical ? 26 : 20, fontWeight: 700, padding: '5px 12px', borderRadius: 4 }}>
+  <div style={{ position: 'absolute', top: vertical ? SAFE.top + 86 : 104, left: vertical ? SAFE.x : 48, background: 'rgba(255,255,255,.92)', color: C.navy, fontSize: vertical ? 26 : 20, fontWeight: 700, padding: '5px 12px', borderRadius: 4 }}>
     {text}
   </div>
 )
@@ -47,10 +52,10 @@ export const HeadlineBand: React.FC<{ label: string; text?: string; vertical: bo
   const b = vertical ? BAND.short : BAND.long
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, bottom: b.bottom + b.ticker, height: b.head, display: 'flex', flexDirection: vertical ? 'column' : 'row', boxShadow: '0 -6px 24px rgba(0,0,0,.35)' }}>
-      <div style={{ background: `linear-gradient(180deg, ${C.red}, ${C.redDark})`, color: C.white, fontWeight: 800, fontSize: vertical ? 30 : 34, padding: vertical ? '6px 28px' : '0 30px', display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', textTransform: 'uppercase', letterSpacing: 0.5, flexShrink: 0, minWidth: vertical ? undefined : 300, justifyContent: vertical ? 'flex-start' : 'center' }}>
+      <div style={{ background: `linear-gradient(180deg, ${C.red}, ${C.redDark})`, color: C.white, fontWeight: 800, fontSize: vertical ? 30 : 34, padding: vertical ? `6px ${SAFE.x}px` : '0 30px', display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', textTransform: 'uppercase', letterSpacing: 0.5, flexShrink: 0, minWidth: vertical ? undefined : 300, justifyContent: vertical ? 'flex-start' : 'center' }}>
         {label}
       </div>
-      <div style={{ flex: 1, background: C.white, display: 'flex', alignItems: 'center', overflow: 'hidden', padding: vertical ? '0 28px' : '0 34px' }}>
+      <div style={{ flex: 1, background: C.white, display: 'flex', alignItems: 'center', overflow: 'hidden', padding: vertical ? `0 ${SAFE.x}px` : '0 34px' }}>
         <div style={{ color: C.navy, fontWeight: 800, fontSize: vertical ? 40 : 46, lineHeight: 1.15, opacity: s, transform: `translateY(${(1 - s) * 30}px)`, whiteSpace: vertical ? 'normal' : 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {text}
         </div>
@@ -68,7 +73,7 @@ export const Ticker: React.FC<{ items: string[]; vertical: boolean; label: strin
   const b = vertical ? BAND.short : BAND.long
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, bottom: b.bottom, height: b.ticker, display: 'flex', background: C.navy, borderTop: `3px solid ${C.gold}`, overflow: 'hidden' }}>
-      <div style={{ background: C.gold, color: C.navy, fontWeight: 800, fontSize: vertical ? 30 : 26, padding: '0 22px', display: 'flex', alignItems: 'center', zIndex: 2, whiteSpace: 'nowrap' }}>{label}</div>
+      <div style={{ background: C.gold, color: C.navy, fontWeight: 800, fontSize: vertical ? 30 : 26, padding: vertical ? `0 22px 0 ${SAFE.x}px` : '0 22px', display: 'flex', alignItems: 'center', zIndex: 2, whiteSpace: 'nowrap' }}>{label}</div>
       <div style={{ position: 'relative', flex: 1, overflow: 'hidden' }}>
         <div style={{ position: 'absolute', whiteSpace: 'nowrap', transform: `translateX(${x + 1900}px)`, color: C.white, fontSize: vertical ? 32 : 28, fontWeight: 600, lineHeight: `${b.ticker - 3}px` }}>{line}</div>
       </div>
