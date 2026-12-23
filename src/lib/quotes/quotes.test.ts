@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  cleanSpeakerName, isCreditLine, xCaption, xWeight,
+  quietReason, quoteQuiet, cleanSpeakerName, isCreditLine, xCaption, xWeight,
   addQuoteEntry, alreadyCarded, blockedReason, budgetReason, buildCaption, candidateScore, cardId, checkQuote, hindiDate, nameTag,
   parseExtracted, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, nextFormat, roleIssue, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
@@ -84,7 +84,7 @@ test('daily cap and repeats', () => {
   assert.equal(quoteDailyCap(undefined), 20)
   assert.equal(quoteDailyCap('6'), 6)
   assert.equal(quoteDailyCap('999'), 20)
-  assert.equal(quoteMinGapMs(undefined), 45 * 60_000)
+  assert.equal(quoteMinGapMs(undefined), 40 * 60_000)
   assert.equal(quoteIgMax(undefined), 44)
   assert.equal(quoteIgMax('48'), 48)
   assert.equal(quoteIgMax('80'), 44)
@@ -168,4 +168,17 @@ test('cleanSpeakerName drops a post in front of the name', () => {
   assert.equal(cleanSpeakerName('Chief Minister Yogi Adityanath'), 'Yogi Adityanath')
   assert.equal(cleanSpeakerName('अखिलेश यादव'), 'अखिलेश यादव')
   assert.equal(cleanSpeakerName('मोदी'), 'मोदी')
+})
+
+test('no cards from 11 PM to 7 AM IST', () => {
+  const q = quoteQuiet(undefined)
+  const at = (ist: string) => Date.parse(`2026-12-23T${ist}:00+05:30`)
+  assert.ok(quietReason(at('23:10'), q))
+  assert.ok(quietReason(at('02:52'), q))
+  assert.ok(quietReason(at('06:59'), q))
+  assert.equal(quietReason(at('07:00'), q), null)
+  assert.equal(quietReason(at('22:59'), q), null)
+  assert.equal(quietReason(at('03:00'), quoteQuiet('off')), null)
+  assert.ok(quietReason(at('01:00'), quoteQuiet('0-6')))
+  assert.equal(quietReason(at('07:00'), quoteQuiet('0-6')), null)
 })

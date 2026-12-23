@@ -9,7 +9,7 @@ import { extractArticle } from '@/lib/news/articleText'
 import { finishInstagramReel, instagramPublishingUsage, sendFacebookPhoto, sendFacebookReel, sendFacebookVideo, sendInstagramImage, sendInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
 import {
   QUOTE_FEEDS, addQuoteEntry, alreadyCarded, budgetReason, buildCaption, buildExtractPrompt, cardId, cardQuote, checkQuote, hindiDate,
-  nextFormat, parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, roleIssue, xCaption, type CardFormat, type FeedEntry, type QuoteLogEntry,
+  nextFormat, parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, quietReason, quoteQuiet, roleIssue, xCaption, type CardFormat, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
 
 /**
@@ -73,7 +73,7 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
   const now = opts.now ?? Date.now()
   if (!process.env.OPENAI_API_KEY) return { skip: 'OPENAI_API_KEY is not set' }
   const log = await loadLog()
-  const budget = opts.test ? null : budgetReason(log, now, quoteDailyCap(process.env.QUOTE_CARDS_DAILY_CAP), quoteMinGapMs(process.env.QUOTE_CARDS_MIN_GAP_MIN))
+  const budget = opts.test ? null : quietReason(now, quoteQuiet(process.env.QUOTE_CARDS_QUIET)) ?? budgetReason(log, now, quoteDailyCap(process.env.QUOTE_CARDS_DAILY_CAP), quoteMinGapMs(process.env.QUOTE_CARDS_MIN_GAP_MIN))
   if (budget) return { skip: budget }
   const rejected = parseRejected(await getSetting(QUOTE_REJECTED_KEY), now)
   const picks = pickCandidates(await loadEntries(), log, now, 6, rejected.map((r) => r.link))
