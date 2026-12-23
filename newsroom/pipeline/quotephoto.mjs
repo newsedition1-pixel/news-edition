@@ -11,7 +11,9 @@ const log = (...a) => console.log('[quotes]', ...a)
 /** Licences Commons states that allow reuse in a news post. Anything else (fair use, non-free, NC, ND) is refused. */
 export const FREE_LICENCE_RE = /^(public domain|pd\b.*|cc0.*|cc by(-sa)? \d(\.\d)?( [a-z]{2,5})?|godl-india)$/i
 /** Wikidata items of people who make statements in the news: politicians, officials, judges, business and sports figures. */
-const PUBLIC_ROLE_RE = /politician|minister|chief minister|member of|leader|president|prime minister|governor|party|spokesperson|official|judge|diplomat|ambassador|businessperson|executive|cricketer|athlete|actor|actress|activist|economist|civil servant|राजनेता|मंत्री|नेता/i
+const PUBLIC_ROLE_RE = /politician|minister|chief minister|member of|leader|president|prime minister|governor|party|spokesperson|official|judge|diplomat|ambassador|businessperson|executive|cricketer|athlete|actor|actress|activist|economist|civil servant|journalist|sarsanghchalak|rashtriya swayamsevak|lok sabha|rajya sabha|legislat|राजनेता|मंत्री|नेता|सांसद|विधायक|सरसंघचालक|अध्यक्ष/i
+/** Wikidata facts that also mark a public figure: a position held (P39), a party (P102), or the occupation politician (Q82955). */
+const isPublicFigure = (ent) => (ent?.claims?.P39?.length ?? 0) > 0 || (ent?.claims?.P102?.length ?? 0) > 0 || claimIds(ent, 'P106').some((v) => v.id === 'Q82955')
 
 /** Levenshtein distance, for spellings of one name (Bhupendra / Bhupender). */
 function distance(a, b) {
@@ -24,14 +26,41 @@ function distance(a, b) {
 const hiKey = (s) => s.normalize('NFC').replace(/न्(?=[क-ह])/g, 'ं').replace(/[ंँ़्\s]/g, '')
 const enKey = (s) => s.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim()
 
-/** Is a Wikidata label or alias the same person's name as the one asked for? Same surname, at most 2 letters apart. */
+/** A post or honorific in front of a name ("प्रधानमंत्री नरेंद्र मोदी", "PM Narendra Modi") is not part of the name. */
+const TITLE_RE = /^(?:(?:पूर्व|केंद्रीय|प्रदेश|राज्य|उप|डिप्टी|former|union|deputy|state)\s+)*(?:प्रधानमंत्री|मुख्यमंत्री|उपमुख्यमंत्री|मंत्री|राष्ट्रपति|राज्यपाल|सांसद|विधायक|सीएम|पीएम|श्री|श्रीमती|सुश्री|डॉ\.?|डॉक्टर|माननीय|prime minister|chief minister|deputy chief minister|minister|president|governor|mp|mla|cm|pm|shri|sri|smt\.?|mr\.?|mrs\.?|ms\.?|dr\.?)\s+/i
+export function bareName(name = '') {
+  let out = String(name).trim()
+  for (let i = 0; i < 3; i++) {
+    const next = out.replace(TITLE_RE, '').trim()
+    if (next === out) break
+    out = next
+  }
+  return out || String(name).trim()
+}
+
+/** Every word of the asked name (two words or more) is a word of the label, in order: इकरा हसन / इक़रा हसन चौधरी, Iqra Hasan / Iqra Hasan Choudhary. */
+function wordsIn(labelWords, askedWords, same) {
+  if (askedWords.length < 2) return false
+  let at = 0
+  for (const w of labelWords) if (at < askedWords.length && same(w, askedWords[at])) at++
+  return at === askedWords.length
+}
+
+/** Is a Wikidata label or alias the same person's name as the one asked for? Same surname, at most 2 letters apart, or all its words. */
 export function sameNameAs(label, { name, nameEn }) {
-  if (/[\u0900-\u097F]/.test(label)) return !!name && hiKey(label) === hiKey(name)
+  if (/[\u0900-\u097F]/.test(label)) {
+    if (!name) return false
+    if (hiKey(label) === hiKey(name)) return true
+    const w = (s) => s.normalize('NFC').split(/\s+/).map(hiKey).filter(Boolean)
+    return wordsIn(w(label), w(name), (x, y) => x === y)
+  }
   if (!nameEn) return false
   const a = enKey(label)
   const b = enKey(nameEn)
   if (!a || !b) return false
-  return a.split(' ').at(-1) === b.split(' ').at(-1) && distance(a, b) <= 2
+  if (a.split(' ').at(-1) === b.split(' ').at(-1) && distance(a, b) <= 2) return true
+  // Iqra / Ikra: one letter apart per word, first letter the same.
+  return wordsIn(a.split(' '), b.split(' '), (x, y) => x === y || (x[0] === y[0] && x.length > 2 && distance(x, y) <= 1))
 }
 
 /** File names of photos with more than one person in them. */
@@ -68,7 +97,9 @@ const claimIds = (entity, prop) => (entity?.claims?.[prop] ?? []).map((c) => c?.
  * licence allows reuse. `qid` skips the search when the caller already knows the person.
  * Returns { url, file, credit, licence, qid } or null.
  */
-export async function findPhoto({ name, nameEn, qid, lang = 'hi', width = 1200 }) {
+export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi', width = 1200 }) {
+  const name = bareName(asked)
+  const nameEn = askedEn ? bareName(askedEn) : askedEn
   try {
     // Search the English and the Hindi name both: the model's English spelling can differ from Wikidata's (Bhupendra / Bhupender).
     let ids = qid ? [qid] : []
@@ -80,7 +111,10 @@ export async function findPhoto({ name, nameEn, qid, lang = 'hi', width = 1200 }
       }
       ids = ids.slice(0, 12)
     }
-    if (!ids.length) return null
+    if (!ids.length) {
+      log(`no Wikidata result for ${name} / ${nameEn ?? '-'}`)
+      return null
+    }
     const e = await getJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims|descriptions|labels|aliases&languages=en|hi&ids=${ids.join('|')}`)
     // A person (instance of human, Q5) whose description says they are a public figure, in search order.
     const person = ids.map((id) => e.entities?.[id]).find((ent) => {
@@ -90,27 +124,68 @@ export async function findPhoto({ name, nameEn, qid, lang = 'hi', width = 1200 }
       // The item's own name must be the one asked for, so a namesake's photo is never used.
       const labels = [ent.labels?.en?.value, ent.labels?.hi?.value, ...(ent.aliases?.en ?? []).map((a) => a.value), ...(ent.aliases?.hi ?? []).map((a) => a.value)].filter(Boolean)
       const sameName = qid || labels.some((l) => sameNameAs(l, { name, nameEn }))
-      return human && sameName && (qid || PUBLIC_ROLE_RE.test(desc))
+      return human && sameName && (qid || PUBLIC_ROLE_RE.test(desc) || isPublicFigure(ent))
     })
     if (!person) {
       log(`no Wikidata person found for ${name} / ${nameEn ?? '-'}`)
       return null
     }
+    // The person's own photo (P18) first, then single-person photos in their own Commons category (P373), named after them.
     const files = claimIds(person, 'P18')
-    for (const file of files) {
+    const category = claimIds(person, 'P373')[0]
+    if (category) {
+      try {
+        const cat = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&list=categorymembers&cmtype=file&cmlimit=40&cmtitle=${encodeURIComponent(`Category:${category}`)}`)
+        const surname = enKey(person.labels?.en?.value ?? nameEn ?? '').split(' ').at(-1)
+        for (const m of cat.query?.categorymembers ?? []) {
+          const file = String(m.title ?? '').replace(/^File:/, '')
+          if (surname && surname.length > 2 && enKey(file).includes(surname) && !files.includes(file)) files.push(file)
+        }
+      } catch (err) {
+        log(`Commons category of ${person.id} not read: ${err instanceof Error ? err.message : err}`)
+      }
+    }
+    // Last, a Commons search for the person's full English name: only file names that carry every word of it.
+    const label = enKey(person.labels?.en?.value ?? '')
+    if (files.length < 3 && label.split(' ').length >= 2) {
+      try {
+        const found = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&list=search&srnamespace=6&srlimit=20&srsearch=${encodeURIComponent(`"${person.labels.en.value}"`)}`)
+        for (const r of found.query?.search ?? []) {
+          const file = String(r.title ?? '').replace(/^File:/, '')
+          const words = enKey(file).split(' ')
+          if (label.split(' ').every((w) => words.includes(w)) && !files.includes(file)) files.push(file)
+        }
+      } catch (err) {
+        log(`Commons search for ${person.id} failed: ${err instanceof Error ? err.message : err}`)
+      }
+    }
+    let small = null
+    for (const file of files.slice(0, 15)) {
       const c = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=${width}&titles=${encodeURIComponent(`File:${file}`)}`)
       const page = Object.values(c.query?.pages ?? {})[0]
       const info = page?.imageinfo?.[0]
       if (!info || !/^image\/(jpeg|png|webp)$/.test(info.mime ?? '')) continue
       // A group or meeting photo would put someone else in the frame; a tiny one looks blurred on a 1080 px card.
       if (GROUP_FILE_RE.test(file)) { log(`photo of ${person.id} not used: looks like a group photo (${file})`); continue }
-      if ((info.width ?? 0) < 400) { log(`photo of ${person.id} not used: only ${info.width} px wide`); continue }
+      if ((info.width ?? 0) < 400) {
+        // Kept aside: a small real photo is still used when no larger one is found (never under 240 px).
+        if ((info.width ?? 0) >= 240 && !small) small = { file, info }
+        else log(`photo of ${person.id} not used: only ${info.width} px wide`)
+        continue
+      }
       const meta = Object.fromEntries(Object.entries(info.extmetadata ?? {}).map(([k, v]) => [k, v?.value]))
       if (!isReusable(meta)) {
         log(`photo of ${person.id} not used: licence "${meta.LicenseShortName ?? '?'}"`)
         continue
       }
       return { url: info.thumburl || info.url, file, qid: person.id, licence: String(meta.LicenseShortName), credit: creditLine(meta, lang), page: info.descriptionurl }
+    }
+    if (small) {
+      const meta = Object.fromEntries(Object.entries(small.info.extmetadata ?? {}).map(([k, v]) => [k, v?.value]))
+      if (!GROUP_FILE_RE.test(small.file) && isReusable(meta)) {
+        log(`photo of ${person.id}: only a small one (${small.info.width} px), used`)
+        return { url: small.info.url, file: small.file, qid: person.id, licence: String(meta.LicenseShortName), credit: creditLine(meta, lang), page: small.info.descriptionurl }
+      }
     }
     log(`no reusable photo for ${person.id} (${name})`)
     return null
@@ -122,8 +197,14 @@ export async function findPhoto({ name, nameEn, qid, lang = 'hi', width = 1200 }
 
 /** Downloads the photo to `dest`; returns true on success. */
 export async function downloadPhoto(url, dest, writeFileSync) {
-  const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30_000) })
-  if (!res.ok) return false
+  const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30_000) }).catch((err) => {
+    log(`photo download failed: ${err instanceof Error ? err.message : err}`)
+    return null
+  })
+  if (!res?.ok) {
+    if (res) log(`photo download failed: HTTP ${res.status}`)
+    return false
+  }
   writeFileSync(dest, Buffer.from(await res.arrayBuffer()))
   return true
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  isCreditLine, xCaption, xWeight,
+  cleanSpeakerName, isCreditLine, xCaption, xWeight,
   addQuoteEntry, alreadyCarded, blockedReason, budgetReason, buildCaption, candidateScore, cardId, checkQuote, hindiDate, nameTag,
   parseExtracted, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, nextFormat, roleIssue, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
@@ -159,4 +159,13 @@ test('isCreditLine finds every way a credit is written, and leaves the statement
   for (const l of ['“जनता सब देख रही है”', '— अखिलेश यादव, सपा अध्यक्ष', '#NewsEdition #HindiNews', 'Photography is his hobby, he said']) {
     assert.ok(!isCreditLine(l), l)
   }
+})
+
+test('cleanSpeakerName drops a post in front of the name', () => {
+  assert.equal(cleanSpeakerName('प्रधानमंत्री नरेंद्र मोदी'), 'नरेंद्र मोदी')
+  assert.equal(cleanSpeakerName('केंद्रीय मंत्री अश्विनी वैष्णव'), 'अश्विनी वैष्णव')
+  assert.equal(cleanSpeakerName('PM Narendra Modi'), 'Narendra Modi')
+  assert.equal(cleanSpeakerName('Chief Minister Yogi Adityanath'), 'Yogi Adityanath')
+  assert.equal(cleanSpeakerName('अखिलेश यादव'), 'अखिलेश यादव')
+  assert.equal(cleanSpeakerName('मोदी'), 'मोदी')
 })
