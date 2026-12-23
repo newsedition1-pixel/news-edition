@@ -37,7 +37,8 @@ export const quoteDailyCap = (raw: string | undefined) => {
   const n = Number(raw)
   return raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n <= 50 ? n : QUOTE_DAILY_CAP_DEFAULT
 }
-export const QUOTE_MIN_GAP_MIN_DEFAULT = 45
+/** 40 minutes: with a run every 15 minutes, cards go out about every 45 minutes (16 daytime hours hold 20 cards). */
+export const QUOTE_MIN_GAP_MIN_DEFAULT = 40
 export const quoteMinGapMs = (raw: string | undefined) => {
   const n = Number(raw)
   return (raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n <= 180 ? n : QUOTE_MIN_GAP_MIN_DEFAULT) * 60_000
@@ -231,6 +232,27 @@ export function addQuoteEntry(log: QuoteLogEntry[], entry: QuoteLogEntry): Quote
 export const istDay = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10)
 
 /** Why no new card may be made now, or null. */
+/**
+ * No cards at night (owner 23 Dec 2026: "Raat me card rok do"): none from 11 PM to 7 AM IST, so the day's 20 go to daytime readers.
+ * QUOTE_CARDS_QUIET="23-7" (IST hours, from-to) changes it; "off" removes it.
+ */
+export const QUOTE_QUIET_DEFAULT = { from: 23, to: 7 }
+export function quoteQuiet(raw: string | undefined): { from: number; to: number } | null {
+  if (raw === 'off') return null
+  const m = /^(\d{1,2})-(\d{1,2})$/.exec(raw ?? '')
+  if (!m) return QUOTE_QUIET_DEFAULT
+  const from = Number(m[1])
+  const to = Number(m[2])
+  return from >= 0 && from < 24 && to >= 0 && to < 24 && from !== to ? { from, to } : QUOTE_QUIET_DEFAULT
+}
+export function quietReason(now: number, quiet: { from: number; to: number } | null): string | null {
+  if (!quiet) return null
+  const ist = new Date(now + 330 * 60_000)
+  const h = ist.getUTCHours() + ist.getUTCMinutes() / 60
+  const inside = quiet.from < quiet.to ? h >= quiet.from && h < quiet.to : h >= quiet.from || h < quiet.to
+  return inside ? `night hours (${quiet.from}:00 to ${quiet.to}:00 IST): no cards` : null
+}
+
 export function budgetReason(log: QuoteLogEntry[], now: number, cap: number, minGapMs = 0): string | null {
   if (cap <= 0) return 'statement cards are switched off (cap 0)'
   const last24 = log.filter((e) => now - Date.parse(e.at) < 24 * 60 * 60 * 1000)
