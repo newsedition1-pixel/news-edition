@@ -4,16 +4,19 @@
  * by the site) and wrote it to out-card.json. Renders the poster and the 6-second Reel with a real, reuse-allowed photo or none (quotecard.mjs), puts
  * one of them in the site's Blob store and asks the site to post it: Instagram, the Facebook Page and X (since 23 Dec 2026).
  * The site posts only while its social posting is on. QUOTE_CARDS_TEST=1 renders a card without reserving it and posts nothing.
- * YouTube Shorts only with QUOTE_CARDS_YT_SHORTS=1 (the newsroom videos use up the daily YouTube upload quota until Google raises it).
+ * YouTube: each Reel also goes up as a Short, at most QUOTE_CARDS_YT_PER_DAY (default 2) per YouTube quota day (owner 23 Dec 2026:
+ * the channel is Hindi only now, so the 2 uploads the English slot used are free for leaders' statements). 0 turns it off.
  */
 import { appendFileSync, readFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { renderCard } from './quotecard.mjs'
-import { accessToken, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { accessToken, latestUploads, quoteShortsToday, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { site } from './site.mjs'
 
 const TEST = process.env.QUOTE_CARDS_TEST === '1'
-const YT = process.env.QUOTE_CARDS_YT_SHORTS === '1'
+// An unset or empty QUOTE_CARDS_YT_PER_DAY (GitHub passes an unset variable as '') means 2 a day; 0 turns YouTube off.
+const rawPerDay = process.env.QUOTE_CARDS_YT_PER_DAY
+const YT_PER_DAY = rawPerDay === undefined || rawPerDay.trim() === '' ? 2 : Math.max(0, Math.min(6, Number(rawPerDay) || 0))
 const log = (...a) => console.log('[quotes]', ...a)
 const summary = (line) => process.env.GITHUB_STEP_SUMMARY && appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`)
 
@@ -64,14 +67,26 @@ for (const target of targets) {
   }
 }
 
-if (YT && format === 'reel' && youtubeConfigured()) {
+if (YT_PER_DAY > 0 && format === 'reel') {
   try {
-    const token = await accessToken()
-    const title = `${card.name}: “${card.quote}”`.slice(0, 95) + ' #Shorts'
-    const r = await uploadToYouTube(made.reel, { title, description: caption, tags: ['NewsEdition', 'Hindi News', card.nameEn].filter(Boolean), lang: 'hi', privacy: 'public', token })
-    await publish({ target: 'record', key: 'youtube', youtube: { youtube: { id: r.id, privacy: r.privacy } } })
-    report('youtube-short', { ok: true, ref: `${r.id} (${r.privacy})` })
+    let token = null
+    if (youtubeConfigured()) token = await accessToken()
+    else {
+      const t = await site('/api/newsroom/youtube-token').catch((e) => ({ skip: e.message }))
+      token = t.token ?? null
+      if (!token) throw Object.assign(new Error(t.skip ?? 'YouTube is not connected'), { skipped: true })
+    }
+    const done = quoteShortsToday(await latestUploads(token))
+    if (done >= YT_PER_DAY) {
+      report('youtube-short', { skipped: `${done} statement Shorts already this YouTube day (limit ${YT_PER_DAY})` })
+    } else {
+      const title = `${card.name}: “${card.quote}”`.slice(0, 92) + ' #Shorts'
+      const r = await uploadToYouTube(made.reel, { title, description: caption, tags: ['NewsEdition', 'Hindi News', card.nameEn].filter(Boolean), lang: 'hi', privacy: 'public', token })
+      await publish({ target: 'record', key: 'youtube', youtube: { youtube: { id: r.id, privacy: r.privacy } } })
+      report('youtube-short', { ok: true, ref: `${r.id} (${r.privacy})` })
+    }
   } catch (err) {
-    report('youtube-short', { ok: false, error: err instanceof Error ? err.message : String(err) })
+    if (err?.skipped) report('youtube-short', { skipped: err.message })
+    else report('youtube-short', { ok: false, error: err instanceof Error ? err.message : String(err) })
   }
 }

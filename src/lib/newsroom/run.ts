@@ -104,7 +104,7 @@ export async function newsroomStory(lang: NewsroomLang, opts: { test?: boolean; 
     .orderBy(desc(articles.publishedAt))
     .limit(80)
   const log = await loadLog()
-  const picks = pickNewsroomRows(rows, log, now)
+  const picks = pickNewsroomRows(rows, log, now, undefined, lang)
   if (picks.length === 0) return { skip: 'no recent story that suits a video' }
   const tried: string[] = []
   for (const row of picks) {

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   brollTerms,
-  SHORT_MAX_S, appealScore, planShorts, shortSeconds, shortSpec, NEWSROOM_REUSE_MS, addNewsroomEntry, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript, pickNewsroomRows,
+  SHORT_MAX_S, appealScore, regionScore, planShorts, shortSeconds, shortSpec, NEWSROOM_REUSE_MS, addNewsroomEntry, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript, pickNewsroomRows,
   speechSeconds, storyText, uploadWords, usedRecently, type NewsroomLogEntry, type NewsroomRow,
 } from './script'
 import { finishInstagramReel, sendFacebookVideo, sendInstagramReel } from './meta'
@@ -234,4 +234,19 @@ test('brollTerms keeps plain English stock-footage terms and drops the rest', ()
   assert.deepEqual(brollTerms(['Hacker typing keyboard', 'सरकारी दफ्तर', 'server room, data centre!', 'x', 'city traffic night']), ['hacker typing keyboard', 'server room data centre', 'city traffic night'])
   assert.equal(brollTerms('not a list'), undefined)
   assert.equal(brollTerms([]), undefined)
+})
+
+test('regionScore: Hindi slots put Uttar Pradesh first, then Uttarakhand and Punjab; English slots unchanged', () => {
+  assert.ok(regionScore({ title: 'Lucknow metro gets new route' }, 'hi') > regionScore({ title: 'Dehradun gets new bus depot' }, 'hi'))
+  assert.ok(regionScore({ title: 'लखनऊ में नई मेट्रो लाइन' }, 'hi') > 0)
+  assert.ok(regionScore({ title: 'Punjab farmers get new canal' }, 'hi') > 0)
+  assert.equal(regionScore({ title: 'Lucknow metro gets new route' }, 'en'), 0)
+  assert.equal(regionScore({ title: 'Agrarian reforms in Kerala' }, 'hi'), 0) // "agra" only as a whole word
+})
+
+test('pickNewsroomRows: a Hindi slot ranks a UP story above an otherwise equal story; English keeps the old order', () => {
+  const plain = row({ id: 10, slug: 'kerala', title: 'Kerala opens new water metro route', categorySlug: 'india', publishedAt: new Date('2026-12-20T03:00:00Z') })
+  const up = row({ id: 11, slug: 'kanpur', title: 'Kanpur opens new water metro route', categorySlug: 'india', publishedAt: new Date('2026-12-20T02:00:00Z') })
+  assert.deepEqual(pickNewsroomRows([plain, up], [], NOW, 3, 'hi').map((r) => r.id), [11, 10])
+  assert.deepEqual(pickNewsroomRows([plain, up], [], NOW, 3, 'en').map((r) => r.id), [10, 11])
 })
