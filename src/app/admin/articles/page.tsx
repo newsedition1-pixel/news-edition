@@ -84,7 +84,7 @@ export default async function ArticlesPage({ searchParams }: Props) {
               <th>Category</th>
               <th className={styles.colHideOnMobile}>Author</th>
               <th>Status</th>
-              <th className={styles.colHideOnMobile}>Views</th>
+              <th>Views</th>
               <th>Updated</th>
               <th>Actions</th>
             </tr>
@@ -118,7 +118,7 @@ export default async function ArticlesPage({ searchParams }: Props) {
                     </span>
                   )}
                 </td>
-                <td className={styles.colHideOnMobile}>{a.viewCount.toLocaleString()}</td>
+                <td>{a.viewCount.toLocaleString('en-IN')}</td>
                 <td className={styles.dateCell}>{formatDate(a.updatedAt, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                 <td>
                   <div className={styles.actions}>
