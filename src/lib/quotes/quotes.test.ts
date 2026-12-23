@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   addQuoteEntry, alreadyCarded, blockedReason, budgetReason, buildCaption, candidateScore, cardId, checkQuote, hindiDate, nameTag,
-  parseExtracted, pickCandidates, quoteDailyCap, quoteIgMax, roleIssue, type FeedEntry, type QuoteLogEntry,
+  parseExtracted, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, nextFormat, roleIssue, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
 
 const NOW = Date.parse('2026-12-22T15:00:00Z')
@@ -73,15 +73,17 @@ test('daily cap and repeats', () => {
   for (let i = 0; i < 4; i++) l = addQuoteEntry(l, { id: `i${i}`, link: `l${i}`, speaker: `s${i}`, quote: `q${i}`, at: '2026-12-22T10:00:00Z' })
   assert.ok(budgetReason(l, NOW, 4))
   assert.equal(budgetReason(l, NOW, 5), null)
-  assert.equal(budgetReason(l, NOW, Infinity), null, 'no cap by default')
   assert.ok(budgetReason([], NOW, 0))
+  assert.ok(budgetReason(l, Date.parse('2026-12-22T10:30:00Z'), 20, 45 * 60_000), 'within 45 minutes of the last card')
+  assert.equal(budgetReason(l, NOW, 20, 45 * 60_000), null)
   assert.ok(!alreadyCarded(l, 's1', 'new words', NOW), 'same speaker after an hour is fine')
   assert.ok(alreadyCarded(addQuoteEntry(l, { id: 'n', link: 'n', speaker: 's9', quote: 'x', at: '2026-12-22T14:30:00Z' }), 's9', 'new words', NOW), 'same speaker within the hour')
   assert.ok(alreadyCarded(l, 'other', 'q2', NOW), 'same words')
   assert.ok(!alreadyCarded(l, 'other', 'new words', NOW))
-  assert.equal(quoteDailyCap(undefined), Infinity)
+  assert.equal(quoteDailyCap(undefined), 20)
   assert.equal(quoteDailyCap('6'), 6)
-  assert.equal(quoteDailyCap('999'), Infinity)
+  assert.equal(quoteDailyCap('999'), 20)
+  assert.equal(quoteMinGapMs(undefined), 45 * 60_000)
   assert.equal(quoteIgMax(undefined), 44)
   assert.equal(quoteIgMax('48'), 48)
   assert.equal(quoteIgMax('80'), 44)
@@ -110,4 +112,24 @@ test('reports read without a usable statement are not read again for a day', asy
   const rej = parseRejected(JSON.stringify([{ link: 'https://x.in/b', at: '2026-12-22T14:00:00Z' }, { link: 'https://x.in/old', at: '2026-12-20T14:00:00Z' }]), NOW)
   assert.deepEqual(rej.map((r) => r.link), ['https://x.in/b'])
   assert.equal(pickCandidates([entry({ link: 'https://x.in/b' })], [], NOW, 8, rej.map((r) => r.link)).length, 0)
+})
+
+test('one statement, one format: about 7 Reels to 3 posters', () => {
+  let log: QuoteLogEntry[] = []
+  const seq: string[] = []
+  for (let i = 0; i < 20; i++) {
+    const f = nextFormat(log, NOW)
+    seq.push(f)
+    log = addQuoteEntry(log, { id: `c${i}`, link: `l${i}`, speaker: `s${i}`, quote: `q${i}`, at: new Date(NOW - (20 - i) * 60_000).toISOString(), format: f })
+  }
+  assert.equal(seq.filter((f) => f === 'poster').length, 6)
+  assert.equal(seq.filter((f) => f === 'reel').length, 14)
+  assert.deepEqual(seq.slice(0, 4), ['reel', 'reel', 'reel', 'poster'])
+})
+
+test('a group of ordinary people quoted in a report does not make a card', () => {
+  const text = 'योजना से लाभ मिला है। लाभार्थी नीलम, प्रियंका, सिमरन ने कहा कि योजना से हमें बहुत फायदा हुआ है।'
+  const issues = checkQuote({ quote: 'योजना से हमें बहुत फायदा हुआ है।', speaker: 'नीलम, प्रियंका, सिमरन', role: 'योजना लाभार्थी महिलाएं', text })
+  assert.ok(issues.some((i) => i.includes('more than one speaker')))
+  assert.ok(issues.some((i) => i.includes('public figure')))
 })

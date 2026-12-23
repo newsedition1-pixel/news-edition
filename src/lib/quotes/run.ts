@@ -9,7 +9,7 @@ import { extractArticle } from '@/lib/news/articleText'
 import { finishInstagramReel, instagramPublishingUsage, sendFacebookPhoto, sendFacebookReel, sendFacebookVideo, sendInstagramImage, sendInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
 import {
   QUOTE_FEEDS, addQuoteEntry, alreadyCarded, budgetReason, buildCaption, buildExtractPrompt, cardId, cardQuote, checkQuote, hindiDate,
-  parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, roleIssue, type FeedEntry, type QuoteLogEntry,
+  nextFormat, parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, roleIssue, type CardFormat, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
 
 /**
@@ -50,6 +50,8 @@ async function loadEntries(): Promise<FeedEntry[]> {
 
 export interface QuoteCard {
   id: string
+  /** The one format this card goes out in: a Reel (about 70%) or a poster (about 30%). */
+  format: CardFormat
   lang: 'hi'
   quote: string
   name: string
@@ -71,7 +73,7 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
   const now = opts.now ?? Date.now()
   if (!process.env.OPENAI_API_KEY) return { skip: 'OPENAI_API_KEY is not set' }
   const log = await loadLog()
-  const budget = opts.test ? null : budgetReason(log, now, quoteDailyCap(process.env.QUOTE_CARDS_DAILY_CAP))
+  const budget = opts.test ? null : budgetReason(log, now, quoteDailyCap(process.env.QUOTE_CARDS_DAILY_CAP), quoteMinGapMs(process.env.QUOTE_CARDS_MIN_GAP_MIN))
   if (budget) return { skip: budget }
   const rejected = parseRejected(await getSetting(QUOTE_REJECTED_KEY), now)
   const picks = pickCandidates(await loadEntries(), log, now, 6, rejected.map((r) => r.link))
@@ -126,6 +128,7 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
     const at = e.publishedAt ? Date.parse(e.publishedAt) : now
     const card: QuoteCard = {
       id: cardId(quote, now),
+      format: nextFormat(log, now),
       lang: 'hi',
       quote,
       name: x.speakerHi,
@@ -136,7 +139,7 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
       link: e.link,
       caption: buildCaption({ quote, name: x.speakerHi, nameEn: x.speakerEn, role: x.roleHi, context: `${e.title} ${x.context}` }),
     }
-    if (!opts.test) await saveEntry({ id: card.id, link: e.link, speaker: card.name, quote, at: new Date(now).toISOString() })
+    if (!opts.test) await saveEntry({ id: card.id, link: e.link, speaker: card.name, quote, at: new Date(now).toISOString(), format: card.format })
     return { card }
   }
   return { skip: 'no statement passed the checks', tried }
