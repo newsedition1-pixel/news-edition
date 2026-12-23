@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { QUOTE_TITLE, quotaDayStart, quoteShortsToday } from './youtube.mjs'
+import { QUOTE_TITLE, quotaDayStart, quoteShortsToday, youtubePick } from './youtube.mjs'
 
 test('quotaDayStart: the YouTube quota day starts at midnight Pacific (13:30 IST in winter)', () => {
   // 23 Dec 2026, 10:00 IST = 04:30 UTC: still the Pacific day of 22 Dec, which began 22 Dec 08:00 UTC.
@@ -23,4 +23,13 @@ test('quoteShortsToday: counts only statement-card Shorts of this quota day', ()
   assert.equal(quoteShortsToday(items, now), 2)
   assert.ok(QUOTE_TITLE.test('Name: “words” #Shorts'))
   assert.ok(!QUOTE_TITLE.test('Why in the news: India-EU FTA signed'))
+})
+
+test('youtubePick: one YouTube upload per story, the Short unless the video is asked for', () => {
+  assert.equal(youtubePick(undefined, 2), 'short')
+  assert.equal(youtubePick('', 1), 'short')
+  assert.equal(youtubePick('short', 3), 'short')
+  assert.equal(youtubePick(' Long ', 2), 'long')
+  // No Short rendered: the 16:9 video goes.
+  assert.equal(youtubePick('short', 0), 'long')
 })
