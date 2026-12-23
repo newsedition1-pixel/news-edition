@@ -1,4 +1,5 @@
 import 'server-only'
+import { withLinkedIn } from './linkedinAuth'
 import { db } from '@/lib/db'
 import { settings } from '@/lib/db/schema'
 import { and, eq, like, lt, or } from 'drizzle-orm'
@@ -11,7 +12,7 @@ import { deskOf, isRealBreakingStory } from '@/lib/news/realBreaking'
 import { alertHashtags } from './hashtags'
 import { PUBLISHERS } from '@/lib/news/publishers'
 import type { Story } from '@/lib/news/cluster'
-import { loadChannelConfig, secretsOf, sendX } from './channels'
+import { loadChannelConfig, secretsOf, sendFacebookText, sendLinkedIn, sendTelegram, sendX, type ChannelConfig, type SendDeps } from './channels'
 import { searchPosts } from './xread'
 import { confirmPost, orgOfPublisher, parsePostState, POST_STATE_KEY, postCandidates, postQueries, postSources, readTooSoon, stillPending, type FeedClaim, type PostCandidate } from './xposts'
 import { parseLog, scrub } from './log'
@@ -27,7 +28,7 @@ import {
 } from './xelection'
 import {
   ALERT_DRY_PREFIX, ALERT_KEEP_DAYS, ALERT_MAX_AGE_HOURS, ALERT_PREFIX, ALERT_SKIPPED_RETRY_MS, ALERTS_PER_RUN, alertDailyCap, alertKeyOf, alertsToday,
-  alertMinSources, alertTweetText, inLane, isAlerted, matchAlertForArticle, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
+  alertMinSources, alertTweetText, inLane, isAlerted, matchAlertForArticle, matchMirrorForArticle, mirrorAlertText, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
 } from './xalert'
 
 /**
@@ -100,7 +101,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     if (alertsOff()) return { ran: false, message: 'X alerts are off (X_ALERTS=off).' }
     const mode = await getSocialMode()
     if (mode === 'off') return { ran: false, message: 'Social sharing is off.' }
-    const cfg = loadChannelConfig(process.env)
+    const cfg = await withLinkedIn(loadChannelConfig(process.env))
     if (!cfg.x) return { ran: false, message: 'X is not set up.' }
     if (xModeOf(process.env.X_MODE) !== 'breaking') return { ran: false, message: 'X alerts only run in X_MODE=breaking.' }
     const dry = mode === 'dry'
@@ -202,14 +203,21 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
         notes.push(`(preview, ${why}) ${text}`)
         return true
       }
-      const result = await sendX(xKeys, { text, hashtags: [], link: null, imageUrl: null, poll: null }, deps)
+      // Every breaking flash goes to every handle (owner 23 Dec 2026): Telegram, the Facebook Page and LinkedIn get the same line,
+      // whatever X answers. ALERT_MIRRORS=off keeps them on X only. Instagram takes no text-only post, so it gets the article instead.
+      const [result, mirrors] = await Promise.all([
+        sendX(xKeys, { text, hashtags: [], link: null, imageUrl: null, poll: null }, deps),
+        mirrorAlert(cfg, mirrorAlertText(text, input.lang), deps, secrets),
+      ])
+      if (mirrors.notes.length) notes.push(`mirrors: ${mirrors.notes.join('; ')}`)
+      const mirrorRefs = Object.keys(mirrors.refs).length ? { mirrors: mirrors.refs } : {}
       if (result.ok && result.ref) {
-        await save(key, { ...base, status: 'sent', text, tweetId: result.ref })
+        await save(key, { ...base, status: 'sent', text, tweetId: result.ref, ...mirrorRefs })
         notes.push(`sent (${why}): ${text}`)
         return true
       }
       const error = scrub(result.error ?? 'unknown error', secrets).slice(0, 240)
-      await save(key, { ...base, status: 'failed', text, error })
+      await save(key, { ...base, status: 'failed', text, error, ...mirrorRefs })
       notes.push(`FAILED: ${error}`)
       return false
     }
@@ -367,6 +375,49 @@ export async function findAlertFor(article: { title: string; excerpt: string | n
   } catch {
     return null
   }
+}
+
+/** Whether breaking alerts also go to Telegram, Facebook and LinkedIn (default on; ALERT_MIRRORS=off stops it). */
+export function alertMirrorsOn(raw: string | undefined): boolean {
+  return (raw ?? '').trim().toLowerCase() !== 'off'
+}
+
+/** Sends one breaking alert to Telegram, the Facebook Page and LinkedIn (those set up). Never throws. */
+async function mirrorAlert(cfg: ChannelConfig, text: string, deps: SendDeps, secrets: string[]): Promise<{ refs: NonNullable<AlertRecord['mirrors']>; notes: string[] }> {
+  const refs: NonNullable<AlertRecord['mirrors']> = {}
+  const notes: string[] = []
+  if (!alertMirrorsOn(process.env.ALERT_MIRRORS)) return { refs, notes }
+  const jobs: Promise<void>[] = []
+  const run = (name: keyof NonNullable<AlertRecord['mirrors']>, p: Promise<{ ok: boolean; ref?: string; error?: string }>) =>
+    jobs.push(
+      p.then((r) => {
+        if (r.ok && r.ref) refs[name] = r.ref
+        else notes.push(`${name} FAILED (${scrub(r.error ?? 'unknown', secrets).slice(0, 120)})`)
+      }).catch((e) => void notes.push(`${name} FAILED (${scrub(e instanceof Error ? e.message : String(e), secrets).slice(0, 120)})`)),
+    )
+  if (cfg.telegram) run('telegram', sendTelegram(cfg.telegram, { text, hashtags: [], link: null, imageUrl: null }, deps, { html: false }))
+  if (cfg.facebook) run('facebook', sendFacebookText(cfg, text, deps))
+  if (cfg.linkedin) run('linkedin', sendLinkedIn(cfg, { text }, deps))
+  await Promise.all(jobs)
+  return { refs, notes }
+}
+
+/** The mirrored alert (Telegram / Facebook / LinkedIn copy) of the article's story, if one went out and has no link under it yet. */
+export async function findMirrorFor(article: { title: string; excerpt: string | null; tags: string[] }, now = new Date()): Promise<{ key: string; mirrors: NonNullable<AlertRecord['mirrors']> } | null> {
+  try {
+    const hit = matchMirrorForArticle(await loadRows(), article, now)
+    return hit?.rec.mirrors ? { key: hit.key, mirrors: hit.rec.mirrors } : null
+  } catch {
+    return null
+  }
+}
+
+/** Remembers that the article's link went under the mirrored alerts. */
+export async function markMirrorsLinked(key: string): Promise<void> {
+  const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).limit(1)
+  const rec = parseAlertRecord(row?.value ?? null)
+  if (!rec) return
+  await save(key, { ...rec, mirrorsLinkedAt: new Date().toISOString() })
 }
 
 /** Remembers that the article's link went under the alert, so a second article of the same story does not reply again. */

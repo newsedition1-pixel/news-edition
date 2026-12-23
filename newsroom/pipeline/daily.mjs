@@ -262,10 +262,31 @@ if (MODE === 'public') {
   } catch (e) {
     log(`FACEBOOK STEP FAILED: ${e.message}`)
   }
-  for (const c of clips) {
+  // Owner 23 Dec 2026: every video on every handle, one Short per story. Instagram's 24-hour API limit (50 posts) is shared with
+  // the articles and the statement cards, so Instagram now gets the first Short only (NEWSROOM_IG_SHORTS raises it, up to 3), and
+  // X, Telegram and LinkedIn get that same first Short. NEWSROOM_FANOUT=off keeps them out.
+  const IG_SHORTS = Math.min(Math.max(Number.parseInt(process.env.NEWSROOM_IG_SHORTS || '1', 10) || 1, 1), 3)
+  const urls = {}
+  if (clips.length && process.env.NEWSROOM_FANOUT !== 'off') {
+    const c = clips[0]
+    try {
+      urls[c.n] = await toBlob(c.file, `${base}-short-${c.n}.mp4`)
+      for (const target of ['x', 'telegram', 'linkedin']) {
+        try {
+          const r = (await publish({ target, key: target, url: urls[c.n], title: c.words.youtube?.title ?? story.words.youtube.title, caption: c.words.caption })).result
+          report(target, r)
+        } catch (e) {
+          log(`${target.toUpperCase()} STEP FAILED: ${e.message}`)
+        }
+      }
+    } catch (e) {
+      log(`SHORT UPLOAD FAILED: ${e.message}`)
+    }
+  }
+  for (const c of clips.slice(0, IG_SHORTS)) {
     const key = `instagram-${c.n}`
     try {
-      const url = await toBlob(c.file, `${base}-short-${c.n}.mp4`)
+      const url = urls[c.n] ?? (await toBlob(c.file, `${base}-short-${c.n}.mp4`))
       let r = (await publish({ target: 'instagram', key, url, caption: c.words.caption })).result
       // Instagram can take a few minutes to process a Reel: try to finish it once more.
       if (r?.pending) r = (await publish({ target: 'finish', key, container: r.pending })).result

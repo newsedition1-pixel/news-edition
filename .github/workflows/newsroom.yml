@@ -120,6 +120,8 @@ jobs:
           NEWSROOM_YT_LANGS: ${{ vars.NEWSROOM_YT_LANGS }}
           # One YouTube upload per story (owner 23 Dec 2026): the first Short by default, the 16:9 video when this is 'long'.
           NEWSROOM_YT_FORMAT: ${{ vars.NEWSROOM_YT_FORMAT }}
+          NEWSROOM_IG_SHORTS: ${{ vars.NEWSROOM_IG_SHORTS }}
+          NEWSROOM_FANOUT: ${{ vars.NEWSROOM_FANOUT }}
           NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
