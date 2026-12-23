@@ -1,0 +1,15 @@
+name: photo-diag
+on:
+  push:
+    branches: [quote-photo-fix]
+    paths: [newsroom/pipeline/photo-diag.mjs, newsroom/pipeline/quotephoto.mjs, .github/workflows/photo-diag.yml]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node newsroom/pipeline/photo-diag.mjs
