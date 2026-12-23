@@ -359,12 +359,28 @@ export interface Extracted {
   context: string
 }
 
+/**
+ * The person's own name without a post or honorific in front ("प्रधानमंत्री नरेंद्र मोदी" → "नरेंद्र मोदी", "PM Narendra Modi" →
+ * "Narendra Modi"): the post is printed on the card's role line, and the photo search needs the bare name.
+ */
+const NAME_TITLE_HI_RE = /^(?:(?:पूर्व|केंद्रीय|प्रदेश|राज्य|उप|डिप्टी)\s*)*(?:प्रधानमंत्री|मुख्यमंत्री|उपमुख्यमंत्री|मंत्री|राष्ट्रपति|राज्यपाल|सांसद|विधायक|सीएम|पीएम|श्री|श्रीमती|सुश्री|डॉ\.?|डॉक्टर|माननीय|जनाब|स्वामी)\s+/
+const NAME_TITLE_EN_RE = /^(?:(?:former|union|deputy|state)\s+)*(?:prime minister|chief minister|deputy chief minister|minister|president|governor|mp|mla|cm|pm|shri|sri|smt\.?|mr\.?|mrs\.?|ms\.?|dr\.?|hon\.?|honourable)\s+/i
+export function cleanSpeakerName(name: string): string {
+  let out = name.trim()
+  for (let i = 0; i < 3; i++) {
+    const next = out.replace(NAME_TITLE_HI_RE, '').replace(NAME_TITLE_EN_RE, '').trim()
+    if (next === out) break
+    out = next
+  }
+  return out || name.trim()
+}
+
 export function parseExtracted(raw: unknown): Extracted | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
   if (o.found !== true) return null
   const s = (k: string, max: number) => (typeof o[k] === 'string' ? (o[k] as string).trim().slice(0, max) : '')
-  const out = { quote: s('quote', 400), speakerHi: s('speaker_hi', 60), speakerEn: s('speaker_en', 60), roleHi: s('role_hi', 60), context: s('context', 200) }
+  const out = { quote: s('quote', 400), speakerHi: cleanSpeakerName(s('speaker_hi', 60)), speakerEn: cleanSpeakerName(s('speaker_en', 60)), roleHi: s('role_hi', 60), context: s('context', 200) }
   return out.quote && out.speakerHi ? out : null
 }
 
