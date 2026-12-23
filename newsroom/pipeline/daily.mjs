@@ -13,14 +13,14 @@
  *      private  YouTube uploads as private videos, nothing on Facebook or Instagram
  *      public   YouTube public (once Google has audited the API project), the video on the Facebook Page and
  *               every Short as an Instagram Reel, through the site, which only posts when its social posting is on
- *    YouTube gets the video and NEWSROOM_YT_SHORTS Shorts (default 1, because of the daily API quota).
+ *    YouTube gets ONE upload per story: the first Short, or the 16:9 video when NEWSROOM_YT_FORMAT is 'long'.
  *    NEWSROOM_TEST=1 renders a test video from the next story without reserving it; it uploads nothing, or at most
  *    private YouTube videos when NEWSROOM_PUBLISH is private.
  */
 import { readFileSync, writeFileSync, appendFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { produce, renderClip } from './produce.mjs'
-import { accessToken, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { accessToken, uploadToYouTube, youtubeConfigured, youtubePick } from './youtube.mjs'
 import { toVoiceBulletin, voiceDisclosure } from './bulletin.mjs'
 import { makeThumbnail, setYouTubeThumbnail } from './thumbnail.mjs'
 import { addAiPictures } from './aipictures.mjs'
@@ -200,11 +200,12 @@ if (MODE === 'off') {
 const privacy = MODE === 'public' ? 'public' : 'private'
 // YouTube's default API quota (10,000 units a day) allows 6 uploads a day. Owner 23 Dec 2026: the channel's subscribers
 // came for Hindi news, so YouTube gets the Hindi slots only (NEWSROOM_YT_LANGS, default 'hi'; 'hi,en' brings English
-// back). The two Hindi slots use 4 uploads (one video and one Short each); the other 2 go to statement-card Shorts.
-// Raise NEWSROOM_YT_SHORTS once Google grants more quota.
+// back). Each slot sends ONE upload for its story (youtubePick: the first Short by default, the 16:9 video when the
+// repository variable NEWSROOM_YT_FORMAT is 'long'), so the same story never goes up twice. Facebook still gets the
+// 16:9 video and Instagram every Short.
 const YT_LANGS = String(process.env.NEWSROOM_YT_LANGS || 'hi').split(',').map((s) => s.trim()).filter(Boolean)
 const YT_THIS_SLOT = YT_LANGS.includes(LANG)
-const YT_SHORTS = Math.max(0, Math.min(4, Number(process.env.NEWSROOM_YT_SHORTS ?? 1) || 0))
+const YT_PICK = youtubePick(process.env.NEWSROOM_YT_FORMAT, clips.length)
 const youtube = {}
 let ytError = null
 let ytToken = null
@@ -218,22 +219,24 @@ if (!YT_THIS_SLOT) {
 }
 if (YT_THIS_SLOT && (youtubeConfigured() || ytToken)) {
   try {
-    const long = await uploadToYouTube(made.long, { ...story.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined })
-    youtube.youtube = long
-    log(`YouTube video: https://youtu.be/${long.id} (${long.privacy})`)
-    if (thumb) {
-      try {
-        await setYouTubeThumbnail(long.id, thumb, ytToken ?? (await accessToken()))
-        log('YouTube thumbnail set')
-      } catch (e) {
-        // Custom thumbnails need a verified YouTube channel (phone verification in YouTube Studio).
-        log(`YouTube thumbnail not set: ${e.message}`)
-      }
-    }
-    for (const c of clips.slice(0, YT_SHORTS)) {
+    if (YT_PICK === 'short') {
+      const c = clips[0]
       const r = await uploadToYouTube(c.file, { ...c.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined })
       youtube[`youtube-short-${c.n}`] = r
-      log(`YouTube Short ${c.n}: https://youtu.be/${r.id} (${r.privacy})`)
+      log(`YouTube Short ${c.n}: https://youtu.be/${r.id} (${r.privacy}); the 16:9 video is not uploaded (one upload per story)`)
+    } else {
+      const long = await uploadToYouTube(made.long, { ...story.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined })
+      youtube.youtube = long
+      log(`YouTube video: https://youtu.be/${long.id} (${long.privacy}); no Short of this story (one upload per story)`)
+      if (thumb) {
+        try {
+          await setYouTubeThumbnail(long.id, thumb, ytToken ?? (await accessToken()))
+          log('YouTube thumbnail set')
+        } catch (e) {
+          // Custom thumbnails need a verified YouTube channel (phone verification in YouTube Studio).
+          log(`YouTube thumbnail not set: ${e.message}`)
+        }
+      }
     }
   } catch (e) {
     ytError = e.message

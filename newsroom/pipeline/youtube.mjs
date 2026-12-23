@@ -69,6 +69,18 @@ export async function uploadToYouTube(file, { title, description, tags = [], lan
   return { id: j.id, privacy: j.status?.privacyStatus ?? privacy }
 }
 
+/**
+ * Which file of a newsroom slot goes to YouTube. One upload per story: the channel used to get the 16:9 video and
+ * a Short of the same story seconds apart, which YouTube can read as repetitive content, and the two split the
+ * views (owner 23 Dec 2026: "ek story ek hi baar"). format 'short' (the default) sends the first Short, because the
+ * channel's Hindi Shorts get far more views than its 16:9 videos; 'long' sends the 16:9 video. With no Short
+ * rendered, the video goes.
+ */
+export function youtubePick(format, shortCount) {
+  const asked = String(format ?? '').trim().toLowerCase() === 'long' ? 'long' : 'short'
+  return asked === 'short' && shortCount > 0 ? 'short' : 'long'
+}
+
 /** The statement-card Shorts carry the leader's words in curly quotes in the title: `Name: “words” #Shorts`. */
 export const QUOTE_TITLE = /:\s*“[^”]+”/
 

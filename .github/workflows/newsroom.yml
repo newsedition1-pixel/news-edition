@@ -5,7 +5,7 @@ name: AI newsroom
 # GitHub's own timer ran hours late or skipped runs (20 Dec 2026). A scheduled run behaves like the old timer did.
 # Each run asks /api/newsroom/story for the next story and its checked script (GitHub OIDC, no site secret),
 # makes the voice (ElevenLabs), the AI anchor (HeyGen) and the graphics (Remotion), renders a 16:9 video and a
-# vertical Short, then uploads them as the repository variable NEWSROOM_PUBLISH says:
+# vertical Short, then uploads them (YouTube: one upload per story) as the repository variable NEWSROOM_PUBLISH says:
 #   off (default): render only · private: YouTube private uploads · public: YouTube + Facebook + Instagram.
 # The daily slots run only when the repository variable NEWSROOM_ENABLED is "true".
 # Every upload is labelled as AI-generated (YouTube's synthetic-media flag, the caption and the on-screen badge).
@@ -118,6 +118,8 @@ jobs:
           NEWSROOM_LANG: ${{ inputs.lang }}
           # YouTube gets the Hindi slots only (owner 23 Dec 2026); set the variable to 'hi,en' to bring English back.
           NEWSROOM_YT_LANGS: ${{ vars.NEWSROOM_YT_LANGS }}
+          # One YouTube upload per story (owner 23 Dec 2026): the first Short by default, the 16:9 video when this is 'long'.
+          NEWSROOM_YT_FORMAT: ${{ vars.NEWSROOM_YT_FORMAT }}
           NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
