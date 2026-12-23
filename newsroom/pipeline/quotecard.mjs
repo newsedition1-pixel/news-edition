@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { downloadPhoto, findPhoto } from './quotephoto.mjs'
+import { makeBed } from './musicbed.mjs'
 
 const log = (...a) => console.log('[quotes]', ...a)
 
@@ -16,7 +17,8 @@ export function printStill(file, name, scale) {
   parts.forEach((p, i) => console.log(`[still ${name} ${i + 1}/${parts.length}] ${p}`))
 }
 
-export async function renderCard(card, key, { stills = false } = {}) {
+/** `format`: 'reel' renders only the Reel (with music), 'poster' only the poster, 'both' both (review runs). */
+export async function renderCard(card, key, { stills = false, format = 'both' } = {}) {
   mkdirSync('out', { recursive: true })
   mkdirSync('public/run', { recursive: true })
   const found = await findPhoto({ name: card.name, nameEn: card.nameEn, qid: card.qid, lang: card.lang })
@@ -29,13 +31,36 @@ export async function renderCard(card, key, { stills = false } = {}) {
   }
   const props = { lang: card.lang === 'en' ? 'en' : 'hi', quote: card.quote, name: card.name, role: card.role ?? '', date: card.date, ...(photo ? { photo } : {}) }
   writeFileSync(`out/${key}-props.json`, JSON.stringify(props))
-  execFileSync('npx', ['remotion', 'still', 'src/Root.tsx', 'QuotePoster', `out/${key}-poster.png`, `--props=out/${key}-props.json`, '--log=error'], { stdio: 'inherit' })
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `out/${key}-poster.png`, '-q:v', '2', `out/${key}-poster.jpg`])
-  execFileSync('npx', ['remotion', 'render', 'src/Root.tsx', 'QuoteReel', `out/${key}-reel.mp4`, `--props=out/${key}-props.json`, '--codec=h264', '--crf=18', '--log=error'], { stdio: 'inherit' })
-  // Instagram and YouTube want an audio track on a Reel/Short: a silent one.
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `out/${key}-reel.mp4`, '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-shortest', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', `out/${key}-reel-a.mp4`])
-  if (stills) {
-    printStill(`out/${key}-poster.jpg`, `${key}-poster`, 'scale=1080:-2')
+  const wantPoster = format !== 'reel'
+  const wantReel = format !== 'poster'
+  if (wantPoster) {
+    execFileSync('npx', ['remotion', 'still', 'src/Root.tsx', 'QuotePoster', `out/${key}-poster.png`, `--props=out/${key}-props.json`, '--log=error'], { stdio: 'inherit' })
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `out/${key}-poster.png`, '-q:v', '2', `out/${key}-poster.jpg`])
+  }
+  let music = null
+  if (wantReel) {
+    execFileSync('npx', ['remotion', 'render', 'src/Root.tsx', 'QuoteReel', `out/${key}-reel.mp4`, `--props=out/${key}-props.json`, '--codec=h264', '--crf=18', '--log=error'], { stdio: 'inherit' })
+    // Background music composed in code for this card (musicbed.mjs): original, so no copyright claim can match it.
+    try {
+      const bed = makeBed(`out/${key}-music.wav`, key)
+      music = `composed bed (${bed.bpm} bpm)`
+    } catch (err) {
+      log(`${key}: music not made: ${err instanceof Error ? err.message : err}`)
+      music = null
+    }
+    if (music) {
+      // The bed under the card, faded in and out, a little below full level.
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `out/${key}-reel.mp4`, '-i', `out/${key}-music.wav`,
+        '-filter_complex', '[1:a]atrim=0:6,asetpts=PTS-STARTPTS,volume=0.9[a]',
+        '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-shortest', '-movflags', '+faststart', `out/${key}-reel-a.mp4`])
+    } else {
+      // Instagram and YouTube want an audio track on a Reel/Short: a silent one when no bed is there.
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `out/${key}-reel.mp4`, '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-shortest', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', `out/${key}-reel-a.mp4`])
+    }
+    log(`${key}: Reel music ${music ?? 'none (silent track)'}`)
+  }
+  if (stills && wantPoster) printStill(`out/${key}-poster.jpg`, `${key}-poster`, 'scale=1080:-2')
+  if (stills && wantReel) {
     // Frames every half second, enough to rebuild the Reel as a moving preview.
     for (let i = 0; i < 12; i++) {
       const t = (i * 0.5 + 0.05).toFixed(2)
@@ -43,7 +68,7 @@ export async function renderCard(card, key, { stills = false } = {}) {
       printStill(`out/${key}-reel-f${i}.png`, `${key}-reel-f${String(i).padStart(2, '0')}`, 'scale=-2:960')
     }
   }
-  return { poster: `out/${key}-poster.jpg`, reel: `out/${key}-reel-a.mp4`, photo: found ?? null }
+  return { poster: wantPoster ? `out/${key}-poster.jpg` : null, reel: wantReel ? `out/${key}-reel-a.mp4` : null, photo: found ?? null, music }
 }
 
 // node pipeline/quotecard.mjs specs/quote-samples.json  -> renders every sample card with review stills.

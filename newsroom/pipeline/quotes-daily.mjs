@@ -28,7 +28,10 @@ const card = JSON.parse(readFileSync('out-card.json', 'utf8'))
 log(`card ${card.id}: ${card.name} (${card.role}): ${card.quote}`)
 summary(`**${card.name}** (${card.role}): ${card.quote}`)
 
-const made = await renderCard({ lang: 'hi', quote: card.quote, name: card.name, nameEn: card.nameEn, role: card.role, date: card.date }, card.id, { stills: TEST })
+// One statement, one format: the site chose a Reel (about 70%) or a poster (about 30%) for this card.
+const format = card.format === 'poster' ? 'poster' : 'reel'
+log(`format: ${format}`)
+const made = await renderCard({ lang: 'hi', quote: card.quote, name: card.name, nameEn: card.nameEn, role: card.role, date: card.date }, card.id, { stills: TEST, format })
 const caption = made.photo?.credit ? `${card.caption}\n\n${made.photo.credit}` : card.caption
 
 if (TEST) {
@@ -38,9 +41,10 @@ if (TEST) {
 }
 
 const day = card.id.slice(0, 10)
-const posterUrl = await toBlob(made.poster, `quotes/${day}/${card.id}-poster.jpg`, 'image/jpeg')
-const reelUrl = await toBlob(made.reel, `quotes/${day}/${card.id}-reel.mp4`, 'video/mp4')
-log(`files: ${posterUrl} ${reelUrl}`)
+const fileUrl = format === 'poster'
+  ? await toBlob(made.poster, `quotes/${day}/${card.id}-poster.jpg`, 'image/jpeg')
+  : await toBlob(made.reel, `quotes/${day}/${card.id}-reel.mp4`, 'video/mp4')
+log(`file: ${fileUrl}`)
 
 const publish = (body) => site('/api/quotes/publish', { method: 'POST', body: JSON.stringify({ id: card.id, caption, ...body }) })
 const report = (key, r) => {
@@ -49,9 +53,10 @@ const report = (key, r) => {
   summary(`- ${key}: ${line}`)
 }
 
-for (const [target, url] of [['instagram-image', posterUrl], ['facebook-photo', posterUrl], ['instagram-reel', reelUrl], ['facebook-video', reelUrl]]) {
+const targets = format === 'poster' ? ['instagram-image', 'facebook-photo'] : ['instagram-reel', 'facebook-video']
+for (const target of targets) {
   try {
-    let r = (await publish({ target, key: target, url })).result
+    let r = (await publish({ target, key: target, url: fileUrl })).result
     if (target === 'instagram-reel' && r?.pending) r = (await publish({ target: 'finish', key: target, container: r.pending })).result
     report(target, r)
   } catch (err) {
@@ -59,7 +64,7 @@ for (const [target, url] of [['instagram-image', posterUrl], ['facebook-photo', 
   }
 }
 
-if (YT && youtubeConfigured()) {
+if (YT && format === 'reel' && youtubeConfigured()) {
   try {
     const token = await accessToken()
     const title = `${card.name}: “${card.quote}”`.slice(0, 95) + ' #Shorts'

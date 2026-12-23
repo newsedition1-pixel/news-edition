@@ -28,14 +28,33 @@ export const QUOTE_FEEDS: { key: string; url: string; site: string }[] = [
 ]
 
 /**
- * No daily cap by default (owner 22 Dec 2026: "Roz 4 jaisi koi limit mat rakho .. jo latest update ho use post/upload kro"): every
- * fresh statement that passes the checks is carded, one per run, runs every 15 minutes. The only ceiling is Instagram's own API
- * publishing limit (checked before each Instagram post, run.ts). QUOTE_CARDS_DAILY_CAP (0-200) can still set one.
+ * At most 20 cards in any 24 hours, Reels and posters together (owner 23 Dec 2026: "total 24 hours me maximum 20 hi rakhna (reels and
+ * post milakar)"), at least 45 minutes apart so they spread over the day. QUOTE_CARDS_DAILY_CAP (0-50) and QUOTE_CARDS_MIN_GAP_MIN
+ * (0-180) can change them. Instagram's own API limit is still checked before each Instagram post (run.ts).
  */
+export const QUOTE_DAILY_CAP_DEFAULT = 20
 export const quoteDailyCap = (raw: string | undefined) => {
   const n = Number(raw)
-  return raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n <= 200 ? n : Infinity
+  return raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n <= 50 ? n : QUOTE_DAILY_CAP_DEFAULT
 }
+export const QUOTE_MIN_GAP_MIN_DEFAULT = 45
+export const quoteMinGapMs = (raw: string | undefined) => {
+  const n = Number(raw)
+  return (raw !== undefined && raw !== '' && Number.isInteger(n) && n >= 0 && n <= 180 ? n : QUOTE_MIN_GAP_MIN_DEFAULT) * 60_000
+}
+
+/**
+ * One statement, one format (owner 23 Dec 2026: "Reels and post ek hi content jaa rha hai ... 70% reels and 30% post hi rakho ..
+ * dhyaan rhe ki content duplicate nahi ho"): a card goes out as a Reel or as a poster, never both. A poster is chosen when the posters
+ * of the last 24 hours fall short of 30% of the cards counting this one: Reel, Reel, Reel, poster, Reel, Reel, poster, ...
+ */
+export type CardFormat = 'reel' | 'poster'
+export function nextFormat(log: QuoteLogEntry[], now: number): CardFormat {
+  const recent = log.filter((e) => now - Date.parse(e.at) < 24 * 60 * 60 * 1000)
+  const posters = recent.filter((e) => e.format === 'poster').length
+  return posters < Math.floor((recent.length + 1) * 0.3) ? 'poster' : 'reel'
+}
+
 /** Reports older than this are not used: a card is for the latest statements. */
 export const QUOTE_MAX_AGE_MS = 3 * 60 * 60 * 1000
 /** The same leader is not carded twice within this time, so one press conference does not flood the feed. */
@@ -117,6 +136,9 @@ export function blockedReason(text: string): string | null {
   return null
 }
 
+/** Posts and roles of public figures whose words make a card (an ordinary person quoted in a report does not). */
+const PUBLIC_ROLE_HI_RE = /अध्यक्ष|मंत्री|मुख्यमंत्री|प्रधानमंत्री|राष्ट्रपति|उपराष्ट्रपति|सांसद|विधायक|नेता|प्रवक्ता|राज्यपाल|महासचिव|प्रमुख|सचिव|मेयर|महापौर|प्रभारी|संयोजक|सुप्रीमो|सदस्य|पार्टी|भाजपा|सपा|कांग्रेस|बसपा|न्यायाधीश|जज|चीफ जस्टिस|आयुक्त|गवर्नर|डायरेक्टर|निर्देशक|अभिनेता|अभिनेत्री|खिलाड़ी|कप्तान|कोच|क्रिकेटर|सीईओ|चेयरमैन|अधिकारी|डीजीपी|कमिश्नर|राजदूत|सेना/
+
 /** Words of a clause that show the reporter is speaking about the leader, not the leader speaking. */
 const THIRD_PERSON_RE = /उन्होंने|उनकी|उनके|उनका|उन्हें|उनको|इन्होंने|\bवे\b|\bवह\b|पार्टी प्रमुख ने/
 const SAID_BEFORE_RE = /(?:कहा|बोले|बोलीं|कहना है|कहते हैं|कहती हैं|बताया|दावा किया|आरोप लगाया)\s*,?\s*कि\s*,?\s*$/
@@ -161,6 +183,8 @@ export function checkQuote(c: QuoteCheckInput): string[] {
     const near = text.slice(Math.max(0, at - 700), at + bare.length + 300)
     if (!nameParts.some((p) => near.includes(p)) && !/उन्होंने|उनका कहना/.test(before)) issues.push('the speaker is not named near the statement')
   }
+  if (/,|\sऔर\s|\sव\s|&/.test(c.speaker.trim())) issues.push('more than one speaker')
+  if (!PUBLIC_ROLE_HI_RE.test(c.role)) issues.push('the speaker is not a public figure (no public post or role)')
   if (!c.role.trim()) issues.push('no post or party for the speaker')
   else if ([...c.role.trim()].length > 45) issues.push('the post under the name is too long for the card')
   const blocked = blockedReason(`${bare} ${c.speaker} ${c.role}`)
@@ -182,6 +206,8 @@ export interface QuoteLogEntry {
   speaker: string
   quote: string
   at: string
+  /** Reel or poster; cards from before 23 Dec 2026 went out as both and have none. */
+  format?: CardFormat
   results?: Record<string, { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string }>
 }
 
@@ -205,11 +231,13 @@ export function addQuoteEntry(log: QuoteLogEntry[], entry: QuoteLogEntry): Quote
 export const istDay = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10)
 
 /** Why no new card may be made now, or null. */
-export function budgetReason(log: QuoteLogEntry[], now: number, cap: number): string | null {
+export function budgetReason(log: QuoteLogEntry[], now: number, cap: number, minGapMs = 0): string | null {
   if (cap <= 0) return 'statement cards are switched off (cap 0)'
-  if (!Number.isFinite(cap)) return null
-  const today = log.filter((e) => istDay(Date.parse(e.at)) === istDay(now)).length
-  return today >= cap ? `today's ${cap} cards are done` : null
+  const last24 = log.filter((e) => now - Date.parse(e.at) < 24 * 60 * 60 * 1000)
+  if (last24.length >= cap) return `${cap} cards in the last 24 hours already`
+  const newest = Math.max(0, ...log.map((e) => Date.parse(e.at)).filter(Number.isFinite))
+  if (minGapMs > 0 && now - newest < minGapMs) return `the last card went out ${Math.round((now - newest) / 60000)} minutes ago (gap ${Math.round(minGapMs / 60000)})`
+  return null
 }
 
 /** Has this speaker or these words been carded recently? */
