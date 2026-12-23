@@ -30,6 +30,7 @@ export const FALLBACK_CATEGORIES: LlmsCategory[] = [
   { name: 'Governance', slug: 'governance' },
   { name: 'State', slug: 'state' },
   { name: 'Haryana News', slug: 'haryana-news' },
+  { name: 'Uttar Pradesh News', slug: 'uttar-pradesh-news' },
 ]
 
 // Response headers of /llms.txt. The route is rendered per request and the CDN keeps a copy for 10 minutes, so the first

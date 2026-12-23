@@ -99,3 +99,10 @@ test('system prompt forbids naming the source in the article (owner decision 28 
   assert.doesNotMatch(sys, /according to The Hindu/)
   assert.doesNotMatch(sys, /name that publisher/)
 })
+
+test('story-specific rules (Uttar Pradesh desk) are listed in the user prompt, and nothing is added without them', () => {
+  const base = { headline: 'Akhilesh Yadav alleges irregularities in UP recruitment', reports: [], categories: [], wordLength: 700, faqCount: 0 }
+  const withRules = buildUserPrompt({ ...base, extraRules: ['Say who said it.', 'Never state the claim as fact.'] })
+  assert.match(withRules, /Rules for this story \(on top of the general rules\):\n- Say who said it\.\n- Never state the claim as fact\./)
+  assert.doesNotMatch(buildUserPrompt(base), /Rules for this story/)
+})

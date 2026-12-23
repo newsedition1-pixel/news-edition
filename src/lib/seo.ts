@@ -158,6 +158,7 @@ export const SECTION_TOPICS: Record<string, string> = {
   governance: 'government decisions, schemes and administration',
   state: 'news from Indian states',
   'haryana-news': 'local news from Haryana',
+  'uttar-pradesh-news': 'news from Uttar Pradesh: Lucknow, Noida, Kanpur, Varanasi and every district',
 }
 
 // A category description from the admin panel shorter than this ("Latest world news and updates") says too little.
@@ -527,6 +528,7 @@ export const SPEAKABLE_SELECTORS = [`h1[${SPEAKABLE_ATTR}]`, `p[${SPEAKABLE_ATTR
 // (CLAUDE.md: "Haryana News" is local Haryana news); national sections have none.
 const SECTION_PLACES: Record<string, { name: string; type: 'AdministrativeArea' }> = {
   'haryana-news': { name: 'Haryana', type: 'AdministrativeArea' },
+  'uttar-pradesh-news': { name: 'Uttar Pradesh', type: 'AdministrativeArea' },
 }
 
 // Haryana's 22 districts by their headquarters town (spellings readers and reports use), plus Chandigarh, the
