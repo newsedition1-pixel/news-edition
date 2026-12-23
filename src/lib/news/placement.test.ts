@@ -71,3 +71,7 @@ test('28 Nov 2026: ordinary headlines are still not urgent', () => {
     assert.equal(isUrgentHeadline(t), false, t)
   }
 })
+
+test('an explainer or feature headline is never breaking, even when urgent', () => {
+  assert.equal(decidePlacement({ ...strong, title: 'Why the Kabul blast that killed 12 matters: key details' }, open).breaking, false)
+})

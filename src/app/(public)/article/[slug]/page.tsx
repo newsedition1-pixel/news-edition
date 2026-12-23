@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { isFreshBreaking } from '@/lib/news/ticker'
 import { notFound } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -225,7 +226,7 @@ export default async function ArticlePage({ params }: Props) {
                 {article.category.name}
               </Link>
             )}
-            {article.isBreaking && <span className={styles.breaking}>Breaking</span>}
+            {isFreshBreaking(article) && <span className={styles.breaking}>Breaking</span>}
           </div>
 
           <h1 className={styles.title} data-speakable>{article.title}</h1>
