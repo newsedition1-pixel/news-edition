@@ -28,6 +28,8 @@ export interface PromptInput {
   trendTerm?: string | null
   /** Today's date as shown to readers, e.g. "Friday, 20 November 2026". */
   dateLabel?: string
+  /** Extra rules for this one story (Uttar Pradesh desk: statements and sensitive stories, lib/news/upDesk.ts). */
+  extraRules?: string[]
 }
 
 const MAX_WORDS_PER_REPORT = 3000
@@ -114,10 +116,14 @@ export function buildUserPrompt(input: PromptInput): string {
     ? `\nThis story is trending in India for the search term "${input.trendTerm}". Answer what readers searching for it want to know, using only the reports.\n`
     : ''
 
+  const rules = input.extraRules?.length
+    ? `\nRules for this story (on top of the general rules):\n${input.extraRules.map((r) => `- ${r}`).join('\n')}\n`
+    : ''
+
   return `Story headline: ${input.headline}
 ${input.dateLabel ? `Today's date: ${input.dateLabel}\n` : ''}Target body length: about ${Math.round(Math.max(input.wordLength, 600) * 1.12)} words (never fewer than 600).
 FAQs to generate: ${input.faqCount > 0 ? input.faqCount : 'none (empty array)'}.
-${trend}
+${trend}${rules}
 Available categories:
 ${categoryList}
 

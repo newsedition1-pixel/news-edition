@@ -48,6 +48,8 @@ export const PUBLISHERS: Publisher[] = [
       // Local feed for the Haryana News category. Not loaded from the development environment (the site blocks it
       // there): the runtime log line "Feed not loaded" shows whether it works in production.
       'https://indianexpress.com/section/cities/chandigarh/feed/',
+      // Local feed for the Uttar Pradesh News category (23 Dec 2026). Same note: check the log line "Feed not loaded".
+      'https://indianexpress.com/section/cities/lucknow/feed/',
     ],
   },
   {
@@ -59,6 +61,9 @@ export const PUBLISHERS: Publisher[] = [
       // Local feeds for the Haryana News category (same note as the Indian Express one: check the log line "Feed not loaded").
       'https://www.hindustantimes.com/feeds/rss/cities/chandigarh-news/rssfeed.xml',
       'https://www.hindustantimes.com/feeds/rss/cities/gurugram-news/rssfeed.xml',
+      // Local feeds for the Uttar Pradesh News category (23 Dec 2026; same note).
+      'https://www.hindustantimes.com/feeds/rss/cities/lucknow-news/rssfeed.xml',
+      'https://www.hindustantimes.com/feeds/rss/cities/noida-news/rssfeed.xml',
     ],
   },
   {

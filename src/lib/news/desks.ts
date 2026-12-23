@@ -13,7 +13,8 @@ export interface Desk {
 }
 
 export const DESKS: Desk[] = [
-  { authorName: 'Amit Gautam', slugs: ['india', 'business'] },
+  // Owner decision (23 Dec 2026): the new Uttar Pradesh section (under State, like Haryana News) goes out under Amit Gautam.
+  { authorName: 'Amit Gautam', slugs: ['india', 'business', 'uttar-pradesh-news'] },
   { authorName: 'News Edition Desk', slugs: ['world', 'politics'] },
   // "Haryana News" is the state-level section of the site, so it goes with State.
   { authorName: 'Sanjay Kumar', slugs: ['state', 'governance', 'haryana-news'] },
@@ -25,7 +26,10 @@ export const DESKS: Desk[] = [
 ]
 
 /** Fixed order used to break ties when several categories are equally due. */
-export const SCHEDULE_SLUGS: string[] = ['india', 'business', 'world', 'politics', 'entertainment', 'governance', 'state', 'haryana-news', 'sports', 'technology']
+export const SCHEDULE_SLUGS: string[] = ['india', 'business', 'world', 'politics', 'entertainment', 'governance', 'state', 'haryana-news', 'uttar-pradesh-news', 'sports', 'technology']
+
+/** The Uttar Pradesh section (owner 23 Dec 2026). It has its own lane in the schedule (lib/news/upDesk.ts), not the normal rotation. */
+export const UP_SLUG = 'uttar-pradesh-news'
 
 export function normalizeName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase()
@@ -88,6 +92,10 @@ const RULES: Record<string, RegExp[]> = {
     /\b(scheme|schemes|policy|policies|ministry|notification|guidelines|regulation|regulations|bill|amendment|ordinance|supreme court|high court|court|judgment|verdict|tribunal|rti|municipal|corporation|panchayat|public service|welfare|subsidy|pension|ration|aadhaar|digital india|smart city|infrastructure|rules|compliance|audit|cag|commission|bureaucrat|ias|civil services|administration|government)\b/i,
   ],
   'haryana-news': [/\b(haryana|gurugram|gurgaon|faridabad|rohtak|hisar|panipat|karnal|ambala|sonipat|sonepat|yamunanagar|kurukshetra|bhiwani|jind|sirsa|rewari|chandigarh|saini|khattar)\b/i],
+  // Uttar Pradesh (23 Dec 2026): its districts' towns, its capital and the leaders whose names alone place a story in UP.
+  'uttar-pradesh-news': [
+    /\b(uttar pradesh|lucknow|noida|greater noida|ghaziabad|kanpur|agra|varanasi|banaras|benaras|prayagraj|allahabad|meerut|gorakhpur|ayodhya|mathura|vrindavan|bareilly|aligarh|moradabad|jhansi|saharanpur|muzaffarnagar|firozabad|shahjahanpur|azamgarh|ballia|mirzapur|sultanpur|amethi|rae ?bareli|unnao|hardoi|sitapur|lakhimpur kheri|lakhimpur|bahraich|gonda|deoria|kushinagar|jaunpur|ghazipur|etawah|mainpuri|kannauj|farrukhabad|budaun|pilibhit|bulandshahr|hapur|shamli|baghpat|bijnor|amroha|sambhal|hathras|etah|kasganj|auraiya|jalaun|chitrakoot|kaushambi|bhadohi|chandauli|sonbhadra|mau|maharajganj|siddharthnagar|shravasti|ambedkar nagar|barabanki|jewar|yogi adityanath|adityanath|akhilesh yadav|akhilesh|mayawati|samajwadi party|keshav prasad maurya|brajesh pathak|azam khan|dimple yadav|yamuna expressway|ganga expressway|purvanchal expressway)\b/i,
+  ],
   state: [
     /\b(state government|chief minister|punjab|uttar pradesh|bihar|maharashtra|gujarat|rajasthan|madhya pradesh|karnataka|kerala|tamil nadu|telangana|andhra pradesh|odisha|west bengal|assam|jharkhand|chhattisgarh|uttarakhand|himachal|goa|kashmir|jammu|manipur|meghalaya|tripura|mumbai|pune|lucknow|patna|jaipur|bhopal|bengaluru|bangalore|chennai|hyderabad|kolkata|ahmedabad|district|collector|municipality)\b/i,
   ],
@@ -109,7 +117,7 @@ const RULES: Record<string, RegExp[]> = {
  * come right after Haryana News, so a story that fits one of them equally well as a general category
  * ("India beat Australia in the third T20I", "US tightens AI chip exports to China") goes to them.
  */
-const PRIORITY = ['haryana-news', 'sports', 'technology', 'entertainment', 'business', 'world', 'governance', 'politics', 'state', 'india']
+const PRIORITY = ['haryana-news', 'uttar-pradesh-news', 'sports', 'technology', 'entertainment', 'business', 'world', 'governance', 'politics', 'state', 'india']
 
 export interface StoryText {
   title: string
@@ -128,6 +136,7 @@ const INDIA_RX = new RegExp(
   [
     String.raw`\b(india|indian|indians|new delhi|delhi|union government|isro|indian army|lok sabha|rajya sabha|bjp|congress|aap|modi|rahul gandhi|kejriwal|amit shah|rbi|sebi|rupee|rupees|crore|lakh)\b`,
     RULES['haryana-news'][0].source,
+    RULES['uttar-pradesh-news'][0].source,
     RULES.state[0].source.replace('|district|collector|municipality', ''),
   ].join('|'),
   'i'
@@ -169,6 +178,16 @@ export function categoryScores(story: StoryText): { slug: string; score: number;
     .map(({ slug, score, titleScore }) => ({ slug, score, titleScore }))
 }
 
+/** Desks a UP headline is taken from; Haryana, Sports, Technology, Entertainment and World keep their stories. */
+const UP_TAKES_FROM = new Set(['india', 'governance', 'politics', 'state', 'business'])
+/** "UP" or "U.P." as a word in a headline (case-sensitive, so the English word "up" does not count). */
+const UP_ABBR_RE = /(?<![A-Za-z.])(?:UP|U\.P\.)(?![A-Za-z])/
+
+/** Does the headline name Uttar Pradesh (a place, a leader, or "UP")? */
+export function upInHeadline(title: string): boolean {
+  return RULES[UP_SLUG].some((rx) => rx.test(title)) || UP_ABBR_RE.test(title)
+}
+
 /** Categories that keep their own desk even when only BBC / Al Jazeera carry the story. */
 const FOREIGN_KEEPS_OWN_DESK = new Set(['entertainment', 'sports', 'technology'])
 
@@ -187,6 +206,9 @@ export function classifyStory(story: StoryText): string {
   const text = `${story.title ?? ''} ${story.summary ?? ''}`
   const foreign = RULES.world.some((rx) => rx.test(text)) && !INDIA_RX.test(text)
   if (DOMESTIC_DESKS.has(best) && foreign) return 'world'
+  // Uttar Pradesh (owner 23 Dec 2026): a story whose headline names a UP place or leader goes to the UP section rather than to a
+  // general home desk (Politics, State, Governance, India, Business), so UP news and UP leaders' statements land in one place.
+  if (best !== UP_SLUG && UP_TAKES_FROM.has(best) && upInHeadline(story.title ?? '')) return UP_SLUG
   // 16 Dec 2026: "Belgium's Prime Minister resigns after budget stalemate" tied Business and World on "budget" and went
   // to Business. A foreign story with no Indian link whose World score is as high as its Business score is world news.
   if (best === 'business' && foreign) {

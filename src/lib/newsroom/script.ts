@@ -74,7 +74,7 @@ const wordsOf = (s: string) => s.split(/\s+/).filter(Boolean).length
  * Video slots lean towards the first kind; the site itself still publishes everything.
  */
 const CATEGORY_APPEAL: Record<string, number> = {
-  entertainment: 14, sports: 12, technology: 4, 'haryana-news': 4, state: 3, business: 0, india: 0, world: -2, governance: -4, politics: -6,
+  entertainment: 14, sports: 12, technology: 4, 'haryana-news': 4, 'uttar-pradesh-news': 4, state: 3, business: 0, india: 0, world: -2, governance: -4, politics: -6,
 }
 const PULL = /\b(bigg boss|box office|trailer|wedding|actor|actress|film|movie|ipl|cricket|world cup|match|wins?|winner|champion|traffic|metro|train|flights?|airport|holiday|exam|results?|salary|jobs?|price|petrol|diesel|gold|weather|cyclone|rain|tiger|viral|record|youngest|first ever)\b/i
 const DULL = /\b(g20|summit|declaration|treaty|mou|memorandum|strategic partnership|bilateral|in-principle|guidance|framework|wholesale inflation|wpi|cpi|retail inflation|consultation paper|committee meeting)\b/i

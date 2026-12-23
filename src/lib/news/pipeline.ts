@@ -52,6 +52,8 @@ export interface PipelineOptions {
   uploadedBy: string
   /** When set, the article goes into this category and the model's own choice is ignored. */
   fixedCategoryId?: number
+  /** Extra writing rules for this story (Uttar Pradesh desk, lib/news/upDesk.ts). */
+  extraRules?: string[]
 }
 
 export interface BuiltArticle {
@@ -184,6 +186,7 @@ async function rewriteVerified(story: StoryRef, reports: TrustedArticle[], opts:
     trendTerm: story.trendTerm ?? null,
     dateLabel,
     minWords: MIN_NEWS_WORD_LENGTH,
+    ...(opts.extraRules?.length ? { extraRules: opts.extraRules } : {}),
   }
 
   let retry: { previousRaw: string; issues: string[] } | undefined

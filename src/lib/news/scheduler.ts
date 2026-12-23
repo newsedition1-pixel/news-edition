@@ -1,12 +1,13 @@
 import 'server-only'
 import { db } from '@/lib/db'
 import { articles, categories, users } from '@/lib/db/schema'
-import { and, count, desc, eq, gte, inArray, max } from 'drizzle-orm'
+import { and, count, desc, eq, gte, inArray, isNull, max, ne, or } from 'drizzle-orm'
 import { discoverStories } from './feeds'
 import { dropCoveredStories } from './fresh'
 import { buildArticleFromStory, SkipStory, type StoryRef } from './pipeline'
 import { saveBuiltArticle } from './publish'
-import { alternativeCategories, classifyStory, DESKS, pickAuthorId, refileCategory, SCHEDULE_SLUGS } from './desks'
+import { alternativeCategories, classifyStory, DESKS, pickAuthorId, refileCategory, SCHEDULE_SLUGS, UP_SLUG } from './desks'
+import { parseUpDailyCap, parseUpMaxAgeMin, rankUpStories, UP_CATEGORY_DESCRIPTION, UP_CATEGORY_NAME, upLaneBlocked, upStoryRules } from './upDesk'
 import { findRepeatedArticle, recentPublished } from './sameEventDb'
 import type { RecentOwn } from './sameEvent'
 import { htmlToText } from '@/lib/seo'
@@ -36,6 +37,55 @@ const PER_CATEGORY = 3
 /** How many of the top-ranked stories are written to the runtime log with their reasons. */
 const RANK_LOG = 5
 const SCHEDULE_FAQS = 6
+/** Uttar Pradesh lane (lib/news/upDesk.ts): stories looked at, and written, in one run. */
+const UP_LANE_MAX_TRIES = 3
+const UP_LANE_MAX_ATTEMPTS = 2
+
+/**
+ * The Uttar Pradesh section (owner 23 Dec 2026) sits under the same parent as Haryana News (State), right after it. Created once,
+ * when it is missing; an admin may rename, move or switch it off afterwards and it is not created again. Returns its id, or null
+ * when there is no such category (Haryana News missing too, or the insert failed).
+ */
+async function ensureUpCategory(): Promise<number | null> {
+  const rows = await db
+    .select({ id: categories.id, slug: categories.slug, parentId: categories.parentId, color: categories.color, sortOrder: categories.sortOrder })
+    .from(categories)
+    .where(inArray(categories.slug, [UP_SLUG, 'haryana-news']))
+  const up = rows.find((r) => r.slug === UP_SLUG)
+  if (up) return up.id
+  const haryana = rows.find((r) => r.slug === 'haryana-news')
+  if (!haryana) return null
+  const [made] = await db
+    .insert(categories)
+    .values({
+      name: UP_CATEGORY_NAME,
+      slug: UP_SLUG,
+      description: UP_CATEGORY_DESCRIPTION,
+      color: haryana.color,
+      parentId: haryana.parentId,
+      sortOrder: haryana.sortOrder + 1,
+      isActive: true,
+    })
+    .onConflictDoNothing({ target: categories.slug })
+    .returning({ id: categories.id })
+  if (made) console.log(`Created category ${UP_CATEGORY_NAME} (${UP_SLUG}) next to Haryana News`)
+  return made?.id ?? null
+}
+
+/** UP articles (AI, published) since `since`, and when the last UP AI article was saved. */
+async function upActivity(upId: number, since: Date): Promise<{ today: number; lastAt: number | null }> {
+  const [[{ n }], [{ at }]] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(articles)
+      .where(and(eq(articles.isAiGenerated, true), eq(articles.status, 'published'), eq(articles.categoryId, upId), gte(articles.publishedAt, since))),
+    db
+      .select({ at: max(articles.createdAt) })
+      .from(articles)
+      .where(and(eq(articles.isAiGenerated, true), eq(articles.categoryId, upId))),
+  ])
+  return { today: n, lastAt: at ? new Date(at as unknown as string | Date).getTime() : null }
+}
 
 export interface DeskStatus {
   authorName: string
@@ -137,6 +187,14 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
   // Why the normal flow must not run now (null = it may), and whether breaking news may still go out.
   let blocked: string | null = null
   let breakingRoom = true
+  // The Uttar Pradesh section and its own daily budget (lib/news/upDesk.ts): UP articles do not count against NEWS_DAILY_CAP.
+  const upId = await ensureUpCategory().catch((err) => {
+    console.error('UP category check failed:', err)
+    return null
+  })
+  const upCap = parseUpDailyCap(process.env.UP_DAILY_CAP)
+  const upToday = upId !== null && upCap > 0 ? await upActivity(upId, istDayStart(new Date())).catch(() => null) : null
+  const upRoom = upToday !== null && upToday.today < upCap
   if (!opts.force) {
     const [recent] = await db
       .select({ createdAt: articles.createdAt })
@@ -156,12 +214,19 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
     const [{ n }] = await db
       .select({ n: count() })
       .from(articles)
-      .where(and(eq(articles.isAiGenerated, true), eq(articles.status, 'published'), gte(articles.publishedAt, istDayStart(now))))
+      .where(
+        and(
+          eq(articles.isAiGenerated, true),
+          eq(articles.status, 'published'),
+          gte(articles.publishedAt, istDayStart(now)),
+          ...(upId !== null ? [or(isNull(articles.categoryId), ne(articles.categoryId, upId))] : []),
+        ),
+      )
     if (sinceLast < MIN_GAP_MS) blocked = 'An AI article was saved less than 20 minutes ago, so this run did nothing.'
     else if (n >= allowed) blocked = `Daily pace: ${n} AI articles published today, ${allowed} of ${cap} allowed by now, so this run did nothing.`
     // Breaking news may go beyond the normal volume, up to a hard ceiling for the day.
     breakingRoom = n < cap + parseBreakingExtra(process.env.NEWS_BREAKING_EXTRA)
-    if (blocked && !breakingRoom) return { ...out, message: blocked }
+    if (blocked && !breakingRoom && !upRoom) return { ...out, message: blocked }
   }
 
   // Which categories can be used: the category must exist and be active, and its author account must exist.
@@ -241,7 +306,14 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
    * Writes and saves one story. Returns the outcome when an article (or a draft) was saved. Otherwise it was refused:
    * `cheap` means no model call was spent (already covered, page unreadable), so the next story may be tried at once.
    */
-  const tryStory = async (story: Story, slug: string, target: Target, breaking: boolean): Promise<{ outcome: ScheduleOutcome } | { cheap: boolean }> => {
+  const tryStory = async (
+    story: Story,
+    slug: string,
+    target: Target,
+    breaking: boolean,
+    extra: { extraRules?: string[]; maxAgeMin?: number } = {},
+  ): Promise<{ outcome: ScheduleOutcome } | { cheap: boolean }> => {
+    const ageLimit = extra.maxAgeMin ?? maxAgeMin
     const ref = toStoryRef(story)
     const urls = ref.sources.map((x) => x.url)
     const attempt = { title: ref.title, category: slug, result: '' }
@@ -268,10 +340,15 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         faqCount: SCHEDULE_FAQS,
         imageMode: 'licensed_first',
         uploadedBy: target.authorId,
+        ...(extra.extraRules?.length ? { extraRules: extra.extraRules } : {}),
       })
       // Final category check on the written article (desks.ts refileCategory, 16 Dec 2026): the planned category came
       // from a headline and a feed summary; the finished text can show that the story belongs to another desk.
-      const refiled = refileCategory({ title: built.title, excerpt: built.excerpt, text: htmlToText(built.content) }, target.slug, [...usable.keys()])
+      // A UP article stays in the UP section, and an article of another desk is never moved into it (it has its own lane and budget).
+      const refiled =
+        target.slug === UP_SLUG
+          ? null
+          : refileCategory({ title: built.title, excerpt: built.excerpt, text: htmlToText(built.content) }, target.slug, [...usable.keys()].filter((s) => s !== UP_SLUG))
       const planned = target
       if (refiled) {
         target = usable.get(refiled) ?? target
@@ -279,8 +356,8 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         console.log(`Category check: "${built.title.slice(0, 80)}" moved from ${planned.slug} to ${target.slug}`)
       }
       // Writing takes minutes: the reports must still be inside the age limit when the article goes out (lib/news/maxAge.ts).
-      const age = stillFresh(story, Date.now(), maxAgeMin)
-      if (!age.ok) throw new SkipStory(`news older than ${maxAgeMin} minutes by the time the article was ready (oldest report ${age.oldestMin ?? '?'} min)`)
+      const age = stillFresh(story, Date.now(), ageLimit)
+      if (!age.ok) throw new SkipStory(`news older than ${ageLimit} minutes by the time the article was ready (oldest report ${age.oldestMin ?? '?'} min)`)
       // Only a story that just broke goes to X as breaking news (owner 18 Dec 2026, "naa ki koi purani news breaking krk post"); the
       // site's own publishing, ticker and placement do not change.
       const flash = isFlashStory(
@@ -327,7 +404,8 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
       if (modelAttempts >= BREAKING_LANE_MAX_ATTEMPTS || looked >= BREAKING_LANE_MAX_TRIES || Date.now() - startedAt > START_BUDGET_MS) break
       const slug = slugOf.get(story)
       const target = slug ? usable.get(slug) : undefined
-      if (!slug || !target) continue
+      // UP stories go through the UP lane below, with its 40-minute window and its own budget.
+      if (!slug || !target || slug === UP_SLUG) continue
       if (hasFailed(failed, story.publishers.map((p) => p.url))) continue
       looked++
       const r = await tryStory(story, slug, target, true)
@@ -338,17 +416,48 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
       } else if (!r.cheap) modelAttempts++
     }
     if (draft) return draft
-    if (opts.breakingOnly) return { ...out, message: 'No breaking story to write right now.' }
-    // Nothing breaking went out; the normal flow only runs when its own guards allow it.
-    if (blocked) return { ...out, message: blocked }
   }
+
+  // Uttar Pradesh lane (owner 23 Dec 2026, lib/news/upDesk.ts): the freshest (at most 40 minutes) and most read UP story, under
+  // Amit Gautam, on its own daily budget. Runs in the 30-minute call and in the 10-minute breaking watch.
+  const upTarget = usable.get(UP_SLUG)
+  if (upTarget && upToday) {
+    const why = upLaneBlocked({ now: new Date(), cap: upCap, publishedToday: upToday.today, lastUpAt: upToday.lastAt })
+    if (why) console.log(`UP lane: ${why}`)
+    else {
+      const upMaxAge = parseUpMaxAgeMin(process.env.UP_MAX_AGE_MIN)
+      const upFresh = freshStories(notCovered, Date.now(), upMaxAge).filter(
+        (s) => classifyStory({ title: s.lead.title, summary: s.lead.summary, publisherKeys: s.publishers.map((p) => p.key) }) === UP_SLUG && !hasFailed(failed, s.publishers.map((p) => p.url)),
+      )
+      const upRanked = rankUpStories(upFresh, Date.now(), appetite[UP_SLUG] ?? 1)
+      console.log(`UP lane (${upMaxAge} min window): ${upRanked.slice(0, RANK_LOG).map((c) => `[${c.score}] ${c.story.lead.title.slice(0, 70)} (${c.reasons.join(', ')})`).join(' | ') || 'no fresh UP story'}`)
+      let upDraft: ScheduleOutcome | null = null
+      let upTries = 0
+      let upAttempts = 0
+      for (const c of upRanked) {
+        if (upTries >= UP_LANE_MAX_TRIES || upAttempts >= UP_LANE_MAX_ATTEMPTS || Date.now() - startedAt > START_BUDGET_MS) break
+        upTries++
+        const r = await tryStory(c.story, UP_SLUG, upTarget, false, { extraRules: upStoryRules(c.story), maxAgeMin: upMaxAge })
+        if ('outcome' in r) {
+          if (r.outcome.status === 'published') return r.outcome
+          upDraft ??= r.outcome
+          upAttempts++
+        } else if (!r.cheap) upAttempts++
+      }
+      if (upDraft) return upDraft
+    }
+  }
+
+  if (opts.breakingOnly) return { ...out, message: 'No breaking or Uttar Pradesh story to write right now.' }
+  // Nothing breaking or UP went out; the normal flow only runs when its own guards allow it.
+  if (blocked) return { ...out, message: blocked }
 
   // Most readers first (lib/news/viewership.ts): reader reach, Google search demand and the site's own views per category.
   const ranked = rankCandidates({
     stories: fresh.filter((s) => !hasFailed(failed, s.publishers.map((p) => p.url))),
     slugOf,
     alternatives,
-    usable: new Set(usable.keys()),
+    usable: new Set([...usable.keys()].filter((s) => s !== UP_SLUG)),
     overdue,
     appetite,
     lastSlug,
