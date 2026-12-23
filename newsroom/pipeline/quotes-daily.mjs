@@ -2,7 +2,7 @@
 /**
  * One statement-card run (quote-cards.yml), after quotes-next.mjs found a card (a leader's exact words from a Hindi report, checked
  * by the site) and wrote it to out-card.json. Renders the poster and the 6-second Reel with a real, reuse-allowed photo or none (quotecard.mjs), puts
- * both in the site's Blob store and asks the site to post them: Instagram (poster + Reel) and the Facebook Page (photo + video).
+ * one of them in the site's Blob store and asks the site to post it: Instagram, the Facebook Page and X (since 23 Dec 2026).
  * The site posts only while its social posting is on. QUOTE_CARDS_TEST=1 renders a card without reserving it and posts nothing.
  * YouTube Shorts only with QUOTE_CARDS_YT_SHORTS=1 (the newsroom videos use up the daily YouTube upload quota until Google raises it).
  */
@@ -53,7 +53,7 @@ const report = (key, r) => {
   summary(`- ${key}: ${line}`)
 }
 
-const targets = format === 'poster' ? ['instagram-image', 'facebook-photo'] : ['instagram-reel', 'facebook-video']
+const targets = format === 'poster' ? ['instagram-image', 'facebook-photo', 'x-image'] : ['instagram-reel', 'facebook-video', 'x-video']
 for (const target of targets) {
   try {
     let r = (await publish({ target, key: target, url: fileUrl })).result

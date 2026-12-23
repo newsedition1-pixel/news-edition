@@ -1,7 +1,7 @@
 import 'server-only'
 import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
-import { loadChannelConfig } from '@/lib/social/channels'
+import { loadChannelConfig, sendX, sendXVideo } from '@/lib/social/channels'
 import { askJson } from '@/lib/social/xwriter'
 import { fetchText } from '@/lib/news/feeds'
 import { parseFeed } from '@/lib/news/feedParse'
@@ -9,7 +9,7 @@ import { extractArticle } from '@/lib/news/articleText'
 import { finishInstagramReel, instagramPublishingUsage, sendFacebookPhoto, sendFacebookReel, sendFacebookVideo, sendInstagramImage, sendInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
 import {
   QUOTE_FEEDS, addQuoteEntry, alreadyCarded, budgetReason, buildCaption, buildExtractPrompt, cardId, cardQuote, checkQuote, hindiDate,
-  nextFormat, parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, roleIssue, type CardFormat, type FeedEntry, type QuoteLogEntry,
+  nextFormat, parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, roleIssue, xCaption, type CardFormat, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
 
 /**
@@ -172,7 +172,7 @@ function isOwnBlob(url: string): boolean {
   }
 }
 
-export type QuoteTarget = 'instagram-image' | 'instagram-reel' | 'facebook-photo' | 'facebook-video' | 'finish' | 'record'
+export type QuoteTarget = 'instagram-image' | 'instagram-reel' | 'facebook-photo' | 'facebook-video' | 'x-image' | 'x-video' | 'finish' | 'record'
 export interface QuotePublishInput {
   id: string
   target: QuoteTarget
@@ -204,6 +204,19 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
     else if (!input.url || !isOwnBlob(input.url)) result = { ok: false, skipped: 'no file' }
     else if (input.target.startsWith('instagram') && cfg.instagram && ((await instagramPublishingUsage(cfg, deps)) ?? 0) >= quoteIgMax(process.env.QUOTE_CARDS_IG_MAX)) {
       result = { ok: false, skipped: "Instagram's 24-hour API post limit is nearly used up; kept free for breaking stories" }
+    }
+    else if (input.target === 'x-image' || input.target === 'x-video') {
+      // X (owner's ask, 23 Dec 2026): the same card, its caption without the site address so it costs $0.015, not $0.20 for a link.
+      // QUOTE_CARDS_X=off stops it. Outside X_DAILY_CAP: the cards keep their own limit of 20 a day.
+      if (process.env.QUOTE_CARDS_X === 'off') result = { ok: false, skipped: 'X posting of cards is off (QUOTE_CARDS_X)' }
+      else if (!cfg.x) result = { ok: false, skipped: 'X is not set up' }
+      else {
+        const text = xCaption(caption)
+        const r = input.target === 'x-image'
+          ? await sendX(cfg.x, { text, hashtags: [], link: null, imageUrl: input.url, poll: null }, deps)
+          : await sendXVideo(cfg.x, { text, videoUrl: input.url }, deps)
+        result = { ok: r.ok, ref: r.ref, error: r.error, ...(r.ok && r.note ? { skipped: r.note } : {}) }
+      }
     }
     else if (input.target === 'instagram-image') result = cfg.instagram ? toResult(await sendInstagramImage(cfg, { url: input.url, caption }, deps)) : { ok: false, skipped: 'Instagram is not set up' }
     else if (input.target === 'instagram-reel') result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }

@@ -6,10 +6,10 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
-const TARGETS = ['instagram-image', 'instagram-reel', 'facebook-photo', 'facebook-video', 'finish', 'record'] as const
+const TARGETS = ['instagram-image', 'instagram-reel', 'facebook-photo', 'facebook-video', 'x-image', 'x-video', 'finish', 'record'] as const
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
 
-/** POST from `quote-cards.yml`: one post of a statement card (poster or Reel) to Instagram or Facebook, or a note of YouTube uploads. */
+/** POST from `quote-cards.yml`: one post of a statement card (poster or Reel) to Instagram, Facebook or X, or a note of YouTube uploads. */
 export async function POST(request: NextRequest) {
   const auth = await authoriseCron(request.headers, 'quote-cards.yml')
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })

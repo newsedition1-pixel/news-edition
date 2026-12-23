@@ -290,6 +290,42 @@ export function buildCaption(card: { quote: string; name: string; nameEn?: strin
   ].join('\n').slice(0, 2000)
 }
 
+// ── X (Twitter) text ────────────────────────────────────────────────────────
+
+/** X's weighted length: most scripts (Latin, Devanagari) count 1 per character, the rest 2; a post may weigh 280. */
+export const X_TEXT_MAX = 280
+export function xWeight(text: string): number {
+  let n = 0
+  for (const ch of text) {
+    const c = ch.codePointAt(0) ?? 0
+    n += c <= 4351 || (c >= 8192 && c <= 8205) || (c >= 8208 && c <= 8223) || (c >= 8242 && c <= 8247) ? 1 : 2
+  }
+  return n
+}
+
+/** Anything X would turn into a link (a post with a link costs about 13 times more on the X API). */
+const X_LINKISH_RE = /https?:\/\/\S+|www\.\S+|\b[\w-]+\.(?:in|com|org|net|co|io|gov|edu|info|news|me|ly|app|site|online|live|tv)\b\S*/gi
+
+/**
+ * The same card's caption, made fit for X: no site address (X makes it a link, and a post with a link costs $0.20 instead of
+ * $0.015), the photo credit always kept, hashtags dropped from the end until it fits 280, and the quote line dropped last (the
+ * words are on the card itself). The quote is never cut short.
+ */
+export function xCaption(caption: string): string {
+  const lines = caption.split('\n').filter((l) => !/newsedition\.in/i.test(l)).map((l) => l.replace(X_LINKISH_RE, '').replace(/\s{2,}/g, ' ').trimEnd())
+  const tagAt = lines.findIndex((l) => /^#\S/.test(l.trim()))
+  let tags = tagAt >= 0 ? lines[tagAt].trim().split(/\s+/) : []
+  const body = lines.filter((_, i) => i !== tagAt)
+  const credit = body.filter((l) => /^(फ़ोटो|Photo):/.test(l.trim()))
+  const main = body.filter((l) => !/^(फ़ोटो|Photo):/.test(l.trim()))
+  const build = (m: string[], t: string[]) => [m.join('\n').trim(), t.join(' '), credit.join('\n')].filter(Boolean).join('\n\n')
+  let text = build(main, tags)
+  while (xWeight(text) > X_TEXT_MAX && tags.length > 1) text = build(main, (tags = tags.slice(0, -1)))
+  if (xWeight(text) > X_TEXT_MAX) text = build(main.filter((l) => !l.trim().startsWith('“')), tags)
+  if (xWeight(text) > X_TEXT_MAX) text = build(main.filter((l) => !l.trim().startsWith('“')), [])
+  return xWeight(text) > X_TEXT_MAX ? Array.from(text).slice(0, X_TEXT_MAX - 1).join('') : text
+}
+
 // ── Extraction prompt ───────────────────────────────────────────────────────
 
 export function buildExtractPrompt(report: { title: string; text: string }): { system: string; user: string } {
