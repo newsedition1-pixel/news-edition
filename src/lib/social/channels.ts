@@ -8,12 +8,13 @@
  * Facebook     Graph API, a Page access token: the cover photo with the text, and the article link as the first
  *              comment (FACEBOOK_POST_STYLE=link brings back the old link post with Facebook's card).
  * Instagram    Graph API, an Instagram professional account linked to the Page: one image post.
+ * LinkedIn     REST API (/rest/posts), a Page admin's token with w_organization_social: posts as the company Page.
  * Webhook      Everything as JSON to a Make / Zapier / n8n URL, for any platform not covered above.
  */
 import { oauthHeader } from './oauth1'
 import type { ComposedPost } from './compose'
 
-export type ChannelName = 'telegram' | 'x' | 'facebook' | 'instagram' | 'webhook'
+export type ChannelName = 'telegram' | 'x' | 'facebook' | 'instagram' | 'linkedin' | 'webhook'
 
 /** Where the feed platforms (Facebook, Instagram) sit in the picture: only top stories go there. */
 export const TOP_ONLY: ChannelName[] = ['facebook', 'instagram']
@@ -32,6 +33,8 @@ export interface ChannelConfig {
   x?: { consumerKey: string; consumerSecret: string; token: string; tokenSecret: string }
   facebook?: { pageId: string; token: string }
   instagram?: { accountId: string; token: string }
+  /** The LinkedIn company Page (LINKEDIN_ORG_ID) and a Page admin's token (LINKEDIN_ACCESS_TOKEN). */
+  linkedin?: { orgId: string; token: string; version: string }
   webhook?: { url: string; secret?: string }
   graphVersion: string
   xLinkMode: XLinkMode
@@ -55,19 +58,22 @@ export function loadChannelConfig(env: Env): ChannelConfig {
   const metaToken = v('META_PAGE_ACCESS_TOKEN')
   if (metaToken && v('FACEBOOK_PAGE_ID')) cfg.facebook = { pageId: v('FACEBOOK_PAGE_ID'), token: metaToken }
   if (metaToken && v('INSTAGRAM_ACCOUNT_ID')) cfg.instagram = { accountId: v('INSTAGRAM_ACCOUNT_ID'), token: metaToken }
+  if (v('LINKEDIN_ACCESS_TOKEN') && (!v('LINKEDIN_ORG_ID') || /^\d+$/.test(v('LINKEDIN_ORG_ID')))) {
+    cfg.linkedin = { orgId: v('LINKEDIN_ORG_ID') || '133374707', token: v('LINKEDIN_ACCESS_TOKEN'), version: /^\d{6}$/.test(v('LINKEDIN_API_VERSION')) ? v('LINKEDIN_API_VERSION') : LINKEDIN_VERSION_DEFAULT }
+  }
   if (v('SOCIAL_WEBHOOK_URL')) cfg.webhook = { url: v('SOCIAL_WEBHOOK_URL'), secret: v('SOCIAL_WEBHOOK_SECRET') || undefined }
   return cfg
 }
 
 export function configuredChannels(cfg: ChannelConfig): ChannelName[] {
-  return (['telegram', 'x', 'facebook', 'instagram', 'webhook'] as const).filter((c) => !!cfg[c])
+  return (['telegram', 'x', 'facebook', 'instagram', 'linkedin', 'webhook'] as const).filter((c) => !!cfg[c])
 }
 
 /** Every secret in the config, so error text can be cleaned before it is stored. */
 export function secretsOf(cfg: ChannelConfig): string[] {
   return [
     cfg.telegram?.token, cfg.x?.consumerSecret, cfg.x?.token, cfg.x?.tokenSecret, cfg.x?.consumerKey,
-    cfg.facebook?.token, cfg.instagram?.token, cfg.webhook?.secret, cfg.webhook?.url,
+    cfg.facebook?.token, cfg.instagram?.token, cfg.linkedin?.token, cfg.webhook?.secret, cfg.webhook?.url,
   ].filter((s): s is string => !!s)
 }
 
@@ -94,8 +100,10 @@ const TIMEOUT_MS = 12_000
  */
 export const FACEBOOK_TIMEOUT_MS = 40_000
 
-async function call(deps: SendDeps, url: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<{ status: number; body: Record<string, unknown>; text: string }> {
+async function call(deps: SendDeps, url: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Promise<{ status: number; body: Record<string, unknown>; text: string; headers?: Record<string, string> }> {
   const res = await deps.fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+  const headers: Record<string, string> = {}
+  res.headers?.forEach?.((v, k) => { headers[k.toLowerCase()] = v })
   const text = await res.text()
   let body: Record<string, unknown> = {}
   try {
@@ -104,7 +112,7 @@ async function call(deps: SendDeps, url: string, init: RequestInit, timeoutMs = 
   } catch {
     /* not JSON */
   }
-  return { status: res.status, body, text }
+  return { status: res.status, body, text, headers }
 }
 
 function short(s: string): string {
@@ -121,19 +129,60 @@ function form(params: Record<string, string>): { body: string; headers: Record<s
 
 // ── Telegram ────────────────────────────────────────────────────────────────
 
-export async function sendTelegram(cfg: NonNullable<ChannelConfig['telegram']>, post: ComposedPost, deps: SendDeps): Promise<SendResult> {
+/**
+ * `replyTo`: the channel message this one answers (the breaking alert of the same story), so the article sits under it.
+ */
+export async function sendTelegram(cfg: NonNullable<ChannelConfig['telegram']>, post: ComposedPost, deps: SendDeps, opts: { replyTo?: string; html?: boolean } = {}): Promise<SendResult> {
   const api = (method: string) => `https://api.telegram.org/bot${cfg.token}/${method}`
-  const json = (payload: Record<string, unknown>): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+  const reply = opts.replyTo && /^\d+$/.test(opts.replyTo) ? { reply_parameters: { message_id: Number(opts.replyTo), allow_sending_without_reply: true } } : {}
+  const mode = opts.html === false ? {} : { parse_mode: 'HTML' }
+  const json = (payload: Record<string, unknown>): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, ...reply }) })
   const messageId = (b: Record<string, unknown>) => String((b.result as { message_id?: number } | undefined)?.message_id ?? '')
   try {
     if (post.imageUrl) {
-      const r = await call(deps, api('sendPhoto'), json({ chat_id: cfg.chatId, photo: post.imageUrl, caption: post.text, parse_mode: 'HTML' }))
+      const r = await call(deps, api('sendPhoto'), json({ chat_id: cfg.chatId, photo: post.imageUrl, caption: post.text, ...mode }))
       if (r.body.ok === true) return { ok: true, ref: messageId(r.body) }
       // The picture could not be fetched or was refused: send the text (Telegram adds the link preview itself).
     }
-    const r = await call(deps, api('sendMessage'), json({ chat_id: cfg.chatId, text: post.text, parse_mode: 'HTML' }))
+    const r = await call(deps, api('sendMessage'), json({ chat_id: cfg.chatId, text: post.text, ...mode }))
     if (r.body.ok === true) return { ok: true, ref: messageId(r.body) }
     return { ok: false, error: short(`Telegram ${r.status}: ${String(r.body.description ?? r.text)}`) }
+  } catch (err) {
+    return failure(err)
+  }
+}
+
+/** Telegram's limit for a file it fetches from a URL; a bigger video is downloaded here and uploaded (up to 50 MB). */
+const TELEGRAM_URL_VIDEO_MAX = 20 * 1024 * 1024
+const TELEGRAM_UPLOAD_MAX = 50 * 1024 * 1024
+
+/**
+ * A picture or a video (a statement card, a Short) with a plain-text caption (at most 1024 characters, Telegram's limit).
+ * Telegram fetches the file from its URL; when it refuses a video (too big for a URL), the file is downloaded and uploaded.
+ */
+export async function sendTelegramMedia(cfg: NonNullable<ChannelConfig['telegram']>, media: { kind: 'photo' | 'video'; url: string; caption: string }, deps: SendDeps): Promise<SendResult> {
+  const api = (method: string) => `https://api.telegram.org/bot${cfg.token}/${method}`
+  const method = media.kind === 'photo' ? 'sendPhoto' : 'sendVideo'
+  const caption = Array.from(media.caption).slice(0, 1024).join('')
+  const messageId = (b: Record<string, unknown>) => String((b.result as { message_id?: number } | undefined)?.message_id ?? '')
+  const extra = media.kind === 'video' ? { supports_streaming: true } : {}
+  try {
+    const r = await call(deps, api(method), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: cfg.chatId, [media.kind]: media.url, caption, ...extra }) }, TIMEOUT_MS * 5)
+    if (r.body.ok === true) return { ok: true, ref: messageId(r.body) }
+    const first = short(`Telegram ${r.status}: ${String(r.body.description ?? r.text)}`)
+    if (media.kind !== 'video') return { ok: false, error: first }
+    const res = await deps.fetch(media.url, { signal: AbortSignal.timeout(TIMEOUT_MS * 5) })
+    if (!res.ok) return { ok: false, error: `${first}; video download answered ${res.status}` }
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    if (bytes.byteLength === 0 || bytes.byteLength > TELEGRAM_UPLOAD_MAX) return { ok: false, error: `${first}; the video is ${Math.round(bytes.byteLength / 1024 / 1024)} MB` }
+    const fd = new FormData()
+    fd.append('chat_id', cfg.chatId)
+    fd.append('caption', caption)
+    fd.append('supports_streaming', 'true')
+    fd.append('video', new Blob([bytes as unknown as BlobPart], { type: 'video/mp4' }), 'video.mp4')
+    const up = await call(deps, api('sendVideo'), { method: 'POST', body: fd }, TIMEOUT_MS * 10)
+    if (up.body.ok === true) return { ok: true, ref: messageId(up.body), ...(bytes.byteLength > TELEGRAM_URL_VIDEO_MAX ? {} : { note: 'uploaded after the URL was refused' }) }
+    return { ok: false, error: short(`Telegram ${up.status}: ${String(up.body.description ?? up.text)}`) }
   } catch (err) {
     return failure(err)
   }
@@ -339,6 +388,33 @@ async function facebookPhoto(all: ChannelConfig, cfg: NonNullable<ChannelConfig[
   return { ok: true, ref: postId, note: `the link comment was refused: ${metaError(c)}` }
 }
 
+/** A plain text post on the Page (a breaking alert: no picture, no link). */
+export async function sendFacebookText(all: ChannelConfig, text: string, deps: SendDeps): Promise<SendResult> {
+  const cfg = all.facebook
+  if (!cfg) return { ok: false, error: 'not configured' }
+  try {
+    const r = await call(deps, graph(all, `${cfg.pageId}/feed`), { method: 'POST', ...form({ message: text, access_token: cfg.token }) }, FACEBOOK_TIMEOUT_MS)
+    if (r.status >= 200 && r.status < 300 && typeof r.body.id === 'string') return { ok: true, ref: r.body.id }
+    return { ok: false, error: metaError(r) }
+  } catch (err) {
+    return failure(err)
+  }
+}
+
+/** A comment by the Page under one of its posts (the article's link under the breaking alert of the same story). */
+export async function commentFacebook(all: ChannelConfig, postId: string, message: string, deps: SendDeps): Promise<SendResult> {
+  const cfg = all.facebook
+  if (!cfg) return { ok: false, error: 'not configured' }
+  if (!/^[0-9_]+$/.test(postId)) return { ok: false, error: 'not a Facebook post id' }
+  try {
+    const r = await call(deps, graph(all, `${postId}/comments`), { method: 'POST', ...form({ message, access_token: cfg.token }) })
+    if (r.status >= 200 && r.status < 300 && typeof r.body.id === 'string') return { ok: true, ref: r.body.id }
+    return { ok: false, error: metaError(r) }
+  } catch (err) {
+    return failure(err)
+  }
+}
+
 // ── Instagram ───────────────────────────────────────────────────────────────
 
 export async function sendInstagram(all: ChannelConfig, post: ComposedPost, deps: SendDeps): Promise<SendResult> {
@@ -371,6 +447,149 @@ export async function sendInstagram(all: ChannelConfig, post: ComposedPost, deps
     const id = published.body.id
     if (published.status >= 200 && published.status < 300 && typeof id === 'string') return { ok: true, ref: id }
     return { ok: false, error: metaError(published) }
+  } catch (err) {
+    return failure(err)
+  }
+}
+
+// ── LinkedIn ────────────────────────────────────────────────────────────────
+
+/** LinkedIn's versioned REST API wants a YYYYMM version header; a version is served for about a year (LINKEDIN_API_VERSION overrides). */
+export const LINKEDIN_VERSION_DEFAULT = '202510'
+const LI = 'https://api.linkedin.com/rest'
+/** LinkedIn's commentary is "little text": these characters must be escaped, or the post is refused or cut. */
+const LI_RESERVED = /[\\|{}@\[\]()<>#*_~]/g
+
+/** Text for a LinkedIn post: reserved characters escaped, at most 3,000 characters. */
+export function linkedInText(text: string): string {
+  return Array.from(text.replace(LI_RESERVED, (c) => `\\${c}`)).slice(0, 3000).join('')
+}
+
+type LinkedInCfg = NonNullable<ChannelConfig['linkedin']>
+
+function liHeaders(cfg: LinkedInCfg, json = true): Record<string, string> {
+  return { Authorization: `Bearer ${cfg.token}`, 'LinkedIn-Version': cfg.version, 'X-Restli-Protocol-Version': '2.0.0', ...(json ? { 'Content-Type': 'application/json' } : {}) }
+}
+
+function liError(r: { status: number; body: Record<string, unknown>; text: string }): string {
+  const why = r.status === 401 ? 'the LinkedIn token is invalid or expired (make a new one)' : String(r.body.message ?? r.text)
+  return short(`LinkedIn ${r.status}: ${why}`)
+}
+
+/** Uploads a picture or a video to LinkedIn for the Page and returns its URN (urn:li:image:… / urn:li:video:…). */
+async function uploadLinkedIn(cfg: LinkedInCfg, url: string, kind: 'image' | 'video', deps: SendDeps): Promise<{ urn: string } | { error: string }> {
+  const owner = `urn:li:organization:${cfg.orgId}`
+  const res = await deps.fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS * 5) })
+  if (!res.ok) return { error: `${kind} download answered ${res.status}` }
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  if (bytes.byteLength === 0) return { error: `${kind} is empty` }
+  const type = (res.headers.get('content-type') ?? '').split(';')[0].trim() || (kind === 'image' ? 'image/jpeg' : 'video/mp4')
+  if (kind === 'image') {
+    const init = await call(deps, `${LI}/images?action=initializeUpload`, { method: 'POST', headers: liHeaders(cfg), body: JSON.stringify({ initializeUploadRequest: { owner } }) })
+    const v = init.body.value as { uploadUrl?: string; image?: string } | undefined
+    if (init.status >= 300 || !v?.uploadUrl || !v.image) return { error: liError(init) }
+    const put = await deps.fetch(v.uploadUrl, { method: 'PUT', headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': type }, body: bytes as unknown as BodyInit, signal: AbortSignal.timeout(TIMEOUT_MS * 5) })
+    if (!put.ok) return { error: `LinkedIn picture upload answered ${put.status}` }
+    return { urn: v.image }
+  }
+  const init = await call(deps, `${LI}/videos?action=initializeUpload`, {
+    method: 'POST',
+    headers: liHeaders(cfg),
+    body: JSON.stringify({ initializeUploadRequest: { owner, fileSizeBytes: bytes.byteLength, uploadCaptions: false, uploadThumbnail: false } }),
+  })
+  const v = init.body.value as { video?: string; uploadToken?: string; uploadInstructions?: { uploadUrl: string; firstByte: number; lastByte: number }[] } | undefined
+  if (init.status >= 300 || !v?.video || !v.uploadInstructions?.length) return { error: liError(init) }
+  const etags: string[] = []
+  for (const part of v.uploadInstructions) {
+    const chunk = bytes.subarray(part.firstByte, part.lastByte + 1)
+    const put = await deps.fetch(part.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: chunk as unknown as BodyInit, signal: AbortSignal.timeout(TIMEOUT_MS * 5) })
+    if (!put.ok) return { error: `LinkedIn video upload answered ${put.status}` }
+    etags.push(put.headers.get('etag') ?? '')
+  }
+  const fin = await call(deps, `${LI}/videos?action=finalizeUpload`, {
+    method: 'POST',
+    headers: liHeaders(cfg),
+    body: JSON.stringify({ finalizeUploadRequest: { video: v.video, uploadToken: v.uploadToken ?? '', uploadedPartIds: etags } }),
+  })
+  if (fin.status >= 300) return { error: liError(fin) }
+  // Wait (up to about a minute) until LinkedIn has processed the video; a post with a video still processing is refused.
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  for (let i = 0; i < 12; i++) {
+    const st = await call(deps, `${LI}/videos/${encodeURIComponent(v.video)}`, { method: 'GET', headers: liHeaders(cfg, false) })
+    const status = String(st.body.status ?? '')
+    if (status === 'AVAILABLE') return { urn: v.video }
+    if (status === 'PROCESSING_FAILED') return { error: 'LinkedIn could not process the video' }
+    await sleep(5000)
+  }
+  return { urn: v.video }
+}
+
+/**
+ * One post as the company Page: text, and a picture, a video or an article link (with its cover as thumbnail).
+ * When the picture cannot be uploaded the post still goes out with the link or as text.
+ */
+export async function sendLinkedIn(
+  all: ChannelConfig,
+  post: { text: string; link?: string | null; title?: string; imageUrl?: string | null; videoUrl?: string | null },
+  deps: SendDeps,
+): Promise<SendResult> {
+  const cfg = all.linkedin
+  if (!cfg) return { ok: false, error: 'not configured' }
+  try {
+    let content: Record<string, unknown> | undefined
+    let note: string | undefined
+    if (post.videoUrl) {
+      const up = await uploadLinkedIn(cfg, post.videoUrl, 'video', deps)
+      if ('error' in up) return { ok: false, error: short(up.error) }
+      content = { media: { id: up.urn, title: (post.title ?? 'NewsEdition').slice(0, 200) } }
+    } else if (post.link) {
+      let thumbnail: string | undefined
+      if (post.imageUrl) {
+        const up = await uploadLinkedIn(cfg, post.imageUrl, 'image', deps)
+        if ('urn' in up) thumbnail = up.urn
+        else note = `posted without the picture: ${up.error}`
+      }
+      content = { article: { source: post.link, title: (post.title ?? '').slice(0, 400) || 'NewsEdition', ...(thumbnail ? { thumbnail } : {}) } }
+    } else if (post.imageUrl) {
+      const up = await uploadLinkedIn(cfg, post.imageUrl, 'image', deps)
+      if ('urn' in up) content = { media: { id: up.urn, ...(post.title ? { altText: post.title.slice(0, 4000) } : {}) } }
+      else note = `posted without the picture: ${up.error}`
+    }
+    const r = await call(deps, `${LI}/posts`, {
+      method: 'POST',
+      headers: liHeaders(cfg),
+      body: JSON.stringify({
+        author: `urn:li:organization:${cfg.orgId}`,
+        commentary: linkedInText(post.text),
+        visibility: 'PUBLIC',
+        distribution: { feedDistribution: 'MAIN_FEED', targetEntities: [], thirdPartyDistributionChannels: [] },
+        ...(content ? { content } : {}),
+        lifecycleState: 'PUBLISHED',
+        isReshareDisabledByAuthor: false,
+      }),
+    }, TIMEOUT_MS * 3)
+    const id = r.headers?.['x-restli-id'] || (typeof r.body.id === 'string' ? r.body.id : '')
+    if (r.status >= 200 && r.status < 300) return { ok: true, ref: id || 'posted', ...(note ? { note: short(note) } : {}) }
+    return { ok: false, error: liError(r) }
+  } catch (err) {
+    return failure(err)
+  }
+}
+
+/** A comment by the Page under one of its posts (the article's link under the breaking alert of the same story). */
+export async function commentLinkedIn(all: ChannelConfig, postUrn: string, text: string, deps: SendDeps): Promise<SendResult> {
+  const cfg = all.linkedin
+  if (!cfg) return { ok: false, error: 'not configured' }
+  if (!/^urn:li:(share|ugcPost):\d+$/.test(postUrn)) return { ok: false, error: 'not a LinkedIn post id' }
+  try {
+    const actor = `urn:li:organization:${cfg.orgId}`
+    const r = await call(deps, `${LI}/socialActions/${encodeURIComponent(postUrn)}/comments`, {
+      method: 'POST',
+      headers: liHeaders(cfg),
+      body: JSON.stringify({ actor, object: postUrn, message: { text } }),
+    })
+    if (r.status >= 200 && r.status < 300) return { ok: true, ref: r.headers?.['x-restli-id'] || 'commented' }
+    return { ok: false, error: liError(r) }
   } catch (err) {
     return failure(err)
   }

@@ -1,22 +1,23 @@
 import 'server-only'
+import { withLinkedIn } from '@/lib/social/linkedinAuth'
 import { db } from '@/lib/db'
 import { articles, categories } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { getSetting, getSocialMode, setSetting, SOCIAL_LOG_KEY, type SocialMode } from '@/lib/settings'
-import { composeAll, webhookPayload, type ArticleForSocial } from './compose'
-import { configuredChannels, loadChannelConfig, secretsOf, sendFacebook, sendInstagram, sendTelegram, sendWebhook, sendX, type ChannelName, type SendResult, type XLinkMode } from './channels'
+import { composeAll, plain, webhookPayload, type ArticleForSocial } from './compose'
+import { commentFacebook, commentLinkedIn, configuredChannels, loadChannelConfig, secretsOf, sendFacebook, sendInstagram, sendLinkedIn, sendTelegram, sendWebhook, sendX, type ChannelName, type SendResult, type XLinkMode } from './channels'
 import { postReply } from './xread'
 import { alertLinkText } from './xalert'
-import { findAlertFor, markAlertLinked } from './xalertRun'
+import { findAlertFor, findMirrorFor, markAlertLinked, markMirrorsLinked } from './xalertRun'
 import { alertLanguageOf, type AlertLang } from './xelection'
 import { FEED_DAILY_CAP, feedDecision } from './policy'
 import { addEntry, alreadyShared, chosenToday, lastChosenAt, parseLog, scrub, type ChannelResult, type ShareEntry, type XNote } from './log'
-import { X_LINK_DAILY_CAP, X_POLL_DAILY_CAP, planBreaking, planX, xBreakingMinPublishers, xBreakingVerdict, xDailyCap, xDay, xModeOf, type XMode } from './xplan'
+import { X_LINK_DAILY_CAP, X_POLL_DAILY_CAP, planBreaking, planEveryArticle, xArticlesOn, planX, xBreakingMinPublishers, xBreakingVerdict, xDailyCap, xDay, xModeOf, type XMode } from './xplan'
 import { isRealBreaking } from '@/lib/news/realBreaking'
 import { composeXPost, isPollSafe } from './xcopy'
 import { writeXDraft } from './xwriter'
 
-export const ALL_CHANNELS: ChannelName[] = ['telegram', 'x', 'facebook', 'instagram', 'webhook']
+export const ALL_CHANNELS: ChannelName[] = ['telegram', 'x', 'facebook', 'instagram', 'linkedin', 'webhook']
 
 export async function loadShareLog(): Promise<ShareEntry[]> {
   return parseLog(await getSetting(SOCIAL_LOG_KEY))
@@ -89,7 +90,7 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
     if (!loaded || !loaded.published) return null
     const { article } = loaded
 
-    const cfg = loadChannelConfig(process.env)
+    const cfg = await withLinkedIn(loadChannelConfig(process.env))
     const now = new Date()
     const decision = feedDecision({ now, chosenToday: chosenToday(log, now), lastChosenAt: lastChosenAt(log), strength: opts.strength })
     const xLink = cfg.xLinkMode === 'always' || (cfg.xLinkMode === 'top' && decision.top)
@@ -126,7 +127,7 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
               urgent: real,
               minPublishers: xBreakingMinPublishers(process.env.X_BREAKING_MIN_PUBLISHERS),
             })
-      const plan =
+      const breakingPlan =
         xMode === 'breaking'
           ? planBreaking({
               breaking: verdict.breaking,
@@ -148,6 +149,12 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
               aiCover: set.aiCover,
               pollSafe: isPollSafe(article),
             })
+      // Every article goes to X (owner 23 Dec 2026): one that is not breaking news goes as an ordinary picture post, never marked
+      // breaking and without the link (a post with a link costs about 13 times more). X_ARTICLES=off brings back breaking news only.
+      const plan =
+        xMode === 'breaking'
+          ? planEveryArticle(breakingPlan, { on: xArticlesOn(process.env.X_ARTICLES), today: xDay(log, now, dry), dailyCap: xDailyCap(process.env.X_DAILY_CAP), hasImage: !!article.imageUrl })
+          : breakingPlan
       if (plan.format === 'skip') {
         xSkip = plan.reason
         xNote = { format: 'skip', link: false, image: false, reason: plan.reason }
@@ -181,7 +188,19 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
     const notTop = `not a top story (${decision.reason})`
     // What each configured platform would do. `skip` is a reason to send nothing there.
     const plans: { name: ChannelName; skip: string | null; send: () => Promise<SendResult> }[] = []
-    if (cfg.telegram) plans.push({ name: 'telegram', skip: null, send: () => sendTelegram(cfg.telegram!, set.telegram, deps) })
+    // The breaking alert of the same story already went to Telegram, Facebook and LinkedIn (xalertRun.ts): the article goes under
+    // it there (a reply on Telegram, a comment with the link on Facebook and LinkedIn) instead of a second post about the same event.
+    const mirror = dry ? null : await findMirrorFor({ title: article.title, excerpt: article.excerpt, tags: article.tags }, now)
+    const sendLinkedInArticle = () => sendLinkedIn(cfg, { text: set.facebook.text, link: article.url, title: plain(article.title), imageUrl: set.facebook.imageUrl }, deps)
+    const underMirror = async (name: 'facebook' | 'linkedin', ref: string): Promise<SendResult> => {
+      const text = `Full story: ${article.url}`
+      const r = name === 'facebook' ? await commentFacebook(cfg, ref, text, deps) : await commentLinkedIn(cfg, ref, text, deps)
+      if (r.ok) return { ...r, note: 'link posted under the breaking alert' }
+      // The comment was refused (the alert was deleted, say): the article gets its own post.
+      const own = name === 'facebook' ? await sendFacebook(cfg, set.facebook, deps) : await sendLinkedInArticle()
+      return own.ok ? { ...own, note: `comment under the alert failed (${r.error ?? 'unknown'}); posted on its own` } : own
+    }
+    if (cfg.telegram) plans.push({ name: 'telegram', skip: null, send: () => sendTelegram(cfg.telegram!, set.telegram, deps, mirror?.mirrors.telegram ? { replyTo: mirror.mirrors.telegram } : {}) })
     const sendXPost = async (): Promise<SendResult> => {
       const under = alertUnder
       const text = linkReply
@@ -200,11 +219,14 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
       return sendX(cfg.x!, xPost, deps)
     }
     if (cfg.x) plans.push({ name: 'x', skip: xSkip ? `X: ${xSkip}` : null, send: sendXPost })
-    if (cfg.facebook) plans.push({ name: 'facebook', skip: decision.top ? null : notTop, send: () => sendFacebook(cfg, set.facebook, deps) })
+    // Facebook gets every article (owner 23 Dec 2026: "jitna jayega utna"); the daily feed limit now applies to Instagram only.
+    if (cfg.facebook) plans.push({ name: 'facebook', skip: null, send: () => (mirror?.mirrors.facebook ? underMirror('facebook', mirror.mirrors.facebook) : sendFacebook(cfg, set.facebook, deps)) })
     if (cfg.instagram) {
       const skip = !decision.top ? notTop : !set.instagram.imageUrl ? 'no cover image' : null
       plans.push({ name: 'instagram', skip, send: () => sendInstagram(cfg, set.instagram, deps) })
     }
+    // LinkedIn (the company Page) gets every article too, with no daily limit (owner 23 Dec 2026).
+    if (cfg.linkedin) plans.push({ name: 'linkedin', skip: null, send: () => (mirror?.mirrors.linkedin ? underMirror('linkedin', mirror.mirrors.linkedin) : sendLinkedInArticle()) })
     if (cfg.webhook) plans.push({ name: 'webhook', skip: null, send: () => sendWebhook(cfg.webhook!, webhookPayload(article, set, { feed: decision.top }), deps) })
 
     const planned = new Set(plans.map((p) => p.name))
@@ -217,6 +239,7 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
     }
 
     await Promise.all(jobs)
+    if (mirror) await markMirrorsLinked(mirror.key).catch(() => undefined)
 
     const secrets = secretsOf(cfg)
     for (const r of Object.values(results)) {
@@ -257,9 +280,10 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
 /** The environment variables each platform needs (names only; values are never shown). */
 const NEEDS: Record<ChannelName, { who: string; vars: string[] }> = {
   telegram: { who: 'every article', vars: ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'] },
-  x: { who: 'breaking news only (X_MODE=growth: confirmed stories, one poll)', vars: ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_TOKEN_SECRET'] },
-  facebook: { who: 'top stories', vars: ['META_PAGE_ACCESS_TOKEN', 'FACEBOOK_PAGE_ID'] },
+  x: { who: 'every article: breaking news with its link, the rest as a picture post without it (X_ARTICLES=off: breaking only)', vars: ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_TOKEN_SECRET'] },
+  facebook: { who: 'every article', vars: ['META_PAGE_ACCESS_TOKEN', 'FACEBOOK_PAGE_ID'] },
   instagram: { who: 'top stories', vars: ['META_PAGE_ACCESS_TOKEN', 'INSTAGRAM_ACCOUNT_ID'] },
+  linkedin: { who: 'every article', vars: ['LINKEDIN_ACCESS_TOKEN', 'LINKEDIN_ORG_ID'] },
   webhook: { who: 'every article, marked top or not', vars: ['SOCIAL_WEBHOOK_URL'] },
 }
 
@@ -274,7 +298,7 @@ export interface SocialStatus {
 
 export async function getSocialStatus(): Promise<SocialStatus> {
   const [mode, log] = await Promise.all([getSocialMode(), loadShareLog()])
-  const cfg = loadChannelConfig(process.env)
+  const cfg = await withLinkedIn(loadChannelConfig(process.env))
   const on = new Set(configuredChannels(cfg))
   const xToday = xDay(log, new Date(), mode === 'dry')
   return {

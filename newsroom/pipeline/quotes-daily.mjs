@@ -56,7 +56,10 @@ const report = (key, r) => {
   summary(`- ${key}: ${line}`)
 }
 
-const targets = format === 'poster' ? ['instagram-image', 'facebook-photo', 'x-image'] : ['instagram-reel', 'facebook-video', 'x-video']
+// Every card on every handle (owner 23 Dec 2026): Telegram and LinkedIn too.
+const targets = format === 'poster'
+  ? ['instagram-image', 'facebook-photo', 'x-image', 'telegram-photo', 'linkedin-image']
+  : ['instagram-reel', 'facebook-video', 'x-video', 'telegram-video', 'linkedin-video']
 for (const target of targets) {
   try {
     let r = (await publish({ target, key: target, url: fileUrl })).result

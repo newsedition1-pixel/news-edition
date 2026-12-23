@@ -189,6 +189,22 @@ export function planBreaking(i: BreakingPlanInput): XPlan {
   }
 }
 
+/** Whether every article goes to X, not only breaking news (owner 23 Dec 2026; X_ARTICLES=off brings back breaking news only). */
+export function xArticlesOn(raw: string | undefined): boolean {
+  return (raw ?? '').trim().toLowerCase() !== 'off'
+}
+
+/**
+ * Every article on X (owner 23 Dec 2026). Breaking news keeps the plan of `planBreaking` (link, at once). Any other article that
+ * breaking mode would skip only for not being breaking goes as an ordinary post: its picture, never its link (a post with a link costs
+ * about $0.20 against about $0.015 without), never marked breaking. The shared daily limit still applies, so breaking alerts keep room.
+ */
+export function planEveryArticle(breaking: XPlan, i: { on: boolean; today: XDay; dailyCap: number; hasImage: boolean }): XPlan {
+  if (!i.on || breaking.format !== 'skip' || !breaking.reason.startsWith('not breaking news')) return breaking
+  if (i.today.posts >= i.dailyCap) return skip(`daily limit of ${i.dailyCap} X posts reached`)
+  return { format: 'post', link: false, image: i.hasImage, reason: 'every article: an ordinary post, without the link' }
+}
+
 /** X_DAILY_CAP from the environment, kept in a sane range. */
 export function xDailyCap(raw: string | undefined): number {
   const n = Number.parseInt((raw ?? '').trim(), 10)

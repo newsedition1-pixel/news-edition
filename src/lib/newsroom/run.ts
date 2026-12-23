@@ -1,10 +1,12 @@
 import 'server-only'
+import { withLinkedIn } from '@/lib/social/linkedinAuth'
 import { and, desc, eq, gte } from 'drizzle-orm'
 import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import { db } from '@/lib/db'
 import { articles, categories } from '@/lib/db/schema'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
-import { loadChannelConfig } from '@/lib/social/channels'
+import { loadChannelConfig, sendLinkedIn, sendTelegramMedia, sendXVideo } from '@/lib/social/channels'
+import { xCaption } from '@/lib/quotes/quotes'
 import { askJson } from '@/lib/social/xwriter'
 import { AI_COVER_LABEL, searchCommonsImage } from '@/lib/news/images'
 import type { Message } from '@/lib/social/xcopy'
@@ -166,9 +168,10 @@ export interface PublishInput {
   lang: NewsroomLang
   /**
    * facebook: post `url` (the 16:9 video) to the Page · instagram: post `url` (a vertical clip) as a Reel ·
-   * finish: publish an Instagram Reel `container` that was still processing · record: only note `youtube` uploads.
+   * finish: publish an Instagram Reel `container` that was still processing · record: only note `youtube` uploads ·
+   * x / telegram / linkedin: post `url` (one vertical clip per story, owner 23 Dec 2026: every video on every handle).
    */
-  target: 'facebook' | 'instagram' | 'finish' | 'record'
+  target: 'facebook' | 'instagram' | 'finish' | 'record' | 'x' | 'telegram' | 'linkedin'
   /** Name of this upload in the log, e.g. "instagram-2". */
   key: string
   url?: string
@@ -196,7 +199,7 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
   }
   let result: Results[string] | undefined
   if (input.target !== 'record') {
-    const cfg = loadChannelConfig(process.env)
+    const cfg = await withLinkedIn(loadChannelConfig(process.env))
     const mode = await getSocialMode()
     const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) }
     const toResult = (r: VideoSendResult): Results[string] => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error })
@@ -206,12 +209,21 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
     if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
     else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
     else if (!input.url || !isOwnBlob(input.url)) result = { ok: false, skipped: 'no video file' }
+    else if (input.target === 'x') result = cfg.x ? toResult(await sendXVideo(cfg.x, { text: newsroomXText(title, caption), videoUrl: input.url }, deps)) : { ok: false, skipped: 'X is not set up' }
+    else if (input.target === 'telegram') result = cfg.telegram ? toResult(await sendTelegramMedia(cfg.telegram, { kind: 'video', url: input.url, caption }, deps)) : { ok: false, skipped: 'Telegram is not set up' }
+    else if (input.target === 'linkedin') result = cfg.linkedin ? toResult(await sendLinkedIn(cfg, { text: caption, title, videoUrl: input.url }, deps)) : { ok: false, skipped: 'LinkedIn is not set up' }
     else if (input.target === 'facebook') result = cfg.facebook ? toResult(await sendFacebookVideo(cfg, { url: input.url, title, description: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
     else result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
     results[input.key] = result
   }
   if (entry) await saveEntry({ ...entry, results })
   return { result, results }
+}
+
+/** The X text of a newsroom video: its title and the AI line of the caption, no site link, within 280. */
+export function newsroomXText(title: string, caption: string): string {
+  const ai = caption.split('\n').find((l) => /AI/.test(l)) ?? ''
+  return xCaption([title, ai].filter(Boolean).join('\n\n'))
 }
 
 /** The newest newsroom videos, for the admin and for checks. */

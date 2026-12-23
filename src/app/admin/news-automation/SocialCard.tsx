@@ -24,7 +24,7 @@ export interface SocialStatusData {
   }[]
 }
 
-const LABEL: Record<string, string> = { telegram: 'Telegram', x: 'X', facebook: 'Facebook Page', instagram: 'Instagram', webhook: 'Webhook (Make/Zapier)' }
+const LABEL: Record<string, string> = { telegram: 'Telegram', x: 'X', facebook: 'Facebook Page', instagram: 'Instagram', linkedin: 'LinkedIn Page', webhook: 'Webhook (Make/Zapier)' }
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'off', label: 'Off' },

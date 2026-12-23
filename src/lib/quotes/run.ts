@@ -1,7 +1,8 @@
 import 'server-only'
+import { withLinkedIn } from '@/lib/social/linkedinAuth'
 import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
-import { loadChannelConfig, sendX, sendXVideo } from '@/lib/social/channels'
+import { loadChannelConfig, sendLinkedIn, sendTelegramMedia, sendX, sendXVideo } from '@/lib/social/channels'
 import { askJson } from '@/lib/social/xwriter'
 import { fetchText } from '@/lib/news/feeds'
 import { parseFeed } from '@/lib/news/feedParse'
@@ -172,7 +173,9 @@ function isOwnBlob(url: string): boolean {
   }
 }
 
-export type QuoteTarget = 'instagram-image' | 'instagram-reel' | 'facebook-photo' | 'facebook-video' | 'x-image' | 'x-video' | 'finish' | 'record'
+export type QuoteTarget =
+  | 'instagram-image' | 'instagram-reel' | 'facebook-photo' | 'facebook-video' | 'x-image' | 'x-video'
+  | 'telegram-photo' | 'telegram-video' | 'linkedin-image' | 'linkedin-video' | 'finish' | 'record'
 export interface QuotePublishInput {
   id: string
   target: QuoteTarget
@@ -193,7 +196,7 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
   for (const [k, v] of Object.entries(input.youtube ?? {})) results[k] = { ok: true, ref: v.id, skipped: v.privacy === 'public' ? undefined : `uploaded as ${v.privacy}` }
   let result: Results[string] | undefined
   if (input.target !== 'record') {
-    const cfg = loadChannelConfig(process.env)
+    const cfg = await withLinkedIn(loadChannelConfig(process.env))
     const mode = await getSocialMode()
     const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) }
     const toResult = (r: VideoSendResult): Results[string] => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error })
@@ -217,6 +220,16 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
           : await sendXVideo(cfg.x, { text, videoUrl: input.url }, deps)
         result = { ok: r.ok, ref: r.ref, error: r.error, ...(r.ok && r.note ? { skipped: r.note } : {}) }
       }
+    }
+    // Telegram and LinkedIn (owner 23 Dec 2026: every card on every handle), the same file and caption as Facebook.
+    else if (input.target === 'telegram-photo' || input.target === 'telegram-video') {
+      result = cfg.telegram ? toResult(await sendTelegramMedia(cfg.telegram, { kind: input.target === 'telegram-photo' ? 'photo' : 'video', url: input.url, caption }, deps)) : { ok: false, skipped: 'Telegram is not set up' }
+    }
+    else if (input.target === 'linkedin-image' || input.target === 'linkedin-video') {
+      const title = caption.split('\n')[0]?.slice(0, 200) || 'NewsEdition'
+      result = cfg.linkedin
+        ? toResult(await sendLinkedIn(cfg, { text: caption, title, ...(input.target === 'linkedin-image' ? { imageUrl: input.url } : { videoUrl: input.url }) }, deps))
+        : { ok: false, skipped: 'LinkedIn is not set up' }
     }
     else if (input.target === 'instagram-image') result = cfg.instagram ? toResult(await sendInstagramImage(cfg, { url: input.url, caption }, deps)) : { ok: false, skipped: 'Instagram is not set up' }
     else if (input.target === 'instagram-reel') result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }

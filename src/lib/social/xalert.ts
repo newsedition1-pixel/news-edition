@@ -94,6 +94,10 @@ export interface AlertRecord {
   reason?: string
   /** Set when the article's link was posted as a reply to this alert. */
   linkedAt?: string
+  /** The same alert on the other handles (owner 23 Dec 2026: every breaking flash goes to every handle): post ids, by handle. */
+  mirrors?: { telegram?: string; facebook?: string; linkedin?: string }
+  /** Set when an article's link went under the mirrored alerts (Telegram reply, Facebook and LinkedIn comment). */
+  mirrorsLinkedAt?: string
   linkTweetId?: string
 }
 
@@ -153,6 +157,31 @@ export function matchAlertForArticle<T extends { key: string; rec: AlertRecord }
     if (same) return e
   }
   return null
+}
+
+/**
+ * The newest mirrored alert (Telegram / Facebook / LinkedIn copy of an X alert) that tells the same story as the article and has no
+ * article link under it yet, within the same window as the X reply. Pure; the caller loads the rows.
+ */
+export function matchMirrorForArticle<T extends { key: string; rec: AlertRecord }>(
+  entries: T[],
+  article: { title: string; excerpt: string | null; tags: string[] },
+  now: Date,
+): T | null {
+  const cutoff = now.getTime() - ALERT_LINK_WINDOW_HOURS * 3_600_000
+  const ordered = entries
+    .filter((e) => !e.rec.dry && !!e.rec.mirrors && Object.values(e.rec.mirrors).some(Boolean) && !e.rec.mirrorsLinkedAt && new Date(e.rec.at).getTime() >= cutoff)
+    .sort((a, b) => b.rec.at.localeCompare(a.rec.at))
+  for (const e of ordered) {
+    const same = findSameStory({ titles: e.rec.titles }, [{ title: article.title, excerpt: article.excerpt, tags: article.tags }])
+    if (same) return e
+  }
+  return null
+}
+
+/** The breaking alert as it goes to Telegram, Facebook and LinkedIn: the tweet's text, with a plain marker in front. */
+export function mirrorAlertText(tweetText: string, lang: AlertLang = 'en'): string {
+  return `${lang === 'hi' ? 'ब्रेकिंग' : 'Breaking'}: ${tweetText.trim()}`
 }
 
 // ── writing the line ────────────────────────────────────────────────────────

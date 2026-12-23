@@ -10,7 +10,7 @@ const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.
 
 /**
  * POST JSON from the `newsroom.yml` workflow, one upload at a time: the 16:9 video to the Facebook Page, a vertical
- * clip as an Instagram Reel, finishing a Reel that was still processing, or a note of its YouTube uploads.
+ * clip as an Instagram Reel or to X, Telegram or LinkedIn, finishing a Reel that was still processing, or a note of its YouTube uploads.
  * Posts only when the site's social posting is on, and records every result in the newsroom log.
  */
 export async function POST(request: NextRequest) {
@@ -26,7 +26,8 @@ export async function POST(request: NextRequest) {
   const lang = body.lang
   if (!Number.isInteger(articleId) || articleId <= 0 || (lang !== 'hi' && lang !== 'en')) return NextResponse.json({ error: 'articleId and lang are required' }, { status: 400 })
   const target = body.target
-  if (target !== 'facebook' && target !== 'instagram' && target !== 'finish' && target !== 'record') return NextResponse.json({ error: 'target must be facebook, instagram, finish or record' }, { status: 400 })
+  const TARGETS = ['facebook', 'instagram', 'finish', 'record', 'x', 'telegram', 'linkedin'] as const
+  if (!TARGETS.includes(target as (typeof TARGETS)[number])) return NextResponse.json({ error: `target must be one of ${TARGETS.join(', ')}` }, { status: 400 })
   const key = str(body.key, 40)
   if (!key || !/^[a-z0-9-]+$/.test(key)) return NextResponse.json({ error: 'key is required' }, { status: 400 })
   const youtube: Record<string, { id: string; privacy: string }> = {}
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
   const input: PublishInput = {
     articleId,
     lang,
-    target,
+    target: target as PublishInput['target'],
     key,
     url: str(body.url, 500),
     container: str(body.container, 64),
