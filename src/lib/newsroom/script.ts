@@ -79,8 +79,22 @@ const CATEGORY_APPEAL: Record<string, number> = {
 const PULL = /\b(bigg boss|box office|trailer|wedding|actor|actress|film|movie|ipl|cricket|world cup|match|wins?|winner|champion|traffic|metro|train|flights?|airport|holiday|exam|results?|salary|jobs?|price|petrol|diesel|gold|weather|cyclone|rain|tiger|viral|record|youngest|first ever)\b/i
 const DULL = /\b(g20|summit|declaration|treaty|mou|memorandum|strategic partnership|bilateral|in-principle|guidance|framework|wholesale inflation|wpi|cpi|retail inflation|consultation paper|committee meeting)\b/i
 
-export function appealScore(row: Pick<NewsroomRow, 'title' | 'categorySlug'>): number {
-  return (CATEGORY_APPEAL[row.categorySlug ?? ''] ?? 0) + (PULL.test(row.title) ? 8 : 0) - (DULL.test(row.title) ? 10 : 0)
+/**
+ * Owner 23 Dec 2026: the YouTube channel is Hindi only and its subscribers came for Uttar Pradesh news, so the Hindi slots
+ * put UP stories first, then Uttarakhand and Punjab (his election split: 80% UP, 15% Uttarakhand and Punjab). Places only:
+ * party politics, crime and faith still stay out of the videos (isSensitive).
+ */
+const UP_PLACES = /\b(uttar pradesh|lucknow|kanpur|varanasi|prayagraj|allahabad|agra|meerut|gorakhpur|ayodhya|noida|greater noida|ghaziabad|bareilly|aligarh|mathura|vrindavan|jhansi|moradabad)\b|उत्तर प्रदेश|यूपी|लखनऊ|कानपुर|वाराणसी|प्रयागराज|आगरा|मेरठ|गोरखपुर|अयोध्या|नोएडा|गाजियाबाद|गाज़ियाबाद|बरेली|अलीगढ़|मथुरा|वृंदावन|झांसी|मुरादाबाद/i
+const NEAR_PLACES = /\b(uttarakhand|dehradun|haridwar|rishikesh|nainital|punjab|amritsar|ludhiana|jalandhar|patiala|mohali)\b|उत्तराखंड|देहरादून|हरिद्वार|ऋषिकेश|नैनीताल|पंजाब|अमृतसर|लुधियाना|जालंधर|पटियाला|मोहाली/i
+
+export function regionScore(row: Pick<NewsroomRow, 'title'> & { excerpt?: string | null }, lang: NewsroomLang): number {
+  if (lang !== 'hi') return 0
+  const text = `${row.title} ${row.excerpt ?? ''}`
+  return UP_PLACES.test(text) ? 18 : NEAR_PLACES.test(text) ? 8 : 0
+}
+
+export function appealScore(row: Pick<NewsroomRow, 'title' | 'categorySlug'> & { excerpt?: string | null }, lang?: NewsroomLang): number {
+  return (CATEGORY_APPEAL[row.categorySlug ?? ''] ?? 0) + (PULL.test(row.title) ? 8 : 0) - (DULL.test(row.title) ? 10 : 0) + (lang ? regionScore(row, lang) : 0)
 }
 
 /**
@@ -88,25 +102,25 @@ export function appealScore(row: Pick<NewsroomRow, 'title' | 'categorySlug'>): n
  * appealScore), then fuller stories, then the newest. A story needs enough substance (about 250 words) for a
  * two-minute explainer.
  */
-export function storyScore(row: NewsroomRow, now: Date): number {
+export function storyScore(row: NewsroomRow, now: Date, lang?: NewsroomLang): number {
   if (!row.publishedAt) return -1
   const ageH = (now.getTime() - row.publishedAt.getTime()) / 3_600_000
   const words = wordsOf(htmlToText(row.content))
   if (words < 250) return -1
   const base = (row.isBreaking ? 30 : 0) + (row.isFeatured ? 20 : 0) + Math.min(words, 1200) / 60 - ageH * 0.2
   // The appeal only reorders the stories that suit a video; it never lets in or shuts out a story by itself.
-  return base < 0 ? base : base + 40 + appealScore(row)
+  return base < 0 ? base : base + 40 + appealScore(row, lang)
 }
 
 /** The best recent stories for the next video (at most `limit`): safe topics, enough substance, no recent video. */
-export function pickNewsroomRows(rows: NewsroomRow[], log: NewsroomLogEntry[], now: Date, limit = NEWSROOM_TRIES): NewsroomRow[] {
+export function pickNewsroomRows(rows: NewsroomRow[], log: NewsroomLogEntry[], now: Date, limit = NEWSROOM_TRIES, lang?: NewsroomLang): NewsroomRow[] {
   return rows
     .filter((r) => r.publishedAt && now.getTime() - r.publishedAt.getTime() <= NEWSROOM_MAX_AGE_MS)
     .filter((r) => !usedRecently(log, r.id, now))
     // Harm, crime, faith and party politics stay out of the videos: the site's legal guards (no victim
     // identity, no suicide method, no religion or caste names) are easier to keep in text than in a script read aloud.
     .filter((r) => !isSensitive({ title: r.title, excerpt: r.excerpt }))
-    .map((r) => ({ r, s: storyScore(r, now) }))
+    .map((r) => ({ r, s: storyScore(r, now, lang) }))
     .filter((x) => x.s >= 0)
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)

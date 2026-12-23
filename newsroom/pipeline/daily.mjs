@@ -198,18 +198,25 @@ if (MODE === 'off') {
 }
 
 const privacy = MODE === 'public' ? 'public' : 'private'
-// YouTube's default API quota (10,000 units a day) allows 6 uploads a day: one video and one Short per slot.
+// YouTube's default API quota (10,000 units a day) allows 6 uploads a day. Owner 23 Dec 2026: the channel's subscribers
+// came for Hindi news, so YouTube gets the Hindi slots only (NEWSROOM_YT_LANGS, default 'hi'; 'hi,en' brings English
+// back). The two Hindi slots use 4 uploads (one video and one Short each); the other 2 go to statement-card Shorts.
 // Raise NEWSROOM_YT_SHORTS once Google grants more quota.
+const YT_LANGS = String(process.env.NEWSROOM_YT_LANGS || 'hi').split(',').map((s) => s.trim()).filter(Boolean)
+const YT_THIS_SLOT = YT_LANGS.includes(LANG)
 const YT_SHORTS = Math.max(0, Math.min(4, Number(process.env.NEWSROOM_YT_SHORTS ?? 1) || 0))
 const youtube = {}
 let ytError = null
 let ytToken = null
-if (!youtubeConfigured()) {
+if (!YT_THIS_SLOT) {
+  log(`YouTube: skipped, this channel gets ${YT_LANGS.join(', ')} slots only (NEWSROOM_YT_LANGS)`)
+  summary(`- youtube: skipped (${LANG} slot; YouTube gets ${YT_LANGS.join(', ')} only)`)
+} else if (!youtubeConfigured()) {
   const t = await site('/api/newsroom/youtube-token').catch((e) => ({ skip: e.message }))
   if (t.token) ytToken = t.token
   else log(`YouTube is not connected: ${t.skip} (connect it once at ${SITE}/api/newsroom/youtube)`)
 }
-if (youtubeConfigured() || ytToken) {
+if (YT_THIS_SLOT && (youtubeConfigured() || ytToken)) {
   try {
     const long = await uploadToYouTube(made.long, { ...story.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined })
     youtube.youtube = long

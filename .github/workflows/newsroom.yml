@@ -116,6 +116,8 @@ jobs:
           NEWSROOM_AVATAR_ID: ${{ inputs.avatar || (vars.NEWSROOM_AVATAR_ID != 'photo' && (vars.NEWSROOM_AVATAR_ID || 'Freja_public_6@avatar_iii')) || '' }}
           NEWSROOM_PHOTOS: ${{ vars.NEWSROOM_PHOTOS == '1' && '1' || '' }}
           NEWSROOM_LANG: ${{ inputs.lang }}
+          # YouTube gets the Hindi slots only (owner 23 Dec 2026); set the variable to 'hi,en' to bring English back.
+          NEWSROOM_YT_LANGS: ${{ vars.NEWSROOM_YT_LANGS }}
           NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}

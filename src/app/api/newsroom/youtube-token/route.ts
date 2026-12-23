@@ -5,9 +5,16 @@ import { youtubeAccessToken } from '@/lib/newsroom/youtube'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-/** A one-hour YouTube upload token for the `newsroom.yml` workflow, or `{ skip }` when YouTube is not connected. */
+/**
+ * A one-hour YouTube upload token for the `newsroom.yml` workflow (videos and Shorts) and the `quote-cards.yml` workflow
+ * (statement Reels as Shorts, owner 23 Dec 2026), or `{ skip }` when YouTube is not connected.
+ */
 export async function GET(request: NextRequest) {
-  const auth = await authoriseCron(request.headers, 'newsroom.yml')
+  let auth = await authoriseCron(request.headers, 'newsroom.yml')
+  if (!auth.ok) {
+    const quotes = await authoriseCron(request.headers, 'quote-cards.yml')
+    if (quotes.ok) auth = quotes
+  }
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
   try {
     const t = await youtubeAccessToken()

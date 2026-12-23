@@ -6,7 +6,7 @@ name: Statement cards
 # statement goes out in one format only (about 70% Reels, 30% posters), at most 20 cards in any 24 hours, Reels with original
 # background music composed in code (musicbed.mjs, nothing anyone else owns). The site picks and checks the words (/api/quotes/next, GitHub OIDC) and posts the files to Instagram
 # (poster + Reel) and the Facebook Page (photo + video) only while its social posting is on.
-# Repository variables: QUOTE_CARDS=off stops the scheduled runs; QUOTE_CARDS_YT_SHORTS=1 also uploads each Reel as a YouTube Short.
+# Repository variables: QUOTE_CARDS=off stops the scheduled runs; QUOTE_CARDS_YT_PER_DAY caps the Reels that also go up as YouTube Shorts (unset = 2 per YouTube quota day, 0 = none; owner 23 Dec 2026).
 # A run started by hand is a test unless "test" is unticked: it renders the next card, prints frames to the log and posts nothing.
 
 on:
@@ -71,7 +71,7 @@ jobs:
         if: ${{ steps.next.outputs.has_card == 'true' }}
         env:
           QUOTE_CARDS_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
-          QUOTE_CARDS_YT_SHORTS: ${{ vars.QUOTE_CARDS_YT_SHORTS == '1' && '1' || '' }}
+          QUOTE_CARDS_YT_PER_DAY: ${{ vars.QUOTE_CARDS_YT_PER_DAY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}

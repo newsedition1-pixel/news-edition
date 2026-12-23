@@ -68,3 +68,46 @@ export async function uploadToYouTube(file, { title, description, tags = [], lan
   if (!put.ok || !j.id) throw new Error(`YouTube upload failed (${put.status}): ${JSON.stringify(j.error ?? j).slice(0, 300)}`)
   return { id: j.id, privacy: j.status?.privacyStatus ?? privacy }
 }
+
+/** The statement-card Shorts carry the leader's words in curly quotes in the title: `Name: “words” #Shorts`. */
+export const QUOTE_TITLE = /:\s*“[^”]+”/
+
+/**
+ * The start of the current YouTube quota day (it resets at midnight Pacific time) as epoch ms.
+ * Pacific is UTC-8, or UTC-7 from the second Sunday of March to the first Sunday of November.
+ */
+export function quotaDayStart(now = new Date()) {
+  const y = now.getUTCFullYear()
+  const nthSunday = (month, n) => {
+    const first = new Date(Date.UTC(y, month, 1)).getUTCDay()
+    return 1 + ((7 - first) % 7) + (n - 1) * 7
+  }
+  const dstStart = Date.UTC(y, 2, nthSunday(2, 2), 10) // 2 AM PST = 10:00 UTC
+  const dstEnd = Date.UTC(y, 10, nthSunday(10, 1), 9) // 2 AM PDT = 09:00 UTC
+  const offsetH = now.getTime() >= dstStart && now.getTime() < dstEnd ? 7 : 8
+  const local = new Date(now.getTime() - offsetH * 3_600_000)
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) + offsetH * 3_600_000
+}
+
+/** How many of these uploads (playlistItems of the channel's uploads list) are statement-card Shorts of this quota day. */
+export function quoteShortsToday(items, now = new Date()) {
+  const start = quotaDayStart(now)
+  return items.filter((it) => {
+    const s = it?.snippet ?? {}
+    const at = Date.parse(it?.contentDetails?.videoPublishedAt ?? s.publishedAt ?? '')
+    return Number.isFinite(at) && at >= start && QUOTE_TITLE.test(s.title ?? '')
+  }).length
+}
+
+/** The channel's latest uploads (2 quota units: the channel, then one page of its uploads list). */
+export async function latestUploads(token, max = 25) {
+  const ch = await fetch('https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true', { headers: { Authorization: `Bearer ${token}` } })
+  const cj = await ch.json().catch(() => ({}))
+  const list = cj.items?.[0]?.contentDetails?.relatedPlaylists?.uploads
+  if (!ch.ok || !list) throw new Error(`YouTube channel lookup failed (${ch.status})`)
+  const q = new URLSearchParams({ part: 'snippet,contentDetails', playlistId: list, maxResults: String(max) })
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${q}`, { headers: { Authorization: `Bearer ${token}` } })
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(`YouTube uploads list failed (${res.status})`)
+  return j.items ?? []
+}
