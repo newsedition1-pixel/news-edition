@@ -26,14 +26,16 @@ export const DEFAULT_OG_IMAGE = {
   alt: `${SITE_NAME} — Breaking News, Latest Updates`,
 }
 
-// Only profiles that exist. The About page marks LinkedIn as "coming soon", so no LinkedIn URL is listed.
+// NewsEdition's own profiles only (owner-confirmed list, 23 Dec 2026). Keep in step with the footer,
+// About and Contact pages. facebook.com/newsedition is someone else's page, so the Page is linked by its id.
 export const SAME_AS = [
   'https://newsedition.medium.com',
   'https://t.me/newsedition',
   'https://x.com/NewsEdition_1',
-  'https://www.facebook.com/newsedition/',
+  'https://www.facebook.com/profile.php?id=61574145775907',
   'https://www.instagram.com/newseditionofficial',
-  'https://www.youtube.com/@newsedition1',
+  'https://www.youtube.com/@NewsEdition1',
+  'https://www.linkedin.com/company/newsedition-in/',
 ]
 
 /** Whitespace-normalise and cut at a word boundary with an ellipsis. */
