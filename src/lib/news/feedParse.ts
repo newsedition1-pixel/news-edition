@@ -168,3 +168,12 @@ export function parseTrends(xml: string): TrendEntry[] {
   }
   return out
 }
+
+/**
+ * A feed item that is only a short video ("... | #shorts"), not a written report (first UP lane run, 23 Dec 2026: the two
+ * best-ranked UP stories were video clips whose pages have no article text, so the run skipped both and wrote nothing).
+ * Such items are dropped before stories are built, so they never take a story's place or a run's tries.
+ */
+export function isVideoShort(title: string): boolean {
+  return /#shorts?\b/i.test(title)
+}

@@ -1,6 +1,6 @@
 import 'server-only'
 import { PUBLISHERS, TREND_GEOS, isTrustedUrl, publisherForUrl, trendsFeedFor, type Publisher } from './publishers'
-import { mergeTrends, parseFeed, parseTrends } from './feedParse'
+import { isVideoShort, mergeTrends, parseFeed, parseTrends } from './feedParse'
 import { buildStories, filterByHint, type Story, type StoryItem } from './cluster'
 import { extractArticle, type ExtractedArticle } from './articleText'
 
@@ -77,7 +77,8 @@ export async function discoverStories(hint = ''): Promise<DiscoverResult> {
     // Global readers (owner 22 Dec 2026): what India and the largest English-reading countries are searching for.
     Promise.all(TREND_GEOS.map((geo) => fetchText(trendsFeedFor(geo), 6000).then((page) => ({ geo, trends: page ? parseTrends(page.text) : [] })))),
   ])
-  const items = perPublisher.flatMap((x) => x.items)
+  // Short video clips ("| #shorts") have no article text to write from (feedParse.ts isVideoShort).
+  const items = perPublisher.flatMap((x) => x.items).filter((i) => !isVideoShort(i.title))
   const failedPublishers = perPublisher.filter((x) => x.items.length === 0).map((x) => x.p.name)
   // The Trends feed also gives each term's search volume and the headlines under it (lib/news/viewership.ts, 22 Dec 2026).
   const trendEntries = mergeTrends(trends)
