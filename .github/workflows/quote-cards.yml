@@ -19,6 +19,10 @@ on:
         description: 'Slot run (set by the site timer)'
         type: boolean
         default: false
+      make_music:
+        description: 'One-off: make the original background music beds with ElevenLabs Music (posts nothing)'
+        type: boolean
+        default: false
       sample:
         description: 'Render the sample cards in newsroom/specs/quote-samples.json only (posts nothing, works on any branch)'
         type: boolean
@@ -50,10 +54,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Make the music beds (one-off)
+        if: ${{ inputs.make_music }}
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: node pipeline/make-music.mjs
       # Ask for a card first, with plain Node: a run with no new statement ends here, before the install.
       - name: Find the next card
         id: next
-        if: ${{ !inputs.sample && github.event_name == 'workflow_dispatch' }}
+        if: ${{ !inputs.sample && !inputs.make_music && github.event_name == 'workflow_dispatch' }}
         env:
           QUOTE_CARDS_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
         run: node pipeline/quotes-next.mjs
