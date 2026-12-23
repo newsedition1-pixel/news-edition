@@ -33,7 +33,9 @@ export async function expireBreaking(now = new Date()): Promise<number> {
     .update(articles)
     .set({ isBreaking: false })
     .where(and(eq(articles.isBreaking, true), eq(articles.isAiGenerated, true), lt(articles.publishedAt, before)))
-    .returning({ id: articles.id })
+    .returning({ id: articles.id, slug: articles.slug })
   if (rows.length > 0) revalidatePath('/')
+  // Article pages are built once (revalidate = false): rebuild these so their "Breaking" badge goes too.
+  for (const r of rows) revalidatePath(`/article/${r.slug}`)
   return rows.length
 }

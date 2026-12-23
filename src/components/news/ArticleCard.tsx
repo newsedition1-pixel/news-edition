@@ -5,6 +5,7 @@ import { formatRelativeTime } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import { cleanName } from '@/lib/seo'
 import type { ArticleWithRelations } from '@/types'
+import { isFreshBreaking } from '@/lib/news/ticker'
 
 interface ArticleCardProps {
   article: ArticleWithRelations
@@ -57,7 +58,7 @@ export function ArticleCard({ article, variant = 'default', priority = false }: 
             {category.name}
           </span>
         )}
-        {isBreaking && <span className={styles.breakingBadge}>Breaking</span>}
+        {isFreshBreaking({ isBreaking, publishedAt }) && <span className={styles.breakingBadge}>Breaking</span>}
       </div>
 
       <div className={styles.body}>
