@@ -308,17 +308,23 @@ const X_LINKISH_RE = /https?:\/\/\S+|www\.\S+|\b[\w-]+\.(?:in|com|org|net|co|io|
 
 /**
  * The same card's caption, made fit for X: no site address (X makes it a link, and a post with a link costs $0.20 instead of
- * $0.015), the photo credit always kept, hashtags dropped from the end until it fits 280, and the quote line dropped last (the
- * words are on the card itself). The quote is never cut short.
+ * $0.015), no photo credit line (owner 23 Dec 2026, on a card that went out with a Wikimedia author's name: "aise photo credit
+ * mention mat kro and aage bhi jo bhi post honge usme aise nhi hona chahiye"; the same rule the site's covers follow since 28 Nov),
+ * hashtags dropped from the end until it fits 280, and the quote line dropped last (the words are on the card itself). The quote is
+ * never cut short.
  */
+/** A photo or image credit line ("फ़ोटो: ...", "फोटो: ...", "Photo: ...", "Image: ...", "Credit: ...", "Courtesy ..."). Never posted on X. */
+const CREDIT_LINE_RE = /^\s*(?:(?:फ़ोटो|फोटो|फ़ोटो|तस्वीर|चित्र|photo|image|picture|pic|credit|courtesy|cover image|photo credit|image credit)\s*(?:credit)?\s*[:：-]|courtesy\b)/i
+export function isCreditLine(line: string): boolean {
+  return CREDIT_LINE_RE.test(line)
+}
+
 export function xCaption(caption: string): string {
   const lines = caption.split('\n').filter((l) => !/newsedition\.in/i.test(l)).map((l) => l.replace(X_LINKISH_RE, '').replace(/\s{2,}/g, ' ').trimEnd())
   const tagAt = lines.findIndex((l) => /^#\S/.test(l.trim()))
   let tags = tagAt >= 0 ? lines[tagAt].trim().split(/\s+/) : []
-  const body = lines.filter((_, i) => i !== tagAt)
-  const credit = body.filter((l) => /^(फ़ोटो|Photo):/.test(l.trim()))
-  const main = body.filter((l) => !/^(फ़ोटो|Photo):/.test(l.trim()))
-  const build = (m: string[], t: string[]) => [m.join('\n').trim(), t.join(' '), credit.join('\n')].filter(Boolean).join('\n\n')
+  const main = lines.filter((l, i) => i !== tagAt && !isCreditLine(l))
+  const build = (m: string[], t: string[]) => [m.join('\n').trim(), t.join(' ')].filter(Boolean).join('\n\n')
   let text = build(main, tags)
   while (xWeight(text) > X_TEXT_MAX && tags.length > 1) text = build(main, (tags = tags.slice(0, -1)))
   if (xWeight(text) > X_TEXT_MAX) text = build(main.filter((l) => !l.trim().startsWith('“')), tags)

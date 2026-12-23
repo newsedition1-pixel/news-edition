@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  xCaption, xWeight,
+  isCreditLine, xCaption, xWeight,
   addQuoteEntry, alreadyCarded, blockedReason, budgetReason, buildCaption, candidateScore, cardId, checkQuote, hindiDate, nameTag,
   parseExtracted, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, nextFormat, roleIssue, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
@@ -135,17 +135,28 @@ test('a group of ordinary people quoted in a report does not make a card', () =>
   assert.ok(issues.some((i) => i.includes('public figure')))
 })
 
-test('xCaption drops the site address, keeps the credit and fits 280', () => {
-  const cap = buildCaption({ quote: 'जनता सब देख रही है और समय आने पर जवाब देगी', name: 'अखिलेश यादव', nameEn: 'Akhilesh Yadav', role: 'सपा अध्यक्ष', context: 'UP' }) + '\n\nफ़ोटो: Some One (CC BY-SA 4.0), Wikimedia Commons'
+test('xCaption drops the site address and the photo credit, and fits 280', () => {
+  const cap = buildCaption({ quote: 'जनता सब देख रही है और समय आने पर जवाब देगी', name: 'अखिलेश यादव', nameEn: 'Akhilesh Yadav', role: 'सपा अध्यक्ष', context: 'UP' }) + '\n\nफ़ोटो: Bollywood Hungama (CC BY 3.0), Wikimedia Commons'
   const x = xCaption(cap)
   assert.ok(!/newsedition\.in/.test(x))
   assert.ok(x.includes('“जनता सब देख रही है और समय आने पर जवाब देगी”'))
-  assert.ok(x.includes('फ़ोटो: Some One (CC BY-SA 4.0), Wikimedia Commons'))
+  assert.ok(x.includes('— अखिलेश यादव, सपा अध्यक्ष'))
+  assert.ok(!/फ़ोटो|Bollywood Hungama|Wikimedia|CC BY/.test(x), 'no photo credit on X')
+  assert.ok(!/\n\s*$/.test(x), 'no trailing blank line where the credit was')
   assert.ok(xWeight(x) <= 280)
   const long = buildCaption({ quote: 'क'.repeat(170), name: 'नाम '.repeat(5), nameEn: 'Some Leader', role: 'केंद्रीय मंत्री' }) + '\n\nफ़ोटो: ' + 'A'.repeat(80) + ' (CC BY-SA 4.0), Wikimedia Commons'
   const lx = xCaption(long)
   assert.ok(xWeight(lx) <= 280)
-  assert.ok(lx.includes('Wikimedia Commons'))
-  assert.ok(!lx.includes('क'.repeat(100)) || lx.includes('क'.repeat(170)), 'the quote is whole or left out, never cut')
+  assert.ok(!lx.includes('Wikimedia Commons'))
+  assert.ok(lx.includes('क'.repeat(170)), 'with the credit gone the whole quote fits')
   assert.ok(!/example\.com/.test(xCaption('“a”\n— b, c\n\n#NewsEdition\n\nफ़ोटो: user example.com (CC0), Wikimedia Commons')))
+})
+
+test('isCreditLine finds every way a credit is written, and leaves the statement and the speaker alone', () => {
+  for (const l of ['फ़ोटो: X (CC BY 3.0), Wikimedia Commons', 'फोटो: X', 'Photo: Bollywood Hungama', 'photo credit: X', 'Image: X', 'Credit: X', 'Courtesy X', 'Cover image: courtesy X.']) {
+    assert.ok(isCreditLine(l), l)
+  }
+  for (const l of ['“जनता सब देख रही है”', '— अखिलेश यादव, सपा अध्यक्ष', '#NewsEdition #HindiNews', 'Photography is his hobby, he said']) {
+    assert.ok(!isCreditLine(l), l)
+  }
 })
