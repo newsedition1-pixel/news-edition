@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decodeEntities, parseFeed, parseTrendTerms, stripTags } from './feedParse'
+import { decodeEntities, isVideoShort, parseFeed, parseTrendTerms, stripTags } from './feedParse'
 
 const RSS = `<?xml version="1.0"?><rss version="2.0"><channel>
 <item>
@@ -77,4 +77,11 @@ test('mergeTrends combines one term across countries and sorts by searches', asy
   assert.equal(merged.length, 2)
   assert.deepEqual(merged[0], { term: 'Champions Trophy', traffic: 70000, newsTitles: ['A', 'B'], geos: ['IN', 'GB'] })
   assert.deepEqual(merged[1].geos, ['IN'])
+})
+
+test('short video clips are recognised by their #shorts tag; ordinary headlines are not', () => {
+  assert.equal(isVideoShort('‘Modi effect’: Yogi Adityanath targets opposition over Ayodhya, Mathura visits | #shorts'), true)
+  assert.equal(isVideoShort('Mohammed Shami meets PM Modi in Hapur #Shorts'), true)
+  assert.equal(isVideoShort('Shorts ban: school issues dress code for summer'), false)
+  assert.equal(isVideoShort('Yogi Adityanath targets opposition over Ayodhya visits'), false)
 })
