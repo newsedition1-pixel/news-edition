@@ -61,14 +61,25 @@ async function storyPhotos(row: NewsroomRow & { tags?: string[] | null; coverIma
   return photos
 }
 
+/**
+ * How long one script call may take. A whole Hindi script (about 2,600 tokens) often needs more than the 30 s that
+ * askJson allows by default: on 23 Dec 2026 the 19:30 IST slot posted nothing because both stories' calls stopped
+ * at 30 s. The story route may run 300 s in all, so the calls also stop in time for the route to answer.
+ */
+export const SCRIPT_CALL_MS = 75_000
+export const STORY_BUDGET_MS = 270_000
+const MIN_CALL_MS = 20_000
+
 /** A checked script for one story: the model writes it, the checks read it, and it gets one try to fix what they found. */
-async function writeScript(row: NewsroomRow, lang: NewsroomLang): Promise<{ script: NewsroomScript | null; issues: string[] }> {
+async function writeScript(row: NewsroomRow, lang: NewsroomLang, deadline: number): Promise<{ script: NewsroomScript | null; issues: string[] }> {
   const text = storyText(row.content)
   const prompt = buildScriptPrompt({ title: row.title, text, categoryName: row.categoryName }, lang)
   const messages: Message[] = [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }]
   let issues: string[] = []
   for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await askJson(messages, 2600)
+    const left = deadline - Date.now()
+    if (left < MIN_CALL_MS) return { script: null, issues: [...issues, 'no time left for the script writer'] }
+    const raw = await askJson(messages, 2600, Math.min(SCRIPT_CALL_MS, left))
     if (!raw) return { script: null, issues: ['the script writer did not answer'] }
     let parsed: unknown
     try {
@@ -107,8 +118,10 @@ export async function newsroomStory(lang: NewsroomLang, opts: { test?: boolean; 
   const picks = pickNewsroomRows(rows, log, now, undefined, lang)
   if (picks.length === 0) return { skip: 'no recent story that suits a video' }
   const tried: string[] = []
+  const deadline = Date.now() + STORY_BUDGET_MS
   for (const row of picks) {
-    const { script, issues } = await writeScript(row, lang)
+    if (deadline - Date.now() < MIN_CALL_MS) break
+    const { script, issues } = await writeScript(row, lang, deadline)
     if (!script) {
       tried.push(`${row.slug}: ${issues.slice(0, 3).join('; ')}`)
       continue
