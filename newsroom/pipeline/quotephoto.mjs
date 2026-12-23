@@ -145,6 +145,21 @@ export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi'
         log(`Commons category of ${person.id} not read: ${err instanceof Error ? err.message : err}`)
       }
     }
+    // Last, a Commons search for the person's full English name: only file names that carry every word of it.
+    const label = enKey(person.labels?.en?.value ?? '')
+    if (files.length < 3 && label.split(' ').length >= 2) {
+      try {
+        const found = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&list=search&srnamespace=6&srlimit=20&srsearch=${encodeURIComponent(`"${person.labels.en.value}"`)}`)
+        for (const r of found.query?.search ?? []) {
+          const file = String(r.title ?? '').replace(/^File:/, '')
+          const words = enKey(file).split(' ')
+          if (label.split(' ').every((w) => words.includes(w)) && !files.includes(file)) files.push(file)
+        }
+      } catch (err) {
+        log(`Commons search for ${person.id} failed: ${err instanceof Error ? err.message : err}`)
+      }
+    }
+    let small = null
     for (const file of files.slice(0, 15)) {
       const c = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=${width}&titles=${encodeURIComponent(`File:${file}`)}`)
       const page = Object.values(c.query?.pages ?? {})[0]
@@ -152,13 +167,25 @@ export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi'
       if (!info || !/^image\/(jpeg|png|webp)$/.test(info.mime ?? '')) continue
       // A group or meeting photo would put someone else in the frame; a tiny one looks blurred on a 1080 px card.
       if (GROUP_FILE_RE.test(file)) { log(`photo of ${person.id} not used: looks like a group photo (${file})`); continue }
-      if ((info.width ?? 0) < 400) { log(`photo of ${person.id} not used: only ${info.width} px wide`); continue }
+      if ((info.width ?? 0) < 400) {
+        // Kept aside: a small real photo is still used when no larger one is found (never under 240 px).
+        if ((info.width ?? 0) >= 240 && !small) small = { file, info }
+        else log(`photo of ${person.id} not used: only ${info.width} px wide`)
+        continue
+      }
       const meta = Object.fromEntries(Object.entries(info.extmetadata ?? {}).map(([k, v]) => [k, v?.value]))
       if (!isReusable(meta)) {
         log(`photo of ${person.id} not used: licence "${meta.LicenseShortName ?? '?'}"`)
         continue
       }
       return { url: info.thumburl || info.url, file, qid: person.id, licence: String(meta.LicenseShortName), credit: creditLine(meta, lang), page: info.descriptionurl }
+    }
+    if (small) {
+      const meta = Object.fromEntries(Object.entries(small.info.extmetadata ?? {}).map(([k, v]) => [k, v?.value]))
+      if (!GROUP_FILE_RE.test(small.file) && isReusable(meta)) {
+        log(`photo of ${person.id}: only a small one (${small.info.width} px), used`)
+        return { url: small.info.url, file: small.file, qid: person.id, licence: String(meta.LicenseShortName), credit: creditLine(meta, lang), page: small.info.descriptionurl }
+      }
     }
     log(`no reusable photo for ${person.id} (${name})`)
     return null
