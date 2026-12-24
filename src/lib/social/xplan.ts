@@ -93,7 +93,7 @@ export interface XPlanInput {
   linkMode: XLinkMode
   dailyCap: number
   hasImage: boolean
-  /** The cover is a labelled AI illustration: since 9 Dec 2026 it is attached like a photo, with the AI_IMAGE_NOTE line (xcopy.ts). */
+  /** The cover is a labelled AI illustration: since 9 Dec 2026 it is attached like a photo (since 24 Dec 2026 with no AI-image line, xcopy.ts). */
   aiCover: boolean
   /** The topic is fit for a neutral poll (see isPollSafe in xcopy.ts). */
   pollSafe: boolean
@@ -174,7 +174,7 @@ export interface BreakingPlanInput {
   /** Links a day (`xLinkCap`); growth mode's X_LINK_DAILY_CAP when absent. */
   linkCap?: number
   hasImage: boolean
-  /** The cover is a labelled AI illustration: since 9 Dec 2026 it is attached like a photo, with the AI_IMAGE_NOTE line (xcopy.ts). */
+  /** The cover is a labelled AI illustration: since 9 Dec 2026 it is attached like a photo (since 24 Dec 2026 with no AI-image line, xcopy.ts). */
   aiCover: boolean
 }
 
@@ -184,7 +184,7 @@ export interface BreakingPlanInput {
  * does not wait for a slot; the daily limit below is the only brake, the site's "two at a time" applies to
  * the site flag, not to X), with its link, because the point is to bring readers to the story (the link
  * budget of `X_LINK_DAILY_CAP` and `X_LINK_MODE=never` still apply), and with its picture when the cover is a
- * real photo or the labelled AI illustration (the tweet then says so). No poll, no ordinary story. The daily limit stays as a guard against a runaway.
+ * real photo or the labelled AI illustration. No poll, no ordinary story. The daily limit stays as a guard against a runaway.
  */
 export function planBreaking(i: BreakingPlanInput): XPlan {
   if (!i.breaking) return skip('not breaking news: X posts breaking news only')

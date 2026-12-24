@@ -43,11 +43,15 @@ export interface ComposedSet {
   facebook: ComposedPost
   instagram: ComposedPost
   keywords: string[]
-  /** True when the cover is a labelled AI illustration (it is posted with the AI_IMAGE_NOTE line). */
+  /** True when the cover is a labelled AI illustration (since 24 Dec 2026 posted with no caption line saying so). */
   aiCover: boolean
 }
 
-/** The line a post carries when its picture is the labelled AI illustration, so the picture never passes as a photograph. */
+/**
+ * The line social posts used to carry under an AI illustration. Owner decision 24 Dec 2026 ("vo show nhi hona chaahiye kisi
+ * bhi post pr"): no post on X, Facebook or Instagram carries it any more. Kept only so the tests can check that it stays out.
+ * The website article keeps its own label (AI_COVER_LABEL in news/images.ts), which `hasAiCover()` reads.
+ */
 export const AI_IMAGE_NOTE = 'Image: AI-generated illustration'
 
 export const X_LIMIT = 280
@@ -206,7 +210,6 @@ function composeFacebook(a: ArticleForSocial, headline: string, tags: string[]):
   const summary = summaryOf(a.excerpt, 400)
   const parts = [headline]
   if (summary) parts.push(summary)
-  if (hasAiCover(a.content)) parts.push(AI_IMAGE_NOTE)
   if (tags.length) parts.push(tags.join(' '))
   // The cover goes with it, so the Page can post a photo with the link in the first comment (see sendFacebook).
   return { text: parts.join('\n\n'), hashtags: tags, link: a.url, imageUrl: cloudinaryVariant(a.imageUrl, TELEGRAM_IMAGE) }
@@ -216,12 +219,10 @@ function composeInstagram(a: ArticleForSocial, headline: string, tags: string[],
   const more = `More on ${host(a.url)} (link in bio)`
   const topics = keywords.length ? `Topics: ${keywords.slice(0, 4).join(' · ')}` : ''
   const tagLine = tags.join(' ')
-  const note = hasAiCover(a.content) ? AI_IMAGE_NOTE : ''
-  const fixed = [headline, note, more, topics, tagLine].filter(Boolean).join('\n\n').length + 8
+  const fixed = [headline, more, topics, tagLine].filter(Boolean).join('\n\n').length + 8
   const summary = summaryOf(a.excerpt, Math.min(500, INSTAGRAM_CAPTION_LIMIT - fixed))
   const parts = [headline]
   if (summary) parts.push(summary)
-  if (note) parts.push(note)
   parts.push(more)
   if (topics) parts.push(topics)
   if (tagLine) parts.push(tagLine)
