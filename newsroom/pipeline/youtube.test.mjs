@@ -53,3 +53,13 @@ test('hasArticleUpload: matches the exact article link only', () => {
   assert.equal(hasArticleUpload(items, 'gold-hits'), false)
   assert.equal(hasArticleUpload([], 'gold-hits-a-record'), false)
 })
+
+test('quoteShortTitle: short quotes whole, long ones cut at a word inside the quotation marks', async () => {
+  const { quoteShortTitle, QUOTE_TITLE } = await import('./youtube.mjs')
+  assert.equal(quoteShortTitle('इमरान मसूद', 'मैं वफादार सिपाही हूं'), 'इमरान मसूद: “मैं वफादार सिपाही हूं” #Shorts')
+  const long = quoteShortTitle('मोहन यादव', 'ग्वालियर की धरती से विकास के एक नए केंद्र, रोजगार की नई संभावनाओं और निवेश के नए अवसरों की शुरुआत हो रही है और यह प्रदेश के लिए बड़ा दिन है')
+  assert.ok(long.length <= 100)
+  assert.ok(long.endsWith('…” #Shorts'))
+  assert.ok(QUOTE_TITLE.test(long))
+  assert.ok(!/\s…/.test(long))
+})

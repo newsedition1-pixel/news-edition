@@ -50,3 +50,13 @@ test('reelKey fits the 100-character settings key', () => {
   assert.equal(reelKey('a-story'), 'reelYt:a-story')
   assert.ok(reelKey('x'.repeat(200)).length <= 100)
 })
+
+test('parseHindiTitle: a Hindi title that keeps every number, else null', async () => {
+  const { parseHindiTitle, HAS_HINDI } = await import('./youtubeQueue')
+  const head = 'Rupee gains 14 paise to 92.24 against US dollar'
+  assert.equal(parseHindiTitle(JSON.stringify({ title: 'रुपया 14 पैसे मजबूत होकर 92.24 पर पहुंचा' }), head), 'रुपया 14 पैसे मजबूत होकर 92.24 पर पहुंचा')
+  assert.equal(parseHindiTitle(JSON.stringify({ title: 'रुपया डॉलर के मुकाबले मजबूत हुआ' }), head), null) // numbers dropped
+  assert.equal(parseHindiTitle(JSON.stringify({ title: 'Rupee gains 14 paise to 92.24' }), head), null) // not Hindi
+  assert.equal(parseHindiTitle('not json', head), null)
+  assert.ok(!HAS_HINDI.test(head))
+})

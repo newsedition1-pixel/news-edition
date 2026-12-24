@@ -4,6 +4,7 @@ import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
 import { loadChannelConfig, sendLinkedIn, sendTelegramMedia, sendX, sendXVideo } from '@/lib/social/channels'
 import { askJson } from '@/lib/social/xwriter'
+import { parseTuning, TUNING_KEY } from '@/lib/youtube/tuning'
 import { fetchText } from '@/lib/news/feeds'
 import { parseFeed } from '@/lib/news/feedParse'
 import { extractArticle } from '@/lib/news/articleText'
@@ -77,7 +78,9 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
   const budget = opts.test ? null : quietReason(now, quoteQuiet(process.env.QUOTE_CARDS_QUIET)) ?? budgetReason(log, now, quoteDailyCap(process.env.QUOTE_CARDS_DAILY_CAP), quoteMinGapMs(process.env.QUOTE_CARDS_MIN_GAP_MIN))
   if (budget) return { skip: budget }
   const rejected = parseRejected(await getSetting(QUOTE_REJECTED_KEY), now)
-  const picks = pickCandidates(await loadEntries(), log, now, 6, rejected.map((r) => r.link))
+  // yt-tuner (owner 24 Dec 2026): leaders whose statement Shorts do well on YouTube come first among equally fresh reports.
+  const tuning = parseTuning(await getSetting(TUNING_KEY))
+  const picks = pickCandidates(await loadEntries(), log, now, 6, rejected.map((r) => r.link), tuning)
   if (!picks.length) return { skip: 'no new statement in the Hindi feeds' }
   const tried: string[] = []
   const reject = async (link: string) => {

@@ -11,7 +11,7 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { renderCard } from './quotecard.mjs'
-import { accessToken, latestUploads, quoteShortsToday, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { accessToken, latestUploads, quoteShortTitle, quoteShortsToday, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { site } from './site.mjs'
 
 const TEST = process.env.QUOTE_CARDS_TEST === '1'
@@ -95,7 +95,7 @@ if (ytSkip) report('youtube-short', { skipped: ytSkip })
 else if (!made.reel) report('youtube-short', { skipped: 'no vertical card was rendered' })
 else {
   try {
-    const title = `${card.name}: “${card.quote}”`.slice(0, 92) + ' #Shorts'
+    const title = quoteShortTitle(card.name, card.quote)
     const r = await uploadToYouTube(made.reel, { title, description: caption, tags: ['NewsEdition', 'Hindi News', card.nameEn].filter(Boolean), lang: 'hi', privacy: 'public', token: ytToken })
     await publish({ target: 'record', key: 'youtube', youtube: { youtube: { id: r.id, privacy: r.privacy } } })
     report('youtube-short', { ok: true, ref: `${r.id} (${r.privacy})` })

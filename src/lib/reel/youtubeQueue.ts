@@ -90,3 +90,32 @@ export function parseState(value: string | null | undefined): ReelYtState | null
     return null
   }
 }
+
+/** YouTube is Hindi only (owner 23 Dec 2026): a Reel whose title has no Hindi gets a Hindi headline written first, or no upload. */
+export const HAS_HINDI = /[\u0900-\u097f]/
+
+export function hindiTitlePrompt(headline: string): { system: string; user: string } {
+  return {
+    system:
+      'You write YouTube Shorts titles for a Hindi news channel. Translate the English news headline into one natural Hindi headline ' +
+      'in Devanagari, at most 70 characters. Keep every number, name and fact exactly; add nothing, no opinion, no clickbait, no emoji, ' +
+      'no hashtags, no quotation marks. Reply as JSON: {"title": "..."}',
+    user: headline.slice(0, 300),
+  }
+}
+
+/** The model's Hindi headline, or null when it is not Hindi, too long or short, or drops a number from the English headline. */
+export function parseHindiTitle(raw: string | null, headline: string): string | null {
+  if (!raw) return null
+  let t = ''
+  try {
+    t = String((JSON.parse(raw) as { title?: unknown }).title ?? '')
+  } catch {
+    return null
+  }
+  t = t.replace(/[#"“”]/g, '').replace(/\s+/g, ' ').trim()
+  if (!HAS_HINDI.test(t) || t.length < 10 || t.length > 80) return null
+  const numbers = headline.match(/\d+(?:[.,]\d+)*/g) ?? []
+  if (numbers.some((n) => !t.includes(n))) return null
+  return t
+}

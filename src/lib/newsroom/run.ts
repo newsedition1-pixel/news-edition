@@ -7,6 +7,7 @@ import { articles, categories } from '@/lib/db/schema'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
 import { loadChannelConfig, sendLinkedIn, sendTelegramMedia, sendXVideo } from '@/lib/social/channels'
 import { newsroomXText } from './xtext'
+import { newsroomShortMax, parseTuning, TUNING_KEY } from '@/lib/youtube/tuning'
 import { askJson } from '@/lib/social/xwriter'
 import { AI_COVER_LABEL, searchCommonsImage } from '@/lib/news/images'
 import type { Message } from '@/lib/social/xcopy'
@@ -133,7 +134,7 @@ export async function newsroomStory(lang: NewsroomLang, opts: { test?: boolean; 
     const url = `${siteUrl()}/article/${row.slug}`
     if (!opts.test) await saveEntry({ articleId: row.id, slug: row.slug, lang, at: now.toISOString(), title: script.title })
     const photos = await storyPhotos(row)
-    return { story: { articleId: row.id, slug: row.slug, url, script, words: uploadWords(script, url), photos } }
+    return { story: { articleId: row.id, slug: row.slug, url, script, words: uploadWords(script, url, newsroomShortMax(parseTuning(await getSetting(TUNING_KEY)))), photos } }
   }
   return { skip: `no script passed the checks (${tried.join(' | ').slice(0, 600)})` }
 }
