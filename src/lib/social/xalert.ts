@@ -96,6 +96,10 @@ export interface AlertRecord {
   linkedAt?: string
   /** The same alert on the other handles (owner 23 Dec 2026: every breaking flash goes to every handle): post ids, by handle. */
   mirrors?: { telegram?: string; facebook?: string; linkedin?: string }
+  /** The posters the alert went out with (owner 24 Dec 2026): Blob URLs, by handle. */
+  posters?: { x?: string; facebook?: string }
+  /** The Hindi copy posted on Facebook when the alert itself is in English. */
+  facebookText?: string
   /** Set when an article's link went under the mirrored alerts (Telegram reply, Facebook and LinkedIn comment). */
   mirrorsLinkedAt?: string
   linkTweetId?: string
@@ -207,7 +211,15 @@ export interface AlertInput {
    * said it, so the claim reads as that person's words and never as fact.
    */
   statement?: boolean
+  /**
+   * An English alert whose Facebook copy goes out in Hindi (owner 24 Dec 2026: "Facebook par breaking news Hindi me"). The writer adds
+   * the Hindi translation in the same answer and it gets the same checks; if only the Hindi fails, the English alert still goes out.
+   */
+  withHindi?: boolean
 }
+
+/** Does the writer return a Hindi line too? */
+export const wantsHindi = (input: AlertInput) => input.lang === 'hi' || !!input.withHindi
 
 const reportText = (r: AlertReport) => `${plain(r.title)}. ${plain(r.summary)}`.trim()
 
@@ -296,8 +308,9 @@ const STATEMENT_PROMPT = [
   'Report the remark plainly. Do not add your own judgement ("slammed", "destroyed"), do not repeat an abusive word, slur or personal insult even if it was said, and do not repeat an accusation of a crime unless the reports give it as an accusation, and then only as one.',
 ]
 
+const HINDI_LEAD_ONLY = 'This alert goes out in HINDI only. First write "line" in English exactly as described above. Then write "hindi": the same sentence in plain, natural Hindi (Devanagari script), the way a Hindi news channel writes a breaking line.'
+const HINDI_LEAD_ALSO = 'The alert also goes out in Hindi on Facebook. First write "line" in English exactly as described above. Then write "hindi": the same sentence in plain, natural Hindi (Devanagari script), the way a Hindi news channel writes a breaking line.'
 const HINDI_PROMPT = [
-  'This alert goes out in HINDI only. First write "line" in English exactly as described above. Then write "hindi": the same sentence in plain, natural Hindi (Devanagari script), the way a Hindi news channel writes a breaking line.',
   'hindi must say exactly what line says and nothing more: the same facts, the same names, the same numbers written as numerals (0-9), no new detail, no cause, blame or strong word that line does not have.',
   'In hindi write party names and acronyms the way Hindi news does (भाजपा, कांग्रेस, सपा, बसपा, आप; or BJP, SP in Latin letters), names of people and places in Devanagari. No English sentence, no "Breaking"/"ब्रेकिंग" (the code adds it), no outlet or agency name, no "सूत्रों के मुताबिक" or "रिपोर्ट के अनुसार".',
 ]
@@ -375,7 +388,7 @@ export function buildAlertPrompt(input: AlertInput): { system: string; user: str
     'You write the first line of a breaking-news alert for NewsEdition, an Indian news site, on X (Twitter).',
     'You are given the headlines and short summaries that one or more trusted news organisations have just published about the same event.',
     'Write ONE plain sentence that says what happened, using only what these reports state. Nothing from memory, no background, no guesses.',
-    input.lang === 'hi'
+    wantsHindi(input)
       ? 'Return JSON: {"line": string, "hindi": string, "tags": string[]}, or {"line": null} when the reports do not clearly describe the same event or do not agree enough for a safe one-line alert.'
       : 'Return JSON: {"line": string, "tags": string[]}, or {"line": null} when the reports do not clearly describe the same event or do not agree enough for a safe one-line alert.',
     `line: ${LINE_MIN} to ${LINE_MAX} characters, in your own words (never copy a headline), who/what/where first, plain active voice, same language as the headlines. Put the place or person the event is about in the first words, so the keyword is seen at once.`,
@@ -386,7 +399,7 @@ export function buildAlertPrompt(input: AlertInput): { system: string; user: str
     'No "Breaking" (the code adds it), no clickbait, no exclamation marks, no capital-letter shouting, no emoji, no hashtags, no links.',
     ...carePrompt(input.care),
     ...(input.statement ? STATEMENT_PROMPT : []),
-    ...(input.lang === 'hi' ? HINDI_PROMPT : []),
+    ...(wantsHindi(input) ? [input.lang === 'hi' ? HINDI_LEAD_ONLY : HINDI_LEAD_ALSO, ...HINDI_PROMPT] : []),
   ].join('\n')
   const user = input.reports
     .map((r, i) => `Report ${i + 1}: ${plain(r.title)}${plain(r.summary) ? `\nSummary ${i + 1}: ${plain(r.summary).slice(0, 320)}` : ''}`)
@@ -407,6 +420,8 @@ export async function writeAlertLine(
   const { system, user } = buildAlertPrompt(input)
   const messages: Message[] = [{ role: 'system', content: system }, { role: 'user', content: user }]
   let issues: string[] = []
+  // An English line that passed while only its Hindi copy failed: sent alone if the second answer is no better.
+  let fallback: { line: string; hindi: null; tags: string[]; issues: string[] } | null = null
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = await ask(messages)
     if (!raw) return { line: null, hindi: null, tags: [], issues: ['The writer did not answer.'] }
@@ -421,14 +436,23 @@ export async function writeAlertLine(
     const line = cleanLine(value)
     issues = line ? checkAlertLine(line, input, publisherNames) : ['The answer was not the JSON that was asked for.']
     // Hindi only: the translation must pass too. Never an English alert instead (owner 22 Dec 2026: election news only in Hindi).
-    const hindi = input.lang === 'hi' && line ? cleanLine((parsed as Record<string, unknown>).hindi) : ''
-    if (input.lang === 'hi' && line) issues.push(...checkHindiLine(hindi, line, input, publisherNames))
+    const hindi = wantsHindi(input) && line ? cleanLine((parsed as Record<string, unknown>).hindi) : ''
+    const hindiIssues = wantsHindi(input) && line ? checkHindiLine(hindi, line, input, publisherNames) : []
+    if (input.lang === 'hi') issues.push(...hindiIssues)
+    const tags = () => cleanAlertTags((parsed as Record<string, unknown>).tags, input, line as string, publisherNames)
     // Keywords never cost the alert: a bad one is dropped, the line stands.
-    if (line && issues.length === 0)
-      return { line, hindi: input.lang === 'hi' ? hindi : null, tags: cleanAlertTags((parsed as Record<string, unknown>).tags, input, line, publisherNames), issues }
-    messages.push({ role: 'assistant', content: raw }, { role: 'user', content: retryPrompt(issues) })
+    if (line && issues.length === 0) {
+      if (input.lang === 'hi') return { line, hindi, tags: tags(), issues }
+      // English alert with a Hindi Facebook copy: a failed Hindi line is asked for once more, then the English alert goes alone.
+      if (!input.withHindi || hindiIssues.length === 0) return { line, hindi: input.withHindi ? hindi : null, tags: tags(), issues }
+      fallback = { line, hindi: null, tags: tags(), issues: hindiIssues }
+      if (attempt === 1) return fallback
+      issues = hindiIssues
+    }
+    const retry = input.withHindi && input.lang !== 'hi' && line && issues !== hindiIssues ? [...issues, ...hindiIssues] : issues
+    messages.push({ role: 'assistant', content: raw }, { role: 'user', content: retryPrompt(retry) })
   }
-  return { line: null, hindi: null, tags: [], issues }
+  return fallback ?? { line: null, hindi: null, tags: [], issues }
 }
 
 const wordsOf = (text: string): string[] => text.normalize('NFKC').toLowerCase().replace(/['’`]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)

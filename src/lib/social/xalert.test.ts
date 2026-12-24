@@ -309,3 +309,20 @@ test("a leader's statement is posted as that leader's words, never as fact (Engl
   assert.ok(checkHindiLine('भाजपा उत्तर प्रदेश चुनाव में हार से डरी हुई है, आजमगढ़ में चुनावी माहौल गर्म है।', ok, said, NAMES).some((i) => /who said it/.test(i)))
   assert.match(buildAlertPrompt(said).system, /Never state the claim itself as fact/)
 })
+
+test('writeAlertLine with a Hindi Facebook copy: Hindi returned when it passes, English alone when only the Hindi fails', async () => {
+  const hindiOk = 'काबुल के एक स्कूल में धमाके में 7 लोगों की मौत हो गई और 90 से ज़्यादा घायल हुए हैं, अधिकारियों ने कहा।'
+  const both = JSON.stringify({ line: GOOD, hindi: hindiOk, tags: ['Kabul'] })
+  const out = await writeAlertLine(async () => both, { ...blast, withHindi: true }, NAMES)
+  assert.equal(out.line, GOOD)
+  assert.equal(out.hindi, hindiOk)
+  let calls = 0
+  const badHindi = JSON.stringify({ line: GOOD, hindi: '', tags: ['Kabul'] })
+  const alone = await writeAlertLine(async () => (calls++, badHindi), { ...blast, withHindi: true }, NAMES)
+  assert.equal(calls, 2)
+  assert.equal(alone.line, GOOD)
+  assert.equal(alone.hindi, null)
+  // Without the flag nothing changes: no Hindi asked for, none returned.
+  const plain = await writeAlertLine(async () => both, blast, NAMES)
+  assert.equal(plain.hindi, null)
+})
