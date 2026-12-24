@@ -101,11 +101,17 @@ test('a labelled AI illustration cover is recognised', () => {
   assert.equal(composeAll({ ...article, content: '<em>AI-generated illustration</em>' }, { xLink: false }).aiCover, true)
 })
 
-test('an AI illustration goes to Instagram with a line saying so; a photo has no such line', () => {
-  const ai = composeAll({ ...article, content: '<p><em>Cover image: AI-generated illustration, not a photograph of the event.</em></p>' }, { xLink: false }).instagram
-  assert.ok(ai.text.includes(AI_IMAGE_NOTE))
-  assert.ok(ai.imageUrl)
-  assert.ok(ai.text.length <= INSTAGRAM_CAPTION_LIMIT)
+test('an AI illustration keeps its picture; only Instagram carries the AI-image line (owner, 24 Dec 2026)', () => {
+  const set = composeAll({ ...article, content: '<p><em>Cover image: AI-generated illustration, not a photograph of the event.</em></p>' }, { xLink: true })
+  assert.equal(set.aiCover, true)
+  assert.ok(set.instagram.text.includes(AI_IMAGE_NOTE))
+  for (const post of [set.x, set.facebook, set.telegram]) {
+    assert.ok(!post.text.includes(AI_IMAGE_NOTE))
+    assert.ok(!/AI-generated/i.test(post.text))
+  }
+  assert.ok(set.instagram.imageUrl)
+  assert.ok(set.facebook.imageUrl)
+  assert.ok(set.instagram.text.length <= INSTAGRAM_CAPTION_LIMIT)
   assert.ok(!composeAll(article, { xLink: false }).instagram.text.includes(AI_IMAGE_NOTE))
 })
 
