@@ -23,6 +23,7 @@ test('quoteShortsToday: counts only statement-card Shorts of this quota day', ()
   assert.equal(quoteShortsToday(items, now), 2)
   assert.ok(QUOTE_TITLE.test('Name: “words” #Shorts'))
   assert.ok(!QUOTE_TITLE.test('Why in the news: India-EU FTA signed'))
+  assert.ok(QUOTE_TITLE.test('Name: “a quote cut at ninety-two characters #Shorts'), 'a cut title still counts')
 })
 
 test('youtubePick: one YouTube upload per story, the Short unless the video is asked for', () => {
