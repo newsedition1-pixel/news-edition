@@ -11,7 +11,7 @@ import { sanitizeFaqs } from '@/lib/utils'
 import { fetchText, fetchTrustedArticle, type TrustedArticle } from './feeds'
 import { extractArticle } from './articleText'
 import { documentCandidates, primaryAnchor, type PrimaryDocument, type PrimaryKind } from './primary'
-import { draftIssues, filterFaqs, publishGate } from './contentFix'
+import { cleanCaption, draftIssues, filterFaqs, publishGate } from './contentFix'
 import { isPrimarySourceUrl } from './publishers'
 import { assessArticle, htmlToText, outletAttributions, sanitizeArticleHtml, type QualityReport } from './quality'
 import { auditArticle, auditHoldReason, betterAudit, chooseSeo, parseAuditMode, retryIssues, summarizeAudit, verifyFindings, type AuditMode, type AuditResult, type AuditSummary, type LlmFindings } from './audit'
@@ -356,7 +356,7 @@ async function pickCover(
     try {
       // A portrait photo of a person is padded to 16:9, not cropped (see PORTRAIT_SHAPE in images.ts).
       const stored = await storeImage(img.url, uploadedBy, { pad: img.portrait })
-      return { ...stored, alt: img.title.slice(0, 190), creditHtml: coverNoteHtml('commons'), kind: 'commons' }
+      return { ...stored, alt: cleanCaption(img.title).slice(0, 190) || article.imageAlt, creditHtml: coverNoteHtml('commons'), kind: 'commons' }
     } catch (e) {
       notes.push(`Wikimedia: ${reasonOf(e)}`)
       return null

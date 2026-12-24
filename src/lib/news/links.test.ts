@@ -74,3 +74,9 @@ test('an article with no document and no image credit has no sources block at al
   assert.doesNotMatch(out.html, /article-sources/)
   assert.doesNotMatch(out.html, /<a /)
 })
+
+test('a bare institution name is never used as link text (24 Dec 2026)', () => {
+  const html = '<p>Lead.</p><p>The Enforcement Directorate filed its chargesheet in the Allahabad High Court.</p>'
+  const out = insertInternalLinks(html, [{ title: 'ED raids a Delhi firm', slug: 'ed-raid', tags: ['enforcement directorate', 'allahabad high court'] }], 3)
+  assert.equal(out.linked.length, 0)
+})

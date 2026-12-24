@@ -313,3 +313,22 @@ export function publishGate(g: GateInput): string[] {
   }
   return issues
 }
+
+/**
+ * Owner 24 Dec 2026 ("AI line bhi hatao"): the website no longer shows "Cover image: AI-generated illustration". The
+ * line stays in the stored HTML, because the social posts read it (Instagram keeps its own AI line, compose.ts
+ * hasAiCover) and the hero picker uses it to prefer real photos; the article page removes it before showing.
+ */
+export function hideAiCoverLabel(html: string): string {
+  return html.replace(/<p>\s*(?:<em>)?\s*Cover image:\s*AI-generated illustration[\s\S]*?<\/p>/gi, '')
+}
+
+/** A cover caption without file-name leftovers: "File:", a numbered copy "(2)" or an extension (seen 24 Dec 2026). */
+export function cleanCaption(alt: string | null | undefined): string {
+  return String(alt ?? '')
+    .replace(/^\s*File:\s*/i, '')
+    .replace(/\.(?:jpe?g|png|webp|gif|tiff?)\s*$/i, '')
+    .replace(/\s*\(\d{1,3}\)\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}

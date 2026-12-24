@@ -13,7 +13,7 @@ import { NewsletterSignup } from '@/components/news/NewsletterSignup'
 import { WhatsAppFollow } from '@/components/news/WhatsAppFollow'
 import { formatDate } from '@/lib/utils'
 import { splitSources, unlinkPublisherLinks } from '@/lib/news/sourcesBlock'
-import { cleanStoredArticle } from '@/lib/news/contentFix'
+import { cleanCaption, cleanStoredArticle, hideAiCoverLabel } from '@/lib/news/contentFix'
 import { bioForArticle } from '@/lib/authors'
 import {
   siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, pageAlternates, cleanName, authorPath, authorRoleLabel,
@@ -157,7 +157,11 @@ export default async function ArticlePage({ params }: Props) {
 
   // Sources and image credit are shown small, at the very bottom of the page. Older AI articles also link
   // publisher names inside the text; those links are dropped here (the same links are in the sources block).
-  const { body: rawBody, sources: sourcesHtml } = splitSources(article.content)
+  const { body: storedBody, sources: storedSources } = splitSources(article.content)
+  // The AI-illustration line is kept in the stored HTML (social posts read it) but not shown on the site (owner 24 Dec 2026).
+  const rawBody = hideAiCoverLabel(storedBody)
+  const sourcesHtml = /<a\b|<p\b|<li\b/i.test(hideAiCoverLabel(storedSources).replace(/<div[^>]*>|<\/div>/gi, '')) ? hideAiCoverLabel(storedSources) : ''
+  const caption = cleanCaption(article.coverImageAlt)
   // AI articles published before 24 Dec 2026 carry template faults the AdSense review found: literal "\n", "the reports
   // do not mention" lines, FAQs that repeat or contradict the text, and a related-reading block of unrelated stories
   // (newer articles use the heading "More on this story"). They are cleaned when the page is built (lib/news/contentFix.ts).
@@ -271,14 +275,14 @@ export default async function ArticlePage({ params }: Props) {
             <figure className={styles.coverImage}>
               <Image
                 src={article.coverImage}
-                alt={article.coverImageAlt || article.title}
+                alt={caption || article.title}
                 width={1200}
                 height={630}
                 sizes="(max-width: 768px) 100vw, (max-width: 1280px) 75vw, 800px"
                 priority
                 className={styles.img}
               />
-              {article.coverImageAlt && <figcaption>{article.coverImageAlt}</figcaption>}
+              {caption && <figcaption>{caption}</figcaption>}
             </figure>
           )}
 
