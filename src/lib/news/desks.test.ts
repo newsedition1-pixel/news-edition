@@ -197,10 +197,13 @@ test('the written article can move a story to the desk it belongs to', () => {
 
 // ─── State sections of 24 Dec 2026 ───────────────────────────────────────────
 
-test('owner 24 Dec 2026: the five new state sections go with the State desk, Uttar Pradesh stays with Amit Gautam', () => {
-  for (const slug of ['delhi-news', 'maharashtra-news', 'karnataka-news', 'tamil-nadu-news', 'kerala-news', 'haryana-news']) {
-    assert.equal(deskForSlug(slug)?.authorName, 'Sanjay Kumar', slug)
-  }
+test('owner 24 Dec 2026: the five new state sections are shared out among the authors, Uttar Pradesh stays with Amit Gautam', () => {
+  assert.equal(deskForSlug('delhi-news')?.authorName, 'Amit Gautam')
+  assert.equal(deskForSlug('maharashtra-news')?.authorName, 'Rinki Gautam')
+  assert.equal(deskForSlug('karnataka-news')?.authorName, 'Gaurav')
+  assert.equal(deskForSlug('tamil-nadu-news')?.authorName, 'News Edition Desk')
+  assert.equal(deskForSlug('kerala-news')?.authorName, 'Sanjay Kumar')
+  assert.equal(deskForSlug('haryana-news')?.authorName, 'Sanjay Kumar')
   assert.equal(deskForSlug('uttar-pradesh-news')?.authorName, 'Amit Gautam')
 })
 
@@ -236,7 +239,8 @@ test('a byline follows the desk when an article moves section, but a hand-writte
   assert.equal(bylineAfterMove('Amit Gautam', 'uttar-pradesh-news', 'politics'), 'News Edition Desk')
   assert.equal(bylineAfterMove('amit  gautam', 'uttar-pradesh-news', 'politics'), 'News Edition Desk')
   // Same desk on both sides: nothing to change.
-  assert.equal(bylineAfterMove('Sanjay Kumar', 'haryana-news', 'delhi-news'), null)
+  assert.equal(bylineAfterMove('Sanjay Kumar', 'haryana-news', 'kerala-news'), null)
+  assert.equal(bylineAfterMove('Sanjay Kumar', 'haryana-news', 'delhi-news'), 'Amit Gautam')
   // An editor's own name stays.
   assert.equal(bylineAfterMove('Priya Sharma', 'politics', 'world'), null)
   // A section with no desk keeps the byline.

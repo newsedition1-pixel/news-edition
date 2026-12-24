@@ -15,7 +15,7 @@ export interface Desk {
 /**
  * State sections added on 24 Dec 2026 (owner: "iske jaise Delhi, Maharastra, Karnataka, Tamil Nadu and Kerala add krdo"). Built like
  * Haryana: a category under State (the schedule creates it when it is missing, scheduler.ts `ensureStateSections`), in the normal
- * rotation and the normal daily budget (NEWS_DAILY_CAP), under the State desk. The slug ends in "-news" like haryana-news.
+ * rotation and the normal daily budget (NEWS_DAILY_CAP); each has its own author (DESKS below). The slug ends in "-news" like haryana-news.
  */
 export const NEW_STATE_SECTIONS: { slug: string; name: string; description: string }[] = [
   { slug: 'delhi-news', name: 'Delhi', description: 'Latest Delhi news: the Delhi government, Delhi Police, courts, civic bodies, metro, traffic, air quality and every part of the city.' },
@@ -34,17 +34,18 @@ export const STATE_SECTION_RENAMES: { slug: string; from: string; to: string }[]
 
 export const DESKS: Desk[] = [
   // Owner decision (23 Dec 2026): the new Uttar Pradesh section (under State, like Haryana News) goes out under Amit Gautam.
-  { authorName: 'Amit Gautam', slugs: ['india', 'business', 'uttar-pradesh-news'] },
-  { authorName: 'News Edition Desk', slugs: ['world', 'politics'] },
+  // Owner 24 Dec 2026: the five new state sections are shared out among the authors, not all under Sanjay Kumar ("Sirf sanjay se
+  // byline nhi jaaye devide krdo baaki author me"): Delhi Amit Gautam, Maharashtra Rinki Gautam, Karnataka Gaurav,
+  // Tamil Nadu News Edition Desk, Kerala Sanjay Kumar.
+  { authorName: 'Amit Gautam', slugs: ['india', 'business', 'uttar-pradesh-news', 'delhi-news'] },
+  { authorName: 'News Edition Desk', slugs: ['world', 'politics', 'tamil-nadu-news'] },
   // "Haryana News" is the state-level section of the site, so it goes with State.
-  // Owner 24 Dec 2026: five more state sections next to Haryana and Uttar Pradesh. They are State sections like Haryana, so
-  // they go with the State desk.
-  { authorName: 'Sanjay Kumar', slugs: ['state', 'governance', 'haryana-news', ...NEW_STATE_SLUGS] },
-  { authorName: 'Rinki Gautam', slugs: ['entertainment'] },
+  { authorName: 'Sanjay Kumar', slugs: ['state', 'governance', 'haryana-news', 'kerala-news'] },
+  { authorName: 'Rinki Gautam', slugs: ['entertainment', 'maharashtra-news'] },
   // Owner decision (24 Nov 2026): the new Sports and Technology categories are published under Gaurav.
   // The name must match the account exactly (after trimming and ignoring case): "GAURAV" is a different
   // account from "Gaurav Kumar".
-  { authorName: 'Gaurav', slugs: ['sports', 'technology'] },
+  { authorName: 'Gaurav', slugs: ['sports', 'technology', 'karnataka-news'] },
 ]
 
 /** Fixed order used to break ties when several categories are equally due. */
