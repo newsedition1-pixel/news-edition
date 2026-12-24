@@ -99,3 +99,11 @@ test('publish gate: a clean article passes; faults keep it as a draft with reaso
   }).join(' | ')
   for (const want of ['no official document', 'only', 'talks about', 'generic', '4 FAQs', 'news outlet', 'old related-reading', 'image credit']) assert.match(bad, new RegExp(want))
 })
+
+test('the AI-illustration line is hidden and captions lose file-name leftovers', async () => {
+  const { hideAiCoverLabel, cleanCaption } = await import('./contentFix')
+  assert.equal(hideAiCoverLabel('<h2>Further reading</h2><p><em>Cover image: AI-generated illustration, not a photograph of the event.</em></p>'), '<h2>Further reading</h2>')
+  assert.equal(cleanCaption('File:Tehran skyline (2).jpg'), 'Tehran skyline')
+  assert.equal(cleanCaption('Iranian missile on display (2)'), 'Iranian missile on display')
+  assert.equal(cleanCaption('Class of 2026'), 'Class of 2026')
+})

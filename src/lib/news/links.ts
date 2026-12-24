@@ -50,8 +50,14 @@ function linkFirstOccurrence(paragraphInner: string, phrase: string, anchor: (ma
   return null
 }
 
+/**
+ * Names of institutions that appear in many unrelated stories ("Enforcement Directorate", "Allahabad High Court"): a
+ * link on them sent readers to another case (night check, 24 Dec 2026), so they are never used as link text.
+ */
+const INSTITUTION_RE = /\b(?:court|bench|directorate|ministry|department|commission|police|government|board|authority|agency|bureau|tribunal|assembly|parliament|lok sabha|rajya sabha|party|congress|bjp|council|corporation|university|bank|army|navy)\b/i
+
 function phrasesFor(c: InternalCandidate): string[] {
-  const tags = (c.tags ?? []).map((t) => t.trim()).filter(Boolean)
+  const tags = (c.tags ?? []).map((t) => t.trim()).filter((t) => t && !INSTITUTION_RE.test(t))
   const good = tags.filter((t) => t.includes(' ') ? t.length >= 6 : t.length >= 6)
   return good.sort((a, b) => b.length - a.length).slice(0, 4)
 }
