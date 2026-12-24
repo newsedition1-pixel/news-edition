@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { commentFacebook, configuredChannels, linkedInText, loadChannelConfig, sendFacebookText, sendLinkedIn, sendTelegram, sendTelegramMedia, type FetchFn } from './channels'
-import { planEveryArticle, xArticlesOn, type XPlan } from './xplan'
+import { X_LINK_DAILY_CAP_DEFAULT, planEveryArticle, xArticlesOn, xLinkCap, type XPlan } from './xplan'
 import { matchMirrorForArticle, mirrorAlertText, type AlertRecord } from './xalert'
 
 /** A fake network: answers in order and remembers every call. */
@@ -92,9 +92,9 @@ test('Facebook: a breaking alert is a plain text post; a link goes under a post 
 const skipNotBreaking: XPlan = { format: 'skip', link: false, image: false, reason: 'not breaking news: X posts breaking news only' }
 const day = { posts: 3, links: 0, polls: 0, videos: 0 } as never
 
-test('every article on X: not breaking -> a picture post without the link; breaking and other skips unchanged', () => {
+test('every article on X: not breaking -> a picture post with the article link; breaking and other skips unchanged', () => {
   assert.deepEqual(planEveryArticle(skipNotBreaking, { on: true, today: day, dailyCap: 40, hasImage: true }), {
-    format: 'post', link: false, image: true, reason: 'every article: an ordinary post, without the link',
+    format: 'post', link: true, image: true, reason: 'every article: an ordinary post, with the article link',
   })
   assert.equal(planEveryArticle(skipNotBreaking, { on: false, today: day, dailyCap: 40, hasImage: true }), skipNotBreaking)
   assert.equal(planEveryArticle(skipNotBreaking, { on: true, today: { posts: 40 } as never, dailyCap: 40, hasImage: true }).format, 'skip')
@@ -104,6 +104,31 @@ test('every article on X: not breaking -> a picture post without the link; break
   assert.equal(planEveryArticle(capped, { on: true, today: day, dailyCap: 40, hasImage: true }), capped)
   assert.equal(xArticlesOn(undefined), true)
   assert.equal(xArticlesOn('OFF'), false)
+})
+
+test('24 Dec 2026: the article link follows X_LINK_MODE and the link budget, not a 5-a-day limit', () => {
+  const base = { on: true, dailyCap: 40, hasImage: true }
+  // 30 links already today: still a link under the default budget (it used to stop after 5)
+  assert.equal(planEveryArticle(skipNotBreaking, { ...base, today: { posts: 31, links: 30 } as never }).link, true)
+  // X_LINK_MODE=never: a picture post without the link
+  const never = planEveryArticle(skipNotBreaking, { ...base, today: day, linkMode: 'never' })
+  assert.deepEqual({ format: never.format, link: never.link, reason: never.reason }, { format: 'post', link: false, reason: 'every article: an ordinary post, without the link' })
+  // a lowered budget (X_LINK_DAILY_CAP=5) is used up: the post still goes, without the link
+  assert.equal(planEveryArticle(skipNotBreaking, { ...base, today: { posts: 8, links: 5 } as never, linkCap: 5 }).link, false)
+  assert.equal(planEveryArticle(skipNotBreaking, { ...base, today: { posts: 8, links: 4 } as never, linkCap: 5 }).link, true)
+  // X_LINK_MODE=top and always both mean "with the link" here: `top` only ranked growth-mode stories
+  assert.equal(planEveryArticle(skipNotBreaking, { ...base, today: day, linkMode: 'top' }).link, true)
+  assert.equal(planEveryArticle(skipNotBreaking, { ...base, today: day, linkMode: 'always' }).link, true)
+})
+
+test('xLinkCap: default lets every post carry a link, a number lowers it, junk is ignored', () => {
+  assert.equal(xLinkCap(undefined), X_LINK_DAILY_CAP_DEFAULT)
+  assert.equal(xLinkCap(''), X_LINK_DAILY_CAP_DEFAULT)
+  assert.equal(xLinkCap('abc'), X_LINK_DAILY_CAP_DEFAULT)
+  assert.equal(xLinkCap('-3'), X_LINK_DAILY_CAP_DEFAULT)
+  assert.equal(xLinkCap('0'), 0)
+  assert.equal(xLinkCap(' 8 '), 8)
+  assert.equal(xLinkCap('500'), X_LINK_DAILY_CAP_DEFAULT)
 })
 
 test('mirrored alert: found for the same story within the window, once', () => {

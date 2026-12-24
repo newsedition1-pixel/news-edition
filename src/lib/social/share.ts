@@ -12,7 +12,7 @@ import { findAlertFor, findMirrorFor, markAlertLinked, markMirrorsLinked } from 
 import { alertLanguageOf, type AlertLang } from './xelection'
 import { FEED_DAILY_CAP, feedDecision } from './policy'
 import { addEntry, alreadyShared, chosenToday, lastChosenAt, parseLog, scrub, type ChannelResult, type ShareEntry, type XNote } from './log'
-import { X_LINK_DAILY_CAP, X_POLL_DAILY_CAP, planBreaking, planEveryArticle, xArticlesOn, planX, xBreakingMinPublishers, xBreakingVerdict, xDailyCap, xDay, xModeOf, type XMode } from './xplan'
+import { X_LINK_DAILY_CAP, X_POLL_DAILY_CAP, planBreaking, planEveryArticle, xArticlesOn, planX, xBreakingMinPublishers, xBreakingVerdict, xDailyCap, xDay, xLinkCap, xModeOf, type XMode } from './xplan'
 import { isRealBreaking } from '@/lib/news/realBreaking'
 import { composeXPost, isPollSafe } from './xcopy'
 import { writeXDraft } from './xwriter'
@@ -135,6 +135,7 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
               today: xDay(log, now, dry),
               linkMode: cfg.xLinkMode,
               dailyCap: xDailyCap(process.env.X_DAILY_CAP),
+              linkCap: xLinkCap(process.env.X_LINK_DAILY_CAP),
               hasImage: !!article.imageUrl,
               aiCover: set.aiCover,
             })
@@ -150,10 +151,11 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
               pollSafe: isPollSafe(article),
             })
       // Every article goes to X (owner 23 Dec 2026): one that is not breaking news goes as an ordinary picture post, never marked
-      // breaking and without the link (a post with a link costs about 13 times more). X_ARTICLES=off brings back breaking news only.
+      // breaking. Since 24 Dec 2026 it carries the article link like breaking news does (a post with a link costs about 13 times more:
+      // X_LINK_MODE=never or X_LINK_DAILY_CAP lowers that). X_ARTICLES=off brings back breaking news only.
       const plan =
         xMode === 'breaking'
-          ? planEveryArticle(breakingPlan, { on: xArticlesOn(process.env.X_ARTICLES), today: xDay(log, now, dry), dailyCap: xDailyCap(process.env.X_DAILY_CAP), hasImage: !!article.imageUrl })
+          ? planEveryArticle(breakingPlan, { on: xArticlesOn(process.env.X_ARTICLES), today: xDay(log, now, dry), dailyCap: xDailyCap(process.env.X_DAILY_CAP), hasImage: !!article.imageUrl, linkMode: cfg.xLinkMode, linkCap: xLinkCap(process.env.X_LINK_DAILY_CAP) })
           : breakingPlan
       if (plan.format === 'skip') {
         xSkip = plan.reason
@@ -306,7 +308,7 @@ export async function getSocialStatus(): Promise<SocialStatus> {
     channels: ALL_CHANNELS.map((name) => ({ name, configured: on.has(name), who: NEEDS[name].who, needs: NEEDS[name].vars })),
     xLinkMode: cfg.xLinkMode,
     today: { top: chosenToday(log, new Date()), cap: FEED_DAILY_CAP },
-    x: { mode: xModeOf(process.env.X_MODE), posts: xToday.posts, cap: xDailyCap(process.env.X_DAILY_CAP), links: xToday.links, linkCap: X_LINK_DAILY_CAP, polls: xToday.polls, pollCap: X_POLL_DAILY_CAP },
+    x: { mode: xModeOf(process.env.X_MODE), posts: xToday.posts, cap: xDailyCap(process.env.X_DAILY_CAP), links: xToday.links, linkCap: xModeOf(process.env.X_MODE) === 'growth' ? X_LINK_DAILY_CAP : xLinkCap(process.env.X_LINK_DAILY_CAP), polls: xToday.polls, pollCap: X_POLL_DAILY_CAP },
     recent: log.slice(0, 8),
   }
 }
