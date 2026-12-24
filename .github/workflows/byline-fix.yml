@@ -11,6 +11,15 @@ on:
         description: 'Change the bylines (off = report only)'
         type: boolean
         default: false
+      scope:
+        description: 'desk = only bylines that are another desk author (owner 24 Dec 2026: 334); all = also other people'
+        type: choice
+        options: [desk, all]
+        default: desk
+      restore:
+        description: 'Put back the bylines this route changed (ignores apply)'
+        type: boolean
+        default: false
 
 permissions:
   id-token: write
@@ -24,14 +33,16 @@ jobs:
         env:
           AUDIENCE: https://newsedition.in
           APPLY: ${{ inputs.apply && '1' || '0' }}
+          SCOPE: ${{ inputs.scope }}
+          RESTORE: ${{ inputs.restore && '1' || '0' }}
         run: |
           set -eu
           ENCODED_AUDIENCE=$(jq -rn --arg audience "$AUDIENCE" '$audience | @uri')
           TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${ENCODED_AUDIENCE}" | jq -r .value)
           code=$(curl -sS -o out.json -w '%{http_code}' --max-time 55 -H "Authorization: Bearer $TOKEN" \
-            "https://newsedition.in/api/cron/byline-fix?apply=${APPLY}")
-          jq -r '"checked \(.checked), wrong \(.wrong), changed \(.changed)"' out.json || cat out.json
-          jq -r '.byMove | to_entries[] | "\(.value)\t\(.key)"' out.json || true
-          jq -r '.sample[] | "\(.category)\t\(.from) -> \(.to)\t\(.slug)"' out.json || true
+            "https://newsedition.in/api/cron/byline-fix?apply=${APPLY}&scope=${SCOPE}&restore=${RESTORE}")
+          jq -r 'if .restore then "restored \(.restored)" else "scope \(.scope): checked \(.checked), wrong \(.wrong), left out \(.leftOut), changed \(.changed)" end' out.json || cat out.json
+          jq -r '(.byMove // {}) | to_entries[] | "\(.value)\t\(.key)"' out.json || true
+          jq -r '(.sample // [])[] | "\(.category)\t\(.from) -> \(.to)\t\(.slug)"' out.json || true
           test "$code" = "200"
