@@ -1,0 +1,51 @@
+name: Article drafts
+
+# Owner decision 24 Dec 2026 ("Draft me hatao"): moves the weakest published articles of the article-health check
+# (score 2 or lower, published before that check) back to draft. Nothing is deleted. "restore" publishes them all
+# again. "check" only counts. GitHub OIDC like media-copy.yml; the route only lets in this file on master.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check (count only), draft (move to draft) or restore (publish again)'
+        type: choice
+        options: [check, draft, restore]
+        default: check
+
+concurrency:
+  group: article-drafts
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Run in pages
+        env:
+          AUDIENCE: https://newsedition.in
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -eu
+          ENCODED_AUDIENCE=$(jq -rn --arg audience "$AUDIENCE" '$audience | @uri')
+          after=0
+          weak=0
+          moved=0
+          while [ "$after" != "null" ]; do
+            TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${ENCODED_AUDIENCE}" | jq -r .value)
+            code=$(curl -sS -o page.json -w '%{http_code}' --max-time 115 \
+              -H "Authorization: Bearer $TOKEN" \
+              "https://newsedition.in/api/cron/article-drafts?mode=${MODE}&after=${after}&limit=200")
+            test "$code" = "200" || { cat page.json; exit 1; }
+            if [ "$MODE" = "restore" ]; then cat page.json; echo; break; fi
+            weak=$((weak + $(jq -r .weak page.json)))
+            moved=$((moved + $(jq -r .moved page.json)))
+            jq -r '.slugs[]' page.json
+            after=$(jq -r .next page.json)
+          done
+          echo "Mode: $MODE. Weak (score 2 or lower): $weak. Moved to draft: $moved"
