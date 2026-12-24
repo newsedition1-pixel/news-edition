@@ -36,7 +36,8 @@ test('only official document links are picked from a report', () => {
     { url: 'https://www.rbi.org.in/Scripts/x', text: 'Monetary policy statement' },
     { url: 'https://twitter.com/rbi', text: 'tweet' },
     { url: 'https://www.rbi.org.in/Scripts/x', text: 'dup' },
-    { url: 'https://pib.gov.in/y', text: '' },
+    { url: 'https://pib.gov.in/PressReleasePage.aspx?PRID=2101234', text: '' },
+    { url: 'https://www.mha.gov.in/', text: 'home page, not a document' },
   ])
   assert.equal(docs.length, 2)
   assert.ok(docs[0].label.includes('rbi.org.in'))

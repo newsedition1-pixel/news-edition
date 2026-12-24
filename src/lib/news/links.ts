@@ -6,7 +6,7 @@
  * documents) the story actually came from for external links. Nothing is invented.
  */
 import { cleanSourceName, safeHttpUrl } from '../sources'
-import { isPrimarySourceUrl } from './publishers'
+import { isDocumentLink } from './primary'
 import { wrapSources } from './sourcesBlock'
 
 export function escapeHtml(value: string): string {
@@ -85,7 +85,8 @@ export function relatedArticlesBlock(candidates: InternalCandidate[], exclude: I
   const picks = candidates.filter((c) => !exclude.includes(c)).slice(0, max)
   if (picks.length === 0) return ''
   const items = picks.map((c) => `<li><a href="/article/${escapeHtml(c.slug)}">${escapeHtml(c.title)}</a></li>`).join('')
-  return `<h2>Related reading on NewsEdition</h2><ul>${items}</ul>`
+  // "More on this story" since 24 Dec 2026: the old heading marks the blocks matched loosely, which the article page drops.
+  return `<h2>More on this story</h2><ul>${items}</ul>`
 }
 
 export interface FurtherReadingItem {
@@ -99,7 +100,7 @@ export function primaryDocumentLinks(links: { url: string; text: string }[], max
   const seen = new Set<string>()
   for (const l of links) {
     const url = safeHttpUrl(l.url)
-    if (!url || seen.has(url) || !isPrimarySourceUrl(url)) continue
+    if (!url || seen.has(url) || !isDocumentLink(url)) continue
     seen.add(url)
     let host = ''
     try { host = new URL(url).hostname.replace(/^www\./, '') } catch { continue }

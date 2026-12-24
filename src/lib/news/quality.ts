@@ -415,11 +415,14 @@ export function repetitionIssues(bodyText: string, faqs: { question: string; ans
   return { blocking, warnings }
 }
 
+/** Headings that open the "what it means" section ("Analysis: ...", "Why it matters for ...", "What the order means ..."). */
+export const ANALYSIS_HEADING_RE = /^(?:analysis\b|why (?:it|this) matters\b|what (?:it|this) means\b|what the [a-z ]{2,30} means\b)/i
+
 /** Points (paragraphs and list items) in the "Analysis" section, or null when the article has no such heading. */
 export function analysisPoints(contentHtml: string): number | null {
   const parts = contentHtml.split(/(<h2\b[^>]*>[\s\S]*?<\/h2>)/i)
   for (let i = 1; i < parts.length; i += 2) {
-    if (!/^analysis\b/i.test(htmlToText(parts[i]))) continue
+    if (!ANALYSIS_HEADING_RE.test(htmlToText(parts[i]))) continue
     const section = parts[i + 1] ?? ''
     const items = (section.match(/<li\b/gi) || []).length
     const paragraphs = (section.replace(/<li\b[\s\S]*?<\/li>/gi, '').match(/<p\b/gi) || []).length
@@ -523,7 +526,7 @@ export function assessArticle(input: QualityInput): QualityReport {
 
   const analysis = analysisPoints(input.contentHtml)
   if (analysis === null || analysis === 0) {
-    blocking.push('The article has no analysis section. Add an <h2> that starts with "Analysis" followed by 2 to 3 short analytical points drawn only from facts in the reports (no new facts, figures, names or quotations).')
+    blocking.push('The article has no "what it means" section. Add an <h2> that starts with "What it means" or "Why it matters" (followed by what is specific to this story) and 2 to 3 short points, each naming a concrete person, body, figure or date from the material (no new facts, figures, names or quotations).')
   } else if (analysis < 2) {
     warnings.push(`The analysis section has ${analysis} point; aim for 2 to 3.`)
   } else if (analysis > 5) {
@@ -581,6 +584,9 @@ const ALLOWED_TAGS = new Set(['p', 'h2', 'h3', 'ul', 'ol', 'li', 'blockquote', '
  */
 export function sanitizeArticleHtml(html: string): string {
   const cleaned = html
+    // The model sometimes writes "\n" as two characters; a browser would print them (seen on the site, Dec 2026).
+    .replace(/(?:\\r)?\\n/g, '\n')
+    .replace(/\\t/g, ' ')
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|iframe|object|embed|svg|math|form|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, '')
     .replace(/<(script|style|iframe|object|embed|svg|math|form|noscript|template)\b[^>]*>/gi, '')

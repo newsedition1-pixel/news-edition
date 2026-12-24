@@ -13,8 +13,10 @@ import { NewsletterSignup } from '@/components/news/NewsletterSignup'
 import { WhatsAppFollow } from '@/components/news/WhatsAppFollow'
 import { formatDate } from '@/lib/utils'
 import { splitSources, unlinkPublisherLinks } from '@/lib/news/sourcesBlock'
+import { cleanStoredArticle } from '@/lib/news/contentFix'
+import { bioForArticle } from '@/lib/authors'
 import {
-  siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, pageAlternates, cleanName, authorPath, authorRoleLabel, clip,
+  siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, pageAlternates, cleanName, authorPath, authorRoleLabel,
   articleTitleField, articleTitleText, articleDescription, newsArticleJsonLd, breadcrumbJsonLd, wasUpdated,
   wordCountOf, sourceCitations,
 } from '@/lib/seo'
@@ -155,8 +157,14 @@ export default async function ArticlePage({ params }: Props) {
 
   // Sources and image credit are shown small, at the very bottom of the page. Older AI articles also link
   // publisher names inside the text; those links are dropped here (the same links are in the sources block).
-  const { body: splitBody, sources: sourcesHtml } = splitSources(article.content)
+  const { body: rawBody, sources: sourcesHtml } = splitSources(article.content)
+  // AI articles published before 24 Dec 2026 carry template faults the AdSense review found: literal "\n", "the reports
+  // do not mention" lines, FAQs that repeat or contradict the text, and a related-reading block of unrelated stories
+  // (newer articles use the heading "More on this story"). They are cleaned when the page is built (lib/news/contentFix.ts).
+  const cleaned = row.isAiGenerated ? cleanStoredArticle({ content: rawBody, faqs: article.faqs ?? null }, { dropRelated: true }) : null
+  const splitBody = cleaned?.content ?? rawBody
   const contentHtml = rewriteHtmlMedia(row.isAiGenerated ? unlinkPublisherLinks(splitBody) : splitBody, mediaBase())
+  const authorBio = bioForArticle(row.authorBio, row.categoryName)
 
   // Manual AdSense units (each renders only when its slot ID env var is set; see lib/ads.ts).
   const adClient = adsenseClient(configuredPublisherId())
@@ -180,7 +188,7 @@ export default async function ArticlePage({ params }: Props) {
     citations: sourceCitations(sourcesHtml),
   })
 
-  const faqs = article.faqs ?? []
+  const faqs = (cleaned ? cleaned.faqs : article.faqs) ?? []
   const faqLd = faqs.length > 0 ? {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -238,7 +246,7 @@ export default async function ArticlePage({ params }: Props) {
                 <div className={styles.authorAvatar}>
                   {article.author.image ? (
                     <Image src={article.author.image} alt={cleanName(article.author.name)} width={40} height={40} />
-                  ) : article.author.name.charAt(0)}
+                  ) : <span aria-hidden="true">{cleanName(article.author.name).charAt(0).toUpperCase()}</span>}
                 </div>
                 <div>
                   <span className={styles.authorName}>{cleanName(article.author.name)}</span>
@@ -296,7 +304,7 @@ export default async function ArticlePage({ params }: Props) {
               <div className={styles.authorAvatar}>
                 {article.author.image ? (
                   <Image src={article.author.image} alt={cleanName(article.author.name)} width={40} height={40} />
-                ) : article.author.name.charAt(0)}
+                ) : <span aria-hidden="true">{cleanName(article.author.name).charAt(0).toUpperCase()}</span>}
               </div>
               <div className={styles.authorBoxText}>
                 <p className={styles.authorBoxLabel}>{row.isAiGenerated ? 'Published by' : 'About the author'}</p>
@@ -304,7 +312,7 @@ export default async function ArticlePage({ params }: Props) {
                   {cleanName(article.author.name)}
                 </Link>
                 <span className={styles.authorBoxRole}>{authorRoleLabel(row.authorRole, article.author.name)}</span>
-                {row.authorBio && <p className={styles.authorBoxBio}>{clip(row.authorBio, 240)}</p>}
+                {authorBio && <p className={styles.authorBoxBio}>{authorBio}</p>}
                 <Link href={authorPath(article.author)} className={styles.authorBoxMore}>
                   More articles by {cleanName(article.author.name)}
                 </Link>

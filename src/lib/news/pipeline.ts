@@ -8,7 +8,11 @@ import { deleteMedia } from '@/lib/media'
 import { generateCoverImage, rewriteArticle, type RewrittenArticle } from '@/lib/ai/openai'
 import { runLlmAudit } from '@/lib/ai/audit'
 import { sanitizeFaqs } from '@/lib/utils'
-import { fetchTrustedArticle, type TrustedArticle } from './feeds'
+import { fetchText, fetchTrustedArticle, type TrustedArticle } from './feeds'
+import { extractArticle } from './articleText'
+import { documentCandidates, primaryAnchor, type PrimaryDocument, type PrimaryKind } from './primary'
+import { draftIssues, filterFaqs } from './contentFix'
+import { isPrimarySourceUrl } from './publishers'
 import { assessArticle, htmlToText, sanitizeArticleHtml, type QualityReport } from './quality'
 import { auditArticle, auditHoldReason, betterAudit, chooseSeo, parseAuditMode, retryIssues, summarizeAudit, verifyFindings, type AuditMode, type AuditResult, type AuditSummary, type LlmFindings } from './audit'
 import { assembleArticleHtml, primaryDocumentLinks, type ExternalSource } from './links'
@@ -80,6 +84,10 @@ export interface BuiltArticle {
     holdReason: string | null
     warnings: string[]
     sourcesUsed: string[]
+    /** Official documents the article was built on (24 Dec 2026). */
+    documentsUsed: string[]
+    /** What the article was built on: an official document, or on-record statements in the reports (24 Dec 2026). */
+    primaryKind: PrimaryKind
     /** The pre-publication audit (see audit.ts); null when it is switched off. */
     audit: (AuditSummary & { mode: AuditMode }) | null
   }
@@ -155,6 +163,40 @@ async function gatherReports(story: StoryRef): Promise<TrustedArticle[]> {
   return picked
 }
 
+const MIN_DOCUMENT_WORDS = 120
+
+function pageTitle(html: string): string {
+  const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
+  return m ? m[1].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim() : ''
+}
+const MAX_DOCUMENT_WORDS = 2500
+
+/**
+ * Official documents the reports link to (owner request 24 Dec 2026: articles are built on primary material). Web
+ * pages on government, court, regulator and exchange sites are read; PDFs are cited but not read. At most two.
+ */
+async function gatherDocuments(reports: TrustedArticle[]): Promise<PrimaryDocument[]> {
+  const candidates = documentCandidates(reports.flatMap((r) => r.links)).filter((c) => !c.pdf)
+  const loaded = await Promise.all(
+    candidates.map(async (c): Promise<PrimaryDocument | null> => {
+      const page = await fetchText(c.url, 8000)
+      // The page must still be an official one after redirects.
+      if (!page || !isPrimarySourceUrl(page.finalUrl) || /^\s*%PDF/.test(page.text)) return null
+      const doc = extractArticle(page.text, page.finalUrl)
+      if (doc.wordCount < MIN_DOCUMENT_WORDS) return null
+      const words = doc.text.split(/\s+/)
+      return {
+        url: page.finalUrl,
+        host: new URL(page.finalUrl).hostname.replace(/^www\./, ''),
+        title: (pageTitle(page.text) || c.text || '').slice(0, 200),
+        text: words.length > MAX_DOCUMENT_WORDS ? `${words.slice(0, MAX_DOCUMENT_WORDS).join(' ')} …` : doc.text,
+        wordCount: Math.min(doc.wordCount, MAX_DOCUMENT_WORDS),
+      }
+    }),
+  )
+  return loaded.filter((d): d is PrimaryDocument => !!d).slice(0, 2)
+}
+
 interface Verified {
   article: RewrittenArticle
   content: string
@@ -168,10 +210,17 @@ interface Verified {
   llm: LlmFindings | null
 }
 
-async function rewriteVerified(story: StoryRef, reports: TrustedArticle[], opts: PipelineOptions, mode: AuditMode): Promise<Verified> {
+async function rewriteVerified(
+  story: StoryRef,
+  reports: TrustedArticle[],
+  documents: PrimaryDocument[],
+  primaryKind: PrimaryKind,
+  opts: PipelineOptions,
+  mode: AuditMode,
+): Promise<Verified> {
   const dateLabel = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date())
   // The date line is part of what the model may rely on, so day-of-month figures are not flagged as invented.
-  const sourceText = [story.title, dateLabel, ...reports.flatMap((r) => [r.text, r.description ?? ''])].join('\n\n')
+  const sourceText = [story.title, dateLabel, ...documents.map((d) => `${d.title}\n${d.text}`), ...reports.flatMap((r) => [r.text, r.description ?? ''])].join('\n\n')
   const input = {
     headline: story.title,
     reports: reports.map((r) => ({
@@ -180,6 +229,8 @@ async function rewriteVerified(story: StoryRef, reports: TrustedArticle[], opts:
       headline: story.sources.find((s) => s.url === r.finalUrl)?.title ?? story.title,
       text: r.text,
     })),
+    documents: documents.map((d) => ({ host: d.host, title: d.title, text: d.text })),
+    primaryKind,
     categories: opts.categories.map((c) => ({ slug: c.slug, name: c.name })),
     wordLength: opts.wordLength,
     faqCount: opts.faqCount,
@@ -195,7 +246,8 @@ async function rewriteVerified(story: StoryRef, reports: TrustedArticle[], opts:
   for (let attempt = 1; attempt <= 2; attempt++) {
     const { article, raw } = await rewriteArticle(input, retry)
     const content = sanitizeArticleHtml(article.content)
-    const faqs = sanitizeFaqs(article.faqs) ?? []
+    // Weak FAQs (repeating the body, a figure the body does not give, "the reports do not say") are dropped, not sent back.
+    const faqs = filterFaqs(sanitizeFaqs(article.faqs) ?? [], htmlToText(content), opts.faqCount).faqs
     const publisherNames = reports.map((r) => r.publisher.name)
     const report = assessArticle({
       title: article.title,
@@ -208,6 +260,12 @@ async function rewriteVerified(story: StoryRef, reports: TrustedArticle[], opts:
       minWords: MIN_NEWS_WORD_LENGTH,
       publisherNames,
     })
+    // Talk about "the reports" and a generic "what it means" section send the draft back too (contentFix.ts).
+    const extra = draftIssues(content, faqs)
+    if (extra.length > 0) {
+      report.blocking.push(...extra)
+      report.ok = false
+    }
     if (!report.ok) {
       last = report
       retry = { previousRaw: raw, issues: report.blocking }
@@ -225,7 +283,7 @@ async function rewriteVerified(story: StoryRef, reports: TrustedArticle[], opts:
           title: article.title,
           articleText: bodyText,
           faqs,
-          reports: reports.map((r) => ({ publisherName: r.publisher.name, text: r.text })),
+          reports: [...documents.map((d) => ({ publisherName: `Official document (${d.host})`, text: `${d.title}\n${d.text}` })), ...reports.map((r) => ({ publisherName: r.publisher.name, text: r.text }))],
           seoTitle: article.seoTitle,
           seoDescription: article.seoDescription,
           focusKeyword: article.focusKeyword,
@@ -397,8 +455,15 @@ async function loadPublished(): Promise<PublishedRow[]> {
 
 export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptions): Promise<BuiltArticle> {
   const reports = await gatherReports(story)
+  // Primary material first (owner 24 Dec 2026): an official document the reports link to, or on-record statements by
+  // named officials, courts, police, regulators or companies. A story with neither is skipped before any model call.
+  const documents = await gatherDocuments(reports)
+  const anchor = primaryAnchor({ documents, reportTexts: reports.map((r) => r.text) })
+  if (!anchor) {
+    throw new SkipStory('No primary material: no official document, court order or on-record statement behind this story, so it was skipped (articles are built on primary material, not on other outlets\' reporting).', 'unreadable')
+  }
   const mode = parseAuditMode(process.env.NEWS_AUDIT_MODE)
-  const { article, content, faqs, report, attempts, sourceText, audit: draftAudit, llm } = await rewriteVerified(story, reports, opts, mode)
+  const { article, content, faqs, report, attempts, sourceText, audit: draftAudit, llm } = await rewriteVerified(story, reports, documents, anchor.kind, opts, mode)
 
   const categoryId = opts.fixedCategoryId ?? (article.categorySlug ? opts.categories.find((c) => c.slug === article.categorySlug)?.id ?? null : null)
   const tags = finalizeTags(article.tags, article.focusKeyword)
@@ -430,7 +495,8 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
     url: r.finalUrl,
     title: story.sources.find((s) => s.url === r.finalUrl)?.title,
   }))
-  const documents = primaryDocumentLinks(reports.flatMap((r) => r.links))
+  // The documents the article was built on come first in "Further reading", cited as the documents themselves.
+  const docLinks = primaryDocumentLinks([...documents.map((d) => ({ url: d.url, text: d.title })), ...reports.flatMap((r) => r.links)])
   const internal = rankInternalCandidates({ title: article.title, tags, categoryId }, await loadPublished())
 
   const assembled = assembleArticleHtml({
@@ -438,7 +504,7 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
     internal,
     primary,
     others,
-    documents,
+    documents: docLinks,
     imageCreditHtml: cover?.creditHtml,
   })
 
@@ -455,7 +521,7 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
         focusKeyword: article.focusKeyword,
         quality: report,
         llm,
-        links: { internal: assembled.internalLinks, external: assembled.externalLinks, documents: documents.length },
+        links: { internal: assembled.internalLinks, external: assembled.externalLinks, documents: docLinks.length },
         cover: { kind: cover?.kind ?? 'none', alt: cover?.alt ?? null },
       })
     : null
@@ -483,6 +549,8 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
       holdReason,
       warnings,
       sourcesUsed: reports.map((r) => r.publisher.name),
+      documentsUsed: documents.map((d) => d.url),
+      primaryKind: anchor.kind,
       audit: finalAudit && mode !== 'off' ? { ...summarizeAudit(finalAudit), decision: draftAudit?.decision ?? finalAudit.decision, mode } : null,
     },
   }
