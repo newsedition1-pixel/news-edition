@@ -17,6 +17,10 @@ import { searchPosts } from './xread'
 import { confirmPost, orgOfPublisher, parsePostState, POST_STATE_KEY, postCandidates, postQueries, postSources, readTooSoon, stillPending, type FeedClaim, type PostCandidate } from './xposts'
 import { parseLog, scrub } from './log'
 import { askJson } from './xwriter'
+import { sendFacebookPhoto } from '@/lib/newsroom/meta'
+import { postersOn, storeBreakingPoster } from './breakingPosterStore'
+import { trendPoints, viralLaneCandidates, withViralSignals } from './xtrend'
+import { AI_RATINGS_PER_RUN, parseViralRating, ratingPoints, viralAiPrompt } from './xviralAi'
 import { xDailyCap, xDay, xModeOf } from './xplan'
 import { flashMaxAgeMin, flashVerdict, OLD_EVENT_WINDOW_HOURS, type EarlierStory } from './xflash'
 import { careKinds } from './xcare'
@@ -28,7 +32,7 @@ import {
 } from './xelection'
 import {
   ALERT_DRY_PREFIX, ALERT_KEEP_DAYS, ALERT_MAX_AGE_HOURS, ALERT_PREFIX, ALERT_SKIPPED_RETRY_MS, ALERTS_PER_RUN, alertDailyCap, alertKeyOf, alertsToday,
-  alertMinSources, alertTweetText, inLane, isAlerted, matchAlertForArticle, matchMirrorForArticle, mirrorAlertText, parseAlertRecord, writeAlertLine, type AlertInput, type AlertRecord,
+  alertMinSources, alertTweetText, inLane, isAlerted, matchAlertForArticle, matchMirrorForArticle, mirrorAlertText, parseAlertRecord, wantsHindi, writeAlertLine, type AlertInput, type AlertRecord,
 } from './xalert'
 
 /**
@@ -80,6 +84,24 @@ async function save(key: string, rec: AlertRecord): Promise<void> {
 async function prune(now: Date): Promise<void> {
   const cutoff = new Date(now.getTime() - ALERT_KEEP_DAYS * 86_400_000)
   await db.delete(settings).where(and(or(like(settings.key, `${ALERT_PREFIX}%`), like(settings.key, `${ALERT_DRY_PREFIX}%`)), lt(settings.updatedAt, cutoff)))
+}
+
+/** Cached AI viral ratings (xviralAi.ts), one settings row per story, kept a day. */
+const AI_PREFIX = 'xViralAi:'
+const aiKeyOf = (title: string) => `${AI_PREFIX}${alertKeyOf(title, false).slice(ALERT_PREFIX.length)}`
+
+async function loadAiRatings(): Promise<Map<string, number | null>> {
+  const rows = await db.select({ key: settings.key, value: settings.value }).from(settings).where(like(settings.key, `${AI_PREFIX}%`))
+  const out = new Map<string, number | null>()
+  for (const r of rows) {
+    const n = Number(r.value)
+    out.set(r.key, r.value === 'null' || !Number.isFinite(n) ? null : n)
+  }
+  return out
+}
+
+async function pruneAiRatings(now: Date): Promise<void> {
+  await db.delete(settings).where(and(like(settings.key, `${AI_PREFIX}%`), lt(settings.updatedAt, new Date(now.getTime() - 86_400_000))))
 }
 
 const alertsOff = () => (process.env.X_ALERTS ?? '').trim().toLowerCase() === 'off'
@@ -186,9 +208,12 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
 
     /** Writes the line for a story this run has reserved, and tweets it (preview: logs it). True when an alert went out. */
     const announce = async (key: string, base: AlertRecord, input: AlertInput, label: string, score: ViralScore): Promise<boolean> => {
+      // Facebook gets the flash in Hindi (owner 24 Dec 2026), so an English alert asks the writer for its checked Hindi line too.
+      const fbHindi = !!cfg.facebook && alertMirrorsOn(process.env.ALERT_MIRRORS) && input.lang !== 'hi'
+      const writerInput: AlertInput = fbHindi ? { ...input, withHindi: true } : input
       const why = `score ${score.score}: ${score.reasons.join(', ')}${input.care?.length ? `; care: ${input.care.join(', ')}` : ''}${input.lang === 'hi' ? '; Hindi only' : ''}`
       // A Hindi alert carries the English line and its Hindi translation in one answer: more room for the Devanagari, still one call.
-      const { line, hindi, tags, issues } = await writeAlertLine((messages) => askJson(messages, input.lang === 'hi' ? 700 : 300), input, names)
+      const { line, hindi, tags, issues } = await writeAlertLine((messages) => askJson(messages, wantsHindi(writerInput) ? 700 : 300), writerInput, names)
       if (!line) {
         const reason = issues.join(' ').slice(0, 300)
         await save(key, { ...base, status: 'skipped', reason })
@@ -197,29 +222,72 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       }
       // Keywords as hashtags (owner 28 Nov 2026): the writer's checked keywords, the desk tag when there are fewer than two, #NewsEdition.
       const desk = deskOf({ titles: input.reports.map((r) => r.title), summary: input.reports[0]?.summary })
-      const text = input.lang === 'hi' && hindi ? alertTweetText(hindi, alertHashtags(tags, desk), input.care, 'hi') : alertTweetText(line, alertHashtags(tags, desk), input.care)
+      const hashtags = alertHashtags(tags, desk)
+      const xLine = input.lang === 'hi' && hindi ? hindi : line
+      const text = input.lang === 'hi' && hindi ? alertTweetText(hindi, hashtags, input.care, 'hi') : alertTweetText(line, hashtags, input.care)
+      // The Facebook copy: Hindi when the writer's Hindi line passed its checks, else the X line (never left out).
+      const fbLine = input.lang === 'hi' ? xLine : hindi ?? line
+      const fbLang: AlertLang = input.lang === 'hi' || hindi ? 'hi' : 'en'
+      const fbText = input.lang === 'hi' ? text : hindi ? alertTweetText(hindi, hashtags, input.care, 'hi') : text
+      if (!hindi && fbHindi) notes.push(`Hindi Facebook line failed its checks, English used (${issues.join(' ').slice(0, 120)})`)
       if (dry) {
         await save(key, { ...base, status: 'sent', text, reason: 'preview only' })
-        notes.push(`(preview, ${why}) ${text}`)
+        notes.push(`(preview, ${why}) ${text}${fbText !== text ? ` || Facebook: ${fbText}` : ''}`)
         return true
+      }
+      // Posters (owner 24 Dec 2026): the X poster in the alert's language, the Facebook poster in Hindi. No poster: text, as before.
+      const posterDesk = base.lane === 'election' ? 'election' : desk
+      const helpline = !!input.care?.includes('suicide')
+      const at = new Date(base.at)
+      let xPoster: string | null = null
+      let fbPoster: string | null = null
+      if (postersOn()) {
+        const [xp, fp] = await Promise.all([
+          storeBreakingPoster(`${key}-x`, { line: xLine, lang: input.lang ?? 'en', desk: posterDesk, at, helpline }),
+          cfg.facebook && fbLang !== (input.lang ?? 'en') ? storeBreakingPoster(`${key}-fb`, { line: fbLine, lang: fbLang, desk: posterDesk, at, helpline }) : Promise.resolve(null),
+        ])
+        if ('url' in xp) xPoster = xp.url
+        else notes.push(`X poster failed: ${xp.error}`)
+        if (fp && 'url' in fp) fbPoster = fp.url
+        else if (fp) notes.push(`Facebook poster failed: ${fp.error}`)
+        else fbPoster = xPoster
       }
       // Every breaking flash goes to every handle (owner 23 Dec 2026): Telegram, the Facebook Page and LinkedIn get the same line,
       // whatever X answers. ALERT_MIRRORS=off keeps them on X only. Instagram takes no text-only post, so it gets the article instead.
       const [result, mirrors] = await Promise.all([
-        sendX(xKeys, { text, hashtags: [], link: null, imageUrl: null, poll: null }, deps),
-        mirrorAlert(cfg, mirrorAlertText(text, input.lang), deps, secrets),
+        sendX(xKeys, { text, hashtags: [], link: null, imageUrl: xPoster, poll: null }, deps),
+        mirrorAlert(cfg, mirrorAlertText(text, input.lang), deps, secrets, { text: fbText, imageUrl: fbPoster }),
       ])
+      if (result.note) notes.push(`X: ${scrub(result.note, secrets)}`)
       if (mirrors.notes.length) notes.push(`mirrors: ${mirrors.notes.join('; ')}`)
       const mirrorRefs = Object.keys(mirrors.refs).length ? { mirrors: mirrors.refs } : {}
+      const posterRefs = xPoster || fbPoster ? { posters: { ...(xPoster ? { x: xPoster } : {}), ...(fbPoster ? { facebook: fbPoster } : {}) } } : {}
+      const extra = { ...mirrorRefs, ...posterRefs, ...(fbLang === 'hi' && input.lang !== 'hi' ? { facebookText: fbText } : {}) }
       if (result.ok && result.ref) {
-        await save(key, { ...base, status: 'sent', text, tweetId: result.ref, ...mirrorRefs })
-        notes.push(`sent (${why}): ${text}`)
+        await save(key, { ...base, status: 'sent', text, tweetId: result.ref, ...extra })
+        notes.push(`sent (${why})${xPoster ? ' [poster]' : ''}: ${text}${fbText !== text ? ` || Facebook (Hindi${fbPoster ? ', poster' : ''}): ${fbText}` : ''}`)
         return true
       }
       const error = scrub(result.error ?? 'unknown error', secrets).slice(0, 240)
-      await save(key, { ...base, status: 'failed', text, error, ...mirrorRefs })
+      await save(key, { ...base, status: 'failed', text, error, ...extra })
       notes.push(`FAILED: ${error}`)
       return false
+    }
+
+    // AI viral rating (xviralAi.ts), cached a day per story; at most AI_RATINGS_PER_RUN new ratings per run.
+    const aiRatings = await loadAiRatings().catch(() => new Map<string, number | null>())
+    let aiAsked = 0
+    pruneAiRatings(now).catch(() => undefined)
+    const aiRating = async (titles: string[], summary?: string): Promise<number | null> => {
+      if ((process.env.X_VIRAL_AI ?? '').trim().toLowerCase() === 'off') return null
+      const k = aiKeyOf(titles[0] ?? '')
+      if (aiRatings.has(k)) return aiRatings.get(k) ?? null
+      if (aiAsked >= AI_RATINGS_PER_RUN) return null
+      aiAsked++
+      const rating = parseViralRating(await askJson(viralAiPrompt({ titles, summary }), 40, 15_000))
+      aiRatings.set(k, rating)
+      await setSetting(k, String(rating)).catch(() => undefined)
+      return rating
     }
 
     // 1. A story 2+ trusted publishers carry (their feeds).
@@ -230,7 +298,11 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const strict = breakingCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS).filter(isRealBreakingStory)
     // The five-state election lane (xelection.ts): a fresh election update counts as breaking too, and goes out in Hindi only.
     const strictIds = new Set(strict.map((s) => s.id))
-    const candidates = [...strict, ...electionCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS).filter((s) => !strictIds.has(s.id))]
+    const election = electionCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS).filter((s) => !strictIds.has(s.id))
+    // The viral lane (xtrend.ts, owner 24 Dec 2026: any desk): trending in India, or 3+ publishers within 30 minutes.
+    const taken = new Set([...strictIds, ...election.map((s) => s.id)])
+    const viralLane = (process.env.X_VIRAL_LANE ?? '').trim().toLowerCase() === 'off' ? [] : viralLaneCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS, taken)
+    const candidates = [...strict, ...election, ...viralLane]
     // A story we already wrote about is covered by its own article tweet.
     const open = candidates.length ? (await dropCoveredStories(candidates)).filter((s) => !isAlerted(records, s.items.map((i) => i.title), dry)) : []
     const ready: { story: Story; score: ViralScore; lang: AlertLang; group: StateGroup; statement: boolean }[] = []
@@ -249,7 +321,9 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       const text = [...titles, story.lead.summary].join(' . ')
       const lang = alertLanguageOf(text)
       const group = stateGroupOf(text)
-      const raw = viralScore({ titles, summary: story.lead.summary, publisherCount: story.publisherCount, times: story.items.map((i) => i.publishedAt), now: now.getTime(), electionLane: lang === 'hi' })
+      const base = viralScore({ titles, summary: story.lead.summary, publisherCount: story.publisherCount, times: story.items.map((i) => i.publishedAt), now: now.getTime(), electionLane: lang === 'hi' })
+      const rating = await aiRating(titles, story.lead.summary)
+      const raw = withViralSignals(base, trendPoints(story), { points: ratingPoints(rating), rating })
       ready.push({ story, score: lang === 'hi' ? withElectionPoints(raw, group) : raw, lang, group, statement: lang === 'hi' && isStatementStory(titles) })
     }
     ready.sort((a, b) => b.score.score - a.score.score)
@@ -333,7 +407,12 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
             stillWaiting.push(post)
             continue
           }
-          const rawScore = viralScore({ titles, publisherCount: evidence.length, times, now: now.getTime(), officialMark: !!post.marked, electionLane: lang === 'hi' })
+          const postRating = await aiRating([post.text, ...titles], evidence[0]?.summary)
+          const rawScore = withViralSignals(
+            viralScore({ titles, publisherCount: evidence.length, times, now: now.getTime(), officialMark: !!post.marked, electionLane: lang === 'hi' }),
+            { points: 0, reason: null },
+            { points: ratingPoints(postRating), rating: postRating },
+          )
           const score = lang === 'hi' ? withElectionPoints(rawScore, group) : rawScore
           if (!mayAlert(post.text, score, lane, group)) {
             // A weak story may get stronger as more organisations confirm it: it keeps waiting while it is fresh.
@@ -383,7 +462,7 @@ export function alertMirrorsOn(raw: string | undefined): boolean {
 }
 
 /** Sends one breaking alert to Telegram, the Facebook Page and LinkedIn (those set up). Never throws. */
-async function mirrorAlert(cfg: ChannelConfig, text: string, deps: SendDeps, secrets: string[]): Promise<{ refs: NonNullable<AlertRecord['mirrors']>; notes: string[] }> {
+async function mirrorAlert(cfg: ChannelConfig, text: string, deps: SendDeps, secrets: string[], fb?: { text: string; imageUrl: string | null }): Promise<{ refs: NonNullable<AlertRecord['mirrors']>; notes: string[] }> {
   const refs: NonNullable<AlertRecord['mirrors']> = {}
   const notes: string[] = []
   if (!alertMirrorsOn(process.env.ALERT_MIRRORS)) return { refs, notes }
@@ -396,7 +475,14 @@ async function mirrorAlert(cfg: ChannelConfig, text: string, deps: SendDeps, sec
       }).catch((e) => void notes.push(`${name} FAILED (${scrub(e instanceof Error ? e.message : String(e), secrets).slice(0, 120)})`)),
     )
   if (cfg.telegram) run('telegram', sendTelegram(cfg.telegram, { text, hashtags: [], link: null, imageUrl: null }, deps, { html: false }))
-  if (cfg.facebook) run('facebook', sendFacebookText(cfg, text, deps))
+  if (cfg.facebook) {
+    // Facebook: the Hindi copy (owner 24 Dec 2026) on its poster as a photo post; the text post when there is no poster or it fails.
+    const fbText = fb?.text ?? text
+    const fbSend = fb?.imageUrl
+      ? sendFacebookPhoto(cfg, { url: fb.imageUrl, message: fbText }, deps).then((r) => (r.ok ? r : sendFacebookText(cfg, fbText, deps)))
+      : sendFacebookText(cfg, fbText, deps)
+    run('facebook', fbSend)
+  }
   if (cfg.linkedin) run('linkedin', sendLinkedIn(cfg, { text }, deps))
   await Promise.all(jobs)
   return { refs, notes }
