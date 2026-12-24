@@ -1,0 +1,52 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { cleanTitle, mayStart, parseReelRequest, parseState, publishAtFor, reelDescription, reelKey } from './youtubeQueue'
+
+const now = new Date('2026-12-24T06:00:00Z') // 11:30 IST
+
+test('parseReelRequest: slug and Drive file id are required and checked', () => {
+  const ok = parseReelRequest(new URLSearchParams({ slug: 'Gold-Price-Hits-Record', file: '1AbC_def-GHIjklMNOpqrSTuv', title: 'Gold hits a record | NewsEdition', at: '2026-12-24T19:00:00+05:30' }), now)
+  assert.equal(ok.ok, true)
+  if (ok.ok) {
+    assert.equal(ok.value.slug, 'gold-price-hits-record')
+    assert.equal(ok.value.publishAt, '2026-12-24T13:30:00Z')
+    assert.equal(ok.value.title, 'Gold hits a record | NewsEdition')
+  }
+  assert.equal(parseReelRequest(new URLSearchParams({ slug: '../etc', file: '1AbC_def-GHIjklMNOpqrSTuv' }), now).ok, false)
+  assert.equal(parseReelRequest(new URLSearchParams({ slug: 'a-story', file: 'short' }), now).ok, false)
+  assert.equal(parseReelRequest(new URLSearchParams({ slug: 'a-story', file: 'https://evil.example/x.mp4' }), now).ok, false)
+})
+
+test('publishAtFor: only a slot 15 minutes to 48 hours ahead is scheduled', () => {
+  assert.equal(publishAtFor('2026-12-24T11:40:00+05:30', now), '') // 10 min ahead: at once
+  assert.equal(publishAtFor('2026-12-24T11:00:00+05:30', now), '') // past
+  assert.equal(publishAtFor('2026-12-27T11:00:00+05:30', now), '') // too far
+  assert.equal(publishAtFor('2026-12-24T15:00:00+05:30', now), '2026-12-24T09:30:00Z')
+  assert.equal(publishAtFor('tomorrow', now), '')
+  assert.equal(publishAtFor('2026-12-24T15:00:00', now), '') // no zone
+})
+
+test('cleanTitle: one plain line, no links or angle brackets, at most 100 characters', () => {
+  assert.equal(cleanTitle('  Rupee <falls>\n to 90  '), 'Rupee falls to 90')
+  assert.equal(cleanTitle('See https://x.com now'), '')
+  assert.ok(cleanTitle('word '.repeat(40)).length <= 100)
+})
+
+test('reelDescription carries the article link and the AI note', () => {
+  const d = reelDescription('Gold hits a record', 'gold-hits-a-record')
+  assert.match(d, /https:\/\/newsedition\.in\/article\/gold-hits-a-record/)
+  assert.match(d, /AI text-to-speech/)
+})
+
+test('mayStart: one upload per story, a failed run may start again', () => {
+  assert.equal(mayStart(null), true)
+  assert.equal(mayStart({ state: 'started', file: 'x', at: '' }), false)
+  assert.equal(mayStart({ state: 'uploaded', file: 'x', at: '', videoId: 'v' }), false)
+  assert.equal(mayStart({ state: 'failed', file: 'x', at: '' }), true)
+  assert.equal(parseState('nope'), null)
+})
+
+test('reelKey fits the 100-character settings key', () => {
+  assert.equal(reelKey('a-story'), 'reelYt:a-story')
+  assert.ok(reelKey('x'.repeat(200)).length <= 100)
+})

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { QUOTE_TITLE, quotaDayStart, quoteShortsToday, youtubePick } from './youtube.mjs'
+import { QUOTE_TITLE, hasArticleUpload, quotaDayStart, quoteShortsToday, uploadMeta, youtubePick } from './youtube.mjs'
 
 test('quotaDayStart: the YouTube quota day starts at midnight Pacific (13:30 IST in winter)', () => {
   // 23 Dec 2026, 10:00 IST = 04:30 UTC: still the Pacific day of 22 Dec, which began 22 Dec 08:00 UTC.
@@ -33,4 +33,23 @@ test('youtubePick: one YouTube upload per story, the Short unless the video is a
   assert.equal(youtubePick(' Long ', 2), 'long')
   // No Short rendered: the 16:9 video goes.
   assert.equal(youtubePick('short', 0), 'long')
+})
+
+test('uploadMeta: publishAt uploads private and schedules; text and audio language can differ', () => {
+  const m = uploadMeta({ title: 'Gold hits a record | NewsEdition', description: 'x', lang: 'hi', textLang: 'en', privacy: 'public', publishAt: '2026-12-24T13:30:00Z' })
+  assert.equal(m.status.privacyStatus, 'private')
+  assert.equal(m.status.publishAt, '2026-12-24T13:30:00Z')
+  assert.equal(m.snippet.defaultLanguage, 'en')
+  assert.equal(m.snippet.defaultAudioLanguage, 'hi')
+  const now = uploadMeta({ title: 't', description: 'd', lang: 'hi', privacy: 'public' })
+  assert.equal(now.status.privacyStatus, 'public')
+  assert.equal('publishAt' in now.status, false)
+  assert.equal(now.snippet.defaultLanguage, 'hi')
+})
+
+test('hasArticleUpload: matches the exact article link only', () => {
+  const items = [{ snippet: { description: 'Read the full story: https://newsedition.in/article/gold-hits-a-record\nmore' } }]
+  assert.equal(hasArticleUpload(items, 'gold-hits-a-record'), true)
+  assert.equal(hasArticleUpload(items, 'gold-hits'), false)
+  assert.equal(hasArticleUpload([], 'gold-hits-a-record'), false)
 })

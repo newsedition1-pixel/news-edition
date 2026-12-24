@@ -29,24 +29,35 @@ export async function accessToken(env = process.env) {
 }
 
 /**
- * Uploads one MP4 and returns its video id.
- * privacy: 'private' | 'unlisted' | 'public'. Note: until Google audits the API project, YouTube keeps
- * every API upload private, whatever is asked here.
+ * The snippet and status YouTube gets with an upload. publishAt (ISO time in UTC) schedules the video: it is uploaded
+ * private and YouTube makes it public at that time (the daily Reels go up when their Instagram slot does).
+ * textLang is the language of the title and description when it differs from the spoken language (lang).
  */
-export async function uploadToYouTube(file, { title, description, tags = [], lang, privacy = 'private', token: given }, env = process.env) {
-  const token = given ?? (await accessToken(env))
-  const size = statSync(file).size
-  const meta = {
+export function uploadMeta({ title, description, tags = [], lang, textLang, privacy = 'private', publishAt }) {
+  const status = { privacyStatus: publishAt ? 'private' : privacy, selfDeclaredMadeForKids: false, containsSyntheticMedia: true, embeddable: true }
+  if (publishAt) status.publishAt = publishAt
+  return {
     snippet: {
       title: title.slice(0, 100),
       description: description.slice(0, 4900),
       tags: tags.slice(0, 15),
       categoryId: '25', // News & Politics
-      defaultLanguage: lang,
+      defaultLanguage: textLang ?? lang,
       defaultAudioLanguage: lang,
     },
-    status: { privacyStatus: privacy, selfDeclaredMadeForKids: false, containsSyntheticMedia: true, embeddable: true },
+    status,
   }
+}
+
+/**
+ * Uploads one MP4 and returns its video id.
+ * privacy: 'private' | 'unlisted' | 'public'. Note: until Google audits the API project, YouTube keeps
+ * every API upload private, whatever is asked here.
+ */
+export async function uploadToYouTube(file, { title, description, tags = [], lang, textLang, privacy = 'private', publishAt, token: given }, env = process.env) {
+  const token = given ?? (await accessToken(env))
+  const size = statSync(file).size
+  const meta = uploadMeta({ title, description, tags, lang, textLang, privacy, publishAt })
   const start = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
     method: 'POST',
     headers: {
@@ -66,7 +77,7 @@ export async function uploadToYouTube(file, { title, description, tags = [], lan
   })
   const j = await put.json().catch(() => ({}))
   if (!put.ok || !j.id) throw new Error(`YouTube upload failed (${put.status}): ${JSON.stringify(j.error ?? j).slice(0, 300)}`)
-  return { id: j.id, privacy: j.status?.privacyStatus ?? privacy }
+  return { id: j.id, privacy: j.status?.privacyStatus ?? privacy, publishAt: j.status?.publishAt ?? publishAt ?? null }
 }
 
 /**
@@ -110,6 +121,16 @@ export function quoteShortsToday(items, now = new Date()) {
     const at = Date.parse(it?.contentDetails?.videoPublishedAt ?? s.publishedAt ?? '')
     return Number.isFinite(at) && at >= start && QUOTE_TITLE.test(s.title ?? '')
   }).length
+}
+
+/** True when one of these uploads (playlistItems) already carries this article's link in its description: one story, one upload. */
+export function hasArticleUpload(items, slug) {
+  const link = `/article/${slug}`
+  return items.some((it) => {
+    const d = String(it?.snippet?.description ?? '')
+    const i = d.indexOf(link)
+    return i >= 0 && !/[a-z0-9-]/.test(d.charAt(i + link.length))
+  })
 }
 
 /** The channel's latest uploads (2 quota units: the channel, then one page of its uploads list). */
