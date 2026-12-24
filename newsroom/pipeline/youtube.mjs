@@ -145,3 +145,18 @@ export async function latestUploads(token, max = 50) {
   if (!res.ok) throw new Error(`YouTube uploads list failed (${res.status})`)
   return j.items ?? []
 }
+
+/**
+ * A statement Short's title: `Name: “words” #Shorts`, at most 100 characters. A long quote is cut at a word with "…" inside the
+ * quotation marks (24 Dec 2026: titles were cut in the middle of a word), so the title still reads as a whole.
+ */
+export function quoteShortTitle(name, quote, max = 100) {
+  const tail = ' #Shorts'
+  const full = `${name}: “${quote}”`
+  if (full.length + tail.length <= max) return full + tail
+  const room = max - tail.length - `${name}: “…”`.length
+  let cut = quote.slice(0, Math.max(0, room))
+  const sp = cut.lastIndexOf(' ')
+  if (sp > room * 0.5) cut = cut.slice(0, sp)
+  return `${name}: “${cut.replace(/[\s,.;:–-]+$/, '')}…”${tail}`
+}

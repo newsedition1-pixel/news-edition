@@ -4,7 +4,8 @@ import { db } from '@/lib/db'
 import { articles, settings } from '@/lib/db/schema'
 import { bearerToken } from '@/lib/news/cronAuth'
 import { getSetting, setSetting } from '@/lib/settings'
-import { MIN_REEL_KEY_LENGTH, mayStart, parseReelRequest, parseState, reelDescription, reelKey, type ReelYtState } from '@/lib/reel/youtubeQueue'
+import { HAS_HINDI, hindiTitlePrompt, MIN_REEL_KEY_LENGTH, mayStart, parseHindiTitle, parseReelRequest, parseState, reelDescription, reelKey, type ReelYtState } from '@/lib/reel/youtubeQueue'
+import { askJson } from '@/lib/social/xwriter'
 import { createHash, timingSafeEqual } from 'node:crypto'
 
 export const runtime = 'nodejs'
@@ -59,7 +60,18 @@ export async function GET(request: NextRequest) {
     if (rows.length === 0) return NextResponse.json({ duplicate: true, state: 'started' }, { headers: NO_STORE })
   }
 
-  const title = req.title || `${article.title} | NewsEdition`.slice(0, 100)
+  // YouTube is Hindi only (owner 23 Dec 2026; yt-tuner plan 24 Dec): an English headline gets a checked Hindi title, or no upload.
+  let headline = req.title?.replace(/\s*\|\s*NewsEdition\s*$/i, '') || article.title
+  if (!HAS_HINDI.test(headline)) {
+    const p = hindiTitlePrompt(headline)
+    const hindi = parseHindiTitle(await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 120), headline)
+    if (!hindi) {
+      await setSetting(key, JSON.stringify({ ...rec, state: 'skipped', note: 'YouTube is Hindi only and no checked Hindi title was written' }))
+      return NextResponse.json({ skipped: 'YouTube is Hindi only; no checked Hindi title' }, { headers: NO_STORE })
+    }
+    headline = hindi
+  }
+  const title = `${headline} | NewsEdition`.slice(0, 100)
   try {
     const res = await fetch(WORKFLOW_URL, {
       method: 'POST',

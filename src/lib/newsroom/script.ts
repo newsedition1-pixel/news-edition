@@ -407,7 +407,7 @@ function consecutive(ids: string[], order: string[]): boolean {
  * The Shorts to cut: the writer's plan where it holds (consecutive segments, 15 to 58 seconds, no segment used
  * twice), otherwise segments grouped in order into clips of at most 58 seconds. 2 to 4 Shorts.
  */
-export function planShorts(s: NewsroomScript): NewsroomShort[] {
+export function planShorts(s: NewsroomScript, maxS: number = SHORT_MAX_S): NewsroomShort[] {
   const segs = s.spec.segments
   const order = segs.map((x) => x.id)
   const used = new Set<string>()
@@ -415,7 +415,7 @@ export function planShorts(s: NewsroomScript): NewsroomShort[] {
   for (const sh of s.shorts) {
     if (planned.length >= SHORTS_MAX) break
     const len = shortSeconds(sh, segs)
-    if (!consecutive(sh.segments, order) || sh.segments.some((id) => used.has(id)) || len < SHORT_MIN_S || len > SHORT_MAX_S) continue
+    if (!consecutive(sh.segments, order) || sh.segments.some((id) => used.has(id)) || len < SHORT_MIN_S || len > maxS) continue
     sh.segments.forEach((id) => used.add(id))
     planned.push(sh)
   }
@@ -426,12 +426,12 @@ export function planShorts(s: NewsroomScript): NewsroomShort[] {
   let curLen = SHORT_HOOK_S
   const titleFor = (ids: string[]) => (groups.length === 0 ? s.title : segs.find((x) => x.id === ids[0])?.strap || s.spec.topic).slice(0, 70)
   for (const x of segs) {
-    if (cur.length > 0 && curLen + x.duration > SHORT_MAX_S) {
+    if (cur.length > 0 && curLen + x.duration > maxS) {
       if (curLen >= SHORT_MIN_S) groups.push({ title: titleFor(cur), segments: cur })
       cur = []
       curLen = SHORT_HOOK_S
     }
-    if (SHORT_HOOK_S + x.duration > SHORT_MAX_S) continue
+    if (SHORT_HOOK_S + x.duration > maxS) continue
     cur.push(x.id)
     curLen += x.duration
   }
@@ -488,7 +488,16 @@ function cut(s: string, max: number): string {
   return `${s.slice(0, max - 1).replace(/\s+\S*$/, '')}…`
 }
 
-export function uploadWords(s: NewsroomScript, articleUrl: string): UploadWords {
+/**
+ * The Shorts at the tuned length (yt-tuner, owner 24 Dec 2026): shorter Shorts while the long ones lag on YouTube. When no
+ * Short fits the tighter limit, the usual plan (up to 58 seconds) is used, so a story never loses its Shorts.
+ */
+export function tunedShorts(s: NewsroomScript, maxS: number = SHORT_MAX_S): NewsroomShort[] {
+  const tight = maxS < SHORT_MAX_S ? planShorts(s, maxS) : []
+  return tight.length ? tight : planShorts(s)
+}
+
+export function uploadWords(s: NewsroomScript, articleUrl: string, shortMaxS: number = SHORT_MAX_S): UploadWords {
   const lang = s.spec.lang
   const tags = [...new Set([...s.hashtags, 'NewsEdition', lang === 'hi' ? 'HindiNews' : 'IndiaNews'])].slice(0, 8)
   const hashLine = tags.map((t) => `#${t}`).join(' ')
@@ -498,7 +507,7 @@ export function uploadWords(s: NewsroomScript, articleUrl: string): UploadWords 
   return {
     youtube: { title, description, tags },
     caption: caption(s.title),
-    shorts: planShorts(s).map((sh) => ({
+    shorts: tunedShorts(s, shortMaxS).map((sh) => ({
       segments: sh.segments,
       hook: sh.title,
       youtube: { title: cut(`${sh.title} #Shorts`, 100), description: [sh.title, '', description].join('\n'), tags },

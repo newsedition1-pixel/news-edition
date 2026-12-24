@@ -12,7 +12,9 @@ import { getSetting, setSetting } from '@/lib/settings'
  */
 const TOKEN_KEY = 'newsroomYoutube'
 const STATE_KEY = 'newsroomYoutubeState'
-const SCOPES = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly']
+// youtube (manage) lets the daily tuner keep the channel's playlists and trailer up to date (owner 24 Dec 2026). A connection
+// made before keeps uploading as it is; playlists and trailer start once the owner reconnects once at /api/newsroom/youtube.
+const SCOPES = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly', 'https://www.googleapis.com/auth/youtube']
 
 export function youtubeClient(): { id: string; secret: string; redirect: string } | null {
   const id = process.env.YOUTUBE_CLIENT_ID || process.env.GOOGLE_INDEXING_CLIENT_ID

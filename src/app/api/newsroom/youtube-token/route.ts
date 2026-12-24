@@ -12,9 +12,11 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET(request: NextRequest) {
   let auth = await authoriseCron(request.headers, 'newsroom.yml')
-  if (!auth.ok) {
-    const quotes = await authoriseCron(request.headers, 'quote-cards.yml')
-    if (quotes.ok) auth = quotes
+  // Statement-card Shorts (quote-cards.yml, 23 Dec 2026) and the daily YouTube tuner (yt-tuner.yml, 24 Dec 2026) use the same token.
+  for (const wf of ['quote-cards.yml', 'yt-tuner.yml'] as const) {
+    if (auth.ok) break
+    const other = await authoriseCron(request.headers, wf)
+    if (other.ok) auth = other
   }
   if (!auth.ok) {
     const reels = await authoriseCron(request.headers, 'reel-youtube.yml')

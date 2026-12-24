@@ -13,6 +13,7 @@
  * Pure and unit-tested.
  */
 import { isStateElectionText, stateGroupOf, type StateGroup } from '../social/xelection'
+import { speakerBoost, type Tuning } from '../youtube/tuning'
 
 /** Hindi news feeds the statements are read from (the site's own feeds are English). Checked from a cloud runner on 22 Dec 2026. */
 /** `site`: the only domain whose report pages are opened for that feed. */
@@ -94,13 +95,16 @@ export function candidateScore(e: FeedEntry, now: number): number | null {
 }
 
 /** Candidates in order, without reports or headlines already carded. */
-export function pickCandidates(entries: FeedEntry[], log: QuoteLogEntry[], now: number, max = 8, rejected: string[] = []): FeedEntry[] {
+export function pickCandidates(entries: FeedEntry[], log: QuoteLogEntry[], now: number, max = 8, rejected: string[] = [], tuning: Pick<Tuning, 'speakers'> | null = null): FeedEntry[] {
   // Reports already carded, and reports already read without a usable statement (each is read once, so a run every 15 minutes
   // does not pay the model again for the same page).
   const usedLinks = new Set([...log.map((l) => l.link), ...rejected])
   const seenTitles = new Set<string>()
   return entries
-    .map((e) => ({ e, s: candidateScore(e, now) }))
+    .map((e) => {
+      const base = candidateScore(e, now)
+      return { e, s: base === null ? null : base + speakerBoost(`${e.title} ${e.summary}`, tuning) }
+    })
     .filter((x): x is { e: FeedEntry; s: number } => x.s !== null && !usedLinks.has(x.e.link))
     .sort((a, b) => b.s - a.s)
     .filter((x) => {
