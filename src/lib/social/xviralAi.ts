@@ -3,7 +3,7 @@
  * trending / viral hone k chances ho"). It only adds points to the rule-based score (xviral.ts); it never lets a story past the legal
  * guards (xcare.ts), the freshness rules (xflash.ts) or the budget. Pure and unit-tested; the call is in xalertRun.ts.
  */
-import type { Message } from './xwriter'
+import type { Message } from './xcopy'
 
 /** At most this many new stories are rated in one run, so a busy news hour cannot run up the bill. */
 export const AI_RATINGS_PER_RUN = 8
