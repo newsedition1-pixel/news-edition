@@ -172,6 +172,15 @@ const PRIMARY_HOST_PATTERNS: RegExp[] = [
   /(^|\.)rbi\.org\.in$/i,
   /(^|\.)sci\.gov\.in$/i,
   /(^|\.)pib\.gov\.in$/i,
+  // Added 24 Dec 2026 (articles built on primary documents): courts outside gov.in/nic.in, other governments,
+  // international bodies and stock-exchange filings.
+  /(^|\.)allahabadhighcourt\.in$/i,
+  /(^|\.)gov\.[a-z]{2}$/i,
+  /(^|\.)gc\.ca$/i,
+  /(^|\.)int$/i,
+  /(^|\.)bseindia\.com$/i,
+  /(^|\.)nseindia\.com$/i,
+  /(^|\.)sec\.gov$/i,
 ]
 
 export function isPrimarySourceUrl(raw: string | null | undefined): boolean {

@@ -58,3 +58,40 @@ export function fallbackAuthorBio(opts: {
     : `${/^[aeiou]/i.test(roleLabel) ? 'an' : 'a'} ${roleLabel} at NewsEdition`
   return tail ? `${name} is ${role} and has ${tail}.` : `${name} is ${role}.`
 }
+
+// Beats a desk bio can name, and the words in a section name that belong to the same beat.
+const BEATS: { bio: RegExp; section: RegExp }[] = [
+  { bio: /\b(business|markets?|econom(?:y|ic|ics)|financ(?:e|ial)|corporate|stocks?|companies|banking)\b/i, section: /\b(business|market|econom|financ|money|corporate|stock|bank)/i },
+  { bio: /\b(sports?|cricket|football|hockey|athletes?)\b/i, section: /\b(sport|cricket|football)/i },
+  { bio: /\b(entertainment|films?|movies?|bollywood|cinema|celebrit(?:y|ies)|television|ott)\b/i, section: /\b(entertainment|film|movie|bollywood|cinema|celebrit|tv|ott)/i },
+  { bio: /\b(technology|tech|gadgets?|startups?|science)\b/i, section: /\b(tech|gadget|science|startup)/i },
+  { bio: /\b(world|international|global affairs|foreign affairs|geopolitic\w*)\b/i, section: /\b(world|international|global|foreign)/i },
+  { bio: /\b(health|medicine|medical|wellness)\b/i, section: /\b(health|medic|wellness|lifestyle)/i },
+]
+
+/**
+ * The author bio shown under an article. Two problems the AdSense review found (24 Dec 2026): a desk's bio about
+ * one beat ("covers business and markets") under a world or politics story, and bios cut off in the middle of a
+ * sentence. A bio that names only beats other than the article's section is not shown (the role line stays), and a
+ * long bio is shortened to whole sentences.
+ */
+export function bioForArticle(bio: string | null | undefined, sectionName: string | null | undefined, max = 320): string | null {
+  const text = String(bio ?? '').replace(/\s+/g, ' ').trim()
+  if (!text) return null
+  const section = String(sectionName ?? '')
+  const named = BEATS.filter((b) => b.bio.test(text))
+  if (named.length > 0 && section && !named.some((b) => b.section.test(section))) return null
+  if (text.length <= max) return text
+  const sentences = text.match(/[^.!?]+[.!?]+(?=\s|$)/g) ?? []
+  let out = ''
+  for (const s of sentences) {
+    const next = `${out} ${s.trim()}`.trim()
+    if (next.length > max) break
+    out = next
+  }
+  if (out) return out
+  // One very long sentence: cut at a word and say so.
+  const cut = text.slice(0, max - 1)
+  const at = cut.lastIndexOf(' ')
+  return `${cut.slice(0, at > max * 0.6 ? at : max - 1).replace(/[,:;\- ]+$/, '')}…`
+}

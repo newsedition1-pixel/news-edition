@@ -30,15 +30,20 @@ const MIN_GAP_MS = 20 * 60 * 1000
 const START_BUDGET_MS = 120_000
 /** Stories written by the model (and rejected) in one run before it gives up. Unreadable pages cost no model call and do not count. */
 const MAX_ATTEMPTS = 4
-/** Stories looked at in one run, readable or not. */
-const MAX_TRIES = 9
+/**
+ * Stories looked at in one run, readable or not. Raised from 9 (and 3 per category, 3 in the UP lane) on 24 Dec 2026:
+ * stories with no primary material are now skipped before any model call, so a run looks at more of them to keep
+ * the daily 8 + 6 articles.
+ */
+const MAX_TRIES = 14
 /** Stories tried per category before moving on. */
-const PER_CATEGORY = 3
+const PER_CATEGORY = 5
 /** How many of the top-ranked stories are written to the runtime log with their reasons. */
 const RANK_LOG = 5
-const SCHEDULE_FAQS = 6
+// Three at most since 24 Dec 2026: six FAQs mostly repeated the article (AdSense "Low-value content"); weak ones are dropped (contentFix.ts).
+const SCHEDULE_FAQS = 3
 /** Uttar Pradesh lane (lib/news/upDesk.ts): stories looked at, and written, in one run. */
-const UP_LANE_MAX_TRIES = 3
+const UP_LANE_MAX_TRIES = 5
 const UP_LANE_MAX_ATTEMPTS = 2
 
 /**
