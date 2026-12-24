@@ -58,6 +58,9 @@ CLOUDINARY_URL=cloudinary://API_KEY:API_SECRET@CLOUD_NAME
 # Outside cron service (optional, production): shared secret for /api/cron/news
 CRON_SECRET=                # openssl rand -hex 32
 
+# Daily Reels' YouTube part through the site (24 Dec 2026): key the Reel tasks send to GET /api/reel-youtube (min 32 chars)
+REEL_YOUTUBE_KEY=           # openssl rand -hex 32
+
 # Social posting (optional; a platform with no keys is skipped; mode is set in Admin > News Automation, default OFF)
 TELEGRAM_BOT_TOKEN=         # bot that is an admin of the channel
 TELEGRAM_CHAT_ID=           # @channelusername or numeric id
@@ -326,6 +329,8 @@ Every article that goes live is shared on social media by `shareArticle()` (`lib
 ## Reel assets (`GET /api/reel-asset/{slug}`)
 
 Read-only helper for the automatic daily Reel (a scheduled task outside this repo, see the Reel notes in the project docs). The task can read Vercel pages only as text, so this route returns JSON for a *published* article: title, URL, category, the cover credit as plain text (`coverCredit`, read from the `Cover image:` line by `lib/reel/asset.ts`), `coverKind` (`photo` | `ai` | `none`) and, for a credited photo only, a 1080x640 copy of the cover as base64 (a Cloudinary variant). An AI illustration or a cover with no credit line is never sent: the Reel then has no picture. Tests: `lib/reel/asset.test.ts`.
+
+**YouTube part through the site (owner 24 Dec 2026, "Wahi Reel bhejo"; `lib/reel/youtubeQueue.ts` pure + tests, `app/api/reel-youtube/route.ts`, `app/api/reel-youtube/result/route.ts`, `.github/workflows/reel-youtube.yml`, `newsroom/pipeline/reel-youtube.mjs`):** Metricool's YouTube connection hit its daily upload limit on 22, 23 and 24 Dec 2026, so the Reel tasks schedule Instagram + Facebook in Metricool only and call `GET /api/reel-youtube?key=<REEL_YOUTUBE_KEY>&slug=<slug>&file=<Drive file id>&title=<YouTube title>&at=<slot, ISO with +05:30>` (a GET because the tasks can only fetch Vercel pages; the key also works as a Bearer header). The route checks the key, that the article is published, and keeps one `settings` row per story (`reelYt:<slug>`; a second call is answered `{ duplicate: true }`, a failed run may start again), then starts `reel-youtube.yml` with `NEWSROOM_GITHUB_TOKEN`. The workflow gets the site's YouTube token (`/api/newsroom/youtube-token` accepts it), skips the story when one of the channel's 50 newest uploads carries `/article/<slug>`, downloads the MP4 from Drive (must be shared "anyone with the link"; checked: MP4, 1080x1920, at most 3 min), uploads it scheduled for the slot (`publishAt`: uploaded private, YouTube makes it public at the slot; a slot under 15 min ahead goes public at once) and reports to `/api/reel-youtube/result`. The same Reel as on Instagram: English text on the frames and in the title, Hindi voice (`defaultLanguage` en, `defaultAudioLanguage` hi); the owner chose this over a Hindi-only Short, an exception to the Hindi-only channel rule of 23 Dec 2026. Quota: uploads have their own bucket of 100 a day; statement Shorts up to 20 + newsroom about 3 + Reels up to 10 = about 33. Repository variable `REEL_YOUTUBE=off` stops the uploads.
 
 ## Monetization (Google AdSense)
 
