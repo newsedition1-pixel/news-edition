@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { alternativeCategories, categoryScores, classifyStory, deskForSlug, lastActivity, normalizeName, pickAuthorId, refileCategory, rotationOrder, DESKS, SCHEDULE_SLUGS } from './desks'
+import { alternativeCategories, bylineAfterMove, categoryScores, classifyStory, deskForSlug, lastActivity, normalizeName, pickAuthorId, refileCategory, rotationOrder, DESKS, SCHEDULE_SLUGS } from './desks'
 
 test('every scheduled category has exactly one desk', () => {
   for (const slug of SCHEDULE_SLUGS) assert.ok(deskForSlug(slug), slug)
@@ -193,4 +193,53 @@ test('the written article can move a story to the desk it belongs to', () => {
   assert.equal(refileCategory({ title: 'Gold prices steady in major Indian cities on December 13', excerpt: 'Gold prices in India stayed unchanged across major cities, with 22-carat and 24-carat rates holding steady.' }, 'state', allowed), 'business')
   // Never into a category the schedule cannot publish in.
   assert.equal(refileCategory({ title: "World's oldest person dies aged 117", excerpt: 'She died in Surrey, England.' }, 'india', ['india', 'business']), null)
+})
+
+// ─── State sections of 24 Dec 2026 ───────────────────────────────────────────
+
+test('owner 24 Dec 2026: the five new state sections go with the State desk, Uttar Pradesh stays with Amit Gautam', () => {
+  for (const slug of ['delhi-news', 'maharashtra-news', 'karnataka-news', 'tamil-nadu-news', 'kerala-news', 'haryana-news']) {
+    assert.equal(deskForSlug(slug)?.authorName, 'Sanjay Kumar', slug)
+  }
+  assert.equal(deskForSlug('uttar-pradesh-news')?.authorName, 'Amit Gautam')
+})
+
+test('state stories go to their state section', () => {
+  assert.equal(classifyStory({ title: 'Mumbai local train services hit after waterlogging at Dadar' }), 'maharashtra-news')
+  assert.equal(classifyStory({ title: 'Fadnavis announces new metro line for Pune' }), 'maharashtra-news')
+  assert.equal(classifyStory({ title: 'Bengaluru traffic: BBMP closes flyover for repairs' }), 'karnataka-news')
+  assert.equal(classifyStory({ title: 'Siddaramaiah meets farmers in Mysuru over drought relief' }), 'karnataka-news')
+  assert.equal(classifyStory({ title: 'Chennai rains: schools shut in Chennai and Kanchipuram' }), 'tamil-nadu-news')
+  assert.equal(classifyStory({ title: 'Sabarimala pilgrim rush: Kerala adds more buses from Kochi' }), 'kerala-news')
+  assert.equal(classifyStory({ title: "Delhi's air quality turns severe, AQI crosses 450 in Anand Vihar" }), 'delhi-news')
+  assert.equal(classifyStory({ title: 'Delhi Police arrest two in Rohini shooting' }), 'delhi-news')
+})
+
+test('a bare "New Delhi" dateline stays national', () => {
+  assert.equal(classifyStory({ title: 'Centre and states meet in New Delhi on flood relief', summary: 'The Union government called the meeting in Delhi.' }), 'india')
+})
+
+test('films and team names keep their own desks', () => {
+  assert.equal(classifyStory({ title: 'Chennai Super Kings sign new pace bowler ahead of IPL auction' }), 'sports')
+  assert.equal(classifyStory({ title: 'Mumbai Indians retain captain for next IPL season' }), 'sports')
+  assert.equal(classifyStory({ title: 'Kerala Blasters beat Bengaluru FC in Indian Super League thriller' }), 'sports')
+  assert.equal(classifyStory({ title: 'Actor shoots new film in Kochi, trailer out next week' }), 'entertainment')
+})
+
+test('a Haryana story still goes to Haryana and a Lucknow story to Uttar Pradesh', () => {
+  assert.equal(classifyStory({ title: 'Gurugram residents face waterlogging after heavy rain' }), 'haryana-news')
+  assert.equal(classifyStory({ title: 'Lucknow traffic diverted for Republic Day rehearsal' }), 'uttar-pradesh-news')
+})
+
+test('a byline follows the desk when an article moves section, but a hand-written byline stays', () => {
+  // The Uttarakhand story moved from Uttar Pradesh to Politics on 24 Dec 2026 kept the Uttar Pradesh byline.
+  assert.equal(bylineAfterMove('Amit Gautam', 'uttar-pradesh-news', 'politics'), 'News Edition Desk')
+  assert.equal(bylineAfterMove('amit  gautam', 'uttar-pradesh-news', 'politics'), 'News Edition Desk')
+  // Same desk on both sides: nothing to change.
+  assert.equal(bylineAfterMove('Sanjay Kumar', 'haryana-news', 'delhi-news'), null)
+  // An editor's own name stays.
+  assert.equal(bylineAfterMove('Priya Sharma', 'politics', 'world'), null)
+  // A section with no desk keeps the byline.
+  assert.equal(bylineAfterMove('News Edition Desk', 'politics', 'lifestyle'), null)
+  assert.equal(bylineAfterMove(null, 'politics', 'world'), null)
 })

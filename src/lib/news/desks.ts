@@ -12,12 +12,34 @@ export interface Desk {
   slugs: string[]
 }
 
+/**
+ * State sections added on 24 Dec 2026 (owner: "iske jaise Delhi, Maharastra, Karnataka, Tamil Nadu and Kerala add krdo"). Built like
+ * Haryana: a category under State (the schedule creates it when it is missing, scheduler.ts `ensureStateSections`), in the normal
+ * rotation and the normal daily budget (NEWS_DAILY_CAP), under the State desk. The slug ends in "-news" like haryana-news.
+ */
+export const NEW_STATE_SECTIONS: { slug: string; name: string; description: string }[] = [
+  { slug: 'delhi-news', name: 'Delhi', description: 'Latest Delhi news: the Delhi government, Delhi Police, courts, civic bodies, metro, traffic, air quality and every part of the city.' },
+  { slug: 'maharashtra-news', name: 'Maharashtra', description: 'Latest Maharashtra news from Mumbai, Pune, Nagpur, Thane, Nashik and every district: state government, politics, civic and city updates.' },
+  { slug: 'karnataka-news', name: 'Karnataka', description: 'Latest Karnataka news from Bengaluru, Mysuru, Mangaluru, Hubballi and every district: state government, politics, civic and city updates.' },
+  { slug: 'tamil-nadu-news', name: 'Tamil Nadu', description: 'Latest Tamil Nadu news from Chennai, Coimbatore, Madurai, Tiruchirappalli and every district: state government, politics, civic and city updates.' },
+  { slug: 'kerala-news', name: 'Kerala', description: 'Latest Kerala news from Thiruvananthapuram, Kochi, Kozhikode, Thrissur and every district: state government, politics, civic and city updates.' },
+]
+export const NEW_STATE_SLUGS: string[] = NEW_STATE_SECTIONS.map((s) => s.slug)
+
+/** Menu names without "News" (owner 24 Dec 2026: "Isme News word remove krdo"). Only the name changes; the address stays. */
+export const STATE_SECTION_RENAMES: { slug: string; from: string; to: string }[] = [
+  { slug: 'haryana-news', from: 'Haryana News', to: 'Haryana' },
+  { slug: 'uttar-pradesh-news', from: 'Uttar Pradesh News', to: 'Uttar Pradesh' },
+]
+
 export const DESKS: Desk[] = [
   // Owner decision (23 Dec 2026): the new Uttar Pradesh section (under State, like Haryana News) goes out under Amit Gautam.
   { authorName: 'Amit Gautam', slugs: ['india', 'business', 'uttar-pradesh-news'] },
   { authorName: 'News Edition Desk', slugs: ['world', 'politics'] },
   // "Haryana News" is the state-level section of the site, so it goes with State.
-  { authorName: 'Sanjay Kumar', slugs: ['state', 'governance', 'haryana-news'] },
+  // Owner 24 Dec 2026: five more state sections next to Haryana and Uttar Pradesh. They are State sections like Haryana, so
+  // they go with the State desk.
+  { authorName: 'Sanjay Kumar', slugs: ['state', 'governance', 'haryana-news', ...NEW_STATE_SLUGS] },
   { authorName: 'Rinki Gautam', slugs: ['entertainment'] },
   // Owner decision (24 Nov 2026): the new Sports and Technology categories are published under Gaurav.
   // The name must match the account exactly (after trimming and ignoring case): "GAURAV" is a different
@@ -26,7 +48,7 @@ export const DESKS: Desk[] = [
 ]
 
 /** Fixed order used to break ties when several categories are equally due. */
-export const SCHEDULE_SLUGS: string[] = ['india', 'business', 'world', 'politics', 'entertainment', 'governance', 'state', 'haryana-news', 'uttar-pradesh-news', 'sports', 'technology']
+export const SCHEDULE_SLUGS: string[] = ['india', 'business', 'world', 'politics', 'entertainment', 'governance', 'state', 'haryana-news', 'uttar-pradesh-news', ...NEW_STATE_SLUGS, 'sports', 'technology']
 
 /** The Uttar Pradesh section (owner 23 Dec 2026). It has its own lane in the schedule (lib/news/upDesk.ts), not the normal rotation. */
 export const UP_SLUG = 'uttar-pradesh-news'
@@ -37,6 +59,20 @@ export function normalizeName(name: string): string {
 
 export function deskForSlug(slug: string): Desk | null {
   return DESKS.find((d) => d.slugs.includes(slug)) ?? null
+}
+
+/**
+ * Should an article's byline move when its category changes from `fromSlug` to `toSlug`? Only when the byline is the old
+ * category's desk (an article an editor wrote under their own name keeps it) and the new category has a desk. Returns the
+ * new desk's author name, or null to keep the byline.
+ */
+export function bylineAfterMove(currentAuthorName: string | null | undefined, fromSlug: string | null | undefined, toSlug: string | null | undefined): string | null {
+  const to = toSlug ? deskForSlug(toSlug) : null
+  if (!to) return null
+  const from = fromSlug ? deskForSlug(fromSlug) : null
+  if (!from || !currentAuthorName) return null
+  if (normalizeName(currentAuthorName) !== normalizeName(from.authorName)) return null
+  return normalizeName(from.authorName) === normalizeName(to.authorName) ? null : to.authorName
 }
 
 export interface AuthorCandidate {
@@ -96,8 +132,26 @@ const RULES: Record<string, RegExp[]> = {
   'uttar-pradesh-news': [
     /\b(uttar pradesh|lucknow|noida|greater noida|ghaziabad|kanpur|agra|varanasi|banaras|benaras|prayagraj|allahabad|meerut|gorakhpur|ayodhya|mathura|vrindavan|bareilly|aligarh|moradabad|jhansi|saharanpur|muzaffarnagar|firozabad|shahjahanpur|azamgarh|ballia|mirzapur|sultanpur|amethi|rae ?bareli|unnao|hardoi|sitapur|lakhimpur kheri|lakhimpur|bahraich|gonda|deoria|kushinagar|jaunpur|ghazipur|etawah|mainpuri|kannauj|farrukhabad|budaun|pilibhit|bulandshahr|hapur|shamli|baghpat|bijnor|amroha|sambhal|hathras|etah|kasganj|auraiya|jalaun|chitrakoot|kaushambi|bhadohi|chandauli|sonbhadra|mau|maharajganj|siddharthnagar|shravasti|ambedkar nagar|barabanki|jewar|yogi adityanath|adityanath|akhilesh yadav|akhilesh|mayawati|samajwadi party|keshav prasad maurya|brajesh pathak|azam khan|dimple yadav|yamuna expressway|ganga expressway|purvanchal expressway)\b/i,
   ],
+  // State sections of 24 Dec 2026. Only words that place a story in that state: a bare "Delhi" is also every national story
+  // datelined New Delhi, so the Delhi section needs a Delhi body, place or office. Team names (Mumbai Indians, Chennai Super Kings,
+  // Kerala Blasters ...) are left to Sports.
+  'delhi-news': [
+    /\b(delhi (?:government|govt|police|cm|chief minister|assembly|metro|high court|hc|airport|traffic|pollution|air|aqi|university|jal board|mayor|lg|lieutenant governor|fire service|transport|bjp|aap|congress|elections?|budget|schools?|hospitals?)|delhi's (?:air|aqi|pollution|government|police|roads)|delhiites|mcd|dda|ndmc|rekha gupta|connaught place|chandni chowk|karol bagh|lajpat nagar|dwarka|rohini|saket|okhla|mehrauli|shahdara|janakpuri|vasant kunj|seelampur|jahangirpuri|mukherjee nagar|anand vihar)\b/i,
+  ],
+  'maharashtra-news': [
+    /\b(maharashtra|maharashtrian|mumbai(?! indians| city fc)|navi mumbai|thane|pune|pimpri|chinchwad|nagpur|nashik|aurangabad|chhatrapati sambhajinagar|kolhapur|solapur|satara|sangli|palghar|raigad|ratnagiri|latur|nanded|jalgaon|akola|ahmednagar|ahilyanagar|devendra fadnavis|fadnavis|eknath shinde|ajit pawar|uddhav thackeray|raj thackeray|sharad pawar|supriya sule|bmc|brihanmumbai|mns|mantralaya|bandra|andheri|dharavi|marathwada|vidarbha|konkan)\b/i,
+  ],
+  'karnataka-news': [
+    /\b(karnataka|(?<!challengers )bengaluru(?! fc)|(?<!challengers )bangalore|mysuru|mysore|mangaluru|mangalore|hubballi|hubli|dharwad|belagavi|belgaum|kalaburagi|gulbarga|ballari|bellary|shivamogga|shimoga|tumakuru|udupi|davanagere|vijayapura|siddaramaiah|d\.? ?k\.? shivakumar|bbmp|yediyurappa|vidhana soudha|namma metro|kodagu|coorg|chikkamagaluru)\b/i,
+  ],
+  'tamil-nadu-news': [
+    /\b(tamil nadu|chennai(?! super kings)|coimbatore|madurai|tiruchirappalli|trichy|tirunelveli|vellore|erode|thoothukudi|tuticorin|thanjavur|kanyakumari|ooty|hosur|kanchipuram|cuddalore|m\.? ?k\.? stalin|udhayanidhi stalin|udhayanidhi|edappadi palaniswami|palaniswami|tvk|tamilaga vettri kazhagam|dmk|aiadmk|fort st\.? george)\b/i,
+  ],
+  'kerala-news': [
+    /\b(kerala(?! blasters)|thiruvananthapuram|trivandrum|kochi|cochin|ernakulam|kozhikode|calicut|thrissur|kannur|kollam|alappuzha|alleppey|palakkad|malappuram|kottayam|idukki|wayanad|munnar|sabarimala|pinarayi vijayan|keralites|kasaragod|pathanamthitta)\b/i,
+  ],
   state: [
-    /\b(state government|chief minister|punjab|uttar pradesh|bihar|maharashtra|gujarat|rajasthan|madhya pradesh|karnataka|kerala|tamil nadu|telangana|andhra pradesh|odisha|west bengal|assam|jharkhand|chhattisgarh|uttarakhand|himachal|goa|kashmir|jammu|manipur|meghalaya|tripura|mumbai|pune|lucknow|patna|jaipur|bhopal|bengaluru|bangalore|chennai|hyderabad|kolkata|ahmedabad|district|collector|municipality)\b/i,
+    /\b(state government|chief minister|punjab|uttar pradesh|bihar|maharashtra|gujarat|rajasthan|madhya pradesh|karnataka|kerala(?! blasters)|tamil nadu|telangana|andhra pradesh|odisha|west bengal|assam|jharkhand|chhattisgarh|uttarakhand|himachal|goa|kashmir|jammu|manipur|meghalaya|tripura|mumbai(?! indians| city fc)|pune|lucknow|patna|jaipur|bhopal|(?<!challengers )bengaluru(?! fc)|(?<!challengers )bangalore|chennai(?! super kings)|hyderabad|kolkata|ahmedabad|district|collector|municipality)\b/i,
   ],
   india: [/\b(india|indian|indians|new delhi|delhi|national|centre|union government|isro|army|indian army|railways|railway|monsoon|weather|flood|accident)\b/i],
   // Sports and Technology (24 Nov 2026). Words that also mean something else in ordinary news are left out on
@@ -117,7 +171,9 @@ const RULES: Record<string, RegExp[]> = {
  * come right after Haryana News, so a story that fits one of them equally well as a general category
  * ("India beat Australia in the third T20I", "US tightens AI chip exports to China") goes to them.
  */
-const PRIORITY = ['haryana-news', 'uttar-pradesh-news', 'sports', 'technology', 'entertainment', 'business', 'world', 'governance', 'politics', 'state', 'india']
+// The five state sections of 24 Dec 2026 come after Entertainment, so a film or cricket story that names Chennai or Mumbai stays
+// with Entertainment or Sports on a tie, and before the general home desks, so a Pune or Kochi story goes to its state.
+const PRIORITY = ['haryana-news', 'uttar-pradesh-news', 'sports', 'technology', 'entertainment', ...NEW_STATE_SLUGS, 'business', 'world', 'governance', 'politics', 'state', 'india']
 
 export interface StoryText {
   title: string
@@ -137,6 +193,7 @@ const INDIA_RX = new RegExp(
     String.raw`\b(india|indian|indians|new delhi|delhi|union government|isro|indian army|lok sabha|rajya sabha|bjp|congress|aap|modi|rahul gandhi|kejriwal|amit shah|rbi|sebi|rupee|rupees|crore|lakh)\b`,
     RULES['haryana-news'][0].source,
     RULES['uttar-pradesh-news'][0].source,
+    ...NEW_STATE_SLUGS.map((slug) => RULES[slug][0].source),
     RULES.state[0].source.replace('|district|collector|municipality', ''),
   ].join('|'),
   'i'

@@ -31,6 +31,11 @@ export const PUBLISHERS: Publisher[] = [
       'https://www.thehindu.com/news/national/feeder/default.rss',
       'https://www.thehindu.com/news/international/feeder/default.rss',
       'https://www.thehindu.com/business/feeder/default.rss',
+      // State feeds for the Karnataka, Tamil Nadu and Kerala sections (24 Dec 2026). Not checked from the development
+      // environment: the runtime log line "Feed not loaded" shows whether they work in production.
+      'https://www.thehindu.com/news/national/karnataka/feeder/default.rss',
+      'https://www.thehindu.com/news/national/tamil-nadu/feeder/default.rss',
+      'https://www.thehindu.com/news/national/kerala/feeder/default.rss',
     ],
   },
   {
@@ -64,6 +69,11 @@ export const PUBLISHERS: Publisher[] = [
       // Local feeds for the Uttar Pradesh News category (23 Dec 2026; same note).
       'https://www.hindustantimes.com/feeds/rss/cities/lucknow-news/rssfeed.xml',
       'https://www.hindustantimes.com/feeds/rss/cities/noida-news/rssfeed.xml',
+      // Local feeds for the Delhi, Maharashtra and Karnataka sections (24 Dec 2026; same note).
+      'https://www.hindustantimes.com/feeds/rss/cities/delhi-news/rssfeed.xml',
+      'https://www.hindustantimes.com/feeds/rss/cities/mumbai-news/rssfeed.xml',
+      'https://www.hindustantimes.com/feeds/rss/cities/pune-news/rssfeed.xml',
+      'https://www.hindustantimes.com/feeds/rss/cities/bengaluru-news/rssfeed.xml',
     ],
   },
   {

@@ -27,6 +27,11 @@ const DESK_LABELS: Record<string, { en: string; hi: string }> = {
   governance: { en: 'INDIA', hi: 'देश' },
   'haryana-news': { en: 'HARYANA', hi: 'हरियाणा' },
   'uttar-pradesh-news': { en: 'UTTAR PRADESH', hi: 'उत्तर प्रदेश' },
+  'delhi-news': { en: 'DELHI', hi: 'दिल्ली' },
+  'maharashtra-news': { en: 'MAHARASHTRA', hi: 'महाराष्ट्र' },
+  'karnataka-news': { en: 'KARNATAKA', hi: 'कर्नाटक' },
+  'tamil-nadu-news': { en: 'TAMIL NADU', hi: 'तमिलनाडु' },
+  'kerala-news': { en: 'KERALA', hi: 'केरल' },
   election: { en: 'ELECTION', hi: 'चुनाव' },
 }
 

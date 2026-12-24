@@ -161,6 +161,11 @@ export const SECTION_TOPICS: Record<string, string> = {
   state: 'news from Indian states',
   'haryana-news': 'local news from Haryana',
   'uttar-pradesh-news': 'news from Uttar Pradesh: Lucknow, Noida, Kanpur, Varanasi and every district',
+  'delhi-news': 'news from Delhi: government, police, courts, civic bodies, metro, traffic and air quality',
+  'maharashtra-news': 'news from Maharashtra: Mumbai, Pune, Nagpur, Thane and every district',
+  'karnataka-news': 'news from Karnataka: Bengaluru, Mysuru, Mangaluru, Hubballi and every district',
+  'tamil-nadu-news': 'news from Tamil Nadu: Chennai, Coimbatore, Madurai, Tiruchirappalli and every district',
+  'kerala-news': 'news from Kerala: Thiruvananthapuram, Kochi, Kozhikode, Thrissur and every district',
 }
 
 // A category description from the admin panel shorter than this ("Latest world news and updates") says too little.
@@ -531,6 +536,11 @@ export const SPEAKABLE_SELECTORS = [`h1[${SPEAKABLE_ATTR}]`, `p[${SPEAKABLE_ATTR
 const SECTION_PLACES: Record<string, { name: string; type: 'AdministrativeArea' }> = {
   'haryana-news': { name: 'Haryana', type: 'AdministrativeArea' },
   'uttar-pradesh-news': { name: 'Uttar Pradesh', type: 'AdministrativeArea' },
+  'delhi-news': { name: 'Delhi', type: 'AdministrativeArea' },
+  'maharashtra-news': { name: 'Maharashtra', type: 'AdministrativeArea' },
+  'karnataka-news': { name: 'Karnataka', type: 'AdministrativeArea' },
+  'tamil-nadu-news': { name: 'Tamil Nadu', type: 'AdministrativeArea' },
+  'kerala-news': { name: 'Kerala', type: 'AdministrativeArea' },
 }
 
 // Haryana's 22 districts by their headquarters town (spellings readers and reports use), plus Chandigarh, the
