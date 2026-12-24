@@ -81,3 +81,18 @@ test('health: a horoscope or a short article is weak, a long sourced one is not'
   const good = articleHealth({ title: 'HC orders UP to finish court portal', content: `<p>The Allahabad High Court said in its order that "the work must end by March 31". ${'The bench heard the plea on Monday in Prayagraj. '.repeat(60)}</p>`, faqs: null })
   assert.equal(good.weak, false)
 })
+
+test('publish gate: a clean article passes; faults keep it as a draft with reasons', async () => {
+  const { publishGate } = await import('./contentFix')
+  const para = '<p>The Allahabad High Court said in its order on Tuesday that the Uttar Pradesh government must finish the e-court portal by March 31, 2027, and pay Rs 9 crore to the vendor.</p>'
+  const good = `${para.repeat(14)}<h2>What it means for Prayagraj litigants</h2><p>The March 31 deadline gives the state 97 days.</p><p>The Rs 9 crore payment clears the vendor dispute.</p><h2>More on this story</h2><ul><li>x</li></ul><div class="article-sources"><h2>Further reading</h2></div>`
+  assert.deepEqual(publishGate({ html: good, faqs: [], primaryKind: 'document', outletHits: [], photoCover: true }), [])
+  const bad = publishGate({
+    html: `<p>The reports do not mention the cause.</p><h2>What it means</h2><p>This could matter.</p><p>Buyers may wait.</p><h2>Related reading on NewsEdition</h2><ul><li>y</li></ul><div class="article-sources"><p><em>Cover image (file photo): X, CC BY, via Wikimedia Commons.</em></p></div>`,
+    faqs: [1, 2, 3, 4].map((n) => ({ question: `Q${n}?`, answer: `Answer ${n}.` })),
+    primaryKind: null,
+    outletHits: ['according to The Hindu'],
+    photoCover: true,
+  }).join(' | ')
+  for (const want of ['no official document', 'only', 'talks about', 'generic', '4 FAQs', 'news outlet', 'old related-reading', 'image credit']) assert.match(bad, new RegExp(want))
+})

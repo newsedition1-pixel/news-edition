@@ -266,3 +266,45 @@ export function draftIssues(contentHtml: string, faqs: FaqItem[]): string[] {
   }
   return issues
 }
+
+const MIN_GATE_WORDS = 400
+const MAX_GATE_FAQS = 3
+
+export interface GateInput {
+  /** Final article HTML, as it will be saved (body, related block, sources block). */
+  html: string
+  faqs: FaqItem[]
+  /** What the article was built on (primary.ts); null means none was found. */
+  primaryKind: string | null
+  /** Outlet names that must never appear as a source in the text (owner rule, 28 Nov 2026). */
+  outletHits: string[]
+  /** True when the cover is a real photo (publisher or Wikimedia), which must carry no credit line. */
+  photoCover: boolean
+}
+
+/**
+ * The last check before an automatic article goes live (owner request 24 Dec 2026: "automatic fix kr dena"). The
+ * writer has already had its one rewrite for these faults; whatever is still wrong here keeps the article as a draft
+ * for an editor (it is never deleted), with the reasons in the admin log.
+ */
+export function publishGate(g: GateInput): string[] {
+  const issues: string[] = []
+  const body = htmlToText(g.html.replace(/<div class="article-sources">[\s\S]*$/i, ''))
+  const words = body.split(/\s+/).filter(Boolean).length
+  if (!g.primaryKind) issues.push('no official document or on-record statement behind it')
+  if (words < MIN_GATE_WORDS) issues.push(`only ${words} words`)
+  const meta = metaSourceHits(`${body}\n${g.faqs.map((f) => f.answer).join('\n')}`)
+  if (meta.length > 0) issues.push(`talks about "the reports" (${meta.length} line(s))`)
+  const analysis = analysisSection(g.html)
+  if (!analysis || analysis.points === 0) issues.push('no "what it means" section')
+  else if (analysis.specific < 2) issues.push('generic "what it means" section')
+  if (g.faqs.length > MAX_GATE_FAQS) issues.push(`${g.faqs.length} FAQs (max ${MAX_GATE_FAQS})`)
+  const kept = filterFaqs(g.faqs, body, MAX_GATE_FAQS).faqs.length
+  if (g.faqs.length > 0 && kept < g.faqs.length) issues.push('FAQs repeat or go beyond the article')
+  if (g.outletHits.length > 0) issues.push(`names a news outlet as a source (${g.outletHits[0].slice(0, 60)})`)
+  if (/Related reading on NewsEdition/i.test(g.html)) issues.push('old related-reading block')
+  if (g.photoCover && /\b(?:cover image|image|photo|picture)\s*(?:\(file photo\))?\s*(?:credit)?\s*:/i.test(htmlToText(g.html.match(/<div class="article-sources">[\s\S]*$/i)?.[0] ?? ''))) {
+    issues.push('image credit line on a cover photo')
+  }
+  return issues
+}
