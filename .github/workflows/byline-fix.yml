@@ -1,0 +1,37 @@
+name: Byline fix
+
+# Bylines by section (24 Dec 2026, see src/app/api/cron/byline-fix/route.ts): lists published AI articles whose byline is not
+# their section's desk. "apply" off only reports; on (only after the owner's yes) moves them to the desk's account.
+# GitHub OIDC like article-fixes.yml; the route only lets in this file on master.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Change the bylines (off = report only)'
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run
+        env:
+          AUDIENCE: https://newsedition.in
+          APPLY: ${{ inputs.apply && '1' || '0' }}
+        run: |
+          set -eu
+          ENCODED_AUDIENCE=$(jq -rn --arg audience "$AUDIENCE" '$audience | @uri')
+          TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${ENCODED_AUDIENCE}" | jq -r .value)
+          code=$(curl -sS -o out.json -w '%{http_code}' --max-time 55 -H "Authorization: Bearer $TOKEN" \
+            "https://newsedition.in/api/cron/byline-fix?apply=${APPLY}")
+          jq -r '"checked \(.checked), wrong \(.wrong), changed \(.changed)"' out.json || cat out.json
+          jq -r '.byMove | to_entries[] | "\(.value)\t\(.key)"' out.json || true
+          jq -r '.sample[] | "\(.category)\t\(.from) -> \(.to)\t\(.slug)"' out.json || true
+          test "$code" = "200"

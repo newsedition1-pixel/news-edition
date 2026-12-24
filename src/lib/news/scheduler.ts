@@ -7,7 +7,9 @@ import { dropCoveredStories } from './fresh'
 import { buildArticleFromStory, SkipStory, type StoryRef } from './pipeline'
 import { saveBuiltArticle } from './publish'
 import { alternativeCategories, classifyStory, DESKS, pickAuthorId, refileCategory, SCHEDULE_SLUGS, UP_SLUG } from './desks'
-import { parseUpDailyCap, parseUpMaxAgeMin, rankUpStories, UP_CATEGORY_DESCRIPTION, UP_CATEGORY_NAME, upLaneBlocked, upStoryRules } from './upDesk'
+import { parseUpDailyCap, parseUpMaxAgeMin, rankUpStories, upLaneBlocked, upStoryRules } from './upDesk'
+import { planStateSections, STATE_SECTION_SLUGS } from './stateSections'
+import { revalidatePath } from 'next/cache'
 import { findRepeatedArticle, recentPublished } from './sameEventDb'
 import type { RecentOwn } from './sameEvent'
 import { htmlToText } from '@/lib/seo'
@@ -47,34 +49,40 @@ const UP_LANE_MAX_TRIES = 5
 const UP_LANE_MAX_ATTEMPTS = 2
 
 /**
- * The Uttar Pradesh section (owner 23 Dec 2026) sits under the same parent as Haryana News (State), right after it. Created once,
- * when it is missing; an admin may rename, move or switch it off afterwards and it is not created again. Returns its id, or null
- * when there is no such category (Haryana News missing too, or the insert failed).
+ * The State menu's sections (lib/news/stateSections.ts): renames Haryana News and Uttar Pradesh News to Haryana and Uttar Pradesh
+ * (owner 24 Dec 2026), and creates the Uttar Pradesh (23 Dec) and Delhi, Maharashtra, Karnataka, Tamil Nadu and Kerala (24 Dec)
+ * sections under State when they are missing. An admin may rename, move or switch them off afterwards; that is left alone.
+ * Returns the Uttar Pradesh section's id, or null when there is none (Haryana missing too, or the insert failed).
  */
-async function ensureUpCategory(): Promise<number | null> {
+async function ensureStateSections(): Promise<number | null> {
   const rows = await db
-    .select({ id: categories.id, slug: categories.slug, parentId: categories.parentId, color: categories.color, sortOrder: categories.sortOrder })
+    .select({ id: categories.id, slug: categories.slug, name: categories.name, parentId: categories.parentId, color: categories.color, sortOrder: categories.sortOrder })
     .from(categories)
-    .where(inArray(categories.slug, [UP_SLUG, 'haryana-news']))
-  const up = rows.find((r) => r.slug === UP_SLUG)
-  if (up) return up.id
-  const haryana = rows.find((r) => r.slug === 'haryana-news')
-  if (!haryana) return null
-  const [made] = await db
-    .insert(categories)
-    .values({
-      name: UP_CATEGORY_NAME,
-      slug: UP_SLUG,
-      description: UP_CATEGORY_DESCRIPTION,
-      color: haryana.color,
-      parentId: haryana.parentId,
-      sortOrder: haryana.sortOrder + 1,
-      isActive: true,
-    })
-    .onConflictDoNothing({ target: categories.slug })
-    .returning({ id: categories.id })
-  if (made) console.log(`Created category ${UP_CATEGORY_NAME} (${UP_SLUG}) next to Haryana News`)
-  return made?.id ?? null
+    .where(inArray(categories.slug, STATE_SECTION_SLUGS))
+  const plan = planStateSections(rows)
+  let upId = rows.find((r) => r.slug === UP_SLUG)?.id ?? null
+  for (const r of plan.renames) {
+    await db.update(categories).set({ name: r.to, updatedAt: new Date() }).where(eq(categories.id, r.id))
+    console.log(`Renamed category ${r.slug} to "${r.to}"`)
+  }
+  for (const c of plan.creates) {
+    const [made] = await db
+      .insert(categories)
+      .values({ name: c.name, slug: c.slug, description: c.description, color: c.color ?? undefined, parentId: c.parentId, sortOrder: c.sortOrder, isActive: true })
+      .onConflictDoNothing({ target: categories.slug })
+      .returning({ id: categories.id })
+    if (made) console.log(`Created category ${c.name} (${c.slug}) under State`)
+    if (made && c.slug === UP_SLUG) upId = made.id
+  }
+  // The menu is in every page, and article pages are kept until they are purged: purge them all once, so no page shows old names.
+  if (plan.renames.length > 0 || plan.creates.length > 0) {
+    try {
+      revalidatePath('/', 'layout')
+    } catch (err) {
+      console.error('Menu refresh after the State sections change failed:', err)
+    }
+  }
+  return upId
 }
 
 /** UP articles (AI, published) since `since`, and when the last UP AI article was saved. */
@@ -193,8 +201,8 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
   let blocked: string | null = null
   let breakingRoom = true
   // The Uttar Pradesh section and its own daily budget (lib/news/upDesk.ts): UP articles do not count against NEWS_DAILY_CAP.
-  const upId = await ensureUpCategory().catch((err) => {
-    console.error('UP category check failed:', err)
+  const upId = await ensureStateSections().catch((err) => {
+    console.error('State sections check failed:', err)
     return null
   })
   const upCap = parseUpDailyCap(process.env.UP_DAILY_CAP)

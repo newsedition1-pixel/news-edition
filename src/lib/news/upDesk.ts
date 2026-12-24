@@ -4,8 +4,8 @@
  * publish krne hai and kisi ne high vivadapurn quote ho jo viral/trending ban sakta ho to us content ko pick krk article publish kr
  * sakte hai ... aur ye uttar pradesh topic Amit Gautam k byline se jana chahiye").
  *
- * - The section: "Uttar Pradesh News" (`uttar-pradesh-news`) under State, next to Haryana News; the schedule creates it when it is
- *   missing (scheduler.ts `ensureUpCategory`). Byline: Amit Gautam (desks.ts).
+ * - The section: "Uttar Pradesh" (`uttar-pradesh-news`; "Uttar Pradesh News" until 24 Dec 2026) under State, next to Haryana; the schedule creates it when it is
+ *   missing (scheduler.ts `ensureStateSections`). Byline: Amit Gautam (desks.ts).
  * - Its own lane: every run of the schedule (the 30-minute call and the 10-minute breaking watch) looks for UP stories whose every
  *   report is at most UP_MAX_AGE_MIN (40) minutes old, and writes the one most likely to be read. UP articles have their own daily
  *   budget (UP_DAILY_CAP, default 6) on top of NEWS_DAILY_CAP, so they never take the place of the other sections' articles, and
@@ -25,7 +25,8 @@ import { blockReason, careKinds, carePrompt } from '../social/xcare'
 import { viewershipScore } from './viewership'
 import { allowedSoFar } from './pace'
 
-export const UP_CATEGORY_NAME = 'Uttar Pradesh News'
+// Without "News" since 24 Dec 2026 (owner: "Isme News word remove krdo"); the address stays uttar-pradesh-news.
+export const UP_CATEGORY_NAME = 'Uttar Pradesh'
 export const UP_CATEGORY_DESCRIPTION =
   'Latest Uttar Pradesh news from Lucknow, Noida, Ghaziabad, Kanpur, Varanasi, Prayagraj, Agra and every district: government decisions, politics, leaders\u2019 statements, crime, courts and civic updates.'
 
