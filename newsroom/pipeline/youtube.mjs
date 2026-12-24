@@ -82,7 +82,8 @@ export function youtubePick(format, shortCount) {
 }
 
 /** The statement-card Shorts carry the leader's words in curly quotes in the title: `Name: “words” #Shorts`. */
-export const QUOTE_TITLE = /:\s*“[^”]+”/
+// A long quote is cut at 92 characters, so its closing mark may be missing: the opening mark after the name is enough.
+export const QUOTE_TITLE = /:\s*“/
 
 /**
  * The start of the current YouTube quota day (it resets at midnight Pacific time) as epoch ms.
@@ -112,7 +113,7 @@ export function quoteShortsToday(items, now = new Date()) {
 }
 
 /** The channel's latest uploads (2 quota units: the channel, then one page of its uploads list). */
-export async function latestUploads(token, max = 25) {
+export async function latestUploads(token, max = 50) {
   const ch = await fetch('https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true', { headers: { Authorization: `Bearer ${token}` } })
   const cj = await ch.json().catch(() => ({}))
   const list = cj.items?.[0]?.contentDetails?.relatedPlaylists?.uploads
