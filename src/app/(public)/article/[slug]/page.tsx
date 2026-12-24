@@ -161,7 +161,7 @@ export default async function ArticlePage({ params }: Props) {
   // AI articles published before 24 Dec 2026 carry template faults the AdSense review found: literal "\n", "the reports
   // do not mention" lines, FAQs that repeat or contradict the text, and a related-reading block of unrelated stories
   // (newer articles use the heading "More on this story"). They are cleaned when the page is built (lib/news/contentFix.ts).
-  const cleaned = row.isAiGenerated ? cleanStoredArticle({ content: rawBody, faqs: article.faqs }, { dropRelated: true }) : null
+  const cleaned = row.isAiGenerated ? cleanStoredArticle({ content: rawBody, faqs: article.faqs ?? null }, { dropRelated: true }) : null
   const splitBody = cleaned?.content ?? rawBody
   const contentHtml = rewriteHtmlMedia(row.isAiGenerated ? unlinkPublisherLinks(splitBody) : splitBody, mediaBase())
   const authorBio = bioForArticle(row.authorBio, row.categoryName)
