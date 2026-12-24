@@ -6,7 +6,7 @@ import { db } from '@/lib/db'
 import { articles, categories } from '@/lib/db/schema'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
 import { loadChannelConfig, sendLinkedIn, sendTelegramMedia, sendXVideo } from '@/lib/social/channels'
-import { xCaption } from '@/lib/quotes/quotes'
+import { newsroomXText } from './xtext'
 import { askJson } from '@/lib/social/xwriter'
 import { AI_COVER_LABEL, searchCommonsImage } from '@/lib/news/images'
 import type { Message } from '@/lib/social/xcopy'
@@ -15,6 +15,8 @@ import {
   NEWSROOM_MAX_AGE_MS, addNewsroomEntry, buildRetryNote, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript,
   pickNewsroomRows, storyText, uploadWords, type NewsroomLang, type NewsroomLogEntry, type NewsroomRow, type NewsroomScript, type UploadWords,
 } from './script'
+
+export { newsroomXText }
 
 export const NEWSROOM_LOG_KEY = 'newsroomLog'
 
@@ -209,7 +211,7 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
     if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
     else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
     else if (!input.url || !isOwnBlob(input.url)) result = { ok: false, skipped: 'no video file' }
-    else if (input.target === 'x') result = cfg.x ? toResult(await sendXVideo(cfg.x, { text: newsroomXText(title, caption), videoUrl: input.url }, deps)) : { ok: false, skipped: 'X is not set up' }
+    else if (input.target === 'x') result = cfg.x ? toResult(await sendXVideo(cfg.x, { text: newsroomXText(title), videoUrl: input.url }, deps)) : { ok: false, skipped: 'X is not set up' }
     else if (input.target === 'telegram') result = cfg.telegram ? toResult(await sendTelegramMedia(cfg.telegram, { kind: 'video', url: input.url, caption }, deps)) : { ok: false, skipped: 'Telegram is not set up' }
     else if (input.target === 'linkedin') result = cfg.linkedin ? toResult(await sendLinkedIn(cfg, { text: caption, title, videoUrl: input.url }, deps)) : { ok: false, skipped: 'LinkedIn is not set up' }
     else if (input.target === 'facebook') result = cfg.facebook ? toResult(await sendFacebookVideo(cfg, { url: input.url, title, description: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
@@ -218,12 +220,6 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
   }
   if (entry) await saveEntry({ ...entry, results })
   return { result, results }
-}
-
-/** The X text of a newsroom video: its title and the AI line of the caption, no site link, within 280. */
-export function newsroomXText(title: string, caption: string): string {
-  const ai = caption.split('\n').find((l) => /AI/.test(l)) ?? ''
-  return xCaption([title, ai].filter(Boolean).join('\n\n'))
 }
 
 /** The newest newsroom videos, for the admin and for checks. */
