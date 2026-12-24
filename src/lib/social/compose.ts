@@ -43,13 +43,13 @@ export interface ComposedSet {
   facebook: ComposedPost
   instagram: ComposedPost
   keywords: string[]
-  /** True when the cover is a labelled AI illustration (since 24 Dec 2026 posted with no caption line saying so). */
+  /** True when the cover is a labelled AI illustration (since 24 Dec 2026 only the Instagram caption says so). */
   aiCover: boolean
 }
 
 /**
  * The line social posts used to carry under an AI illustration. Owner decision 24 Dec 2026 ("vo show nhi hona chaahiye kisi
- * bhi post pr"): no post on X, Facebook or Instagram carries it any more. Kept only so the tests can check that it stays out.
+ * bhi post pr", then "Instagram par rhne do"): posts on X and Facebook no longer carry it; only Instagram captions do.
  * The website article keeps its own label (AI_COVER_LABEL in news/images.ts), which `hasAiCover()` reads.
  */
 export const AI_IMAGE_NOTE = 'Image: AI-generated illustration'
@@ -219,10 +219,13 @@ function composeInstagram(a: ArticleForSocial, headline: string, tags: string[],
   const more = `More on ${host(a.url)} (link in bio)`
   const topics = keywords.length ? `Topics: ${keywords.slice(0, 4).join(' · ')}` : ''
   const tagLine = tags.join(' ')
-  const fixed = [headline, more, topics, tagLine].filter(Boolean).join('\n\n').length + 8
+  // Instagram keeps the line (owner 24 Dec 2026: "Instagram par rhne do"); Meta wants realistic AI pictures disclosed there.
+  const note = hasAiCover(a.content) ? AI_IMAGE_NOTE : ''
+  const fixed = [headline, note, more, topics, tagLine].filter(Boolean).join('\n\n').length + 8
   const summary = summaryOf(a.excerpt, Math.min(500, INSTAGRAM_CAPTION_LIMIT - fixed))
   const parts = [headline]
   if (summary) parts.push(summary)
+  if (note) parts.push(note)
   parts.push(more)
   if (topics) parts.push(topics)
   if (tagLine) parts.push(tagLine)
