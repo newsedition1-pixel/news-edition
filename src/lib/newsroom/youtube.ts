@@ -1,6 +1,9 @@
 import 'server-only'
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { getSetting, setSetting } from '@/lib/settings'
+import { readStates } from './youtubeState'
+
+export { parseReturn } from './youtubeState'
 
 /**
  * YouTube access for the AI newsroom, connected once by a site admin from /api/newsroom/youtube.
@@ -73,7 +76,10 @@ export async function youtubeConsentUrl(): Promise<string | null> {
   const client = youtubeClient()
   if (!client) return null
   const state = randomBytes(16).toString('hex')
-  await setSetting(STATE_KEY, JSON.stringify({ state, at: Date.now() }))
+  // Keep the last few open sign-ins, so a second Google tab or a page reload does not void the first one.
+  const now = Date.now()
+  const open = readStates(await getSetting(STATE_KEY), now).slice(-4)
+  await setSetting(STATE_KEY, JSON.stringify([...open, { state, at: now }]))
   const q = new URLSearchParams({
     client_id: client.id,
     redirect_uri: client.redirect,
@@ -87,28 +93,12 @@ export async function youtubeConsentUrl(): Promise<string | null> {
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`
 }
 
-/** Pulls `code` and `state` out of the address Google sent the browser to (or a bare query string). */
-export function parseReturn(pasted: string): { code: string; state: string } | null {
-  const s = pasted.trim()
-  const query = s.includes('?') ? s.slice(s.indexOf('?') + 1) : s
-  const q = new URLSearchParams(query.split('#')[0])
-  const code = q.get('code')
-  const state = q.get('state')
-  return code && state && /^[\w./-]{10,512}$/.test(code) && /^[a-f0-9]{32}$/.test(state) ? { code, state } : null
-}
-
 async function stateMatches(state: string): Promise<boolean> {
-  const raw = await getSetting(STATE_KEY)
-  if (!raw) return false
-  try {
-    const s = JSON.parse(raw) as { state: string; at: number }
-    if (Date.now() - s.at > 30 * 60 * 1000) return false
+  const b = Buffer.from(state)
+  return readStates(await getSetting(STATE_KEY), Date.now()).some((s) => {
     const a = Buffer.from(s.state)
-    const b = Buffer.from(state)
     return a.length === b.length && timingSafeEqual(a, b)
-  } catch {
-    return false
-  }
+  })
 }
 
 async function tokenRequest(params: Record<string, string>): Promise<Record<string, unknown>> {
