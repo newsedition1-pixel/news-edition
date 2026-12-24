@@ -37,12 +37,20 @@ const META_SOURCE_RES: RegExp[] = [
   /\b(?:were|was|is|are)\s+not\s+(?:mentioned|specified|stated|detailed)\b/i,
 ]
 
+// An official answering the media is news, not talk about our sources: "the court described media reports ... as
+// misleading", "the ministry denied reports that ..." (seen 24 Dec 2026: a Supreme Court statement was sent back for it).
+const OFFICIAL_ANSWER_RE = /\b(?:denied|denies|dismissed|dismisses|rejected|rejects|refuted|refutes|described|describes|termed|terms|called|calls|branded|brands|clarified|clarifies|contradicted|contradicts)\b[^.]{0,40}\b(?:media |news |social media )?reports\b|\breports\b[^.]{0,80}\b(?:as )?(?:misleading|baseless|false|fake|incorrect|untrue|wrong)\b/i
+
+function isMetaSentence(t: string): boolean {
+  return META_SOURCE_RES.some((re) => re.test(t)) && !OFFICIAL_ANSWER_RE.test(t)
+}
+
 /** Sentences in the text that talk about "the reports" or say a detail was "not mentioned". */
 export function metaSourceHits(text: string): string[] {
   const out: string[] = []
   for (const s of text.split(/(?<=[.!?])\s+|\n+/)) {
     const t = s.trim()
-    if (t && META_SOURCE_RES.some((re) => re.test(t))) out.push(t.length > 140 ? `${t.slice(0, 140)}…` : t)
+    if (t && isMetaSentence(t)) out.push(t.length > 140 ? `${t.slice(0, 140)}…` : t)
   }
   return out
 }
@@ -51,10 +59,7 @@ function stripInner(inner: string): string {
   // Work on the text between tags only when the paragraph has no inline markup that a sentence split could break.
   if (/<(?!\/?(?:strong|em)\b)[^>]+>/i.test(inner)) return inner
   const sentences = inner.split(/(?<=[.!?][”"’]?)\s+/)
-  const kept = sentences.filter((s) => {
-    const plain = s.replace(/<[^>]+>/g, '')
-    return !META_SOURCE_RES.some((re) => re.test(plain))
-  })
+  const kept = sentences.filter((s) => !isMetaSentence(s.replace(/<[^>]+>/g, '')))
   return kept.join(' ').trim()
 }
 
@@ -63,7 +68,7 @@ export function stripMetaSourceSentences(html: string): { html: string; removed:
   let removed = 0
   const out = html.replace(/<(p|li)>([\s\S]*?)<\/\1>/gi, (full, tag: string, inner: string) => {
     const plain = inner.replace(/<[^>]+>/g, '')
-    if (!META_SOURCE_RES.some((re) => re.test(plain))) return full
+    if (!plain.split(/(?<=[.!?][”"’]?)\s+/).some(isMetaSentence)) return full
     const next = stripInner(inner)
     if (next === inner) return full
     removed += 1

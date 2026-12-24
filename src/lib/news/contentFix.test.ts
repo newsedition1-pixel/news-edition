@@ -13,6 +13,9 @@ test('talk about "the reports" is found; a named document is not', () => {
   assert.equal(metaSourceHits('The exact amount was not specified.').length, 1)
   assert.equal(metaSourceHits('The CAG report says the project ran late. The FIR names three men.').length, 0)
   assert.equal(metaSourceHits('Police said 12 people were hurt in the blast.').length, 0)
+  // An official answering the media is news, not talk about our sources.
+  assert.equal(metaSourceHits('The Court described media reports suggesting the presence of a religious leader as "misleading".').length, 0)
+  assert.equal(metaSourceHits('The ministry denied reports that the scheme would end.').length, 0)
 })
 
 test('the "reports do not say" sentences are removed and an empty paragraph goes with them', () => {
