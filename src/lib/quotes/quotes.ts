@@ -397,6 +397,16 @@ export function cleanSpeakerName(name: string): string {
   return out || name.trim()
 }
 
+/**
+ * A card carries one person's words and photo: a party, a government, a ministry or a social account is not a speaker
+ * ("आप पंजाब" / "AAP Punjab" on 24 Dec 2026 made a card with no face).
+ */
+const ORG_SPEAKER_HI_RE = /^(?:आप|भाजपा|बीजेपी|कांग्रेस|सपा|बसपा|रालोद|टीएमसी|डीएमके|जदयू|राजद|एनसीपी|शिवसेना|माकपा|भाकपा|आम आदमी पार्टी|समाजवादी पार्टी)(?:\s|$)|पार्टी|सरकार|मंत्रालय|विभाग|कार्यालय|आयोग|पुलिस|प्रशासन|संगठन|मोर्चा|प्रकोष्ठ|इकाई/
+const ORG_SPEAKER_EN_RE = /^(?:aap|bjp|inc|congress|sp|bsp|rld|tmc|dmk|jdu|rjd|ncp|cpi|cpm)\b|\b(?:party|government|govt|ministry|department|office|commission|police|administration|unit|cell|morcha)\b/i
+export function orgSpeakerIssue(nameHi: string, nameEn: string): string | null {
+  return ORG_SPEAKER_HI_RE.test(nameHi.trim()) || ORG_SPEAKER_EN_RE.test(nameEn.trim()) ? `the speaker is an organisation, not a person (${nameHi})` : null
+}
+
 export function parseExtracted(raw: unknown): Extracted | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>

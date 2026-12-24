@@ -55,7 +55,7 @@ if (!ytSkip && !TEST) {
   }
 }
 const renderFormat = format === 'poster' && !ytSkip && !TEST ? 'both' : format
-const made = await renderCard({ lang: 'hi', quote: card.quote, name: card.name, nameEn: card.nameEn, role: card.role, date: card.date }, card.id, { stills: TEST, format: renderFormat })
+const made = await renderCard({ lang: 'hi', quote: card.quote, name: card.name, nameEn: card.nameEn, qid: card.qid, role: card.role, date: card.date }, card.id, { stills: TEST, format: renderFormat })
 const caption = made.photo?.credit ? `${card.caption}\n\n${made.photo.credit}` : card.caption
 
 if (TEST) {

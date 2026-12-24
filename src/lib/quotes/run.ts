@@ -10,7 +10,7 @@ import { extractArticle } from '@/lib/news/articleText'
 import { finishInstagramReel, instagramPublishingUsage, sendFacebookPhoto, sendFacebookReel, sendFacebookVideo, sendInstagramImage, sendInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
 import {
   QUOTE_FEEDS, addQuoteEntry, alreadyCarded, budgetReason, buildCaption, buildExtractPrompt, cardId, cardQuote, checkQuote, hindiDate,
-  nextFormat, parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, quietReason, quoteQuiet, roleIssue, xCaption, type CardFormat, type FeedEntry, type QuoteLogEntry,
+  nextFormat, parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, quietReason, quoteQuiet, roleIssue, orgSpeakerIssue, xCaption, type CardFormat, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
 
 /**
@@ -115,6 +115,8 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
     const issues = checkQuote({ quote: x.quote, speaker: x.speakerHi, role: x.roleHi, text })
     const role = roleIssue(x.roleHi, text)
     if (role) issues.push(role)
+    const org = orgSpeakerIssue(x.speakerHi, x.speakerEn)
+    if (org) issues.push(org)
     if (issues.length) {
       tried.push(`${e.feed}: ${issues.join('; ')}`)
       await reject(e.link)
@@ -144,6 +146,23 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
     return { card }
   }
   return { skip: 'no statement passed the checks', tried }
+}
+
+/**
+ * A card the workflow gives back before rendering it (owner 24 Dec 2026: "Poster me photo nhi aa rhi hai .. fix kro": no card
+ * without the leader's real, licensed photo): it leaves the log, so it uses none of the day's 20, and its report is not tried again.
+ */
+export async function quotesRelease(id: string, reason: string): Promise<{ released: boolean }> {
+  const log = await loadLog()
+  const entry = log.find((e) => e.id === id)
+  if (!entry || entry.results) return { released: false }
+  await setSetting(QUOTE_LOG_KEY, JSON.stringify(log.filter((e) => e.id !== id)))
+  const now = Date.now()
+  const rejected = parseRejected(await getSetting(QUOTE_REJECTED_KEY), now)
+  rejected.unshift({ link: entry.link, at: new Date(now).toISOString() })
+  await setSetting(QUOTE_REJECTED_KEY, JSON.stringify(rejected.slice(0, 600)))
+  console.log(`quote card ${id} given back: ${reason.slice(0, 120)}`)
+  return { released: true }
 }
 
 /** quotes/YYYY-MM-DD/<id>-poster.jpg or -reel.mp4 */

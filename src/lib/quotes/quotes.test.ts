@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  quietReason, quoteQuiet, cleanSpeakerName, isCreditLine, xCaption, xWeight,
+  orgSpeakerIssue, quietReason, quoteQuiet, cleanSpeakerName, isCreditLine, xCaption, xWeight,
   addQuoteEntry, alreadyCarded, blockedReason, budgetReason, buildCaption, candidateScore, cardId, checkQuote, hindiDate, nameTag,
   parseExtracted, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, nextFormat, roleIssue, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
@@ -181,4 +181,13 @@ test('no cards from 11 PM to 7 AM IST', () => {
   assert.equal(quietReason(at('03:00'), quoteQuiet('off')), null)
   assert.ok(quietReason(at('01:00'), quoteQuiet('0-6')))
   assert.equal(quietReason(at('07:00'), quoteQuiet('0-6')), null)
+})
+
+test('a party or office is not a speaker', () => {
+  assert.ok(orgSpeakerIssue('आप पंजाब', 'AAP Punjab'))
+  assert.ok(orgSpeakerIssue('उत्तर प्रदेश सरकार', 'UP Government'))
+  assert.ok(orgSpeakerIssue('भाजपा', 'BJP'))
+  assert.equal(orgSpeakerIssue('अखिलेश यादव', 'Akhilesh Yadav'), null)
+  assert.equal(orgSpeakerIssue('आपा शर्मा', 'Apa Sharma'), null)
+  assert.equal(orgSpeakerIssue('सपना चौधरी', 'Sapna Choudhary'), null)
 })
