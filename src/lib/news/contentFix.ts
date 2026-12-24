@@ -37,12 +37,20 @@ const META_SOURCE_RES: RegExp[] = [
   /\b(?:were|was|is|are)\s+not\s+(?:mentioned|specified|stated|detailed)\b/i,
 ]
 
+// An official answering the media is news, not talk about our sources: "the court described media reports ... as
+// misleading", "the ministry denied reports that ..." (seen 24 Dec 2026: a Supreme Court statement was sent back for it).
+const OFFICIAL_ANSWER_RE = /\b(?:denied|denies|dismissed|dismisses|rejected|rejects|refuted|refutes|described|describes|termed|terms|called|calls|branded|brands|clarified|clarifies|contradicted|contradicts)\b[^.]{0,40}\b(?:media |news |social media )?reports\b|\breports\b[^.]{0,80}\b(?:as )?(?:misleading|baseless|false|fake|incorrect|untrue|wrong)\b/i
+
+function isMetaSentence(t: string): boolean {
+  return META_SOURCE_RES.some((re) => re.test(t)) && !OFFICIAL_ANSWER_RE.test(t)
+}
+
 /** Sentences in the text that talk about "the reports" or say a detail was "not mentioned". */
 export function metaSourceHits(text: string): string[] {
   const out: string[] = []
   for (const s of text.split(/(?<=[.!?])\s+|\n+/)) {
     const t = s.trim()
-    if (t && META_SOURCE_RES.some((re) => re.test(t))) out.push(t.length > 140 ? `${t.slice(0, 140)}…` : t)
+    if (t && isMetaSentence(t)) out.push(t.length > 140 ? `${t.slice(0, 140)}…` : t)
   }
   return out
 }
@@ -51,10 +59,7 @@ function stripInner(inner: string): string {
   // Work on the text between tags only when the paragraph has no inline markup that a sentence split could break.
   if (/<(?!\/?(?:strong|em)\b)[^>]+>/i.test(inner)) return inner
   const sentences = inner.split(/(?<=[.!?][”"’]?)\s+/)
-  const kept = sentences.filter((s) => {
-    const plain = s.replace(/<[^>]+>/g, '')
-    return !META_SOURCE_RES.some((re) => re.test(plain))
-  })
+  const kept = sentences.filter((s) => !isMetaSentence(s.replace(/<[^>]+>/g, '')))
   return kept.join(' ').trim()
 }
 
@@ -63,7 +68,7 @@ export function stripMetaSourceSentences(html: string): { html: string; removed:
   let removed = 0
   const out = html.replace(/<(p|li)>([\s\S]*?)<\/\1>/gi, (full, tag: string, inner: string) => {
     const plain = inner.replace(/<[^>]+>/g, '')
-    if (!META_SOURCE_RES.some((re) => re.test(plain))) return full
+    if (!plain.split(/(?<=[.!?][”"’]?)\s+/).some(isMetaSentence)) return full
     const next = stripInner(inner)
     if (next === inner) return full
     removed += 1
@@ -263,6 +268,48 @@ export function draftIssues(contentHtml: string, faqs: FaqItem[]): string[] {
   const analysis = analysisSection(contentHtml)
   if (analysis && analysis.points >= 2 && analysis.specific < 2) {
     issues.push(`The "${analysis.heading.slice(0, 60)}" section is generic: its points could sit under any story. Each point must name a concrete person, body, place, figure or date from the material and say what it means for them.`)
+  }
+  return issues
+}
+
+const MIN_GATE_WORDS = 400
+const MAX_GATE_FAQS = 3
+
+export interface GateInput {
+  /** Final article HTML, as it will be saved (body, related block, sources block). */
+  html: string
+  faqs: FaqItem[]
+  /** What the article was built on (primary.ts); null means none was found. */
+  primaryKind: string | null
+  /** Outlet names that must never appear as a source in the text (owner rule, 28 Nov 2026). */
+  outletHits: string[]
+  /** True when the cover is a real photo (publisher or Wikimedia), which must carry no credit line. */
+  photoCover: boolean
+}
+
+/**
+ * The last check before an automatic article goes live (owner request 24 Dec 2026: "automatic fix kr dena"). The
+ * writer has already had its one rewrite for these faults; whatever is still wrong here keeps the article as a draft
+ * for an editor (it is never deleted), with the reasons in the admin log.
+ */
+export function publishGate(g: GateInput): string[] {
+  const issues: string[] = []
+  const body = htmlToText(g.html.replace(/<div class="article-sources">[\s\S]*$/i, ''))
+  const words = body.split(/\s+/).filter(Boolean).length
+  if (!g.primaryKind) issues.push('no official document or on-record statement behind it')
+  if (words < MIN_GATE_WORDS) issues.push(`only ${words} words`)
+  const meta = metaSourceHits(`${body}\n${g.faqs.map((f) => f.answer).join('\n')}`)
+  if (meta.length > 0) issues.push(`talks about "the reports" (${meta.length} line(s))`)
+  const analysis = analysisSection(g.html)
+  if (!analysis || analysis.points === 0) issues.push('no "what it means" section')
+  else if (analysis.specific < 2) issues.push('generic "what it means" section')
+  if (g.faqs.length > MAX_GATE_FAQS) issues.push(`${g.faqs.length} FAQs (max ${MAX_GATE_FAQS})`)
+  const kept = filterFaqs(g.faqs, body, MAX_GATE_FAQS).faqs.length
+  if (g.faqs.length > 0 && kept < g.faqs.length) issues.push('FAQs repeat or go beyond the article')
+  if (g.outletHits.length > 0) issues.push(`names a news outlet as a source (${g.outletHits[0].slice(0, 60)})`)
+  if (/Related reading on NewsEdition/i.test(g.html)) issues.push('old related-reading block')
+  if (g.photoCover && /\b(?:cover image|image|photo|picture)\s*(?:\(file photo\))?\s*(?:credit)?\s*:/i.test(htmlToText(g.html.match(/<div class="article-sources">[\s\S]*$/i)?.[0] ?? ''))) {
+    issues.push('image credit line on a cover photo')
   }
   return issues
 }

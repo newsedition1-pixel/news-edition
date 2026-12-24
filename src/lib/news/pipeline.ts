@@ -11,9 +11,9 @@ import { sanitizeFaqs } from '@/lib/utils'
 import { fetchText, fetchTrustedArticle, type TrustedArticle } from './feeds'
 import { extractArticle } from './articleText'
 import { documentCandidates, primaryAnchor, type PrimaryDocument, type PrimaryKind } from './primary'
-import { draftIssues, filterFaqs } from './contentFix'
+import { draftIssues, filterFaqs, publishGate } from './contentFix'
 import { isPrimarySourceUrl } from './publishers'
-import { assessArticle, htmlToText, sanitizeArticleHtml, type QualityReport } from './quality'
+import { assessArticle, htmlToText, outletAttributions, sanitizeArticleHtml, type QualityReport } from './quality'
 import { auditArticle, auditHoldReason, betterAudit, chooseSeo, parseAuditMode, retryIssues, summarizeAudit, verifyFindings, type AuditMode, type AuditResult, type AuditSummary, type LlmFindings } from './audit'
 import { assembleArticleHtml, primaryDocumentLinks, type ExternalSource } from './links'
 import { coverNoteHtml, coverPromptFor, imageKey, isSiteDefaultImage, looksLikeLogoShape, looksLikePlaceholderImage, safeCoverPrompt, searchCommonsImage } from './images'
@@ -88,6 +88,8 @@ export interface BuiltArticle {
     documentsUsed: string[]
     /** What the article was built on: an official document, or on-record statements in the reports (24 Dec 2026). */
     primaryKind: PrimaryKind
+    /** What the last check before publishing found (empty = passed); a finding keeps the article as a draft. */
+    gate: string[]
     /** The pre-publication audit (see audit.ts); null when it is switched off. */
     audit: (AuditSummary & { mode: AuditMode }) | null
   }
@@ -508,6 +510,20 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
     imageCreditHtml: cover?.creditHtml,
   })
 
+  // Last check before the article can go live (owner 24 Dec 2026, "automatic fix kr dena"): the writer has had its one
+  // rewrite for these faults inside rewriteVerified; whatever is still wrong keeps the article as a draft (never deleted).
+  const gate = publishGate({
+    html: assembled.html,
+    faqs,
+    primaryKind: anchor.kind,
+    outletHits: outletAttributions(`${article.title}\n${htmlToText(assembled.html)}\n${faqs.map((f) => `${f.question} ${f.answer}`).join('\n')}`, reports.map((r) => r.publisher.name)),
+    photoCover: cover?.kind === 'commons' || cover?.kind === 'publisher',
+  })
+  if (gate.length > 0) {
+    console.warn(`Quality gate: "${article.title.slice(0, 80)}" kept as a draft: ${gate.join('; ')}`)
+    holdReason ??= `quality gate: ${gate.join('; ')}`
+  }
+
   // Score again now that the links and the cover are known; the findings about the text are the same.
   const finalAudit = draftAudit
     ? auditArticle({
@@ -551,6 +567,7 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
       sourcesUsed: reports.map((r) => r.publisher.name),
       documentsUsed: documents.map((d) => d.url),
       primaryKind: anchor.kind,
+      gate,
       audit: finalAudit && mode !== 'off' ? { ...summarizeAudit(finalAudit), decision: draftAudit?.decision ?? finalAudit.decision, mode } : null,
     },
   }

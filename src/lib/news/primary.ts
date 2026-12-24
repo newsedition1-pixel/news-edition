@@ -72,9 +72,13 @@ export function officialStatements(texts: string[]): { strong: string[]; all: st
   for (const text of texts) {
     for (const raw of text.split(/(?<=[.!?][”"]?)\s+|\n+/)) {
       const s = raw.trim()
-      if (s.split(/\s+/).length < 6 || !ACTOR_RE.test(s) || !VERB_RE.test(s)) continue
+      if (s.split(/\s+/).length < 6 || !VERB_RE.test(s)) continue
+      // A named person's own words in quotation marks are on the record even without a title in the same sentence
+      // ("Fadnavis said ..."); otherwise the sentence needs an official body or role (24 Dec 2026, first runs).
+      const quoted = QUOTE_RE.test(s)
+      if (!quoted && !ACTOR_RE.test(s)) continue
       all.push(s)
-      if (QUOTE_RE.test(s) || DOCUMENT_WORD_RE.test(s)) strong.push(s)
+      if (quoted || DOCUMENT_WORD_RE.test(s)) strong.push(s)
     }
   }
   return { strong, all }

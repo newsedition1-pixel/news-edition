@@ -29,3 +29,8 @@ test('on-record statements: a named official with a quote or an order counts; a 
   assert.equal(primaryAnchor({ documents: [], reportTexts: [horoscope] }), null)
   assert.equal(primaryAnchor({ documents: [{ url: 'u', host: 'pib.gov.in', title: 't', text: 'x', wordCount: 200 }], reportTexts: [horoscope] })?.kind, 'document')
 })
+
+test('a named person quoted in their own words counts as on the record', () => {
+  const text = 'Devendra Fadnavis said, "Air India will move its main hub back to Mumbai." He added that "talks are complete and the shift starts in March."'
+  assert.equal(primaryAnchor({ documents: [], reportTexts: [text] })?.kind, 'statement')
+})
