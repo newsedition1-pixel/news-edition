@@ -5,6 +5,8 @@ name: Reel to YouTube
 # connection, because Metricool's YouTube connection kept hitting its daily upload limit. The site starts this workflow with the
 # story's slug, the Drive file id, the title and the slot; the Short is uploaded scheduled for that slot. One story, one upload.
 # Repository variable REEL_YOUTUBE=off stops the uploads.
+# Owner 25 Dec 2026 ("V4 publish kro"): a finished news package can also come from a media/... branch of this repository
+# (source repo), as a 16:9 video (shape wide), and as a second upload for the same article (repeat).
 
 on:
   workflow_dispatch:
@@ -14,6 +16,10 @@ on:
       title: { description: 'YouTube title', required: true, type: string }
       description: { description: 'YouTube description', required: false, type: string, default: '' }
       publish_at: { description: 'Slot as ISO UTC time (empty = at once)', required: false, type: string, default: '' }
+      source: { description: 'Where the MP4 is: drive (file = Drive id) or repo (file = path on the branch below, a finished news package)', required: false, type: choice, options: [drive, repo], default: drive }
+      branch: { description: 'With source repo: the branch that holds the file (media/...)', required: false, type: string, default: '' }
+      shape: { description: 'vertical (1080x1920 Short) or wide (1920x1080 video)', required: false, type: choice, options: [vertical, wide], default: vertical }
+      repeat: { description: 'Upload even if the channel already has an upload with this article link (owner asked for both a Short and a 16:9 video)', required: false, type: boolean, default: false }
 
 concurrency:
   group: reel-youtube
@@ -45,6 +51,10 @@ jobs:
           REEL_TITLE: ${{ inputs.title }}
           REEL_DESCRIPTION: ${{ inputs.description }}
           REEL_PUBLISH_AT: ${{ inputs.publish_at }}
+          REEL_SOURCE: ${{ inputs.source }}
+          REEL_BRANCH: ${{ inputs.branch }}
+          REEL_SHAPE: ${{ inputs.shape }}
+          REEL_REPEAT: ${{ inputs.repeat && '1' || '' }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}

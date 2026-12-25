@@ -19,13 +19,22 @@ const file = (process.env.REEL_FILE ?? '').trim()
 const title = (process.env.REEL_TITLE ?? '').trim()
 const description = process.env.REEL_DESCRIPTION ?? ''
 const publishAt = (process.env.REEL_PUBLISH_AT ?? '').trim()
+const source = (process.env.REEL_SOURCE ?? 'drive').trim() || 'drive'
+const branch = (process.env.REEL_BRANCH ?? '').trim()
+const wide = (process.env.REEL_SHAPE ?? '').trim() === 'wide'
+const repeat = process.env.REEL_REPEAT === '1'
+const REPO = 'newsedition1-pixel/news-edition'
 
 async function report(state, extra = {}) {
   await site('/api/reel-youtube/result', { method: 'POST', body: JSON.stringify({ slug, state, ...extra }) }).catch((e) => console.error('Could not report to the site:', e.message))
 }
 
 async function main() {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !/^[A-Za-z0-9_-]{20,100}$/.test(file) || !title) throw new Error('missing or bad inputs')
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !title) throw new Error('missing or bad inputs')
+  if (source === 'repo') {
+    // Only an MP4 under media/ on a media/... branch of this repository.
+    if (!/^media\/[A-Za-z0-9._\/-]{1,100}$/.test(branch) || branch.includes('..') || !/^media\/[A-Za-z0-9._-]{1,120}\.mp4$/.test(file)) throw new Error('bad repo source')
+  } else if (source !== 'drive' || !/^[A-Za-z0-9_-]{20,100}$/.test(file)) throw new Error('missing or bad inputs')
   if (publishAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(publishAt)) throw new Error(`bad publish_at: ${publishAt}`)
 
   let token = null
@@ -40,14 +49,17 @@ async function main() {
     }
   }
 
-  if (hasArticleUpload(await latestUploads(token), slug)) {
+  if (!repeat && hasArticleUpload(await latestUploads(token), slug)) {
     console.log(`Already on YouTube: an upload carries /article/${slug}. Nothing uploaded.`)
     await report('skipped', { note: 'already on the channel' })
     return
   }
 
-  const res = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(file)}&export=download&confirm=t`, { redirect: 'follow', signal: AbortSignal.timeout(120_000) })
-  if (!res.ok) throw new Error(`Drive download failed (${res.status})`)
+  const from = source === 'repo'
+    ? `https://raw.githubusercontent.com/${REPO}/${branch.split('/').map(encodeURIComponent).join('/')}/${file}`
+    : `https://drive.usercontent.google.com/download?id=${encodeURIComponent(file)}&export=download&confirm=t`
+  const res = await fetch(from, { redirect: 'follow', signal: AbortSignal.timeout(120_000) })
+  if (!res.ok) throw new Error(`download failed (${res.status})`)
   const buf = Buffer.from(await res.arrayBuffer())
   if (buf.length > MAX_BYTES) throw new Error(`file too large (${buf.length} bytes)`)
   if (buf.subarray(4, 8).toString('latin1') !== 'ftyp') throw new Error('the Drive file is not an MP4 (is it shared "anyone with the link"?)')
@@ -58,11 +70,12 @@ async function main() {
   const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height:format=duration', '-of', 'json', path]).toString())
   const v = (probe.streams ?? []).find((s) => s.codec_type === 'video')
   const dur = Number(probe.format?.duration ?? 0)
-  if (!v || v.width !== 1080 || v.height !== 1920) throw new Error(`not a 1080x1920 vertical video (${v ? `${v.width}x${v.height}` : 'no video'})`)
+  const [ww, hh] = wide ? [1920, 1080] : [1080, 1920]
+  if (!v || v.width !== ww || v.height !== hh) throw new Error(`not a ${ww}x${hh} video (${v ? `${v.width}x${v.height}` : 'no video'})`)
   if (!(dur > 0 && dur <= 180)) throw new Error(`bad length (${dur} s)`)
   console.log(`Reel ok: ${v.codec_name} ${v.width}x${v.height}, ${dur.toFixed(1)} s, ${statSync(path).size} bytes`)
 
-  const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token })
+  const r = await uploadToYouTube(path, { title, description, tags: wide ? ['NewsEdition', 'India News', 'Hindi News'] : ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token })
   console.log(`YouTube upload: https://youtu.be/${r.id} (${r.privacy}${r.publishAt ? `, goes public ${r.publishAt}` : ''})`)
   await report('uploaded', { videoId: r.id, note: r.publishAt ? `goes public ${r.publishAt}` : r.privacy })
 }
