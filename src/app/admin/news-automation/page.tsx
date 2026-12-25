@@ -8,6 +8,9 @@ import { SocialCard } from './SocialCard'
 import { ReplyDeskCard } from './ReplyDeskCard'
 import { CoverageCard } from './CoverageCard'
 import { AuditCard } from './AuditCard'
+import { NightFixCard } from './NightFixCard'
+import { getSetting } from '@/lib/settings'
+import { isNightLogEntry, NIGHT_LOG_KEY, parseList, type NightLogEntry } from '@/lib/news/nightFix'
 import { getAuditLog } from '@/lib/news/auditDb'
 import { parseAuditMode } from '@/lib/news/audit'
 import { getCoverageStatus } from '@/lib/news/coverage'
@@ -20,6 +23,7 @@ export const metadata: Metadata = { title: 'News Automation' }
 export default async function NewsAutomationPage() {
   await requireAdmin()
   const [defaultWordLength, defaultAutoPublish, schedule, social, replies, coverage, auditLog] = await Promise.all([getNewsWordLength(), getNewsAutoPublish(), getScheduleStatus(), getSocialStatus(), getReplyStatus(), getCoverageStatus(), getAuditLog()])
+  const nightLog = parseList<NightLogEntry>(await getSetting(NIGHT_LOG_KEY).catch(() => null), isNightLogEntry)
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -31,6 +35,7 @@ export default async function NewsAutomationPage() {
       <ScheduleCard initial={schedule} />
       <CoverageCard rows={coverage} />
       <AuditCard log={auditLog} mode={parseAuditMode(process.env.NEWS_AUDIT_MODE)} />
+      <NightFixCard log={nightLog} />
       <SocialCard initial={social} />
       <ReplyDeskCard initial={replies} />
       <NewsAutomation defaultWordLength={defaultWordLength} defaultAutoPublish={defaultAutoPublish} />
