@@ -4,7 +4,7 @@ import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
 import { loadChannelConfig, sendLinkedIn, sendTelegramMedia, sendX, sendXVideo } from '@/lib/social/channels'
 import { askJson } from '@/lib/social/xwriter'
-import { parseTuning, TUNING_KEY } from '@/lib/youtube/tuning'
+import { parseTuning, statementPlan, TUNING_KEY } from '@/lib/youtube/tuning'
 import { fetchText } from '@/lib/news/feeds'
 import { parseFeed } from '@/lib/news/feedParse'
 import { extractArticle } from '@/lib/news/articleText'
@@ -65,6 +65,8 @@ export interface QuoteCard {
   link: string
   /** The caption without the photo credit; the workflow adds the credit of the photo it found. */
   caption: string
+  /** YouTube pacing from the daily tuner (owner 25 Dec 2026, "bus growth do"): statement Shorts a day and minutes between them. */
+  youtube: { perDay: number; gapMin: number }
 }
 
 /**
@@ -144,6 +146,7 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
       context: x.context,
       link: e.link,
       caption: buildCaption({ quote, name: x.speakerHi, nameEn: x.speakerEn, role: x.roleHi, context: `${e.title} ${x.context}` }),
+      youtube: statementPlan(tuning),
     }
     if (!opts.test) await saveEntry({ id: card.id, link: e.link, speaker: card.name, quote, at: new Date(now).toISOString(), format: card.format })
     return { card }
