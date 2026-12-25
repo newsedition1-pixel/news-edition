@@ -12,7 +12,7 @@
  * 4. Uploads as NEWSROOM_PUBLISH says: off (render only), private (YouTube private), public: YouTube Short (and the
  *    16:9 video in the evening slot), Facebook, the first Instagram Reel, X, Telegram and LinkedIn.
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -120,7 +120,7 @@ summary(`Rendered: Short ${shortLen.toFixed(1)} s, 16:9 ${seconds(longFile).toFi
 if (TEST || process.env.NEWSROOM_STILLS === '1') {
   // A review run prints the script, the voice level and small stills to the log (base64 JPEG lines), for a review from the log alone.
   log(`script: ${JSON.stringify({ title: pkg.title, people: pkg.people, scenes: pkg.scenes.map(({ say: _s, ...x }) => x) })}`)
-  const vol = execFileSync('ffmpeg', ['-hide_banner', '-i', shortFile, '-af', 'volumedetect', '-vn', '-f', 'null', '-'], { stdio: ['ignore', 'ignore', 'pipe'] }).toString()
+  const vol = String(spawnSync('ffmpeg', ['-hide_banner', '-i', shortFile, '-af', 'volumedetect', '-vn', '-f', 'null', '-']).stderr ?? '')
   log(`voice level: ${(vol.match(/mean_volume: [-\d.]+ dB|max_volume: [-\d.]+ dB/g) ?? []).join(', ')}`)
   for (const t of [1, 2.5, 6, 12, 20, 30, 40, Math.max(1, shortLen - 4)]) {
     const f = join(OUT, `still-${String(Math.round(t)).padStart(2, '0')}.jpg`)

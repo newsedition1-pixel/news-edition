@@ -120,7 +120,7 @@ FACTS (strict):
 LANGUAGE: simple spoken Hindi in Devanagari (Hindustani words people use daily). Acronyms in Devanagari (यूपी, सीएम). Numbers as digits (₹500, 10 लाख, 1986): the system reads them aloud.
 
 STRUCTURE: 6 to 8 scenes, in this order:
-1. "hook" (vo 5 to 7 s): the most surprising fact first, as a number jump ("from"/"to", e.g. ₹25 → ₹500) or one big number ("number"+"label"). No greeting, no channel name.
+1. "hook" (vo 5 to 7 s): the most surprising fact first. Use "from"/"to" for a real jump in an amount (₹25 → ₹500, 12 → 40), or "number"+"label" for one striking quantity (money, people, percent, years, days). Never use a form number, a section number, a date or a name as the number: when the story has no striking quantity, leave number empty and put the shock in "lines" (2 short punchy lines). No greeting, no channel name.
 2. "teaser" (optional but preferred): who/where in one line, and "teaser": "आखिर में: …?" an honest question that a LATER scene answers (a claim, a reason, what happens next). The vo ends with "…आखिर में जानिए…".
 3. Middle scenes that explain, each ONE idea: "bars" (2 to 4 numbers to compare, same unit), "points" (2 or 3 short facts), "number" (one key figure), "map" (places in one Indian state), "timeline" (2 or 3 dated steps), "person" (a named person and 2 facts about them), "headline".
 4. The payoff: the scene that answers the teaser ("quote" of a named person, or "number"/"points").
@@ -152,7 +152,7 @@ Answer JSON only:
   {"type": "poll", "vo": "...", "question": "short question, use | for a line break"}
  ]
 }
-(The examples show every scene type; use each type at most once, except points. "photo" only for a person in "people".)`
+(The examples show every scene type; use each type at most once, except points. "photo" only for a person in "people". "people" are only well-known public figures (leaders, ministers, stars, players); an official or a local person is named in the vo, not given a person or quote scene.)`
   const user = `Category: ${a.categoryName ?? 'News'}\nHeadline: ${a.title}\n\nStory:\n${a.text.slice(0, 6000)}`
   return { system, user }
 }
@@ -298,7 +298,7 @@ export function checkPackage(p: NewsPackage, story: { text: string }): string[] 
   if (chars > PACKAGE_MAX_CHARS) issues.push(`the voice is too long (${chars} spoken characters; keep all vo under ${PACKAGE_MAX_CHARS - 60})`)
   if (chars < PACKAGE_MIN_CHARS) issues.push(`the voice is too short (${chars} spoken characters; write about 560)`)
   const hook = p.scenes[0]
-  if (hook && !(hook.from && hook.to) && !hook.number) issues.push('the hook needs "from" and "to", or "number"')
+  if (hook && !(hook.from && hook.to) && !hook.number && !((hook.lines as string[]) ?? []).length) issues.push('the hook needs "from" and "to", a "number", or 2 short "lines"')
   const all = packageTexts(p)
   const joined = all.join(' \n ')
   if (OUTLETS.test(joined)) issues.push('do not name a news outlet or agency')
