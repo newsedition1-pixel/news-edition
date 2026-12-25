@@ -371,6 +371,8 @@ class Pkg(R4.R):
             pulse = 0.88 + 0.12 * math.sin(t * 9)
             lab = sc.get('teaser', '')
             fl = F('h', (56 if not V else 52) * s)
+            while tw(lab, fl) + 70 * s > maxw and fl.size > 28:
+                fl = F('h', fl.size - 3)
             lw = min(maxw, tw(lab, fl) + 70 * s)
             rrect(d, (tx, yb, tx + lw * eo(q), yb + 100 * s), 20 * s, A(RED, q * pulse))
             if q > 0.5:
