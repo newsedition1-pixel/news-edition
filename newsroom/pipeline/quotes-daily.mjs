@@ -7,11 +7,13 @@
  * YouTube: every card goes up as a Short (owner 24 Dec 2026: "ye quotes poster/reels yotube shorts par bhi jano chahiye"); a poster
  * card is also rendered as the 6-second vertical card for YouTube only. At most QUOTE_CARDS_YT_PER_DAY (default 20) per YouTube
  * quota day; uploads (videos.insert) have their own API bucket of 100 a day, so the newsroom videos are not squeezed. 0 turns it off.
+ * Pacing (owner 25 Dec 2026, "bus growth do"): the daily tuner learns how many statement Shorts a day YouTube still shows and how
+ * far apart they go (card.youtube); a card past that, or too soon after the last one, skips YouTube and still goes everywhere else.
  */
 import { appendFileSync, readFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { renderCard } from './quotecard.mjs'
-import { accessToken, latestUploads, quoteShortTitle, quoteShortsToday, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { accessToken, lastQuoteShortAt, latestUploads, quoteShortDescription, quoteShortTags, quoteShortTitle, quoteShortWait, quoteShortsToday, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { site } from './site.mjs'
 
 const TEST = process.env.QUOTE_CARDS_TEST === '1'
@@ -47,8 +49,8 @@ if (!ytSkip && !TEST) {
       if (!ytToken) ytSkip = t.skip ?? 'YouTube is not connected'
     }
     if (ytToken) {
-      const done = quoteShortsToday(await latestUploads(ytToken))
-      if (done >= YT_PER_DAY) ytSkip = `${done} statement Shorts already this YouTube day (limit ${YT_PER_DAY})`
+      const items = await latestUploads(ytToken)
+      ytSkip = quoteShortWait({ done: quoteShortsToday(items), lastAt: lastQuoteShortAt(items), perDay: card.youtube?.perDay, gapMin: card.youtube?.gapMin, cap: YT_PER_DAY })
     }
   } catch (err) {
     ytSkip = `YouTube check failed: ${err instanceof Error ? err.message : String(err)}`
@@ -96,7 +98,7 @@ else if (!made.reel) report('youtube-short', { skipped: 'no vertical card was re
 else {
   try {
     const title = quoteShortTitle(card.name, card.quote)
-    const r = await uploadToYouTube(made.reel, { title, description: caption, tags: ['NewsEdition', 'Hindi News', card.nameEn].filter(Boolean), lang: 'hi', privacy: 'public', token: ytToken })
+    const r = await uploadToYouTube(made.reel, { title, description: quoteShortDescription(caption), tags: quoteShortTags(card), lang: 'hi', privacy: 'public', synthetic: false, token: ytToken })
     await publish({ target: 'record', key: 'youtube', youtube: { youtube: { id: r.id, privacy: r.privacy } } })
     report('youtube-short', { ok: true, ref: `${r.id} (${r.privacy})` })
   } catch (err) {

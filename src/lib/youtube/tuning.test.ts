@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { computeTuning, newsroomShortMax, parseTuning, speakerBoost, speakerOf, videoKind, SHORT_MAX_LONG_S, SHORT_MAX_TIGHT_S, type TunerVideo } from './tuning'
+import { computeTuning, newsroomShortMax, parseTuning, speakerBoost, speakerOf, statementGap, statementPerDay, statementPlan, videoKind, SHORT_MAX_LONG_S, SHORT_MAX_TIGHT_S, STATEMENT_PER_DAY_DEFAULT, type TunerVideo } from './tuning'
 
 const NOW = new Date('2026-12-25T00:00:00Z')
 const at = (hAgo: number) => new Date(NOW.getTime() - hAgo * 3_600_000).toISOString()
@@ -53,4 +53,36 @@ test('speakerBoost, newsroomShortMax and parseTuning stay inside their limits', 
   assert.equal(newsroomShortMax(null), SHORT_MAX_LONG_S)
   assert.equal(parseTuning('not json'), null)
   assert.equal(parseTuning(JSON.stringify(computeTuning([], NOW)))?.newsroomShortMaxS, SHORT_MAX_LONG_S)
+})
+
+test('statementPerDay: stops one place after the first statement Short of the day that dies (24 Dec 2026 shape)', () => {
+  // 23 Dec IST: three cards, all seen; 24 Dec IST: five seen, then six with almost no views.
+  const d23 = Date.parse('2026-12-23T10:25:00Z')
+  const d24 = Date.parse('2026-12-24T07:10:00Z')
+  const card = (id: string, atMs: number, views: number): TunerVideo => ({ id, title: `नेता ${id}: “बयान” #Shorts`, publishedAt: new Date(atMs).toISOString(), views, durationS: 7 })
+  const vids = [
+    card('a', d23, 431), card('b', d23 + 100 * 60_000, 144), card('c', d23 + 150 * 60_000, 356),
+    ...[1049, 666, 541, 437, 673, 4, 4, 3, 3, 4, 2].map((views, i) => card(`d${i}`, d24 + i * 45 * 60_000, views)),
+    { id: 'n', title: 'कुम्भ की तैयारी #Shorts', publishedAt: new Date(d24).toISOString(), views: 2, durationS: 49 },
+  ]
+  const p = statementPerDay(vids)
+  assert.equal(p.perDay, 6)
+  assert.equal(statementGap(6), 160)
+  const t = computeTuning(vids, new Date('2026-12-25T06:48:00Z'))
+  assert.equal(t.statementShortsPerDay, 6)
+  assert.equal(t.statementGapMin, 160)
+  assert.ok(t.report.some((l) => l.startsWith('statement Shorts on YouTube: up to 6 a day')))
+})
+
+test('statementPerDay: the default with too little data, and room to grow when no place has died', () => {
+  const one = [{ id: 'a', title: 'नेता: “बयान” #Shorts', publishedAt: '2026-12-24T07:00:00Z', views: 500, durationS: 7 }]
+  assert.equal(statementPerDay(one).perDay, STATEMENT_PER_DAY_DEFAULT)
+  const live = ['2026-12-23', '2026-12-24'].flatMap((day, d) => [0, 1, 2, 3, 4].map((i) => ({ id: `${d}${i}`, title: `नेता ${i}: “बयान” #Shorts`, publishedAt: `${day}T0${3 + i}:00:00Z`, views: 300, durationS: 7 })))
+  assert.equal(statementPerDay(live).perDay, 7)
+})
+
+test('statementPlan: older saved tunings get the default, values stay in range', () => {
+  assert.deepEqual(statementPlan(null), { perDay: STATEMENT_PER_DAY_DEFAULT, gapMin: statementGap(STATEMENT_PER_DAY_DEFAULT) })
+  assert.deepEqual(statementPlan({ statementShortsPerDay: 50, statementGapMin: 5 }), { perDay: 20, gapMin: 45 })
+  assert.deepEqual(statementPlan({ statementShortsPerDay: 6, statementGapMin: 160 }), { perDay: 6, gapMin: 160 })
 })

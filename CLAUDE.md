@@ -76,8 +76,21 @@ NEWS_BREAKING_EXTRA=8        # articles a day the breaking fast lane may publish
 UP_DAILY_CAP=6              # Uttar Pradesh articles a day, on top of NEWS_DAILY_CAP (default 6, 0-16; 0 = UP lane off; lib/news/upDesk.ts, 23 Dec 2026)
 UP_MAX_AGE_MIN=40           # every report of a UP article is at most this many minutes old (default 40, 20-90)
 NEWS_MAX_AGE_MIN=90         # only the latest news becomes an article: every report used must be at most this many minutes old by the publisher's own time (default 90, range 30-360; reports with no time are left out; since 21 Dec 2026, lib/news/maxAge.ts)
+FB_BUDGET=                  # Facebook Page budget (25 Dec 2026, lib/social/fbBudget.ts): off = every item to Facebook again (old behaviour)
+FB_DAILY_CAPS=              # Facebook posts a day per kind, default "article=4,quote=5,breaking=5"
+FB_MIN_GAP_MIN=40           # minutes between two Facebook posts (breaking ignores it), 0-240
+FB_QUIET=0-7                # no Facebook posts in these IST hours; off = none
+FB_QUESTIONS=               # off = no "aapki kya raay hai" question under statement cards and breaking posts on Facebook
 X_ALERTS=                   # set to off to stop the X breaking alerts (see "Breaking alert" below)
 X_ALERT_DAILY_CAP=10        # alerts a day (default 10, 0-30; 0 = none)
+# Instagram growth plan (25 Dec 2026, lib/social/igPlan.ts): Reels first; each variable goes back to the old behaviour
+INSTAGRAM_ARTICLE_DAILY_CAP=3  # article photo posts a day on Instagram (default 3, 0-20; 20 = before 25 Dec 2026)
+INSTAGRAM_ARTICLE_GAP_H=3      # hours between two of them (default 3, 0-12)
+QUOTE_CARDS_IG_PER_DAY=6       # statement-card Reels a day on Instagram (default 6, 0-20), 8 AM-10 PM IST
+QUOTE_CARDS_IG_GAP_MIN=90      # minutes between two of them (default 90)
+QUOTE_CARDS_IG_POSTERS=        # on = statement posters go to Instagram too (default off)
+NEWSROOM_IG_LANGS=hi           # newsroom Reels on Instagram: hi (default) or hi,en
+INSTAGRAM_CTA=                 # off = no question and follow line in Instagram captions
 X_ALERT_POSTS=              # set to off to stop reading official news accounts on X for alerts (see "Breaking alert")
 X_BREAKING_SOURCES=         # comma list of official news handles to watch (default: India: ANI, PTI_News, ndtv, the_hindu, htTweets, IndianExpress, IndiaToday; world: Reuters, AP, AFP, BBCBreaking, BBCWorld, AJEnglish, cnnbrk, SkyNews, DWNews, France24_en, business; max 20, read with 2 searches); a post needs a second source
 X_ALERT_MIN_SOURCES=        # trusted sources (publisher feeds or official X accounts) a story needs for an X alert (default 1 since 18 Dec 2026: no waiting for a second source; 2-3 = wait for confirmation)
@@ -101,6 +114,7 @@ META_PAGE_ACCESS_TOKEN=     # Page access token (pages_manage_posts, instagram_c
 FACEBOOK_PAGE_ID=
 INSTAGRAM_ACCOUNT_ID=       # Instagram professional account linked to the Page
 META_GRAPH_VERSION=v23.0
+SOCIAL_UTM=                 # set to off to drop the utm_source/utm_medium/utm_campaign tags on article links in social posts (default on since 25 Dec 2026, lib/social/utm.ts)
 SOCIAL_WEBHOOK_URL=         # Make / Zapier / n8n URL: gets every article as JSON
 SOCIAL_WEBHOOK_SECRET=      # sent as Authorization: Bearer
 

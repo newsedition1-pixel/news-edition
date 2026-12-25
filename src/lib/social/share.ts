@@ -11,12 +11,15 @@ import { alertLinkText } from './xalert'
 import { findAlertFor, findMirrorFor, markAlertLinked, markMirrorsLinked } from './xalertRun'
 import { alertLanguageOf, type AlertLang } from './xelection'
 import { FEED_DAILY_CAP, feedDecision } from './policy'
+import { fbBudgetOn, fbReserve } from './fbBudget'
+import { igArticleCap, igArticleGapH, igArticleSkip, igCaption } from './igPlan'
 import { addEntry, alreadyShared, chosenToday, lastChosenAt, parseLog, scrub, type ChannelResult, type ShareEntry, type XNote } from './log'
 import { X_LINK_DAILY_CAP, X_POLL_DAILY_CAP, planBreaking, planEveryArticle, xArticlesOn, planX, xBreakingMinPublishers, xBreakingVerdict, xDailyCap, xDay, xLinkCap, xModeOf, type XMode } from './xplan'
 import { isRealBreaking } from '@/lib/news/realBreaking'
 import { composeXPost, isPollSafe } from './xcopy'
 import { writeXDraft } from './xwriter'
 import { ARTICLE_X_DAILY_CAP_DEFAULT, articleXGate, growthCap, growthOn } from './xgrowth'
+import { withUtm } from './utm'
 
 export const ALL_CHANNELS: ChannelName[] = ['telegram', 'x', 'facebook', 'instagram', 'linkedin', 'webhook']
 
@@ -171,13 +174,13 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
       } else {
         const { draft } = await writeXDraft(article, plan.format === 'poll')
         // `plan.format` is narrowed to post | poll here, but the object itself is not, so hand over the three fields.
-        const composed = composeXPost({ article, draft, plan: { format: plan.format, link: plan.link, image: plan.image } })
+        const composed = composeXPost({ article: { ...article, url: withUtm(article.url, 'x') }, draft, plan: { format: plan.format, link: plan.link, image: plan.image } })
         xPost = composed
         xNote = { format: plan.format, link: plan.link, image: !!composed.imageUrl, reason: plan.reason, copy: composed.copy }
         if (xMode === 'breaking' && !dry && plan.format === 'post') {
           alertUnder = await findAlertFor({ title: article.title, excerpt: article.excerpt, tags: article.tags }, now)
           if (alertUnder && plan.link) {
-            linkReply = alertLinkText(draft?.fact, article.title, article.url, composed.hashtags, alertUnder.lang)
+            linkReply = alertLinkText(draft?.fact, article.title, withUtm(article.url, 'x'), composed.hashtags, alertUnder.lang)
             xNote = { format: 'post', link: true, image: false, reason: `link under the breaking alert (${plan.reason})`, copy: composed.copy }
           } else if (alertUnder) {
             xSkip = 'the breaking alert already told this story and no link is allowed now'
@@ -206,9 +209,9 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
     // The breaking alert of the same story already went to Telegram, Facebook and LinkedIn (xalertRun.ts): the article goes under
     // it there (a reply on Telegram, a comment with the link on Facebook and LinkedIn) instead of a second post about the same event.
     const mirror = dry ? null : await findMirrorFor({ title: article.title, excerpt: article.excerpt, tags: article.tags }, now)
-    const sendLinkedInArticle = () => sendLinkedIn(cfg, { text: set.facebook.text, link: article.url, title: plain(article.title), imageUrl: set.facebook.imageUrl }, deps)
+    const sendLinkedInArticle = () => sendLinkedIn(cfg, { text: set.facebook.text, link: withUtm(article.url, 'linkedin'), title: plain(article.title), imageUrl: set.facebook.imageUrl }, deps)
     const underMirror = async (name: 'facebook' | 'linkedin', ref: string): Promise<SendResult> => {
-      const text = `Full story: ${article.url}`
+      const text = `Full story: ${withUtm(article.url, name)}`
       const r = name === 'facebook' ? await commentFacebook(cfg, ref, text, deps) : await commentLinkedIn(cfg, ref, text, deps)
       if (r.ok) return { ...r, note: 'link posted under the breaking alert' }
       // The comment was refused (the alert was deleted, say): the article gets its own post.
@@ -234,11 +237,22 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
       return sendX(cfg.x!, xPost, deps)
     }
     if (cfg.x) plans.push({ name: 'x', skip: xSkip ? `X: ${xSkip}` : null, send: sendXPost })
-    // Facebook gets every article (owner 23 Dec 2026: "jitna jayega utna"); the daily feed limit now applies to Instagram only.
-    if (cfg.facebook) plans.push({ name: 'facebook', skip: null, send: () => (mirror?.mirrors.facebook ? underMirror('facebook', mirror.mirrors.facebook) : sendFacebook(cfg, set.facebook, deps)) })
+    // Facebook (25 Dec 2026, Page growth task, fbBudget.ts): only top stories, within the Facebook budget (4 article posts a day by
+    // default, none at night, a gap between posts), because the Page's many posts each reached 0-2 people. The link still goes under
+    // a breaking alert that already told the story. FB_BUDGET=off brings back every article (owner 23 Dec 2026: "jitna jayega utna").
+    if (cfg.facebook) {
+      const underAlert = mirror?.mirrors.facebook
+      const budgetOn = fbBudgetOn(process.env.FB_BUDGET)
+      const fbSlot = !dry && !underAlert && (decision.top || !budgetOn) ? await fbReserve('article', now) : null
+      const skip = underAlert ? null : budgetOn && !decision.top ? notTop : fbSlot && !fbSlot.ok ? fbSlot.reason : null
+      plans.push({ name: 'facebook', skip, send: () => (underAlert ? underMirror('facebook', underAlert) : sendFacebook(cfg, set.facebook, deps)) })
+    }
     if (cfg.instagram) {
-      const skip = !decision.top ? notTop : !set.instagram.imageUrl ? 'no cover image' : null
-      plans.push({ name: 'instagram', skip, send: () => sendInstagram(cfg, set.instagram, deps) })
+      // Reels first on Instagram (owner 25 Dec 2026, lib/social/igPlan.ts): article photos reached 0 to 2 people, so only a few a day.
+      const igSkip = igArticleSkip(log, now, igArticleCap(process.env.INSTAGRAM_ARTICLE_DAILY_CAP), igArticleGapH(process.env.INSTAGRAM_ARTICLE_GAP_H))
+      const skip = !decision.top ? notTop : !set.instagram.imageUrl ? 'no cover image' : igSkip
+      const igPost = { ...set.instagram, text: igCaption(set.instagram.text, process.env.INSTAGRAM_CTA) }
+      plans.push({ name: 'instagram', skip, send: () => sendInstagram(cfg, igPost, deps) })
     }
     // LinkedIn (the company Page) gets every article too, with no daily limit (owner 23 Dec 2026).
     if (cfg.linkedin) plans.push({ name: 'linkedin', skip: null, send: () => (mirror?.mirrors.linkedin ? underMirror('linkedin', mirror.mirrors.linkedin) : sendLinkedInArticle()) })

@@ -18,6 +18,7 @@ import { confirmPost, orgOfPublisher, parsePostState, POST_STATE_KEY, postCandid
 import { parseLog, scrub } from './log'
 import { askJson } from './xwriter'
 import { sendFacebookPhoto } from '@/lib/newsroom/meta'
+import { FB_QUESTION, fbQuestionsOn, fbReserve, withFbQuestion } from './fbBudget'
 import { postersOn, storeBreakingPoster } from './breakingPosterStore'
 import { trendPoints, viralLaneCandidates, withViralSignals } from './xtrend'
 import { AI_RATINGS_PER_RUN, parseViralRating, ratingPoints, viralAiPrompt } from './xviralAi'
@@ -475,9 +476,14 @@ async function mirrorAlert(cfg: ChannelConfig, text: string, deps: SendDeps, sec
       }).catch((e) => void notes.push(`${name} FAILED (${scrub(e instanceof Error ? e.message : String(e), secrets).slice(0, 120)})`)),
     )
   if (cfg.telegram) run('telegram', sendTelegram(cfg.telegram, { text, hashtags: [], link: null, imageUrl: null }, deps, { html: false }))
-  if (cfg.facebook) {
+  // Facebook within its budget (fbBudget.ts, 25 Dec 2026): at most 5 breaking posts a day by default and none at night.
+  const fbSlot = cfg.facebook ? await fbReserve('breaking') : null
+  if (fbSlot && !fbSlot.ok) notes.push(`facebook skipped (${fbSlot.reason})`)
+  if (cfg.facebook && fbSlot?.ok) {
     // Facebook: the Hindi copy (owner 24 Dec 2026) on its poster as a photo post; the text post when there is no poster or it fails.
-    const fbText = fb?.text ?? text
+    // An open question under it asks readers for their view (FB_QUESTIONS=off removes it).
+    const fbBase = fb?.text ?? text
+    const fbText = fbQuestionsOn(process.env.FB_QUESTIONS) ? withFbQuestion(fbBase, FB_QUESTION.breaking) : fbBase
     const fbSend = fb?.imageUrl
       ? sendFacebookPhoto(cfg, { url: fb.imageUrl, message: fbText }, deps).then((r) => (r.ok ? r : sendFacebookText(cfg, fbText, deps)))
       : sendFacebookText(cfg, fbText, deps)

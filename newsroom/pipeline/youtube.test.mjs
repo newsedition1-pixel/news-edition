@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { QUOTE_TITLE, hasArticleUpload, quotaDayStart, quoteShortsToday, uploadMeta, youtubePick } from './youtube.mjs'
+import { QUOTE_TITLE, QUOTE_SHORT_CTA, hasArticleUpload, lastQuoteShortAt, quotaDayStart, quoteShortDescription, quoteShortTags, quoteShortWait, quoteShortsToday, uploadMeta, youtubePick } from './youtube.mjs'
 
 test('quotaDayStart: the YouTube quota day starts at midnight Pacific (13:30 IST in winter)', () => {
   // 23 Dec 2026, 10:00 IST = 04:30 UTC: still the Pacific day of 22 Dec, which began 22 Dec 08:00 UTC.
@@ -62,4 +62,38 @@ test('quoteShortTitle: short quotes whole, long ones cut at a word inside the qu
   assert.ok(long.endsWith('…” #Shorts'))
   assert.ok(QUOTE_TITLE.test(long))
   assert.ok(!/\s…/.test(long))
+})
+
+test('quoteShortWait: the tuner limit, the variable ceiling and the gap between statement Shorts', () => {
+  const now = Date.parse('2026-12-25T10:00:00Z')
+  assert.equal(quoteShortWait({ done: 2, lastAt: now - 200 * 60_000, perDay: 6, gapMin: 160, cap: 20, now }), null)
+  assert.match(quoteShortWait({ done: 6, lastAt: null, perDay: 6, gapMin: 160, cap: 20, now }), /limit 6/)
+  assert.match(quoteShortWait({ done: 3, lastAt: null, perDay: 6, gapMin: 160, cap: 3, now }), /limit 3/)
+  assert.match(quoteShortWait({ done: 1, lastAt: now - 30 * 60_000, perDay: 6, gapMin: 160, cap: 20, now }), /30 min ago \(gap 160 min\)/)
+  // A card from before the tuner set pacing: the variable ceiling alone, no gap.
+  assert.equal(quoteShortWait({ done: 5, lastAt: now - 60_000, perDay: undefined, gapMin: undefined, cap: 20, now }), null)
+})
+
+test('lastQuoteShortAt: newest statement Short only', () => {
+  const items = [
+    { snippet: { title: 'मोदी: “एक” #Shorts' }, contentDetails: { videoPublishedAt: '2026-12-25T05:55:35Z' } },
+    { snippet: { title: 'कुम्भ की तैयारी #Shorts' }, contentDetails: { videoPublishedAt: '2026-12-25T07:00:00Z' } },
+    { snippet: { title: 'अखिलेश यादव: “दो” #Shorts' }, contentDetails: { videoPublishedAt: '2026-12-25T07:41:05Z' } },
+  ]
+  assert.equal(lastQuoteShortAt(items), Date.parse('2026-12-25T07:41:05Z'))
+  assert.equal(lastQuoteShortAt([items[1]]), null)
+})
+
+test('statement Short description, tags and synthetic label', () => {
+  const caption = ['“मित्र वही है जो कमी बता दे”', '— अखिलेश यादव, सपा अध्यक्ष', '', 'ताज़ा खबरें: newsedition.in', '', '#NewsEdition #HindiNews', '', 'Photo: X, CC BY-SA 4.0'].join('\n')
+  const d = quoteShortDescription(caption)
+  const lines = d.split('\n')
+  assert.equal(lines[3], QUOTE_SHORT_CTA[0])
+  assert.equal(lines[5], 'ताज़ा खबरें: newsedition.in')
+  assert.ok(d.endsWith('Photo: X, CC BY-SA 4.0'))
+  assert.ok(quoteShortDescription('“एक”\n— नेता').includes(QUOTE_SHORT_CTA[1]))
+  const tags = quoteShortTags({ name: 'अखिलेश यादव', nameEn: 'Akhilesh Yadav' })
+  assert.ok(tags.includes('अखिलेश यादव') && tags.includes('Akhilesh Yadav') && tags.length <= 15)
+  assert.equal(uploadMeta({ title: 't', description: 'd', lang: 'hi', privacy: 'public', synthetic: false }).status.containsSyntheticMedia, false)
+  assert.equal(uploadMeta({ title: 't', description: 'd', lang: 'hi' }).status.containsSyntheticMedia, true)
 })
