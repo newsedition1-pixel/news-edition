@@ -170,3 +170,28 @@ test('cleanStoredArticle takes links off bare place and institution names, not o
   assert.match(r.content, /<a href="\/article\/hc">Allahabad High Court rebukes UP for delay<\/a>/)
   assert.ok(r.changes.some((c) => /2 link/.test(c)))
 })
+
+// 25 Dec 2026 night check: an Arabic word in a heading and a "Ravi Kapoor" who appears only in the analysis.
+test('words in another script are found, accented Latin is not', async () => {
+  const { foreignScriptWords } = await import('./contentFix')
+  assert.deepEqual(foreignScriptWords('What it means for قانون and the retail sector'), ['قانون'])
+  assert.deepEqual(foreignScriptWords('The impact of El Niño on José’s café, ₹500 and 10%'), [])
+  assert.deepEqual(foreignScriptWords('He said नमस्ते to the crowd'), ['नमस्ते'])
+})
+
+test('names and quotations that only the analysis or the FAQs give are caught, and the draft goes back', async () => {
+  const { draftIssues, newInAnalysisOrFaq, publishGate } = await import('./contentFix')
+  const html =
+    '<p>Praveen Govind of Deloitte India expects 10 per cent growth. Kumar Rajagopalan said "accuracy is the one retailers break most".</p>' +
+    '<h2>What it means for قانون and the retail sector</h2><ul><li>Praveen Govind’s projection points to faster growth in 2027.</li>' +
+    '<li>Ravi Kapoor’s comments on responsible business practices underline the need for rules.</li></ul><h2>What happens next</h2><p>Retailers await January.</p>'
+  assert.deepEqual(newInAnalysisOrFaq(html, []), ['Ravi Kapoor'])
+  assert.deepEqual(newInAnalysisOrFaq(html, [{ question: 'Who spoke?', answer: 'Rajagopalan said "customers forgive least" about accuracy.' }]), ['Ravi Kapoor', '“customers forgive least”'])
+  const issues = draftIssues(html, [])
+  assert.ok(issues.some((i) => /another script/.test(i)))
+  assert.ok(issues.some((i) => /Ravi Kapoor/.test(i)))
+  const words = Array.from({ length: 420 }, (_, i) => `word${i}`).join(' ')
+  const gate = publishGate({ html: `<p>${words}</p>${html}`, faqs: [], primaryKind: 'statement', outletHits: [], photoCover: false })
+  assert.ok(gate.some((i) => /another script/.test(i)))
+  assert.ok(gate.some((i) => /Ravi Kapoor/.test(i)))
+})

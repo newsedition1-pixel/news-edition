@@ -89,3 +89,15 @@ test('a bare place name is never used as link text (25 Dec 2026)', async () => {
   assert.equal(isBroadLinkText('Uttar Pradesh'), true)
   assert.equal(isBroadLinkText('Lakshadweep construction curbs'), false)
 })
+
+test('a person’s name in the text is not used as link text (25 Dec 2026)', async () => {
+  const { isPersonName } = await import('./links')
+  const html = '<p>Lead.</p><p>Chief Minister Suvendu Adhikari asked ministers to stay away from Christmas events.</p><p>Lakshadweep construction curbs slowed ships.</p>'
+  const out = insertInternalLinks(html, [
+    { title: 'Mine blast toll hits 18', slug: 'mine', tags: ['suvendu adhikari'] },
+    { title: 'Lakshadweep rules', slug: 'lak', tags: ['lakshadweep construction curbs'] },
+  ], 3)
+  assert.deepEqual(out.linked.map((c) => c.slug), ['lak'])
+  assert.equal(isPersonName('Suvendu Adhikari'), true)
+  assert.equal(isPersonName('Lakshadweep construction curbs'), false)
+})
