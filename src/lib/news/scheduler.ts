@@ -6,7 +6,7 @@ import { discoverStories } from './feeds'
 import { dropCoveredStories } from './fresh'
 import { buildArticleFromStory, SkipStory, type StoryRef } from './pipeline'
 import { saveBuiltArticle } from './publish'
-import { alternativeCategories, classifyStory, DESKS, pickAuthorId, refileCategory, SCHEDULE_SLUGS, UP_SLUG } from './desks'
+import { alternativeCategories, classifyStory, DESKS, pickAuthorId, refileCategory, SCHEDULE_SLUGS, UP_SLUG, upSetElsewhere } from './desks'
 import { parseUpDailyCap, parseUpMaxAgeMin, rankUpStories, upLaneBlocked, upStoryRules } from './upDesk'
 import { planStateSections, STATE_SECTION_SLUGS } from './stateSections'
 import { revalidatePath } from 'next/cache'
@@ -362,6 +362,11 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         target.slug === UP_SLUG
           ? null
           : refileCategory({ title: built.title, excerpt: built.excerpt, text: htmlToText(built.content) }, target.slug, [...usable.keys()].filter((s) => s !== UP_SLUG))
+      // 25 Dec 2026 check: a Delhi court case went into Uttar Pradesh because the complainant grew up in a UP district. A UP-lane
+      // article that names other places more often than UP is not filed under UP; the lane tries its next story.
+      if (target.slug === UP_SLUG && upSetElsewhere(`${built.title}\n${built.excerpt ?? ''}\n${htmlToText(built.content)}`)) {
+        throw new SkipStory('set outside Uttar Pradesh (other places named more often than UP)')
+      }
       const planned = target
       if (refiled) {
         target = usable.get(refiled) ?? target

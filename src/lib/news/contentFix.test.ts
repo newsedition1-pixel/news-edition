@@ -52,9 +52,9 @@ test('a "what it means" point must name something concrete', () => {
   assert.equal(isSpecificPoint('The 13% rent rise could push tenants out.'), true)
   assert.equal(isSpecificPoint('This puts pressure on the Haridwar administration.'), true)
   const generic = '<h2>What it means for buyers</h2><p>This suggests demand is strong.</p><p>This could mean higher costs.</p><p>Buyers may wait.</p>'
-  assert.deepEqual(analysisSection(generic), { points: 3, specific: 0, heading: 'What it means for buyers' })
+  assert.deepEqual(analysisSection(generic), { points: 3, specific: 0, speculative: 3, heading: 'What it means for buyers' })
   assert.match(draftIssues(generic, []).join(' '), /generic/)
-  const specific = '<h2>Why it matters for Noida</h2><p>The 9% jump in Sector 150 could draw buyers.</p><p>Gurugram launches fell 6%, which may slow supply.</p>'
+  const specific = '<h2>Why it matters for Noida</h2><p>Buyers in Sector 150 now pay 9% more than a year ago.</p><p>Gurugram launches fell 6%, so fewer new flats reach the market this year.</p>'
   assert.deepEqual(draftIssues(specific, []), [])
 })
 
@@ -106,4 +106,67 @@ test('the AI-illustration line is hidden and captions lose file-name leftovers',
   assert.equal(cleanCaption('File:Tehran skyline (2).jpg'), 'Tehran skyline')
   assert.equal(cleanCaption('Iranian missile on display (2)'), 'Iranian missile on display')
   assert.equal(cleanCaption('Class of 2026'), 'Class of 2026')
+})
+
+// 25 Dec 2026 morning check: FAQs that repeat the body or bring in what it never says, guessing "what it means" points,
+// and links on bare place names.
+test('filterFaqs drops an answer built on words the article never uses', async () => {
+  const { filterFaqs, novelWords } = await import('./contentFix')
+  const body =
+    'Chief minister Yogi Adityanath said his government has given jobs in the public sector to 10.25 lakh young people. ' +
+    'He alleged that before 2017 a government job needed personal recommendations or money, that exams were delayed and results withheld. ' +
+    'He said cheating rackets have been curbed under his administration and recruitment is now transparent.'
+  const faqs = [
+    { question: 'How many jobs were given?', answer: 'Adityanath says 10.25 lakh young people got public sector jobs.' },
+    { question: 'What did he say about recruitment?', answer: 'He alleged earlier recruitment was marred by corruption, while his government prioritised fairness and proper reservation policies.' },
+    { question: 'What changed about cheating rackets?', answer: 'He says the rackets have been curbed and recruitment is transparent now.' },
+  ]
+  assert.ok(novelWords(faqs[1].answer, body).includes('reservation'))
+  const r = filterFaqs(faqs, body, 3)
+  assert.deepEqual(r.faqs.map((f) => f.question), ['How many jobs were given?', 'What changed about cheating rackets?'])
+  assert.match(r.dropped.join(' '), /goes beyond the article/)
+})
+
+test('filterFaqs keeps answers that reword the article with plain words', async () => {
+  const { filterFaqs } = await import('./contentFix')
+  const body =
+    'The Kerala High Court ordered on 17 December that the status quo be maintained on the planning regulation until the Union government files its response. ' +
+    'Vessel operators apply to the Lakshadweep administration, which checks each application for cargo details and island requirements before permission is granted.'
+  const faqs = [
+    { question: 'What approvals are needed?', answer: 'Operators must apply to the Lakshadweep administration, which checks cargo details before granting permission.' },
+    { question: 'Is the regulation in force?', answer: 'Not for now: the Kerala High Court ordered the status quo until the Union government responds.' },
+  ]
+  assert.equal(filterFaqs(faqs, body, 3).faqs.length, 2)
+})
+
+test('a "what it means" section of guesses is sent back, and held when every point guesses', async () => {
+  const { analysisSection, draftIssues, isSpeculativePoint, publishGate } = await import('./contentFix')
+  assert.equal(isSpeculativePoint('This could mean lekhpals across Uttar Pradesh will receive higher payments.'), true)
+  assert.equal(isSpeculativePoint('The numbers cited by Adityanath suggest hiring has accelerated since 2017.'), true)
+  assert.equal(isSpeculativePoint('Revenue inspectors get ₹500 a month from January, up from ₹25 since 1986.'), false)
+  assert.equal(isSpeculativePoint('The order was passed on 12 May by the Kerala High Court.'), false)
+  const guesses =
+    '<h2>What it means for revenue staff</h2><p>This could mean lekhpals in Uttar Pradesh receive higher payments from 2027.</p>' +
+    '<p>The figures from Adityanath suggest hiring has grown since 2017.</p><p>The statements imply the Lucknow government wants to look merit-focused.</p>'
+  const a = analysisSection(guesses)
+  assert.equal(a?.speculative, 3)
+  assert.ok(draftIssues(guesses, []).some((i) => /guesses/.test(i)))
+  const words = Array.from({ length: 420 }, (_, i) => `word${i}`).join(' ')
+  const gate = publishGate({ html: `<p>${words}</p>${guesses}`, faqs: [], primaryKind: 'statement', outletHits: [], photoCover: false })
+  assert.ok(gate.includes('"what it means" section is only guesses'))
+  const plain = guesses.replace('This could mean lekhpals in Uttar Pradesh receive', 'Lekhpals in Uttar Pradesh receive').replace('suggest hiring has grown', 'show hiring has grown')
+  assert.ok(!publishGate({ html: `<p>${words}</p>${plain}`, faqs: [], primaryKind: 'statement', outletHits: [], photoCover: false }).some((i) => /guesses/.test(i)))
+})
+
+test('cleanStoredArticle takes links off bare place and institution names, not off story titles', async () => {
+  const { cleanStoredArticle } = await import('./contentFix')
+  const html =
+    '<p>Intro.</p><p>He said <a href="/article/akhilesh-seat-talks">Uttar Pradesh</a> is a breakthrough. In <a href="/article/renaming">West Bengal</a> too.</p>' +
+    '<p>Ask <a href="/article/x">Suvendu Adhikari</a>.</p><h2>More on this story</h2><ul><li><a href="/article/hc">Allahabad High Court rebukes UP for delay</a></li></ul>'
+  const r = cleanStoredArticle({ content: html, faqs: null })
+  assert.match(r.content, /He said Uttar Pradesh is/)
+  assert.match(r.content, /In West Bengal too/)
+  assert.match(r.content, /<a href="\/article\/x">Suvendu Adhikari<\/a>/)
+  assert.match(r.content, /<a href="\/article\/hc">Allahabad High Court rebukes UP for delay<\/a>/)
+  assert.ok(r.changes.some((c) => /2 link/.test(c)))
 })

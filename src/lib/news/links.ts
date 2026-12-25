@@ -56,8 +56,23 @@ function linkFirstOccurrence(paragraphInner: string, phrase: string, anchor: (ma
  */
 const INSTITUTION_RE = /\b(?:court|bench|directorate|ministry|department|commission|police|government|board|authority|agency|bureau|tribunal|assembly|parliament|lok sabha|rajya sabha|party|congress|bjp|council|corporation|university|bank|army|navy)\b/i
 
+/**
+ * A place on its own ("Uttar Pradesh", "West Bengal", "Delhi", "India") is in hundreds of unrelated stories: the 25 Dec 2026 check
+ * found "Uttar Pradesh" in a lekhpal-allowance article linked to an Akhilesh Yadav seat-talks story. Never link text.
+ */
+const PLACE_ONLY_RE = new RegExp(
+  String.raw`^(?:the\s+)?(?:india|bharat|uttar pradesh|up|delhi|new delhi|delhi-ncr|ncr|haryana|punjab|bihar|maharashtra|gujarat|rajasthan|madhya pradesh|karnataka|kerala|tamil nadu|telangana|andhra pradesh|odisha|west bengal|bengal|assam|jharkhand|chhattisgarh|uttarakhand|himachal pradesh|goa|jammu and kashmir|jammu|kashmir|ladakh|manipur|meghalaya|mizoram|nagaland|tripura|sikkim|arunachal pradesh|lakshadweep|puducherry|chandigarh|andaman and nicobar|mumbai|kolkata|chennai|bengaluru|bangalore|hyderabad|pune|ahmedabad|jaipur|lucknow|patna|bhopal|noida|ghaziabad|gurugram|kanpur|varanasi|prayagraj|agra|ayodhya|pakistan|china|bangladesh|nepal|sri lanka|usa|us|united states|america|uk|united kingdom|britain|russia|ukraine|iran|israel|gaza|europe|asia|africa|middle east)$`,
+  'i',
+)
+
+/** Link text that matches too many unrelated stories to be a link: a bare place, or an institution's name. */
+export function isBroadLinkText(text: string): boolean {
+  const t = text.replace(/\s+/g, ' ').trim()
+  return PLACE_ONLY_RE.test(t) || INSTITUTION_RE.test(t)
+}
+
 function phrasesFor(c: InternalCandidate): string[] {
-  const tags = (c.tags ?? []).map((t) => t.trim()).filter((t) => t && !INSTITUTION_RE.test(t))
+  const tags = (c.tags ?? []).map((t) => t.trim()).filter((t) => t && !isBroadLinkText(t))
   const good = tags.filter((t) => t.includes(' ') ? t.length >= 6 : t.length >= 6)
   return good.sort((a, b) => b.length - a.length).slice(0, 4)
 }
