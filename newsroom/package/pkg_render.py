@@ -304,15 +304,32 @@ class Pkg(R4.R):
             tx, maxw = (140 * s, W - 280 * s) if not V else (70 * s, W - 140 * s)
             ty = H * (0.28 if not V else 0.30)
         yy = ty
+        text_hook = not num and not seq
+        if text_hook:
+            # No number in the story: the shock line itself is the hook, big, with a flash and a red tag.
+            if t - a < 0.14:
+                d.rectangle((0, 0, W, H), fill=(255, 255, 255, int(170 * (1 - (t - a) / 0.14))))
+            qtag = eo(prog(t, a, 0.25))
+            tag = self.spec.get('tag', 'बड़ी ख़बर')
+            ft = F('h', 54 * s)
+            pulse = 0.85 + 0.15 * math.sin(t * 9)
+            rrect(d, (tx, yy - 110 * s, tx + tw(tag, ft) + 60 * s, yy - 20 * s), 14 * s, A(RED, qtag * pulse))
+            d.text((tx + 30 * s, yy - 65 * s), tag, font=ft, fill=A(WHITE, qtag), anchor='lm')
         for i, ln in enumerate(lines[:3]):
             big = i > 0 or len(lines) == 1
             sz = (110 if big else 64) * s * (0.9 if V else 1)
+            if text_hook:
+                sz = (120 if big else 76) * s * (0.92 if V else 1)
             f = F('h', sz)
-            while tw(ln, f) > maxw and f.size > 30:
-                f = F('h', f.size - 4)
-            q = eo(prog(t, t1 + 0.3 + i * 0.45, 0.35))
-            d.text((tx + (1 - q) * 60 * s, yy), ln, font=f, fill=A(GOLD if big else WHITE, q), anchor='la')
-            yy += f.size * 1.3
+            parts = [ln]
+            if text_hook and tw(ln, f) > maxw:
+                parts = wrap(ln, f, maxw)[:2]
+            for part in parts:
+                while tw(part, f) > maxw and f.size > 30:
+                    f = F('h', f.size - 4)
+                q = eo(prog(t, t1 + (0.1 if text_hook else 0.3) + i * 0.45, 0.35))
+                d.text((tx + (1 - q) * 60 * s, yy), part, font=f, fill=A(GOLD if big else WHITE, q), anchor='la', **({'stroke_width': int(4 * s), 'stroke_fill': (0, 0, 0)} if text_hook else {}))
+                yy += f.size * 1.3
         # "stay with us" pulse in the last second (teaser of what is coming)
         q = eo(prog(t, b - 1.3, 0.3))
         if q > 0 and sc.get('stay', True):
