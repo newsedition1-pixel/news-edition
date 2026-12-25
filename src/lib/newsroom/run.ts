@@ -12,6 +12,7 @@ import { askJson } from '@/lib/social/xwriter'
 import { AI_COVER_LABEL, searchCommonsImage } from '@/lib/news/images'
 import type { Message } from '@/lib/social/xcopy'
 import { finishInstagramReel, sendFacebookVideo, sendInstagramReel, type VideoSendResult } from './meta'
+import { igCaption, igNewsroomLangs } from '@/lib/social/igPlan'
 import {
   NEWSROOM_MAX_AGE_MS, addNewsroomEntry, buildRetryNote, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript,
   pickNewsroomRows, storyText, uploadWords, type NewsroomLang, type NewsroomLogEntry, type NewsroomRow, type NewsroomScript, type UploadWords,
@@ -216,7 +217,10 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
     else if (input.target === 'telegram') result = cfg.telegram ? toResult(await sendTelegramMedia(cfg.telegram, { kind: 'video', url: input.url, caption }, deps)) : { ok: false, skipped: 'Telegram is not set up' }
     else if (input.target === 'linkedin') result = cfg.linkedin ? toResult(await sendLinkedIn(cfg, { text: caption, title, videoUrl: input.url }, deps)) : { ok: false, skipped: 'LinkedIn is not set up' }
     else if (input.target === 'facebook') result = cfg.facebook ? toResult(await sendFacebookVideo(cfg, { url: input.url, title, description: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
-    else result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
+    // Instagram (owner 25 Dec 2026, lib/social/igPlan.ts): Hindi newsroom Reels only by default (English ones got 2 to 27 views),
+    // with a question and a follow line in the caption.
+    else if (!igNewsroomLangs(process.env.NEWSROOM_IG_LANGS).includes(input.lang)) result = { ok: false, skipped: `${input.lang} newsroom Reels do not go to Instagram (NEWSROOM_IG_LANGS)` }
+    else result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA) }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
     results[input.key] = result
   }
   if (entry) await saveEntry({ ...entry, results })

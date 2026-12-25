@@ -12,6 +12,7 @@ import { findAlertFor, findMirrorFor, markAlertLinked, markMirrorsLinked } from 
 import { alertLanguageOf, type AlertLang } from './xelection'
 import { FEED_DAILY_CAP, feedDecision } from './policy'
 import { fbBudgetOn, fbReserve } from './fbBudget'
+import { igArticleCap, igArticleGapH, igArticleSkip, igCaption } from './igPlan'
 import { addEntry, alreadyShared, chosenToday, lastChosenAt, parseLog, scrub, type ChannelResult, type ShareEntry, type XNote } from './log'
 import { X_LINK_DAILY_CAP, X_POLL_DAILY_CAP, planBreaking, planEveryArticle, xArticlesOn, planX, xBreakingMinPublishers, xBreakingVerdict, xDailyCap, xDay, xLinkCap, xModeOf, type XMode } from './xplan'
 import { isRealBreaking } from '@/lib/news/realBreaking'
@@ -233,8 +234,11 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
       plans.push({ name: 'facebook', skip, send: () => (underAlert ? underMirror('facebook', underAlert) : sendFacebook(cfg, set.facebook, deps)) })
     }
     if (cfg.instagram) {
-      const skip = !decision.top ? notTop : !set.instagram.imageUrl ? 'no cover image' : null
-      plans.push({ name: 'instagram', skip, send: () => sendInstagram(cfg, set.instagram, deps) })
+      // Reels first on Instagram (owner 25 Dec 2026, lib/social/igPlan.ts): article photos reached 0 to 2 people, so only a few a day.
+      const igSkip = igArticleSkip(log, now, igArticleCap(process.env.INSTAGRAM_ARTICLE_DAILY_CAP), igArticleGapH(process.env.INSTAGRAM_ARTICLE_GAP_H))
+      const skip = !decision.top ? notTop : !set.instagram.imageUrl ? 'no cover image' : igSkip
+      const igPost = { ...set.instagram, text: igCaption(set.instagram.text, process.env.INSTAGRAM_CTA) }
+      plans.push({ name: 'instagram', skip, send: () => sendInstagram(cfg, igPost, deps) })
     }
     // LinkedIn (the company Page) gets every article too, with no daily limit (owner 23 Dec 2026).
     if (cfg.linkedin) plans.push({ name: 'linkedin', skip: null, send: () => (mirror?.mirrors.linkedin ? underMirror('linkedin', mirror.mirrors.linkedin) : sendLinkedInArticle()) })
