@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { withUtm } from './utm'
 import { AI_IMAGE_NOTE, cloudinaryVariant, composeAll, cutAtWord, hasAiCover, INSTAGRAM_CAPTION_LIMIT, INSTAGRAM_IMAGE, keywordsOf, plain, summaryOf, weightedLength, webhookPayload, X_LIMIT, X_URL_WEIGHT, type ArticleForSocial } from './compose'
 
 const IMG = 'https://res.cloudinary.com/demo/image/upload/v1700000000/newsedition/covers/abc.jpg'
@@ -37,7 +38,7 @@ test('the summary is made of whole sentences that fit', () => {
 test('Telegram: bold headline, summary, link, tags, inside the caption limit', () => {
   const { telegram } = composeAll(article, { xLink: true })
   assert.ok(telegram.text.startsWith('<b>Karnataka, Tamil Nadu clash'))
-  assert.ok(telegram.text.includes(`<a href="${article.url}">`))
+  assert.ok(telegram.text.includes(`<a href="${withUtm(article.url, 'telegram').replace(/&/g, '&amp;')}">`))
   assert.ok(telegram.text.includes('#NewsEdition'))
   const visible = telegram.text.replace(/<[^>]+>/g, '')
   assert.ok(visible.length <= 1024, String(visible.length))
@@ -52,9 +53,10 @@ test('Telegram: markup in a headline is escaped', () => {
 
 test('X with the link: link, tags, never over 280', () => {
   const { x } = composeAll(article, { xLink: true })
-  assert.ok(x.text.includes(article.url))
+  const xUrl = withUtm(article.url, 'x')
+  assert.ok(x.text.includes(xUrl))
   assert.ok(x.text.includes('#CauveryWaterDispute'))
-  assert.ok(withLink(x.text, article.url) <= X_LIMIT, String(withLink(x.text, article.url)))
+  assert.ok(withLink(x.text, xUrl) <= X_LIMIT, String(withLink(x.text, xUrl)))
 })
 
 test('X without the link has no address in it at all (a link makes the post cost far more)', () => {
@@ -68,13 +70,13 @@ test('X: a very long headline is cut to fit', () => {
   const long = { ...article, title: 'Word '.repeat(120).trim() }
   for (const xLink of [true, false]) {
     const { x } = composeAll(long, { xLink })
-    assert.ok(withLink(x.text, article.url) <= X_LIMIT)
+    assert.ok(withLink(x.text, withUtm(article.url, 'x')) <= X_LIMIT)
   }
 })
 
 test('Facebook: headline, summary, two tags and the link for the card', () => {
   const { facebook } = composeAll(article, { xLink: false })
-  assert.equal(facebook.link, article.url)
+  assert.equal(facebook.link, withUtm(article.url, 'facebook'))
   assert.equal(facebook.hashtags.length, 2)
   assert.ok(facebook.text.startsWith(plain(article.title)))
 })

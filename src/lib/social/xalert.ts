@@ -19,7 +19,7 @@
 import { CLICKBAIT_RE, copyStats, figureSet, ungroundedProperNouns } from '../news/quality'
 import { normalizeTitle } from '../news/cluster'
 import { findSameStory } from '../news/dedupe'
-import { plain, weightedLength, X_LIMIT } from './compose'
+import { plain, weightedLength, X_LIMIT, X_URL_WEIGHT } from './compose'
 import { cleanLine, retryPrompt, type Message } from './xcopy'
 import { istDay } from './policy'
 import { careIssues, carePrompt, HELPLINE_LINE, HELPLINE_LINE_HI, type CareKind } from './xcare'
@@ -509,11 +509,13 @@ export function alertTweetText(line: string, hashtags: string[] = [], care: Care
  * the article's hashtags. Too long: fewer hashtags first, then no fact line, then no hashtags.
  */
 export function alertLinkText(fact: string | null | undefined, title: string, url: string, hashtags: string[] = [], lang: AlertLang = 'en'): string {
+  // X counts any link as 23 characters, however long it is (campaign tags included).
+  const fits = (body: string) => weightedLength(body) - weightedLength(url) + X_URL_WEIGHT <= X_LIMIT
   // Under a Hindi alert no English line follows (one story, one language): only the link, in Hindi words.
   if (lang === 'hi') {
     for (let n = hashtags.length; n >= 0; n--) {
       const body = `${FULL_REPORT_HI} ${url}${n > 0 ? `\n\n${hashtags.slice(0, n).join(' ')}` : ''}`
-      if (weightedLength(body) <= X_LIMIT) return body
+      if (fits(body)) return body
     }
     return `${FULL_REPORT_HI} ${url}`
   }
@@ -522,7 +524,7 @@ export function alertLinkText(fact: string | null | undefined, title: string, ur
   for (const head of [lead, '']) {
     for (let n = hashtags.length; n >= 0; n--) {
       const body = build(head, n)
-      if (weightedLength(body) <= X_LIMIT) return body
+      if (fits(body)) return body
     }
   }
   return `Full report: ${url}`
