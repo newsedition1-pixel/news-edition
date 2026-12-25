@@ -5,10 +5,13 @@
  */
 export type NewsroomLang = 'hi' | 'en'
 
-/** Vercel cron schedules (UTC) → language: 09:00 IST Hindi, 14:00 IST English, 19:30 IST Hindi. */
+/**
+ * Vercel cron schedules (UTC) → language: 08:30, 13:30 and 19:30 IST (owner 25 Dec 2026: three Hindi 3D news packages a
+ * day; the package ignores the language). With NEWSROOM_FORMAT=classic the middle slot is the English bulletin again.
+ */
 export const NEWSROOM_SLOTS: Record<string, NewsroomLang> = {
-  '30 3 * * *': 'hi',
-  '30 8 * * *': 'en',
+  '0 3 * * *': 'hi',
+  '0 8 * * *': 'en',
   '0 14 * * *': 'hi',
 }
 

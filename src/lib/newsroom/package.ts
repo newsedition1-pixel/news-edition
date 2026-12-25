@@ -1,0 +1,340 @@
+/**
+ * The 3D news package (owner 25 Dec 2026): the newsroom's three daily videos become short Hindi news packages with a
+ * hook in the first seconds, an open question that the end answers, big moving captions, 3D charts and maps, and the
+ * real, reuse-allowed photo of each person (the workflow finds it on Wikimedia Commons; no photo, no card).
+ *
+ * Pure and unit-tested: the prompt, the parser and the checks. The site writes the package (lib/newsroom/packageRun.ts),
+ * the workflow `news-package.yml` voices and renders it (newsroom/package/).
+ */
+import type { Message } from '@/lib/social/xcopy'
+
+export const PACKAGE_SCENE_TYPES = ['hook', 'teaser', 'headline', 'number', 'points', 'bars', 'quote', 'person', 'map', 'timeline', 'poll'] as const
+export type PackageSceneType = (typeof PACKAGE_SCENE_TYPES)[number]
+
+export interface PackagePerson {
+  key: string
+  /** The name in Hindi, as said on screen. */
+  name: string
+  /** The name in English, to find the person's own photo on Wikidata and Commons. */
+  nameEn: string
+  role: string
+}
+
+export interface PackageScene {
+  type: PackageSceneType
+  /** What the narrator says, as written (digits allowed). */
+  vo: string
+  /** The same words as the voice reads them: numbers spelt out in Hindi (hindiSpoken). */
+  say: string
+  /** Lower third: a short label and a headline. */
+  strap?: [string, string]
+  [key: string]: unknown
+}
+
+export interface NewsPackage {
+  title: string
+  summary: string
+  hashtags: string[]
+  region: string
+  tag: string
+  ticker: string[]
+  people: PackagePerson[]
+  scenes: PackageScene[]
+}
+
+/** Indian states the renderer can draw (Natural Earth names; Jammu and Kashmir and Ladakh are never drawn). */
+export const PACKAGE_REGIONS = [
+  'Uttar Pradesh', 'Uttarakhand', 'Punjab', 'Haryana', 'Delhi', 'Rajasthan', 'Madhya Pradesh', 'Bihar', 'Jharkhand', 'Chhattisgarh',
+  'Maharashtra', 'Gujarat', 'Karnataka', 'Kerala', 'Tamil Nadu', 'Telangana', 'Andhra Pradesh', 'Odisha', 'West Bengal', 'Assam',
+  'Himachal Pradesh', 'Goa',
+]
+
+/** Spoken Hindi characters a package may hold: about 13 a second, so 40 to 53 seconds of voice in a Short under a minute. */
+export const PACKAGE_MIN_CHARS = 480
+export const PACKAGE_MAX_CHARS = 690
+
+/** Outlets and agencies whose names never appear in what NewsEdition writes or says (owner's standing rule). */
+const OUTLETS = /\b(PTI|ANI|IANS|UNI|Reuters|AP|AFP|Bloomberg|NDTV|Aaj ?Tak|ABP|Zee|India TV|Republic|News18|Times of India|TOI|Hindustan Times|Indian Express|The Hindu|BBC|CNN|Dainik Jagran|Amar Ujala|Dainik Bhaskar|Live ?Hindustan|Navbharat)\b|पीटीआई|एएनआई|आईएएनएस|रॉयटर्स|एनडीटीवी|आज ?तक|एबीपी|ज़ी न्यूज़|जी न्यूज|इंडिया टीवी|रिपब्लिक|न्यूज़18|दैनिक जागरण|अमर उजाला|दैनिक भास्कर|हिंदुस्तान टाइम्स|बीबीसी/i
+/** What a flashy package must never be about or say: harm to a person, a victim, a child, faith or caste. */
+const B = `(?:^|[\\s,.!?।'"‘’“”:;()\\-])`
+const E = `(?:ों|ओं|े|ी|ि|ा)?(?=$|[\\s,.!?।'"‘’“”:;()\\-])`
+const UNSAFE = new RegExp(`${B}(?:बलात्कार|दुष्कर्म|आत्महत्या|खुदकुशी|नाबालिग|पीड़ित|पीड़िता|हत्या|जाति|धर्म|मंदिर|मस्जिद|हिंदू|मुस्लिम|सिख|ईसाई|दलित|ब्राह्मण)${E}|\\b(?:rape|suicide|minor|murder|caste|religion|religious)\\b`, 'i')
+
+// ── numbers read aloud ──────────────────────────────────────────────────────
+
+const ONES = 'शून्य एक दो तीन चार पांच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उन्यासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे'.split(' ')
+
+/** A whole number in Hindi words, Indian style (लाख, करोड़); years from 1100 to 1999 as उन्नीस सौ छियासी. */
+export function hindiNumber(n: number): string {
+  if (!Number.isFinite(n) || n < 0 || n >= 1e12) return String(n)
+  n = Math.floor(n)
+  if (n < 100) return ONES[n]
+  if (n >= 1100 && n < 2000 && n % 100 !== 0) return `${ONES[Math.floor(n / 100)]} सौ ${ONES[n % 100]}`
+  const parts: string[] = []
+  const units: [number, string][] = [[1e7, 'करोड़'], [1e5, 'लाख'], [1e3, 'हज़ार'], [100, 'सौ']]
+  let rest = n
+  for (const [size, word] of units) {
+    if (rest >= size) {
+      const q = Math.floor(rest / size)
+      parts.push(`${q === 1 && size === 100 ? '' : `${hindiNumber(q)} `}${word}`.trim())
+      rest %= size
+    }
+  }
+  if (rest > 0) parts.push(ONES[rest])
+  return parts.join(' ')
+}
+
+/** A line as the voice reads it: ₹, %, decimals and digits spelt out in Hindi words. */
+export function hindiSpoken(text: string): string {
+  const num = (raw: string) => {
+    const clean = raw.replace(/,/g, '')
+    if (clean.includes('.')) {
+      const [a, b] = clean.split('.')
+      return `${hindiNumber(Number(a))} दशमलव ${b.split('').map((d) => ONES[Number(d)]).join(' ')}`
+    }
+    return hindiNumber(Number(clean))
+  }
+  return text
+    .replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d)))
+    .replace(/₹\s?([\d,]+(?:\.\d+)?)(?:\s?(करोड़|लाख|हज़ार|हजार))?/g, (_, n, u) => `${num(n)}${u ? ` ${u}` : ''} रुपये`)
+    .replace(/([\d,]+(?:\.\d+)?)\s?%/g, (_, n) => `${num(n)} प्रतिशत`)
+    .replace(/\d[\d,]*(?:\.\d+)?/g, (m) => num(m))
+    .replace(/\+/g, ' से ज़्यादा')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+// ── the prompt ──────────────────────────────────────────────────────────────
+
+export function buildPackagePrompt(a: { title: string; text: string; categoryName: string | null }): { system: string; user: string } {
+  const system = `You are the senior producer of NewsEdition, a Hindi news channel for Uttar Pradesh and north India. You turn one checked news story into a 3D news package script for a YouTube Short / Instagram Reel of 45 to 55 seconds. Growth matters: the first 2 seconds must stop the scroll, and an open question keeps people watching to the end.
+
+FACTS (strict):
+- Use ONLY facts, names, numbers and dates that are in the story text. Never add anything.
+- A claim or allegation by a person is said as their claim ("योगी का दावा है कि…", "…ने आरोप लगाया"), never as fact.
+- "exact": true on a quote only when the quote is word for word in the story; otherwise false (shown as a claim).
+- Never name a news outlet, agency or channel (no PTI, ANI, IANS, Reuters, newspapers or TV channels).
+- Never name a religion or caste, a victim, a child, or how anyone died or was hurt.
+- Old facts are not new: say when something happened if the story says so.
+
+LANGUAGE: simple spoken Hindi in Devanagari (Hindustani words people use daily). Acronyms in Devanagari (यूपी, सीएम). Numbers as digits (₹500, 10 लाख, 1986): the system reads them aloud.
+
+STRUCTURE: 6 to 8 scenes, in this order:
+1. "hook" (vo 5 to 7 s): the most surprising fact first, as a number jump ("from"/"to", e.g. ₹25 → ₹500) or one big number ("number"+"label"). No greeting, no channel name.
+2. "teaser" (optional but preferred): who/where in one line, and "teaser": "आखिर में: …?" an honest question that a LATER scene answers (a claim, a reason, what happens next). The vo ends with "…आखिर में जानिए…".
+3. Middle scenes that explain, each ONE idea: "bars" (2 to 4 numbers to compare, same unit), "points" (2 or 3 short facts), "number" (one key figure), "map" (places in one Indian state), "timeline" (2 or 3 dated steps), "person" (a named person and 2 facts about them), "headline".
+4. The payoff: the scene that answers the teaser ("quote" of a named person, or "number"/"points").
+5. "poll" last: a yes/no question to viewers about the story, vo asks them to comment and subscribe.
+
+LENGTH: all vo together about 520 to 640 Hindi characters (about 13 characters a second). Each vo 1 or 2 short sentences, 50 to 140 characters. On-screen text is short: strap label up to 14 characters, strap headline up to 34, points up to 38 characters each, ticker lines up to 45.
+
+Answer JSON only:
+{
+ "title": "YouTube title in Hindi, up to 70 characters, a curiosity hook with the key fact, no clickbait lies",
+ "summary": "2 sentences in Hindi for the description",
+ "hashtags": ["#UP", "#..."] (3 to 5),
+ "region": one of ${JSON.stringify(PACKAGE_REGIONS)} when the story is about one state, else "",
+ "tag": "बड़ी ख़बर" or "ब्रेकिंग" or "खास रिपोर्ट",
+ "ticker": [4 short Hindi facts from the story],
+ "people": [{"key": "p1", "name": "Hindi name", "name_en": "English name", "role": "Hindi post, e.g. मुख्यमंत्री"}] (named public figures only, up to 2),
+ "scenes": [
+  {"type": "hook", "vo": "...", "strap": ["label", "headline"], "from": "₹25", "from_label": "पहले", "to": "₹500", "to_label": "अब", "lines": ["short line", "short line"], "photo": "p1"},
+  {"type": "hook", "vo": "...", "strap": [...], "number": "10 लाख+", "label": "short label", "lines": [...], "photo": "p1"},
+  {"type": "teaser", "vo": "...", "strap": [...], "title": "who/where line", "teaser": "आखिर में: …?", "photo": "p1"},
+  {"type": "bars", "vo": "...", "strap": [...], "title": "what is compared (unit)", "items": [{"label": "1986 से", "value": 25, "show": "₹25"}, {"label": "अब", "value": 500, "show": "₹500", "hi": true}]},
+  {"type": "points", "vo": "...", "strap": [...], "title": "...", "points": ["...", "..."]},
+  {"type": "number", "vo": "...", "strap": [...], "kicker": "...", "value": "75,000", "label": "...", "lines": ["...", "..."]},
+  {"type": "map", "vo": "...", "strap": [...], "title": "...", "places": [{"hi": "लखनऊ", "en": "Lucknow"}]},
+  {"type": "timeline", "vo": "...", "strap": [...], "kicker": "...", "items": [{"date": "...", "text": "..."}]},
+  {"type": "person", "vo": "...", "strap": [...], "photo": "p1", "lines": ["...", "..."]},
+  {"type": "headline", "vo": "...", "strap": [...], "kicker": "...", "title": "...", "sub": "..."},
+  {"type": "quote", "vo": "...", "strap": [...], "photo": "p1", "kicker": "निशाना किस पर?", "quote": "short quote, use | for a line break", "exact": false},
+  {"type": "poll", "vo": "...", "question": "short question, use | for a line break"}
+ ]
+}
+(The examples show every scene type; use each type at most once, except points. "photo" only for a person in "people".)`
+  const user = `Category: ${a.categoryName ?? 'News'}\nHeadline: ${a.title}\n\nStory:\n${a.text.slice(0, 6000)}`
+  return { system, user }
+}
+
+// ── reading and checking the answer ─────────────────────────────────────────
+
+const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+const strs = (v: unknown, n: number, max = 80) => (Array.isArray(v) ? v.map((x) => str(x, max)).filter(Boolean).slice(0, n) : [])
+
+function parseScene(raw: unknown, people: Set<string>): PackageScene | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  const type = str(o.type, 20) as PackageSceneType
+  if (!PACKAGE_SCENE_TYPES.includes(type)) return null
+  const vo = str(o.vo, 260)
+  if (!vo) return null
+  const strapRaw = strs(o.strap, 2, 40)
+  const scene: PackageScene = { type, vo, say: hindiSpoken(vo) }
+  if (strapRaw.length === 2) scene.strap = [strapRaw[0], strapRaw[1]]
+  const photo = str(o.photo, 10)
+  if (photo && people.has(photo)) scene.photo = photo
+  const copy = (k: string, max = 80) => {
+    const v = str(o[k], max)
+    if (v) scene[k] = v
+  }
+  switch (type) {
+    case 'hook':
+      for (const k of ['from', 'from_label', 'to', 'to_label', 'number', 'label']) copy(k, 30)
+      scene.lines = strs(o.lines, 2, 40)
+      break
+    case 'teaser':
+      copy('title', 50)
+      copy('teaser', 40)
+      break
+    case 'bars': {
+      copy('title', 60)
+      const items = Array.isArray(o.items) ? o.items : []
+      scene.items = items
+        .map((it) => (it && typeof it === 'object' ? (it as Record<string, unknown>) : null))
+        .filter((it): it is Record<string, unknown> => !!it && Number.isFinite(Number(it.value)) && Number(it.value) >= 0)
+        .slice(0, 4)
+        .map((it) => ({ label: str(it.label, 20), value: Number(it.value), show: str(it.show, 16) || undefined, hi: it.hi === true || undefined }))
+      break
+    }
+    case 'points':
+      copy('title', 50)
+      scene.points = strs(o.points, 3, 60)
+      break
+    case 'number':
+      copy('kicker', 40)
+      copy('value', 16)
+      copy('label', 40)
+      scene.lines = strs(o.lines, 2, 60)
+      break
+    case 'map':
+      copy('title', 50)
+      scene.places = (Array.isArray(o.places) ? o.places : [])
+        .map((p) => (p && typeof p === 'object' ? { hi: str((p as Record<string, unknown>).hi, 24), en: str((p as Record<string, unknown>).en, 40) } : null))
+        .filter((p): p is { hi: string; en: string } => !!p && !!p.hi && !!p.en)
+        .slice(0, 6)
+      break
+    case 'timeline':
+      copy('kicker', 40)
+      scene.items = (Array.isArray(o.items) ? o.items : [])
+        .map((p) => (p && typeof p === 'object' ? { date: str((p as Record<string, unknown>).date, 20), text: str((p as Record<string, unknown>).text, 40) } : null))
+        .filter((p): p is { date: string; text: string } => !!p && !!p.date && !!p.text)
+        .slice(0, 3)
+      break
+    case 'person':
+      scene.lines = strs(o.lines, 3, 60)
+      break
+    case 'headline':
+      copy('kicker', 40)
+      copy('title', 90)
+      copy('sub', 120)
+      break
+    case 'quote':
+      copy('kicker', 30)
+      copy('quote', 120)
+      scene.exact = o.exact === true
+      break
+    case 'poll':
+      copy('question', 70)
+      break
+  }
+  return scene
+}
+
+export function parsePackage(raw: unknown): NewsPackage | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  const people = (Array.isArray(o.people) ? o.people : [])
+    .map((p, i) => {
+      if (!p || typeof p !== 'object') return null
+      const q = p as Record<string, unknown>
+      const key = /^p\d$/.test(str(q.key, 4)) ? str(q.key, 4) : `p${i + 1}`
+      const person = { key, name: str(q.name, 40), nameEn: str(q.name_en, 60), role: str(q.role, 40) }
+      return person.name && person.nameEn ? person : null
+    })
+    .filter((p): p is PackagePerson => !!p)
+    .slice(0, 2)
+  const keys = new Set(people.map((p) => p.key))
+  const scenes = (Array.isArray(o.scenes) ? o.scenes : []).map((s) => parseScene(s, keys)).filter((s): s is PackageScene => !!s).slice(0, 9)
+  const region = str(o.region, 40)
+  const pkg: NewsPackage = {
+    title: str(o.title, 90),
+    summary: str(o.summary, 400),
+    hashtags: strs(o.hashtags, 5, 30).map((h) => (h.startsWith('#') ? h : `#${h}`).replace(/\s+/g, '')),
+    region: PACKAGE_REGIONS.includes(region) ? region : '',
+    tag: str(o.tag, 20) || 'बड़ी ख़बर',
+    ticker: strs(o.ticker, 4, 60),
+    people,
+    scenes,
+  }
+  return pkg.title && pkg.scenes.length ? pkg : null
+}
+
+/** Every text a viewer sees or hears in the package. */
+export function packageTexts(p: NewsPackage): string[] {
+  const out = [p.title, p.summary, ...p.ticker, ...p.people.map((x) => `${x.name} ${x.role}`)]
+  const walk = (v: unknown) => {
+    if (typeof v === 'string') out.push(v)
+    else if (Array.isArray(v)) v.forEach(walk)
+    else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => !['say', 'en', 'photo', 'type'].includes(k) && walk(x))
+  }
+  p.scenes.forEach(walk)
+  return out
+}
+
+const digitsOf = (s: string) => s.replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d))).replace(/,/g, '')
+
+/** What is wrong with a package: an empty list means it may be voiced and rendered. */
+export function checkPackage(p: NewsPackage, story: { text: string }): string[] {
+  const issues: string[] = []
+  const types = p.scenes.map((s) => s.type)
+  if (types[0] !== 'hook') issues.push('the first scene must be the hook')
+  if (types[types.length - 1] !== 'poll') issues.push('the last scene must be the poll')
+  if (p.scenes.length < 5) issues.push('use 6 to 8 scenes')
+  for (const t of PACKAGE_SCENE_TYPES) if (t !== 'points' && types.filter((x) => x === t).length > 1) issues.push(`use the ${t} scene only once`)
+  const ti = types.indexOf('teaser')
+  if (ti >= 0 && !types.slice(ti + 1).some((t) => t === 'quote' || t === 'number' || t === 'points' || t === 'person' || t === 'timeline')) issues.push('the teaser question needs a later scene that answers it')
+  const chars = p.scenes.reduce((n, s) => n + s.say.length, 0)
+  if (chars > PACKAGE_MAX_CHARS) issues.push(`the voice is too long (${chars} spoken characters; keep all vo under ${PACKAGE_MAX_CHARS - 60})`)
+  if (chars < PACKAGE_MIN_CHARS) issues.push(`the voice is too short (${chars} spoken characters; write about 560)`)
+  const hook = p.scenes[0]
+  if (hook && !(hook.from && hook.to) && !hook.number) issues.push('the hook needs "from" and "to", or "number"')
+  const all = packageTexts(p)
+  const joined = all.join(' \n ')
+  if (OUTLETS.test(joined)) issues.push('do not name a news outlet or agency')
+  if (UNSAFE.test(joined)) issues.push('leave out religion, caste, victims, children and harm')
+  // Every number shown or said must be in the story.
+  const source = new Set(digitsOf(story.text).match(/\d+(?:\.\d+)?/g) ?? [])
+  const missing = new Set<string>()
+  for (const t of all) for (const m of digitsOf(t).match(/\d+(?:\.\d+)?/g) ?? []) if (!source.has(m)) missing.add(m)
+  for (const s of p.scenes) if (s.type === 'bars') for (const it of (s.items as { value: number }[]) ?? []) if (!source.has(String(it.value))) missing.add(String(it.value))
+  if (missing.size) issues.push(`these numbers are not in the story: ${[...missing].slice(0, 6).join(', ')}`)
+  for (const s of p.scenes) {
+    if (s.type === 'quote') {
+      if (!s.photo) issues.push('a quote needs the person (photo key from people)')
+      if (s.exact && !story.text.replace(/\s+/g, ' ').includes(String(s.quote ?? '').replace(/\|/g, ' ').replace(/\s+/g, ' ').replace(/^['"‘“]|['"’”]$/g, ''))) s.exact = false
+    }
+    if (s.type === 'bars' && ((s.items as unknown[]) ?? []).length < 2) issues.push('bars need 2 to 4 items')
+    if (s.type === 'points' && ((s.points as unknown[]) ?? []).length < 2) issues.push('points need 2 or 3 items')
+  }
+  return issues
+}
+
+export function packageRetryNote(issues: string[]): string {
+  return `Fix these and answer the whole JSON again: ${issues.join('; ')}.`
+}
+
+export function packageMessages(prompt: { system: string; user: string }): Message[] {
+  return [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }]
+}
+
+/** Upload words: the YouTube title, description and tags, and one caption for Facebook, Instagram and Telegram. */
+export function packageWords(p: NewsPackage, url: string, credits: string[] = []) {
+  const tags = ['#NewsEdition', ...p.hashtags.filter((h) => h.toLowerCase() !== '#newsedition')].slice(0, 5)
+  const poll = p.scenes.find((s) => s.type === 'poll')
+  const question = String(poll?.question ?? '').replace(/\|/g, ' ')
+  const title = `${p.title} #Shorts`.slice(0, 100)
+  const description = [p.summary, question ? `आपकी राय: ${question} कमेंट में लिखिए।` : '', `पूरी खबर: ${url}`, credits.join('\n'), tags.join(' ')].filter(Boolean).join('\n\n').slice(0, 4900)
+  const caption = [p.title, p.summary, question ? `आपकी राय: ${question}` : '', `पूरी खबर: ${url}`, tags.join(' ')].filter(Boolean).join('\n\n').slice(0, 2000)
+  return { youtube: { title, description, tags: tags.map((t) => t.slice(1)) }, caption, title: p.title }
+}

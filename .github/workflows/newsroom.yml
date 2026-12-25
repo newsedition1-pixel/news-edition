@@ -1,5 +1,11 @@
 name: AI newsroom
 
+# Since 26 Dec 2026 each slot makes a 3D news package (newsroom/package/, owner 25 Dec 2026: "Look theek hai" and
+# "Live automation k through automatic kr Dena"): a Hindi Short under a minute with a hook, an open question and its
+# answer, moving captions, 3D charts and maps and real licensed photos, plus a 16:9 version (YouTube and Facebook get it
+# in the evening slot). The repository variable NEWSROOM_FORMAT=classic, or a run's format input, brings back the
+# earlier voice-over bulletin below.
+
 # Three anchored news videos a day from the site's own stories: 09:00 IST Hindi, 14:00 IST English, 19:30 IST Hindi.
 # The site's Vercel cron starts each slot (vercel.json → /api/cron/newsroom → a run here with "scheduled" on), because
 # GitHub's own timer ran hours late or skipped runs (20 Dec 2026). A scheduled run behaves like the old timer did.
@@ -60,6 +66,11 @@ on:
         description: 'Review run: render the sample story (specs/) with print-outs of frames in the log; posts nothing, works on any branch'
         type: boolean
         default: false
+      format:
+        description: 'package: 3D news package · classic: the earlier bulletin · auto: the repository variable NEWSROOM_FORMAT (package unless it is classic)'
+        type: choice
+        options: [auto, package, classic]
+        default: auto
 
 concurrency:
   group: newsroom
@@ -74,6 +85,8 @@ jobs:
     if: ${{ !inputs.scheduled || vars.NEWSROOM_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    env:
+      FORMAT: ${{ (inputs.format == 'package' || (inputs.format != 'classic' && vars.NEWSROOM_FORMAT != 'classic')) && !inputs.list_avatars && !inputs.sample && 'package' || 'classic' }}
     defaults:
       run:
         working-directory: newsroom
@@ -82,7 +95,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install the package tools
+        if: ${{ env.FORMAT == 'package' }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libraqm0 libfribidi0 libharfbuzz0b >/dev/null
+          npm ci --no-audit --no-fund
+          python3 -m pip install --quiet pillow numpy
+          python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow has no raqm: Hindi text would break'"
+      - name: Make and upload the 3D news package
+        if: ${{ env.FORMAT == 'package' }}
+        env:
+          NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
+          NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
+          NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: node package/run.mjs
       - name: Install
+        if: ${{ env.FORMAT == 'classic' }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
           npm ci --no-audit --no-fund
@@ -105,7 +137,7 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: node pipeline/make-test.mjs specs/test-hi-canada-cepa.json
       - name: Make and upload the video
-        if: ${{ !inputs.list_avatars && !inputs.sample }}
+        if: ${{ env.FORMAT == 'classic' && !inputs.list_avatars && !inputs.sample }}
         env:
           # The bulletin look is the only look in use; the repository variable NEWSROOM_LOOK=classic brings back the
           # first layout. (The older variable NEWSROOM_NEW_LOOK is no longer read.)
