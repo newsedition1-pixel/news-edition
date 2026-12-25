@@ -247,3 +247,14 @@ test('a byline follows the desk when an article moves section, but a hand-writte
   assert.equal(bylineAfterMove('News Edition Desk', 'politics', 'lifestyle'), null)
   assert.equal(bylineAfterMove(null, 'politics', 'world'), null)
 })
+
+test('a UP-lane article set in Delhi is recognised (25 Dec 2026)', async () => {
+  const { upSetElsewhere } = await import('./desks')
+  const delhiCase =
+    'A complaint by a lawyer from Ambedkar Nagar in Uttar Pradesh led to an FIR over Delhi\u2019s voter list. He is in the Central Delhi Court Bar Association. ' +
+    'He filed it at the IP Estate Police Station in Delhi. The name was on the New Delhi electoral rolls. He enrolled with the Bar Council of Delhi and practises in Delhi\u2019s courts. ' +
+    'The case will proceed before the local magistrate in Delhi.'
+  assert.equal(upSetElsewhere(delhiCase), true)
+  const lucknow = 'Yogi Adityanath spoke in Lucknow to new lekhpals of Uttar Pradesh. He said UP had changed since 2017, and that Delhi-NCR investment reached Noida.'
+  assert.equal(upSetElsewhere(lucknow), false)
+})

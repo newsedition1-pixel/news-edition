@@ -71,7 +71,11 @@ test('system prompt carries the structure rules: strong lead, official statement
 test('system prompt asks for real-reader FAQs and against repetition and stock connectors', () => {
   const p = buildSystemPrompt(800, 6, 600)
   assert.match(p, /only questions a reader would really ask/)
-  assert.match(p, /must already be in the body, and an answer must never disagree with the body/)
+  assert.match(p, /must already be in the body \(never add a reason, policy, group or detail the body does not give\), and an answer must never disagree with the body/)
+  assert.match(p, /Do not copy a sentence of the body/)
+  // 25 Dec 2026: "what it means" points are plain consequences, not guesses.
+  assert.match(p, /never as a guess: no "could", "may", "might", "suggests", "implies"/)
+  assert.doesNotMatch(p, /word each point as a reading/)
   assert.doesNotMatch(p, /The reports do not say/)
   assert.match(p, /Say each fact once/)
   assert.match(p, /"Moreover", "Furthermore"/)

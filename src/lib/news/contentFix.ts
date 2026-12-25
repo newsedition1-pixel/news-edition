@@ -13,7 +13,8 @@
  *   - "Related reading" links to unrelated stories: `removeRelatedBlock` (old articles); new ones are matched
  *     more strictly in meta.ts.
  */
-import { ANALYSIS_HEADING_RE, htmlToText, sentenceOverlap, sentencesOf } from './quality'
+import { isBroadLinkText } from './links'
+import { ANALYSIS_HEADING_RE, contentWords, htmlToText, sentenceOverlap, sentencesOf } from './quality'
 
 /** The model sometimes returns "\n" as two characters inside the HTML; browsers then print it. */
 export function fixLiteralEscapes(html: string): string {
@@ -83,6 +84,35 @@ function numbersIn(text: string): string[] {
   return (text.match(NUMBER_RE) || []).map((n) => n.replace(/,/g, '')).filter((n) => n.length > 0)
 }
 
+/** A rough word stem, so "listed", "lists" and "list" or "policies" and "policy" count as the same word. */
+function stem(word: string): string {
+  const w = word.toLowerCase()
+  const cut = w.replace(/(?:ies|ied)$/, 'y').replace(/(?:ing|ed|es|s|ly|ment|ments|tion|tions)$/, '')
+  return (cut.length >= 4 ? cut : w).slice(0, 6)
+}
+
+// Plain words an answer may use without the body having them ("must", "because", "announced"): only the other words count as new.
+const GENERIC_WORDS = new Set([
+  'because', 'must', 'need', 'needs', 'needed', 'apply', 'applies', 'request', 'requests', 'use', 'used', 'using', 'set', 'aside', 'now', 'yes',
+  'announced', 'announce', 'reply', 'replied', 'figure', 'figures', 'loss', 'risen', 'rise', 'rises', 'expensive', 'costlier', 'cheaper', 'listed',
+  'lists', 'list', 'mention', 'mentions', 'include', 'includes', 'including', 'given', 'gives', 'give', 'get', 'gets', 'got', 'make', 'makes', 'made',
+  'take', 'takes', 'took', 'still', 'only', 'just', 'earlier', 'later', 'first', 'last', 'each', 'every', 'other', 'many', 'much', 'several', 'there',
+  'here', 'then', 'them', 'these', 'those', 'being', 'does', 'did', 'done', 'can', 'cannot', 'should', 'may', 'might', 'shall', 'number', 'total',
+  'people', 'person', 'case', 'cases', 'decision', 'decided', 'decide', 'answer', 'question', 'happen', 'happened', 'next', 'step', 'steps',
+])
+
+/** Content words of an answer that the body never uses (by rough stem), leaving out plain words any answer may use. */
+export function novelWords(answer: string, bodyText: string): string[] {
+  const body = new Set([...contentWords(bodyText)].map(stem))
+  return [...contentWords(answer)].filter((w) => !GENERIC_WORDS.has(w) && !/^\d/.test(w) && !body.has(stem(w)))
+}
+
+/** Answers this close to a sentence of the body only repeat it (Jaccard share of content words; 0.6 until 25 Dec 2026). */
+export const FAQ_REPEAT_OVERLAP = 0.55
+/** An answer with this many words the body never uses brings in something the article does not say (25 Dec 2026). */
+export const FAQ_NOVEL_WORDS = 4
+export const FAQ_NOVEL_SHARE = 0.4
+
 export interface FaqItem {
   question: string
   answer: string
@@ -90,8 +120,8 @@ export interface FaqItem {
 
 /**
  * Keeps only the FAQs that help a reader: no answer that only restates a sentence of the body, no figure the
- * body never gives (that is how answers came to contradict the article), no "the reports do not say" answer,
- * no duplicate question. Fewer than two good ones means no FAQ block at all.
+ * body never gives (that is how answers came to contradict the article), no answer built on words the body never
+ * uses (a claim the article does not make), no "the reports do not say" answer, no duplicate question. Fewer than two good ones means no FAQ block at all.
  */
 export function filterFaqs(faqs: FaqItem[], bodyText: string, max = 3): { faqs: FaqItem[]; dropped: string[] } {
   const sentences = sentencesOf(bodyText)
@@ -108,7 +138,14 @@ export function filterFaqs(faqs: FaqItem[], bodyText: string, max = 3): { faqs: 
     else if (seen.has(key)) why = 'duplicate question'
     else if (metaSourceHits(a).length > 0 || /\b(?:do|does|did)\s*(?:not|n['’]t)\s+say\b/i.test(a)) why = 'answer talks about the sources'
     else if (numbersIn(a).some((n) => !bodyNumbers.has(n))) why = 'figure that is not in the article'
-    else if (sentencesOf(a).some((s) => sentences.some((b) => sentenceOverlap(s, b) >= 0.6))) why = 'repeats the article'
+    else if (sentencesOf(a).some((s) => sentences.some((b) => sentenceOverlap(s, b) >= FAQ_REPEAT_OVERLAP))) why = 'repeats the article'
+    else {
+      // 25 Dec 2026 check: "his government prioritised fairness, transparency, and proper reservation policies" answered a FAQ
+      // on an article that never mentions reservation. Words the body never uses mean the answer goes beyond the article.
+      const novel = novelWords(a, bodyText)
+      const all = contentWords(a).size
+      if (novel.length >= FAQ_NOVEL_WORDS && novel.length >= all * FAQ_NOVEL_SHARE) why = `goes beyond the article (${novel.slice(0, 4).join(', ')})`
+    }
     if (why) {
       dropped.push(`${q.slice(0, 80)} (${why})`)
       continue
@@ -136,8 +173,17 @@ export function isSpecificPoint(text: string): boolean {
   })
 }
 
-/** The "what it means" section: how many points it has and how many of them name something concrete. Null when absent. */
-export function analysisSection(contentHtml: string): { points: number; specific: number; heading: string } | null {
+// Hedged guesses ("this could mean", "suggests", "implies", "may shape"): the 25 Dec 2026 check found "what it means" sections
+// made only of these. Lower-case "may" only, so the month does not count.
+const SPECULATION_RE = /\b(?:could|might|would likely|likely to|is likely|are likely|suggests?|suggesting|impl(?:y|ies|ying)|indicates? that|signals?|perhaps|possibly|potentially|appears? to|seems? to|remains? to be seen)\b|\bmay\b/
+
+/** True when a point is a guess ("this could mean ...", "... suggests ...") rather than a plain consequence of the facts. */
+export function isSpeculativePoint(text: string): boolean {
+  return SPECULATION_RE.test(text.replace(/\bMay\b/g, ''))
+}
+
+/** The "what it means" section: how many points it has, how many name something concrete and how many are guesses. Null when absent. */
+export function analysisSection(contentHtml: string): { points: number; specific: number; speculative: number; heading: string } | null {
   const parts = contentHtml.split(/(<h2\b[^>]*>[\s\S]*?<\/h2>)/i)
   for (let i = 1; i < parts.length; i += 2) {
     const heading = htmlToText(parts[i])
@@ -146,9 +192,25 @@ export function analysisSection(contentHtml: string): { points: number; specific
     const items = [...section.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map((m) => htmlToText(m[1]))
     const paras = [...section.replace(/<li\b[\s\S]*?<\/li>/gi, '').matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map((m) => htmlToText(m[1]))
     const points = [...items, ...paras].filter((p) => p.trim().length > 0)
-    return { points: points.length, specific: points.filter(isSpecificPoint).length, heading }
+    return { points: points.length, specific: points.filter(isSpecificPoint).length, speculative: points.filter(isSpeculativePoint).length, heading }
   }
   return null
+}
+
+/**
+ * Inline links to another NewsEdition article on a bare place or an institution's name ("Uttar Pradesh", "West Bengal",
+ * "Enforcement Directorate"): such text is in hundreds of unrelated stories, and the 25 Dec 2026 check found these links
+ * pointing to stories about something else. The words stay; only the link goes. Links in "More on this story" are titles.
+ */
+export function unlinkBroadAnchors(html: string): { html: string; removed: number } {
+  let removed = 0
+  const out = html.replace(/<a\s+href="\/article\/[^"]*"[^>]*>([^<]{1,80})<\/a>/gi, (full, text: string) => {
+    // Four words at most: the titles in "More on this story" are longer and stay linked.
+    if (text.trim().split(/\s+/).length > 4 || !isBroadLinkText(text)) return full
+    removed += 1
+    return text
+  })
+  return { html: out, removed }
 }
 
 /** The "Related reading on NewsEdition" block that older articles carry inside their text. */
@@ -181,6 +243,9 @@ export function cleanStoredArticle(a: StoredArticle, opts: { dropRelated?: boole
   const stripped = stripMetaSourceSentences(content)
   if (stripped.removed > 0) changes.push(`removed ${stripped.removed} "the reports do not say" line(s)`)
   content = stripped.html
+  const unlinked = unlinkBroadAnchors(content)
+  if (unlinked.removed > 0) changes.push(`removed ${unlinked.removed} link(s) on a place or institution name`)
+  content = unlinked.html
   if (opts.dropRelated) {
     const noRelated = removeRelatedBlock(content)
     if (noRelated !== content) changes.push('removed the old related-reading block')
@@ -269,6 +334,9 @@ export function draftIssues(contentHtml: string, faqs: FaqItem[]): string[] {
   if (analysis && analysis.points >= 2 && analysis.specific < 2) {
     issues.push(`The "${analysis.heading.slice(0, 60)}" section is generic: its points could sit under any story. Each point must name a concrete person, body, place, figure or date from the material and say what it means for them.`)
   }
+  if (analysis && analysis.speculative >= 2) {
+    issues.push(`The "${analysis.heading.slice(0, 60)}" section guesses: ${analysis.speculative} of its ${analysis.points} points say "could", "may", "suggests" or "implies". Each point must state plainly a consequence that follows from facts already in the article (who is affected, what changes, from when), with no "could", "may", "might", "suggests" or "implies". A view on what happens next is given only as the words of the person who said it.`)
+  }
   return issues
 }
 
@@ -303,6 +371,7 @@ export function publishGate(g: GateInput): string[] {
   const analysis = analysisSection(g.html)
   if (!analysis || analysis.points === 0) issues.push('no "what it means" section')
   else if (analysis.specific < 2) issues.push('generic "what it means" section')
+  else if (analysis.points >= 2 && analysis.speculative >= analysis.points) issues.push('"what it means" section is only guesses')
   if (g.faqs.length > MAX_GATE_FAQS) issues.push(`${g.faqs.length} FAQs (max ${MAX_GATE_FAQS})`)
   const kept = filterFaqs(g.faqs, body, MAX_GATE_FAQS).faqs.length
   if (g.faqs.length > 0 && kept < g.faqs.length) issues.push('FAQs repeat or go beyond the article')

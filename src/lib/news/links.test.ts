@@ -80,3 +80,12 @@ test('a bare institution name is never used as link text (24 Dec 2026)', () => {
   const out = insertInternalLinks(html, [{ title: 'ED raids a Delhi firm', slug: 'ed-raid', tags: ['enforcement directorate', 'allahabad high court'] }], 3)
   assert.equal(out.linked.length, 0)
 })
+
+test('a bare place name is never used as link text (25 Dec 2026)', async () => {
+  const { isBroadLinkText } = await import('./links')
+  const html = '<p>Lead.</p><p>Uttar Pradesh has become a breakthrough for the economy, the chief minister said in West Bengal.</p>'
+  const out = insertInternalLinks(html, [{ title: 'Akhilesh Yadav says no deadline for seat talks', slug: 'akhilesh', tags: ['uttar pradesh', 'west bengal'] }], 3)
+  assert.equal(out.linked.length, 0)
+  assert.equal(isBroadLinkText('Uttar Pradesh'), true)
+  assert.equal(isBroadLinkText('Lakshadweep construction curbs'), false)
+})

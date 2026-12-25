@@ -327,6 +327,38 @@ export function refileCategory(
 }
 
 /**
+ * Places outside Uttar Pradesh that can be the setting of a story the UP lane picked by its headline (25 Dec 2026 check: "Ambedkar
+ * Nagar lawyer's complaint sparks Sonia Gandhi voter list FIR" named a UP district because of where the complainant grew up, but
+ * the case, the court and the police station were in Delhi). Delhi-NCR names that also cover Noida and Ghaziabad do not count.
+ */
+const OTHER_STATES_RE = /\b(?:punjab|bihar|gujarat|rajasthan|madhya pradesh|telangana|andhra pradesh|odisha|west bengal|assam|jharkhand|chhattisgarh|uttarakhand|himachal|goa|kashmir|jammu|manipur|meghalaya|tripura|lakshadweep|puducherry|patna|jaipur|bhopal|hyderabad|kolkata|ahmedabad|dehradun|chandigarh)\b/
+const ELSEWHERE_RX = new RegExp(
+  [
+    String.raw`\b(?:new delhi|delhi)\b(?![- ]?(?:ncr|noida|meerut|lucknow|dehradun|ghaziabad|agra)\b)`,
+    ...NEW_STATE_SLUGS.filter((slug) => slug !== 'delhi-news').map((slug) => RULES[slug][0].source),
+    RULES['haryana-news'][0].source,
+    OTHER_STATES_RE.source,
+  ].join('|'),
+  'gi',
+)
+
+/** Mentions of UP places and leaders, and of places elsewhere in India, in a written article. */
+export function placeMentions(text: string): { up: number; elsewhere: number } {
+  const up = (text.match(new RegExp(RULES[UP_SLUG][0].source, 'gi')) || []).length + (text.match(new RegExp(UP_ABBR_RE.source, 'g')) || []).length
+  const elsewhere = (text.match(ELSEWHERE_RX) || []).length
+  return { up, elsewhere }
+}
+
+/**
+ * True when a written UP-lane article is really set somewhere else: other places are named at least five times and more often
+ * than UP places and leaders. The UP lane then skips the story rather than file it under Uttar Pradesh.
+ */
+export function upSetElsewhere(text: string): boolean {
+  const m = placeMentions(text)
+  return m.elsewhere >= 5 && m.elsewhere > m.up
+}
+
+/**
  * Categories ordered by how long ago the schedule last published in them: never-published first,
  * then the oldest. Ties keep the fixed `SCHEDULE_SLUGS` order. Slugs not in `lastPublished` are ignored.
  */
