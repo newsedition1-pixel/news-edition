@@ -71,6 +71,11 @@ export function isBroadLinkText(text: string): boolean {
   return PLACE_ONLY_RE.test(t) || INSTITUTION_RE.test(t)
 }
 
+/** Two or three capitalised words as written in the article: a person's (or similar) name, not a topic phrase. */
+export function isPersonName(text: string): boolean {
+  return /^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}$/.test(text.trim())
+}
+
 function phrasesFor(c: InternalCandidate): string[] {
   const tags = (c.tags ?? []).map((t) => t.trim()).filter((t) => t && !isBroadLinkText(t))
   const good = tags.filter((t) => t.includes(' ') ? t.length >= 6 : t.length >= 6)
@@ -91,6 +96,9 @@ export function insertInternalLinks(html: string, candidates: InternalCandidate[
       if (linked.includes(c)) continue
       for (const phrase of phrasesFor(c)) {
         const replaced = linkFirstOccurrence(inner, phrase, (m) => `<a href="/article/${escapeHtml(c.slug)}">${m}</a>`)
+        // A person's name in the text ("Suvendu Adhikari") is in every story about them: the 25 Dec 2026 night check found it
+        // linked to older stories on another day's events. Topic phrases ("lakshadweep construction curbs") stay linkable.
+        if (replaced && isPersonName(replaced.match(/<a href="\/article\/[^"]*">([^<]*)<\/a>/)?.[1] ?? '')) continue
         if (replaced) {
           linked.push(c)
           return `<p>${replaced}</p>`

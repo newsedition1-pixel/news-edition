@@ -197,6 +197,64 @@ export function analysisSection(contentHtml: string): { points: number; specific
   return null
 }
 
+/** The "what it means" section's heading and text, and the body without it. Null when there is no such section. */
+export function splitAnalysis(contentHtml: string): { heading: string; text: string; rest: string } | null {
+  const parts = contentHtml.split(/(<h2\b[^>]*>[\s\S]*?<\/h2>)/i)
+  for (let i = 1; i < parts.length; i += 2) {
+    const heading = htmlToText(parts[i])
+    if (!ANALYSIS_HEADING_RE.test(heading)) continue
+    const rest = [...parts.slice(0, i), ...parts.slice(i + 2)].join('')
+    return { heading, text: htmlToText(parts[i + 1] ?? ''), rest: htmlToText(rest) }
+  }
+  return null
+}
+
+/**
+ * Letters from another script in an English article (25 Dec 2026 night check: the Arabic word "قانون" in a "What it means"
+ * heading). Latin letters with accents (Niño, José) are fine; Arabic, Devanagari, Bengali, Cyrillic, Chinese and the like are not.
+ */
+export function foreignScriptWords(text: string): string[] {
+  const out = new Set<string>()
+  for (const m of text.matchAll(/[\p{L}\p{M}]+/gu)) {
+    if (/\p{L}/u.test(m[0].replace(/[\p{Script=Latin}\p{M}]/gu, ''))) out.add(m[0])
+  }
+  return [...out]
+}
+
+const NAME_STOP = new Set([...COMMON_CAPITALS, 'What', 'Why', 'How', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'India', 'Indian', 'Prime', 'Minister', 'Chief', 'Court', 'High', 'Supreme', 'Union', 'State', 'Government', 'Mr', 'Ms', 'Mrs', 'Dr'])
+
+/** Two- or three-word names ("Ravi Kapoor", "Kumar Rajagopalan") in a text. */
+function personLikeNames(text: string): string[] {
+  const out = new Set<string>()
+  for (const m of text.matchAll(/\b([A-Z][a-z]{2,})\s+([A-Z][a-z]{2,})(?:\s+([A-Z][a-z]{2,}))?(?:['’]s)?\b/g)) {
+    const words = [m[1], m[2], m[3]].filter(Boolean) as string[]
+    if (words.some((w) => NAME_STOP.has(w))) continue
+    out.add(words.join(' '))
+  }
+  return [...out]
+}
+
+/**
+ * Names and quotations that the "what it means" section or the FAQs bring in although the body never gives them (25 Dec 2026
+ * night check: "Ravi Kapoor's comments on responsible business practices" in an analysis, with no Ravi Kapoor anywhere else).
+ * A name counts as given when any of its words of four or more letters appears in the body.
+ */
+export function newInAnalysisOrFaq(contentHtml: string, faqs: FaqItem[]): string[] {
+  const split = splitAnalysis(contentHtml)
+  const body = split ? split.rest : htmlToText(contentHtml)
+  const lower = body.toLowerCase()
+  const extra = [split?.text ?? '', ...faqs.map((f) => `${f.question} ${f.answer}`)].join('\n')
+  const out: string[] = []
+  for (const name of personLikeNames(extra)) {
+    if (!name.split(' ').some((w) => w.length >= 4 && lower.includes(w.toLowerCase()))) out.push(name)
+  }
+  for (const m of extra.matchAll(/[“"]([^“”"]{12,300})[”"]/g)) {
+    const q = m[1].trim().toLowerCase()
+    if (!lower.includes(q.slice(0, 40))) out.push(`“${m[1].trim().slice(0, 60)}”`)
+  }
+  return out
+}
+
 /**
  * Inline links to another NewsEdition article on a bare place or an institution's name ("Uttar Pradesh", "West Bengal",
  * "Enforcement Directorate"): such text is in hundreds of unrelated stories, and the 25 Dec 2026 check found these links
@@ -334,6 +392,14 @@ export function draftIssues(contentHtml: string, faqs: FaqItem[]): string[] {
   if (analysis && analysis.points >= 2 && analysis.specific < 2) {
     issues.push(`The "${analysis.heading.slice(0, 60)}" section is generic: its points could sit under any story. Each point must name a concrete person, body, place, figure or date from the material and say what it means for them.`)
   }
+  const foreign = foreignScriptWords(`${htmlToText(contentHtml)}\n${faqs.map((f) => `${f.question} ${f.answer}`).join('\n')}`)
+  if (foreign.length > 0) {
+    issues.push(`The article contains words in another script (${foreign.slice(0, 3).join(', ')}). Write everything in English; give a non-English name or term only in Latin letters, and only when the material uses it.`)
+  }
+  const added = newInAnalysisOrFaq(contentHtml, faqs)
+  if (added.length > 0) {
+    issues.push(`The "what it means" section or the FAQs bring in what the article above never gives (${added.slice(0, 3).join('; ')}). Use only people, quotations and facts already in the body.`)
+  }
   if (analysis && analysis.speculative >= 2) {
     issues.push(`The "${analysis.heading.slice(0, 60)}" section guesses: ${analysis.speculative} of its ${analysis.points} points say "could", "may", "suggests" or "implies". Each point must state plainly a consequence that follows from facts already in the article (who is affected, what changes, from when), with no "could", "may", "might", "suggests" or "implies". A view on what happens next is given only as the words of the person who said it.`)
   }
@@ -372,6 +438,10 @@ export function publishGate(g: GateInput): string[] {
   if (!analysis || analysis.points === 0) issues.push('no "what it means" section')
   else if (analysis.specific < 2) issues.push('generic "what it means" section')
   else if (analysis.points >= 2 && analysis.speculative >= analysis.points) issues.push('"what it means" section is only guesses')
+  const foreign = foreignScriptWords(`${htmlToText(g.html)}\n${g.faqs.map((f) => `${f.question} ${f.answer}`).join('\n')}`)
+  if (foreign.length > 0) issues.push(`words in another script (${foreign.slice(0, 2).join(', ')})`)
+  const added = newInAnalysisOrFaq(g.html.replace(/<div class="article-sources">[\s\S]*$/i, ''), g.faqs)
+  if (added.length > 0) issues.push(`"what it means" or FAQs bring in what the body never gives (${added.slice(0, 2).join('; ')})`)
   if (g.faqs.length > MAX_GATE_FAQS) issues.push(`${g.faqs.length} FAQs (max ${MAX_GATE_FAQS})`)
   const kept = filterFaqs(g.faqs, body, MAX_GATE_FAQS).faqs.length
   if (g.faqs.length > 0 && kept < g.faqs.length) issues.push('FAQs repeat or go beyond the article')
