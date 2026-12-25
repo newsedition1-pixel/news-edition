@@ -11,6 +11,7 @@ import { alertLinkText } from './xalert'
 import { findAlertFor, findMirrorFor, markAlertLinked, markMirrorsLinked } from './xalertRun'
 import { alertLanguageOf, type AlertLang } from './xelection'
 import { FEED_DAILY_CAP, feedDecision } from './policy'
+import { fbBudgetOn, fbReserve } from './fbBudget'
 import { addEntry, alreadyShared, chosenToday, lastChosenAt, parseLog, scrub, type ChannelResult, type ShareEntry, type XNote } from './log'
 import { X_LINK_DAILY_CAP, X_POLL_DAILY_CAP, planBreaking, planEveryArticle, xArticlesOn, planX, xBreakingMinPublishers, xBreakingVerdict, xDailyCap, xDay, xLinkCap, xModeOf, type XMode } from './xplan'
 import { isRealBreaking } from '@/lib/news/realBreaking'
@@ -221,8 +222,16 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
       return sendX(cfg.x!, xPost, deps)
     }
     if (cfg.x) plans.push({ name: 'x', skip: xSkip ? `X: ${xSkip}` : null, send: sendXPost })
-    // Facebook gets every article (owner 23 Dec 2026: "jitna jayega utna"); the daily feed limit now applies to Instagram only.
-    if (cfg.facebook) plans.push({ name: 'facebook', skip: null, send: () => (mirror?.mirrors.facebook ? underMirror('facebook', mirror.mirrors.facebook) : sendFacebook(cfg, set.facebook, deps)) })
+    // Facebook (25 Dec 2026, Page growth task, fbBudget.ts): only top stories, within the Facebook budget (4 article posts a day by
+    // default, none at night, a gap between posts), because the Page's many posts each reached 0-2 people. The link still goes under
+    // a breaking alert that already told the story. FB_BUDGET=off brings back every article (owner 23 Dec 2026: "jitna jayega utna").
+    if (cfg.facebook) {
+      const underAlert = mirror?.mirrors.facebook
+      const budgetOn = fbBudgetOn(process.env.FB_BUDGET)
+      const fbSlot = !dry && !underAlert && (decision.top || !budgetOn) ? await fbReserve('article', now) : null
+      const skip = underAlert ? null : budgetOn && !decision.top ? notTop : fbSlot && !fbSlot.ok ? fbSlot.reason : null
+      plans.push({ name: 'facebook', skip, send: () => (underAlert ? underMirror('facebook', underAlert) : sendFacebook(cfg, set.facebook, deps)) })
+    }
     if (cfg.instagram) {
       const skip = !decision.top ? notTop : !set.instagram.imageUrl ? 'no cover image' : null
       plans.push({ name: 'instagram', skip, send: () => sendInstagram(cfg, set.instagram, deps) })

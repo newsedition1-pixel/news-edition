@@ -13,6 +13,7 @@ import {
   QUOTE_FEEDS, addQuoteEntry, alreadyCarded, budgetReason, buildCaption, buildExtractPrompt, cardId, cardQuote, checkQuote, hindiDate,
   nextFormat, parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, quietReason, quoteQuiet, roleIssue, orgSpeakerIssue, xCaption, type CardFormat, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
+import { FB_QUESTION, fbQuestionsOn, fbReserve, withFbQuestion } from '@/lib/social/fbBudget'
 
 /**
  * Statement cards for the social handles (see quotes.ts for the rules). Called by the `quote-cards.yml` workflow, which renders the
@@ -223,6 +224,9 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
     const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) }
     const toResult = (r: VideoSendResult): Results[string] => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error })
     const caption = (input.caption ?? '').slice(0, 2000)
+    // Facebook only: an open question for readers' views (FB_QUESTIONS=off removes it).
+    const fbCaption = (c: string) => (fbQuestionsOn(process.env.FB_QUESTIONS) ? withFbQuestion(c, FB_QUESTION.quote) : c)
+    let fbSlot: { ok: boolean; reason: string } = { ok: true, reason: '' }
     if (!entry) result = { ok: false, skipped: 'no such card (a test card is never posted)' }
     else if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
     else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
@@ -255,14 +259,16 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
     }
     else if (input.target === 'instagram-image') result = cfg.instagram ? toResult(await sendInstagramImage(cfg, { url: input.url, caption }, deps)) : { ok: false, skipped: 'Instagram is not set up' }
     else if (input.target === 'instagram-reel') result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
-    else if (input.target === 'facebook-photo') result = cfg.facebook ? toResult(await sendFacebookPhoto(cfg, { url: input.url, message: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
     else if (!cfg.facebook) result = { ok: false, skipped: 'Facebook is not set up' }
+    // Facebook budget (fbBudget.ts, 25 Dec 2026): 5 statement cards a day by default; the rest go to the other handles only.
+    else if (!(fbSlot = await fbReserve('quote')).ok) result = { ok: false, skipped: fbSlot.reason }
+    else if (input.target === 'facebook-photo') result = toResult(await sendFacebookPhoto(cfg, { url: input.url, message: fbCaption(caption) }, deps))
     else {
       // A Page Reel first (the 6-second card was refused as an ordinary Page video on 22 Dec 2026), then a plain Page video.
-      const reel = await sendFacebookReel(cfg, { url: input.url, description: caption }, deps)
+      const reel = await sendFacebookReel(cfg, { url: input.url, description: fbCaption(caption) }, deps)
       if (reel.ok) result = toResult(reel)
       else {
-        const plain = await sendFacebookVideo(cfg, { url: input.url, title: 'NewsEdition', description: caption }, deps)
+        const plain = await sendFacebookVideo(cfg, { url: input.url, title: 'NewsEdition', description: fbCaption(caption) }, deps)
         result = plain.ok ? toResult(plain) : { ok: false, error: `Reel: ${reel.error ?? '?'} | video: ${plain.error ?? '?'}`.slice(0, 400) }
       }
     }
