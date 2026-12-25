@@ -127,6 +127,8 @@ STRUCTURE: 6 to 8 scenes, in this order:
 4. The payoff: the scene that answers the teaser ("quote" of a named person, or "number"/"points").
 5. "poll" last: a yes/no question to viewers about the story, vo asks them to comment and subscribe.
 
+Every scene adds something new: never repeat a fact or a quote in two scenes. The poll question is one natural Hindi sentence.
+
 LENGTH: all vo together about 520 to 640 Hindi characters (about 13 characters a second). Each vo 1 or 2 short sentences, 50 to 140 characters. On-screen text is short: strap label up to 14 characters, strap headline up to 34, points up to 38 characters each, ticker lines up to 45.
 
 Answer JSON only:

@@ -59,17 +59,25 @@ writeFileSync(join(OUT, 'package-story.json'), JSON.stringify(story, null, 2))
 const photos = {}
 const credits = []
 for (const p of pkg.people ?? []) {
-  const found = await findPhoto({ name: p.name, nameEn: p.nameEn, lang: 'hi', width: 900 })
-  const dest = join(WORK, `${p.key}.jpg`)
-  const face = join(WORK, `${p.key}.png`)
-  // A head-and-shoulders crop around the face; a photo with no clear face (a back, a crowd, a far shot) is not shown.
-  const cropped = found && (await downloadPhoto(found.url, dest, writeFileSync)) && spawnSync('python3', [join(HERE, 'facecrop.py'), dest, face], { stdio: 'inherit' }).status === 0
-  if (found && !cropped) log(`${p.key}: no clear face in ${found.file}, no photo card`)
-  if (cropped) {
-    photos[p.key] = { file: face, name: p.name }
-    if (found.credit) credits.push(found.credit)
-    log(`${p.key}: photo ${found.file} (${found.licence})`)
-  } else log(`${p.key}: no reusable photo of ${p.name}, no photo card`)
+  // Up to three of the person's reuse-allowed photos are tried: the first one with a clear face is cropped around it
+  // (facecrop.py); with none, the package shows the state map in its place.
+  const skip = []
+  for (let attempt = 0; attempt < 3 && !photos[p.key]; attempt++) {
+    const found = await findPhoto({ name: p.name, nameEn: p.nameEn, lang: 'hi', width: 900, skip })
+    if (!found) break
+    const dest = join(WORK, `${p.key}-${attempt}.jpg`)
+    const face = join(WORK, `${p.key}.png`)
+    const ok = (await downloadPhoto(found.url, dest, writeFileSync)) && spawnSync('python3', [join(HERE, 'facecrop.py'), dest, face], { stdio: 'inherit' }).status === 0
+    if (ok) {
+      photos[p.key] = { file: face, name: p.name }
+      if (found.credit) credits.push(found.credit)
+      log(`${p.key}: photo ${found.file} (${found.licence})`)
+    } else {
+      log(`${p.key}: no clear face in ${found.file}`)
+      skip.push(found.file)
+    }
+  }
+  if (!photos[p.key]) log(`${p.key}: no usable photo of ${p.name}`)
 }
 
 // ── 3. voice ──
