@@ -13,6 +13,7 @@ import {
   QUOTE_FEEDS, addQuoteEntry, alreadyCarded, budgetReason, buildCaption, buildExtractPrompt, cardId, cardQuote, checkQuote, hindiDate,
   nextFormat, parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, quietReason, quoteQuiet, roleIssue, orgSpeakerIssue, xCaption, type CardFormat, type FeedEntry, type QuoteLogEntry,
 } from './quotes'
+import { QUOTE_X_DAILY_CAP_DEFAULT, growthCap, growthOn, quoteXGate } from '@/lib/social/xgrowth'
 
 /**
  * Statement cards for the social handles (see quotes.ts for the rules). Called by the `quote-cards.yml` workflow, which renders the
@@ -233,7 +234,10 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
     else if (input.target === 'x-image' || input.target === 'x-video') {
       // X (owner's ask, 23 Dec 2026): the same card, its caption without the site address so it costs $0.015, not $0.20 for a link.
       // QUOTE_CARDS_X=off stops it. Outside X_DAILY_CAP: the cards keep their own limit of 20 a day.
+      // Growth plan (owner 25 Dec 2026, lib/social/xgrowth.ts): a few cards a day on X, 3 hours apart; X_GROWTH_PLAN=off lifts it.
+      const growthSkip = growthOn(process.env.X_GROWTH_PLAN) ? quoteXGate(log, new Date(), growthCap(process.env.X_QUOTE_X_DAILY_CAP, QUOTE_X_DAILY_CAP_DEFAULT), input.id) : null
       if (process.env.QUOTE_CARDS_X === 'off') result = { ok: false, skipped: 'X posting of cards is off (QUOTE_CARDS_X)' }
+      else if (growthSkip) result = { ok: false, skipped: growthSkip }
       else if (!cfg.x) result = { ok: false, skipped: 'X is not set up' }
       else {
         const text = xCaption(caption)
