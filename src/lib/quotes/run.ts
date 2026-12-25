@@ -9,6 +9,7 @@ import { fetchText } from '@/lib/news/feeds'
 import { parseFeed } from '@/lib/news/feedParse'
 import { extractArticle } from '@/lib/news/articleText'
 import { finishInstagramReel, instagramPublishingUsage, sendFacebookPhoto, sendFacebookReel, sendFacebookVideo, sendInstagramImage, sendInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
+import { igCaption, igPostersOn, igQuoteCap, igQuoteGapMin, igQuoteSkip } from '@/lib/social/igPlan'
 import {
   QUOTE_FEEDS, addQuoteEntry, alreadyCarded, budgetReason, buildCaption, buildExtractPrompt, cardId, cardQuote, checkQuote, hindiDate,
   nextFormat, parseExtracted, parseQuoteLog, parseRejected, pickCandidates, quoteDailyCap, quoteIgMax, quoteMinGapMs, quietReason, quoteQuiet, roleIssue, orgSpeakerIssue, xCaption, type CardFormat, type FeedEntry, type QuoteLogEntry,
@@ -230,10 +231,17 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
     // Facebook only: an open question for readers' views (FB_QUESTIONS=off removes it).
     const fbCaption = (c: string) => (fbQuestionsOn(process.env.FB_QUESTIONS) ? withFbQuestion(c, FB_QUESTION.quote) : c)
     let fbSlot: { ok: boolean; reason: string } = { ok: true, reason: '' }
+    let igSkip: string | null = null
     if (!entry) result = { ok: false, skipped: 'no such card (a test card is never posted)' }
     else if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
     else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
     else if (!input.url || !isOwnBlob(input.url)) result = { ok: false, skipped: 'no file' }
+    else if ((input.target === 'instagram-image' || input.target === 'instagram-reel') && (igSkip = igQuoteSkip(log, input.id, input.target, Date.now(), {
+      cap: igQuoteCap(process.env.QUOTE_CARDS_IG_PER_DAY), gapMin: igQuoteGapMin(process.env.QUOTE_CARDS_IG_GAP_MIN), posters: igPostersOn(process.env.QUOTE_CARDS_IG_POSTERS),
+    }))) {
+      // Reels first on Instagram (owner 25 Dec 2026, lib/social/igPlan.ts): no posters, at most a few statement Reels a day, spaced out.
+      result = { ok: false, skipped: igSkip }
+    }
     else if (input.target.startsWith('instagram') && cfg.instagram && ((await instagramPublishingUsage(cfg, deps)) ?? 0) >= quoteIgMax(process.env.QUOTE_CARDS_IG_MAX)) {
       result = { ok: false, skipped: "Instagram's 24-hour API post limit is nearly used up; kept free for breaking stories" }
     }
@@ -260,8 +268,8 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
         ? toResult(await sendLinkedIn(cfg, { text: caption, title, ...(input.target === 'linkedin-image' ? { imageUrl: input.url } : { videoUrl: input.url }) }, deps))
         : { ok: false, skipped: 'LinkedIn is not set up' }
     }
-    else if (input.target === 'instagram-image') result = cfg.instagram ? toResult(await sendInstagramImage(cfg, { url: input.url, caption }, deps)) : { ok: false, skipped: 'Instagram is not set up' }
-    else if (input.target === 'instagram-reel') result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
+    else if (input.target === 'instagram-image') result = cfg.instagram ? toResult(await sendInstagramImage(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA) }, deps)) : { ok: false, skipped: 'Instagram is not set up' }
+    else if (input.target === 'instagram-reel') result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA) }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
     else if (!cfg.facebook) result = { ok: false, skipped: 'Facebook is not set up' }
     // Facebook budget (fbBudget.ts, 25 Dec 2026): 5 statement cards a day by default; the rest go to the other handles only.
     else if (!(fbSlot = await fbReserve('quote')).ok) result = { ok: false, skipped: fbSlot.reason }
