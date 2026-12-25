@@ -115,7 +115,7 @@ FACTS (strict):
 - "exact": true on a quote only when the quote is word for word in the story; otherwise false (shown as a claim).
 - Never name a news outlet, agency or channel (no PTI, ANI, IANS, Reuters, newspapers or TV channels).
 - Never name a religion or caste, a victim, a child, or how anyone died or was hurt.
-- Old facts are not new: say when something happened if the story says so. Dates in a timeline exactly as the story gives them.
+- Old facts are not new: say when something happened if the story says so. A timeline date only where the story gives that date for that very event; otherwise write "फिर" or "अब" instead of a year.
 - A "number" or "bars" value is a real quantity (money, people, votes, percent, days, years since). Never a form, seat, section, case or roll number.
 
 LANGUAGE: simple spoken Hindi in Devanagari (Hindustani words people use daily). Acronyms in Devanagari (यूपी, सीएम). Numbers as digits (₹500, 10 लाख, 1986): the system reads them aloud.
@@ -321,6 +321,29 @@ export function checkPackage(p: NewsPackage, story: { text: string }): string[] 
     if (s.type === 'points' && ((s.points as unknown[]) ?? []).length < 2) issues.push('points need 2 or 3 items')
   }
   return issues
+}
+
+/** A second reader checks every statement of the package against the story (the writer model slips on dates and who did what). */
+export function buildVerifyPrompt(p: NewsPackage, storyText: string): Message[] {
+  const lines = packageTexts(p).filter((t) => t.length > 3)
+  return [
+    {
+      role: 'system',
+      content: 'You are a strict fact checker for a Hindi news channel. For each numbered line of on-screen text or narration, decide whether the story supports it (same facts, numbers, dates, people; a question, a call to comment or subscribe, or a label like "बड़ी ख़बर" is fine; a claim said as a person\'s claim is fine if the story reports that claim). Answer JSON: {"unsupported": [{"line": number, "why": "short English reason"}]}. List only lines with a wrong or missing fact; an empty list when all are fine.',
+    },
+    { role: 'user', content: `Story:\n${storyText.slice(0, 6000)}\n\nLines:\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}` },
+  ]
+}
+
+/** The checker's findings as retry issues for the writer (at most five). */
+export function parseVerify(raw: unknown, p: NewsPackage): string[] {
+  const lines = packageTexts(p).filter((t) => t.length > 3)
+  const list = raw && typeof raw === 'object' && Array.isArray((raw as { unsupported?: unknown }).unsupported) ? (raw as { unsupported: unknown[] }).unsupported : []
+  return list
+    .map((u) => (u && typeof u === 'object' ? (u as Record<string, unknown>) : null))
+    .filter((u): u is Record<string, unknown> => !!u && Number.isInteger(Number(u.line)) && !!lines[Number(u.line) - 1])
+    .slice(0, 5)
+    .map((u) => `not supported by the story: "${lines[Number(u.line) - 1].slice(0, 80)}" (${String(u.why ?? '').slice(0, 120)})`)
 }
 
 export function packageRetryNote(issues: string[]): string {
