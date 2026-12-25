@@ -1,0 +1,13 @@
+# 3D news package
+
+Each newsroom slot makes a Hindi news package: a vertical Short under a minute and a 16:9 video (owner 25 Dec 2026).
+
+- `run.mjs` – one slot: asks the site for the package script (`/api/newsroom/package`), finds reuse-allowed photos
+  (Wikidata/Commons, `../pipeline/quotephoto.mjs`), voices each scene (ElevenLabs), renders, uploads.
+- `spec.mjs` – package script + voice timings → renderer spec.
+- `pkg_render.py`, `render4.py`, `yatra3d.py` – the renderer (Pillow + numpy, frames piped to ffmpeg); `pkg_mix.py` –
+  music made in code, whooshes, voice; `pkg_run.sh` – both formats.
+- `fonts/` – Mukta, Noto Sans Devanagari, Inter, Oswald (SIL Open Font License). `geo/` – Natural Earth state outlines
+  and city points (public domain); Jammu and Kashmir and Ladakh are never drawn.
+
+Local run of the renderer: `bash pkg_run.sh spec.json vo_dir out_dir` (voice files `s0.mp3`, `s1.mp3`, … per scene).
