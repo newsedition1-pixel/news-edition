@@ -1,0 +1,42 @@
+name: Night fix
+
+# The nightly quality fix (src/app/api/cron/night-fix/route.ts) runs from Vercel cron at 9 PM IST. This file runs it by hand:
+# "dry" only reports, "restore" puts back the saved version of one article (its slug). GitHub OIDC; the route only lets in this
+# file on master.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: 'Only report, change nothing'
+        type: boolean
+        default: true
+      restore:
+        description: 'Slug of an article to put back as it was before the fix (leave empty to run the check)'
+        type: string
+        default: ''
+
+permissions:
+  id-token: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run
+        env:
+          AUDIENCE: https://newsedition.in
+          DRY: ${{ inputs.dry && '1' || '0' }}
+          RESTORE: ${{ inputs.restore }}
+        run: |
+          set -eu
+          ENCODED_AUDIENCE=$(jq -rn --arg audience "$AUDIENCE" '$audience | @uri')
+          TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${ENCODED_AUDIENCE}" | jq -r .value)
+          QUERY="dry=${DRY}"
+          if [ -n "$RESTORE" ]; then QUERY="restore=$(jq -rn --arg s "$RESTORE" '$s | @uri')"; fi
+          code=$(curl -sS -o out.json -w '%{http_code}' --max-time 55 -H "Authorization: Bearer $TOKEN" \
+            "https://newsedition.in/api/cron/night-fix?${QUERY}")
+          jq -r 'if .log then (.checked|tostring) + " checked, " + (.changed|tostring) + " changed, " + (.drafted|tostring) + " drafted", (.log[] | "\(if .drafted then "DRAFT" else "FIXED" end)\t\(.slug)\t\(.changes|join("; "))\t\(.remaining|join("; "))") else . end' out.json || cat out.json
+          test "$code" = "200"

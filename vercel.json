@@ -6,6 +6,7 @@
     { "path": "/api/cron/newsroom", "schedule": "30 3 * * *" },
     { "path": "/api/cron/newsroom", "schedule": "30 8 * * *" },
     { "path": "/api/cron/newsroom", "schedule": "0 14 * * *" },
-    { "path": "/api/cron/quotes", "schedule": "7,22,37,52 * * * *" }
+    { "path": "/api/cron/quotes", "schedule": "7,22,37,52 * * * *" },
+    { "path": "/api/cron/night-fix", "schedule": "30 15 * * *" }
   ]
 }
