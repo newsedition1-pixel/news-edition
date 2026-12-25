@@ -115,13 +115,14 @@ FACTS (strict):
 - "exact": true on a quote only when the quote is word for word in the story; otherwise false (shown as a claim).
 - Never name a news outlet, agency or channel (no PTI, ANI, IANS, Reuters, newspapers or TV channels).
 - Never name a religion or caste, a victim, a child, or how anyone died or was hurt.
-- Old facts are not new: say when something happened if the story says so.
+- Old facts are not new: say when something happened if the story says so. Dates in a timeline exactly as the story gives them.
+- A "number" or "bars" value is a real quantity (money, people, votes, percent, days, years since). Never a form, seat, section, case or roll number.
 
 LANGUAGE: simple spoken Hindi in Devanagari (Hindustani words people use daily). Acronyms in Devanagari (यूपी, सीएम). Numbers as digits (₹500, 10 लाख, 1986): the system reads them aloud.
 
 STRUCTURE: 6 to 8 scenes, in this order:
 1. "hook" (vo 5 to 7 s): the most surprising fact first. Use "from"/"to" for a real jump in an amount (₹25 → ₹500, 12 → 40), or "number"+"label" for one striking quantity (money, people, percent, years, days). Never use a form number, a section number, a date or a name as the number: when the story has no striking quantity, leave number empty and put the shock in "lines" (2 short punchy lines). No greeting, no channel name.
-2. "teaser" (optional but preferred): who/where in one line, and "teaser": "आखिर में: …?" an honest question that a LATER scene answers (a claim, a reason, what happens next). The vo ends with "…आखिर में जानिए…".
+2. "teaser" (optional but preferred): who/where in one line, and "teaser": "आखिर में: …?" (up to 32 characters) an honest question that a LATER scene answers (a claim, a reason, what happens next). The vo ends with "…आखिर में जानिए…".
 3. Middle scenes that explain, each ONE idea: "bars" (2 to 4 numbers to compare, same unit), "points" (2 or 3 short facts), "number" (one key figure), "map" (places in one Indian state), "timeline" (2 or 3 dated steps), "person" (a named person and 2 facts about them), "headline".
 4. The payoff: the scene that answers the teaser ("quote" of a named person, or "number"/"points").
 5. "poll" last: a yes/no question to viewers about the story, vo asks them to comment and subscribe.
@@ -148,7 +149,7 @@ Answer JSON only:
   {"type": "timeline", "vo": "...", "strap": [...], "kicker": "...", "items": [{"date": "...", "text": "..."}]},
   {"type": "person", "vo": "...", "strap": [...], "photo": "p1", "lines": ["...", "..."]},
   {"type": "headline", "vo": "...", "strap": [...], "kicker": "...", "title": "...", "sub": "..."},
-  {"type": "quote", "vo": "...", "strap": [...], "photo": "p1", "kicker": "निशाना किस पर?", "quote": "short quote, use | for a line break", "exact": false},
+  {"type": "quote", "vo": "...", "strap": [...], "photo": "p1", "kicker": "2 to 4 words that fit this quote", "quote": "short quote, use | for a line break", "exact": false},
   {"type": "poll", "vo": "...", "question": "short question, use | for a line break"}
  ]
 }
@@ -185,7 +186,7 @@ function parseScene(raw: unknown, people: Set<string>): PackageScene | null {
       break
     case 'teaser':
       copy('title', 50)
-      copy('teaser', 40)
+      copy('teaser', 60)
       break
     case 'bars': {
       copy('title', 60)

@@ -100,7 +100,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libraqm0 libfribidi0 libharfbuzz0b >/dev/null
           npm ci --no-audit --no-fund
-          python3 -m pip install --quiet pillow numpy
+          python3 -m pip install --quiet pillow numpy 'opencv-python-headless<5'
           python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow has no raqm: Hindi text would break'"
       - name: Make and upload the 3D news package
         if: ${{ env.FORMAT == 'package' }}
