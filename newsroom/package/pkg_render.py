@@ -321,7 +321,7 @@ class Pkg(R4.R):
             big = i > 0 or len(lines) == 1
             sz = (110 if big else 64) * s * (0.9 if V else 1)
             if text_hook:
-                sz = (120 if big else 76) * s * (0.92 if V else 1)
+                sz = ((120 if big else 76) if not (V and self.has(ph)) else (96 if big else 64)) * s * (0.92 if V else 1)
             f = F('h', sz)
             parts = [ln]
             if text_hook and tw(ln, f) > maxw:

@@ -4,7 +4,7 @@ import { db } from '@/lib/db'
 import { articles, categories } from '@/lib/db/schema'
 import { getSetting, setSetting } from '@/lib/settings'
 import { askJson } from '@/lib/social/xwriter'
-import { buildPackagePrompt, checkPackage, packageMessages, packageRetryNote, packageWords, parsePackage, type NewsPackage } from './package'
+import { buildPackagePrompt, buildVerifyPrompt, checkPackage, packageMessages, packageRetryNote, packageWords, parsePackage, parseVerify, type NewsPackage } from './package'
 import { NEWSROOM_MAX_AGE_MS, addNewsroomEntry, parseNewsroomLog, pickNewsroomRows, storyText, type NewsroomRow } from './script'
 import { NEWSROOM_LOG_KEY } from './run'
 
@@ -42,7 +42,18 @@ async function writePackage(row: NewsroomRow, deadline: number): Promise<{ pkg: 
     }
     const pkg = parsePackage(parsed)
     issues = pkg ? checkPackage(pkg, { text: `${row.title}\n${text}` }) : ['the answer was not a package']
-    if (pkg && issues.length === 0) return { pkg, issues }
+    if (pkg && issues.length === 0) {
+      // A second reader checks every line against the story; the last try's findings stop the story.
+      const checked = await askJson(buildVerifyPrompt(pkg, `${row.title}\n${text}`), 900, Math.max(MIN_CALL_MS, Math.min(45_000, deadline - Date.now() - 5_000)))
+      let verdict: unknown = null
+      try {
+        verdict = checked ? JSON.parse(checked) : null
+      } catch {
+        /* not JSON */
+      }
+      issues = verdict ? parseVerify(verdict, pkg) : ['the fact check did not answer']
+      if (issues.length === 0) return { pkg, issues }
+    }
     messages.push({ role: 'assistant', content: raw }, { role: 'user', content: packageRetryNote(issues) })
   }
   return { pkg: null, issues }

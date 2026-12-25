@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkPackage, hindiNumber, hindiSpoken, packageWords, parsePackage } from './package'
+import { buildVerifyPrompt, checkPackage, hindiNumber, hindiSpoken, packageWords, parsePackage, parseVerify } from './package'
 
 test('numbers are read aloud in Hindi words', () => {
   assert.equal(hindiNumber(25), 'पच्चीस')
@@ -68,4 +68,14 @@ test('the checks catch invented numbers, outlet names, unsafe words and a bad or
   // A name that merely contains a word stays fine.
   const n = parsePackage({ ...good, summary: 'धर्मेंद्र प्रधान ने कहा' })!
   assert.doesNotMatch(checkPackage(n, story).join(' '), /religion/)
+})
+
+test('the fact checker findings become retry notes for the right lines', () => {
+  const p = parsePackage(good)!
+  const msgs = buildVerifyPrompt(p, story.text)
+  assert.match(msgs[1].content, /1\. /)
+  const issues = parseVerify({ unsupported: [{ line: 1, why: 'wrong year' }, { line: 999, why: 'x' }] }, p)
+  assert.equal(issues.length, 1)
+  assert.match(issues[0], /wrong year/)
+  assert.deepEqual(parseVerify({ unsupported: [] }, p), [])
 })
