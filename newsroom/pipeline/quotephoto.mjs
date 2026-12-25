@@ -97,7 +97,7 @@ const claimIds = (entity, prop) => (entity?.claims?.[prop] ?? []).map((c) => c?.
  * licence allows reuse. `qid` skips the search when the caller already knows the person.
  * Returns { url, file, credit, licence, qid } or null.
  */
-export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi', width = 1200 }) {
+export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi', width = 1200, skip = [] }) {
   const name = bareName(asked)
   const nameEn = askedEn ? bareName(askedEn) : askedEn
   try {
@@ -161,6 +161,8 @@ export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi'
     }
     let small = null
     for (const file of files.slice(0, 15)) {
+      // A caller that could not use a file (the news package: no clear face in it) asks again without it.
+      if (skip.includes(file)) continue
       const c = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=${width}&titles=${encodeURIComponent(`File:${file}`)}`)
       const page = Object.values(c.query?.pages ?? {})[0]
       const info = page?.imageinfo?.[0]

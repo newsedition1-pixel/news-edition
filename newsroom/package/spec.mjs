@@ -72,6 +72,8 @@ export function buildSpec(pkg, voiced, photos, now) {
     tag: pkg.tag || 'बड़ी ख़बर',
     region: pkg.region || '',
     captions: true,
+    // Places of the map scene, also pinned on the state map that stands in for a missing photo.
+    pins: (pkg.scenes.find((s) => s.type === 'map')?.places ?? []).slice(0, 4),
     ticker: pkg.ticker?.length ? pkg.ticker : [pkg.title],
     photos,
     scenes,

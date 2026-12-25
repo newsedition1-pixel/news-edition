@@ -300,6 +300,8 @@ class Pkg(R4.R):
             nm = (self.spec.get('photos', {}).get(ph) or {}).get('name', '')
             if nm:
                 d.text(((bx[0] + bx[2]) / 2, bx[3] - 40 * s), nm, font=F('h', 44 * s), fill=A(WHITE, p), anchor='mm')
+        elif self.map_fallback(im, d, t, a, b):
+            tx, ty, maxw = (760 * s, 260 * s, W - 860 * s) if not V else (70 * s, 990 * s, W - 140 * s)
         else:
             tx, maxw = (140 * s, W - 280 * s) if not V else (70 * s, W - 140 * s)
             ty = H * (0.28 if not V else 0.30)
@@ -343,6 +345,20 @@ class Pkg(R4.R):
             ax = cx + lw / 2 - 50 * s
             d.polygon([(ax, yb - 22 * s), (ax + 26 * s, yb), (ax, yb + 22 * s)], fill=A(WHITE, q))
 
+    def map_fallback(self, im, d, t, a, b):
+        """No usable photo: the story's state as a 3D map (with the package's map pins, if any) fills the photo's place."""
+        if not self.region:
+            return False
+        box = self.box
+        x0, y0, x1, y1 = box
+        s = self.s
+        self.box = (x0 - 40 * s, y0 - 150 * s, x1, y1) if self.V else (x0 - 150 * s, y0 - 40 * s, x1, y1)
+        try:
+            self.g_map(im, d, t, a, b, {'places': self.spec.get('pins', []), 'title': ''})
+        finally:
+            self.box = box
+        return True
+
     def g_teaser(self, im, d, t, a, b, sc):
         """Open loop: who/where on top, then a pulsing 'at the end' question with a spinning 3D '?'."""
         self._im = im
@@ -359,6 +375,8 @@ class Pkg(R4.R):
                 pb = (W / 2 - 230 * s, y0 - 10 * s, W / 2 + 230 * s, y0 + 520 * s)
                 tx, ty, maxw = x0 + 10 * s, y0 + 560 * s, x1 - x0 - 20 * s
             self.photo_card(im, d, ph, pb, p, zoom=1.0 + 0.06 * prog(t, a, b - a), border=GOLD)
+        elif self.map_fallback(im, d, t, a, b):
+            tx, ty, maxw = (x0 + 600 * s, y0 + 40 * s, x1 - (x0 + 600 * s)) if not V else (x0 + 10 * s, y0 + 560 * s, x1 - x0 - 20 * s)
         else:
             tx, ty, maxw = x0 + 20 * s, y0 + 40 * s, x1 - x0 - 40 * s
         ft = F('h', (64 if not V else 58) * s)
@@ -474,6 +492,8 @@ class Pkg(R4.R):
                 pb = (W / 2 - 250 * s, y0 - 10 * s, W / 2 + 250 * s, y0 + 560 * s)
                 tx, ty, maxw = x0 + 10 * s, y0 + 600 * s, x1 - x0 - 20 * s
             self.photo_card(im, d, ph, pb, p, zoom=1.0 + 0.05 * prog(t, a, b - a), border=GOLD)
+        elif self.map_fallback(im, d, t, a, b):
+            tx, ty, maxw = (x0 + 600 * s, y0 + 40 * s, x1 - (x0 + 600 * s)) if not V else (x0 + 10 * s, y0 + 600 * s, x1 - x0 - 20 * s)
         else:
             tx, ty, maxw = x0 + 20 * s, y0 + 40 * s, x1 - x0 - 40 * s
         d.text((tx, ty), sc.get('name', ''), font=F('h', 66 * s), fill=A(GOLD, p), anchor='la')
