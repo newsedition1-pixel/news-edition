@@ -16,6 +16,7 @@ import { X_LINK_DAILY_CAP, X_POLL_DAILY_CAP, planBreaking, planEveryArticle, xAr
 import { isRealBreaking } from '@/lib/news/realBreaking'
 import { composeXPost, isPollSafe } from './xcopy'
 import { writeXDraft } from './xwriter'
+import { withUtm } from './utm'
 
 export const ALL_CHANNELS: ChannelName[] = ['telegram', 'x', 'facebook', 'instagram', 'linkedin', 'webhook']
 
@@ -163,13 +164,13 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
       } else {
         const { draft } = await writeXDraft(article, plan.format === 'poll')
         // `plan.format` is narrowed to post | poll here, but the object itself is not, so hand over the three fields.
-        const composed = composeXPost({ article, draft, plan: { format: plan.format, link: plan.link, image: plan.image } })
+        const composed = composeXPost({ article: { ...article, url: withUtm(article.url, 'x') }, draft, plan: { format: plan.format, link: plan.link, image: plan.image } })
         xPost = composed
         xNote = { format: plan.format, link: plan.link, image: !!composed.imageUrl, reason: plan.reason, copy: composed.copy }
         if (xMode === 'breaking' && !dry && plan.format === 'post') {
           alertUnder = await findAlertFor({ title: article.title, excerpt: article.excerpt, tags: article.tags }, now)
           if (alertUnder && plan.link) {
-            linkReply = alertLinkText(draft?.fact, article.title, article.url, composed.hashtags, alertUnder.lang)
+            linkReply = alertLinkText(draft?.fact, article.title, withUtm(article.url, 'x'), composed.hashtags, alertUnder.lang)
             xNote = { format: 'post', link: true, image: false, reason: `link under the breaking alert (${plan.reason})`, copy: composed.copy }
           } else if (alertUnder) {
             xSkip = 'the breaking alert already told this story and no link is allowed now'
@@ -193,9 +194,9 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
     // The breaking alert of the same story already went to Telegram, Facebook and LinkedIn (xalertRun.ts): the article goes under
     // it there (a reply on Telegram, a comment with the link on Facebook and LinkedIn) instead of a second post about the same event.
     const mirror = dry ? null : await findMirrorFor({ title: article.title, excerpt: article.excerpt, tags: article.tags }, now)
-    const sendLinkedInArticle = () => sendLinkedIn(cfg, { text: set.facebook.text, link: article.url, title: plain(article.title), imageUrl: set.facebook.imageUrl }, deps)
+    const sendLinkedInArticle = () => sendLinkedIn(cfg, { text: set.facebook.text, link: withUtm(article.url, 'linkedin'), title: plain(article.title), imageUrl: set.facebook.imageUrl }, deps)
     const underMirror = async (name: 'facebook' | 'linkedin', ref: string): Promise<SendResult> => {
-      const text = `Full story: ${article.url}`
+      const text = `Full story: ${withUtm(article.url, name)}`
       const r = name === 'facebook' ? await commentFacebook(cfg, ref, text, deps) : await commentLinkedIn(cfg, ref, text, deps)
       if (r.ok) return { ...r, note: 'link posted under the breaking alert' }
       // The comment was refused (the alert was deleted, say): the article gets its own post.

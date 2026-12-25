@@ -5,6 +5,7 @@
  */
 import { BRAND_TAG, pickHashtags, toHashtag, type FeedChannel } from './hashtags'
 import { blobUrl, cloudinaryRenditionUrl, mediaBase, mediaKey, VARIANT_FOR_TRANSFORMATION } from '../media/keys'
+import { withUtm } from './utm'
 
 export interface ArticleForSocial {
   title: string
@@ -176,7 +177,7 @@ function composeTelegram(a: ArticleForSocial, headline: string, tags: string[]):
   const summary = summaryOf(a.excerpt, room)
   const parts = [`<b>${escapeHtml(headline)}</b>`]
   if (summary) parts.push(escapeHtml(summary))
-  parts.push(`<a href="${escapeAttr(a.url)}">${cta}</a>`)
+  parts.push(`<a href="${escapeAttr(withUtm(a.url, 'telegram'))}">${cta}</a>`)
   if (tagLine) parts.push(escapeHtml(tagLine))
   return { text: parts.join('\n\n'), hashtags: tags, link: null, imageUrl: cloudinaryVariant(a.imageUrl, TELEGRAM_IMAGE) }
 }
@@ -201,7 +202,7 @@ function composeX(a: ArticleForSocial, headline: string, tags: string[], withLin
   const spare = room - weightedLength(body) - 2
   const summary = spare >= 50 ? fitSentences(plain(a.excerpt), spare) : ''
   const parts = [summary ? `${body}\n\n${summary}` : body]
-  if (withLink) parts.push(a.url)
+  if (withLink) parts.push(withUtm(a.url, 'x'))
   if (tagLine) parts.push(tagLine)
   return { text: parts.join('\n\n'), hashtags: tags, link: null, imageUrl: null }
 }
@@ -212,7 +213,7 @@ function composeFacebook(a: ArticleForSocial, headline: string, tags: string[]):
   if (summary) parts.push(summary)
   if (tags.length) parts.push(tags.join(' '))
   // The cover goes with it, so the Page can post a photo with the link in the first comment (see sendFacebook).
-  return { text: parts.join('\n\n'), hashtags: tags, link: a.url, imageUrl: cloudinaryVariant(a.imageUrl, TELEGRAM_IMAGE) }
+  return { text: parts.join('\n\n'), hashtags: tags, link: withUtm(a.url, 'facebook'), imageUrl: cloudinaryVariant(a.imageUrl, TELEGRAM_IMAGE) }
 }
 
 function composeInstagram(a: ArticleForSocial, headline: string, tags: string[], keywords: string[]): ComposedPost {

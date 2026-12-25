@@ -101,6 +101,7 @@ META_PAGE_ACCESS_TOKEN=     # Page access token (pages_manage_posts, instagram_c
 FACEBOOK_PAGE_ID=
 INSTAGRAM_ACCOUNT_ID=       # Instagram professional account linked to the Page
 META_GRAPH_VERSION=v23.0
+SOCIAL_UTM=                 # set to off to drop the utm_source/utm_medium/utm_campaign tags on article links in social posts (default on since 25 Dec 2026, lib/social/utm.ts)
 SOCIAL_WEBHOOK_URL=         # Make / Zapier / n8n URL: gets every article as JSON
 SOCIAL_WEBHOOK_SECRET=      # sent as Authorization: Bearer
 
