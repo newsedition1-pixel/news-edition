@@ -118,8 +118,14 @@ const shortLen = seconds(shortFile)
 log(`rendered: Short ${shortLen.toFixed(1)} s, video ${seconds(longFile).toFixed(1)} s`)
 summary(`Rendered: Short ${shortLen.toFixed(1)} s, 16:9 ${seconds(longFile).toFixed(1)} s`)
 if (TEST || process.env.NEWSROOM_STILLS === '1') {
+  // A review run prints the script, the voice level and small stills to the log (base64 JPEG lines), for a review from the log alone.
+  log(`script: ${JSON.stringify({ title: pkg.title, people: pkg.people, scenes: pkg.scenes.map(({ say: _s, ...x }) => x) })}`)
+  const vol = execFileSync('ffmpeg', ['-hide_banner', '-i', shortFile, '-af', 'volumedetect', '-vn', '-f', 'null', '-'], { stdio: ['ignore', 'ignore', 'pipe'] }).toString()
+  log(`voice level: ${(vol.match(/mean_volume: [-\d.]+ dB|max_volume: [-\d.]+ dB/g) ?? []).join(', ')}`)
   for (const t of [1, 2.5, 6, 12, 20, 30, 40, Math.max(1, shortLen - 4)]) {
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(t), '-i', shortFile, '-frames:v', '1', '-q:v', '3', join(OUT, `still-${String(Math.round(t)).padStart(2, '0')}.jpg`)])
+    const f = join(OUT, `still-${String(Math.round(t)).padStart(2, '0')}.jpg`)
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(t), '-i', shortFile, '-frames:v', '1', '-vf', 'scale=360:-1', '-q:v', '5', f])
+    console.log(`[still ${t.toFixed(1)}] ${readFileSync(f).toString('base64')}`)
   }
 }
 
