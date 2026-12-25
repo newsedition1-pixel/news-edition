@@ -18,6 +18,7 @@ import { X_LINK_DAILY_CAP, X_POLL_DAILY_CAP, planBreaking, planEveryArticle, xAr
 import { isRealBreaking } from '@/lib/news/realBreaking'
 import { composeXPost, isPollSafe } from './xcopy'
 import { writeXDraft } from './xwriter'
+import { ARTICLE_X_DAILY_CAP_DEFAULT, articleXGate, growthCap, growthOn } from './xgrowth'
 import { withUtm } from './utm'
 
 export const ALL_CHANNELS: ChannelName[] = ['telegram', 'x', 'facebook', 'instagram', 'linkedin', 'webhook']
@@ -156,10 +157,17 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
       // Every article goes to X (owner 23 Dec 2026): one that is not breaking news goes as an ordinary picture post, never marked
       // breaking. Since 24 Dec 2026 it carries the article link like breaking news does (a post with a link costs about 13 times more:
       // X_LINK_MODE=never or X_LINK_DAILY_CAP lowers that). X_ARTICLES=off brings back breaking news only.
-      const plan =
+      const everyPlan =
         xMode === 'breaking'
           ? planEveryArticle(breakingPlan, { on: xArticlesOn(process.env.X_ARTICLES), today: xDay(log, now, dry), dailyCap: xDailyCap(process.env.X_DAILY_CAP), hasImage: !!article.imageUrl, linkMode: cfg.xLinkMode, linkCap: xLinkCap(process.env.X_LINK_DAILY_CAP) })
           : breakingPlan
+      // Growth plan (owner 25 Dec 2026, lib/social/xgrowth.ts): a few ordinary article posts a day on X, spaced out; breaking news and
+      // the link under a breaking alert are not limited by it. The article still goes to every other handle. X_GROWTH_PLAN=off lifts it.
+      const growthSkip =
+        everyPlan.format !== 'skip' && everyPlan.reason.startsWith('every article') && growthOn(process.env.X_GROWTH_PLAN)
+          ? articleXGate(log, now, dry, growthCap(process.env.X_ARTICLE_X_DAILY_CAP, ARTICLE_X_DAILY_CAP_DEFAULT))
+          : null
+      const plan = everyPlan
       if (plan.format === 'skip') {
         xSkip = plan.reason
         xNote = { format: 'skip', link: false, image: false, reason: plan.reason }
@@ -183,6 +191,11 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
         // article's link goes under it. With no Hindi alert to reply to, no English article tweet goes out about it either.
         if (xMode === 'breaking' && !alertUnder && alertLanguageOf(`${article.title} . ${article.excerpt ?? ''}`) === 'hi') {
           xSkip = 'state election story: X gets it in Hindi only, through the breaking alert'
+          xNote = { format: 'skip', link: false, image: false, reason: xSkip }
+        }
+        // The growth plan's limit on ordinary article posts (computed above); a link under a breaking alert is a reply and always goes.
+        if (!xSkip && !alertUnder && growthSkip) {
+          xSkip = growthSkip
           xNote = { format: 'skip', link: false, image: false, reason: xSkip }
         }
       }
