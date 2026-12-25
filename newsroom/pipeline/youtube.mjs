@@ -33,8 +33,10 @@ export async function accessToken(env = process.env) {
  * private and YouTube makes it public at that time (the daily Reels go up when their Instagram slot does).
  * textLang is the language of the title and description when it differs from the spoken language (lang).
  */
-export function uploadMeta({ title, description, tags = [], lang, textLang, privacy = 'private', publishAt }) {
-  const status = { privacyStatus: publishAt ? 'private' : privacy, selfDeclaredMadeForKids: false, containsSyntheticMedia: true, embeddable: true }
+export function uploadMeta({ title, description, tags = [], lang, textLang, privacy = 'private', publishAt, synthetic = true }) {
+  // synthetic: false only for uploads with no AI-made picture, voice or person (the statement cards: a real photo, the leader's
+  // own words in text, music composed in code), so YouTube does not put the "altered or synthetic" label on them.
+  const status = { privacyStatus: publishAt ? 'private' : privacy, selfDeclaredMadeForKids: false, containsSyntheticMedia: synthetic !== false, embeddable: true }
   if (publishAt) status.publishAt = publishAt
   return {
     snippet: {
@@ -54,10 +56,10 @@ export function uploadMeta({ title, description, tags = [], lang, textLang, priv
  * privacy: 'private' | 'unlisted' | 'public'. Note: until Google audits the API project, YouTube keeps
  * every API upload private, whatever is asked here.
  */
-export async function uploadToYouTube(file, { title, description, tags = [], lang, textLang, privacy = 'private', publishAt, token: given }, env = process.env) {
+export async function uploadToYouTube(file, { title, description, tags = [], lang, textLang, privacy = 'private', publishAt, synthetic, token: given }, env = process.env) {
   const token = given ?? (await accessToken(env))
   const size = statSync(file).size
-  const meta = uploadMeta({ title, description, tags, lang, textLang, privacy, publishAt })
+  const meta = uploadMeta({ title, description, tags, lang, textLang, privacy, publishAt, synthetic })
   const start = await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
     method: 'POST',
     headers: {
@@ -121,6 +123,48 @@ export function quoteShortsToday(items, now = new Date()) {
     const at = Date.parse(it?.contentDetails?.videoPublishedAt ?? s.publishedAt ?? '')
     return Number.isFinite(at) && at >= start && QUOTE_TITLE.test(s.title ?? '')
   }).length
+}
+
+/** When the latest statement-card Short of these uploads (playlistItems) went up, as epoch ms, or null. */
+export function lastQuoteShortAt(items) {
+  let last = null
+  for (const it of items) {
+    const s = it?.snippet ?? {}
+    const at = Date.parse(it?.contentDetails?.videoPublishedAt ?? s.publishedAt ?? '')
+    if (Number.isFinite(at) && QUOTE_TITLE.test(s.title ?? '') && (last === null || at > last)) last = at
+  }
+  return last
+}
+
+/**
+ * Why a statement card does not go up as a Short now, or null when it may (owner 25 Dec 2026, "bus growth do": on 24 Dec the
+ * day's first five statement Shorts got 437-1,049 views and every later one 0-4). perDay and gapMin come from the daily tuner
+ * through the card; cap is the QUOTE_CARDS_YT_PER_DAY ceiling. The card still goes to every other handle.
+ */
+export function quoteShortWait({ done, lastAt, perDay, gapMin, cap, now = Date.now() }) {
+  const limit = Math.min(cap, Number.isFinite(perDay) && perDay > 0 ? perDay : cap)
+  if (done >= limit) return `${done} statement Shorts already this YouTube day (limit ${limit})`
+  if (lastAt !== null && Number.isFinite(gapMin) && gapMin > 0 && now - lastAt < gapMin * 60_000) {
+    return `last statement Short ${Math.round((now - lastAt) / 60_000)} min ago (gap ${gapMin} min)`
+  }
+  return null
+}
+
+/** The line a statement Short's YouTube description gets before the site address: why to subscribe, and a question to answer. */
+export const QUOTE_SHORT_CTA = ['ऐसे ही नेताओं के ताज़ा बयान रोज़ देखने के लिए NewsEdition को सब्सक्राइब करें।', 'आप इस बयान से सहमत हैं? कमेंट में अपनी राय लिखिए।']
+
+/** A statement card's caption as a YouTube description: the card's own caption with the subscribe line and question added. */
+export function quoteShortDescription(caption) {
+  const lines = String(caption ?? '').split('\n')
+  const i = lines.findIndex((l) => l.startsWith('ताज़ा खबरें'))
+  if (i >= 0) lines.splice(i, 0, ...QUOTE_SHORT_CTA)
+  else lines.splice(Math.min(2, lines.length), 0, '', ...QUOTE_SHORT_CTA)
+  return lines.join('\n')
+}
+
+/** Search tags of a statement Short: the leader's name in both scripts and what viewers search for. */
+export function quoteShortTags(card) {
+  return [...new Set(['NewsEdition', card?.name, card?.nameEn, 'Hindi News', 'हिंदी समाचार', 'ताज़ा खबर', 'नेताओं के बयान', 'बयान', 'राजनीति'].filter(Boolean))]
 }
 
 /** True when one of these uploads (playlistItems) already carries this article's link in its description: one story, one upload. */

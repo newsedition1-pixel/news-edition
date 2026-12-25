@@ -121,17 +121,26 @@ async function keepPlaylists(token, videos) {
   return inserts
 }
 
+/**
+ * Channel keywords for YouTube search (a third of the channel's views came from search in Dec 2026). Set only when the channel
+ * has none, so words the owner writes in YouTube Studio stay.
+ */
+export const CHANNEL_KEYWORDS = 'NewsEdition "Hindi News" "हिंदी समाचार" "ताज़ा खबर" "नेताओं के बयान" "उत्तर प्रदेश" "UP News" "यूपी न्यूज़" राजनीति "Breaking News"'
+
 async function setTrailer(token, best) {
-  if (!best?.id) return 'no best video this week'
   const ch = await yt(token, 'channels?part=brandingSettings&mine=true')
   const c = ch.items?.[0]
   if (!c) return 'channel not found'
-  if (c.brandingSettings?.channel?.unsubscribedTrailer === best.id) return `trailer already ${best.id}`
-  const brandingSettings = { ...c.brandingSettings, channel: { ...(c.brandingSettings?.channel ?? {}), unsubscribedTrailer: best.id } }
+  const cur = c.brandingSettings?.channel ?? {}
+  const trailer = best?.id && cur.unsubscribedTrailer !== best.id ? best.id : null
+  const keywords = String(cur.keywords ?? '').trim() ? null : CHANNEL_KEYWORDS
+  if (!trailer && !keywords) return best?.id ? `trailer already ${best.id}, keywords kept` : 'no best video this week, keywords kept'
+  const channel = { ...cur, ...(trailer ? { unsubscribedTrailer: trailer } : {}), ...(keywords ? { keywords } : {}) }
+  const brandingSettings = { ...c.brandingSettings, channel }
   delete brandingSettings.image
   delete brandingSettings.hints
   await yt(token, 'channels?part=brandingSettings', { method: 'PUT', body: JSON.stringify({ id: c.id, brandingSettings }) })
-  return `trailer set to ${best.id} (${best.title})`
+  return [trailer ? `trailer set to ${best.id} (${best.title})` : 'trailer kept', keywords ? 'channel keywords set' : 'keywords kept'].join('; ')
 }
 
 async function main() {
