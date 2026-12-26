@@ -60,3 +60,17 @@ test('parseHindiTitle: a Hindi title that keeps every number, else null', async 
   assert.equal(parseHindiTitle('not json', head), null)
   assert.ok(!HAS_HINDI.test(head))
 })
+
+test('parseReelRequest: social=1 needs a caption and carries it cleaned', () => {
+  const base = { slug: 'a-story', file: '1AbC_def-GHIjklMNOpqrSTuv' }
+  const noCap = parseReelRequest(new URLSearchParams({ ...base, social: '1' }), now)
+  assert.equal(noCap.ok, false)
+  const ok = parseReelRequest(new URLSearchParams({ ...base, social: '1', caption: 'Gold hits a record\r\n\r\n\r\n• Price up 2%' }), now)
+  assert.equal(ok.ok, true)
+  if (ok.ok) {
+    assert.equal(ok.value.social, true)
+    assert.equal(ok.value.caption, 'Gold hits a record\n\n• Price up 2%')
+  }
+  const plain = parseReelRequest(new URLSearchParams(base), now)
+  assert.equal(plain.ok && plain.value.social, false)
+})

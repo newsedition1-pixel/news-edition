@@ -11,7 +11,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const WORKFLOW_URL = 'https://api.github.com/repos/newsedition1-pixel/news-edition/actions/workflows/reel-youtube.yml/dispatches'
+const WORKFLOWS = 'https://api.github.com/repos/newsedition1-pixel/news-edition/actions/workflows'
 const NO_STORE = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }
 
 function keyMatches(given: string): boolean {
@@ -28,6 +28,9 @@ function keyMatches(given: string): boolean {
  * (a GET, because the task can only fetch Vercel pages). The key is REEL_YOUTUBE_KEY (Bearer header also accepted).
  * The site checks the article is published, keeps one record per story (a second call for the same story is a duplicate)
  * and starts reel-youtube.yml, which downloads the MP4 from Drive and uploads it to the channel, scheduled for the slot.
+ * With social=1 and caption=... (owner 26 Dec 2026, no Metricool) it starts reel-post.yml instead, which also posts the same
+ * MP4 as an Instagram Reel and a Facebook Reel at the slot; the Reel then goes to Instagram and Facebook even when YouTube
+ * gets no checked Hindi title.
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams
@@ -62,36 +65,39 @@ export async function GET(request: NextRequest) {
 
   // YouTube is Hindi only (owner 23 Dec 2026; yt-tuner plan 24 Dec): an English headline gets a checked Hindi title, or no upload.
   let headline = req.title?.replace(/\s*\|\s*NewsEdition\s*$/i, '') || article.title
+  let youtube = true
   if (!HAS_HINDI.test(headline)) {
     const p = hindiTitlePrompt(headline)
     const hindi = parseHindiTitle(await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 120), headline)
     if (!hindi) {
-      await setSetting(key, JSON.stringify({ ...rec, state: 'skipped', note: 'YouTube is Hindi only and no checked Hindi title was written' }))
-      return NextResponse.json({ skipped: 'YouTube is Hindi only; no checked Hindi title' }, { headers: NO_STORE })
-    }
-    headline = hindi
+      if (!req.social) {
+        await setSetting(key, JSON.stringify({ ...rec, state: 'skipped', note: 'YouTube is Hindi only and no checked Hindi title was written' }))
+        return NextResponse.json({ skipped: 'YouTube is Hindi only; no checked Hindi title' }, { headers: NO_STORE })
+      }
+      youtube = false
+    } else headline = hindi
   }
   const title = `${headline} | NewsEdition`.slice(0, 100)
+  const workflow = req.social ? 'reel-post.yml' : 'reel-youtube.yml'
+  const inputs: Record<string, string> = { slug: req.slug, file: req.file, title, description: reelDescription(article.title, req.slug), publish_at: req.publishAt }
+  if (req.social) Object.assign(inputs, { caption: req.caption, youtube: youtube ? 'true' : 'false' })
   try {
-    const res = await fetch(WORKFLOW_URL, {
+    const res = await fetch(`${WORKFLOWS}/${workflow}/dispatches`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ref: 'master',
-        inputs: { slug: req.slug, file: req.file, title, description: reelDescription(article.title, req.slug), publish_at: req.publishAt },
-      }),
+      body: JSON.stringify({ ref: 'master', inputs }),
       signal: AbortSignal.timeout(15000),
     })
     if (!res.ok) {
       const body = (await res.text()).slice(0, 300)
-      console.error('Reel YouTube dispatch failed:', res.status, body)
+      console.error('Reel dispatch failed:', workflow, res.status, body)
       await setSetting(key, JSON.stringify({ ...rec, state: 'failed', note: `GitHub refused the run (${res.status})` }))
       return NextResponse.json({ error: 'GitHub refused the run', status: res.status }, { status: 502, headers: NO_STORE })
     }
   } catch (error) {
-    console.error('Reel YouTube dispatch error:', error)
+    console.error('Reel dispatch error:', error)
     await setSetting(key, JSON.stringify({ ...rec, state: 'failed', note: 'Could not reach GitHub' }))
     return NextResponse.json({ error: 'Could not reach GitHub' }, { status: 502, headers: NO_STORE })
   }
-  return NextResponse.json({ started: true, slug: req.slug, publishAt: req.publishAt || 'now' }, { status: 202, headers: NO_STORE })
+  return NextResponse.json({ started: true, slug: req.slug, publishAt: req.publishAt || 'now', ...(req.social ? { social: true, youtube } : {}) }, { status: 202, headers: NO_STORE })
 }

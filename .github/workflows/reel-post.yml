@@ -1,0 +1,60 @@
+name: Reel post (site, no Metricool)
+
+# The daily Reels posted by the site itself (owner 26 Dec 2026: "Metri cool ka another option dekho jo free me ho jaye", then
+# "Haan, bana do"). A Reel task hands the rendered MP4 (a Drive file), the caption and the slot to the site
+# (/api/reel-youtube?social=1); the site starts this workflow, which uploads the YouTube Short scheduled for the slot, puts the
+# MP4 in the site's Blob store, waits for the slot and posts it as an Instagram Reel and a Facebook Reel through the site.
+# One run per story (its own concurrency group), so Reels for different slots wait side by side.
+# Repository variable REEL_POST=off stops the runs. A run started by hand with "test" ticked posts nothing anywhere.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug: { description: 'Article slug', required: true, type: string }
+      file: { description: 'Google Drive file id of the Reel MP4', required: true, type: string }
+      title: { description: 'YouTube title', required: true, type: string }
+      description: { description: 'YouTube description', required: false, type: string, default: '' }
+      caption: { description: 'Instagram and Facebook caption', required: true, type: string }
+      publish_at: { description: 'Slot as ISO UTC time (empty = at once)', required: false, type: string, default: '' }
+      youtube: { description: 'false = no YouTube upload (no checked Hindi title)', required: false, type: string, default: 'true' }
+      test: { description: 'Test: download, check, Blob and an Instagram container that is never published; nothing posted', required: false, type: boolean, default: false }
+
+concurrency:
+  group: reel-post-${{ inputs.slug }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  post:
+    if: ${{ format('{0}', vars.REEL_POST) != 'off' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 220
+    defaults:
+      run:
+        working-directory: newsroom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          npm ci --no-audit --no-fund
+      - name: Post the Reel
+        env:
+          REEL_SLUG: ${{ inputs.slug }}
+          REEL_FILE: ${{ inputs.file }}
+          REEL_TITLE: ${{ inputs.title }}
+          REEL_DESCRIPTION: ${{ inputs.description }}
+          REEL_CAPTION: ${{ inputs.caption }}
+          REEL_PUBLISH_AT: ${{ inputs.publish_at }}
+          REEL_YOUTUBE: ${{ inputs.youtube }}
+          REEL_TEST: ${{ inputs.test && '1' || '' }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: node pipeline/reel-post.mjs

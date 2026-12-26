@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+/**
+ * One daily Reel posted by the site itself, without Metricool (reel-post.yml; owner 26 Dec 2026: "Metri cool ka another option
+ * dekho jo free me ho jaye", then "Haan, bana do"). Started by the site's /api/reel-youtube with social=1.
+ * Inputs (env): REEL_SLUG, REEL_FILE (Google Drive file id, shared "anyone with the link"), REEL_TITLE (YouTube), REEL_DESCRIPTION
+ * (YouTube), REEL_CAPTION (Instagram and Facebook), REEL_PUBLISH_AT (ISO UTC slot, or '' for at once), REEL_YOUTUBE ('false' =
+ * no YouTube upload), REEL_TEST=1 (download, check, Blob, an Instagram container that is processed but never published; nothing
+ * is posted anywhere).
+ * Steps: download and check the MP4 (1080x1920, at most 3 minutes); YouTube Short uploaded scheduled for the slot (skipped when the
+ * channel already has an upload with this article's link); the MP4 in the site's Blob store; wait for the slot; Instagram Reel and
+ * Facebook Reel through the site (/api/reel-post/publish), which checks the social mode and Instagram's 24-hour limit.
+ */
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { put } from '@vercel/blob/client'
+import { accessToken, hasArticleUpload, latestUploads, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { site } from './site.mjs'
+
+const MAX_BYTES = 100 * 1024 * 1024
+const env = (k) => (process.env[k] ?? '').trim()
+const slug = env('REEL_SLUG')
+const file = env('REEL_FILE')
+const title = env('REEL_TITLE')
+const description = process.env.REEL_DESCRIPTION ?? ''
+const caption = process.env.REEL_CAPTION ?? ''
+const publishAt = env('REEL_PUBLISH_AT')
+const wantYoutube = env('REEL_YOUTUBE') !== 'false'
+const TEST = env('REEL_TEST') === '1'
+
+const lines = []
+const log = (s) => { console.log(s); lines.push(s) }
+const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Reel ${slug}${TEST ? ' (test)' : ''}\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`) }
+
+async function reportYoutube(state, extra = {}) {
+  if (TEST) return
+  await site('/api/reel-youtube/result', { method: 'POST', body: JSON.stringify({ slug, state, ...extra }) }).catch((e) => console.error('Could not report to the site:', e.message))
+}
+
+async function youtubePart(path) {
+  if (TEST) return log('youtube: test run, not uploaded')
+  if (!wantYoutube) {
+    log('youtube: skipped (no checked Hindi title)')
+    return reportYoutube('skipped', { note: 'YouTube is Hindi only and no checked Hindi title was written' })
+  }
+  try {
+    let token = null
+    if (youtubeConfigured()) token = await accessToken()
+    else {
+      const t = await site('/api/newsroom/youtube-token')
+      token = t.token ?? null
+      if (!token) {
+        log(`youtube: skipped (${t.skip ?? 'not connected'})`)
+        return reportYoutube('skipped', { note: t.skip ?? 'YouTube is not connected' })
+      }
+    }
+    if (hasArticleUpload(await latestUploads(token), slug)) {
+      log('youtube: already on the channel, not uploaded again')
+      return reportYoutube('skipped', { note: 'already on the channel' })
+    }
+    const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token })
+    log(`youtube: https://youtu.be/${r.id} (${r.privacy}${r.publishAt ? `, goes public ${r.publishAt}` : ''})`)
+    return reportYoutube('uploaded', { videoId: r.id, note: r.publishAt ? `goes public ${r.publishAt}` : r.privacy })
+  } catch (e) {
+    log(`youtube: failed: ${e.message}`)
+    return reportYoutube('failed', { note: e.message })
+  }
+}
+
+const publish = (body) => site('/api/reel-post/publish', { method: 'POST', body: JSON.stringify({ slug, caption, test: TEST, ...body }) })
+const line = (r) => (r?.ok ? `posted (${r.ref ?? ''})${r.skipped ? `: ${r.skipped}` : ''}` : r?.skipped ? `skipped: ${r.skipped}` : `failed: ${r?.error ?? 'no answer'}`)
+
+async function main() {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !/^[A-Za-z0-9_-]{20,100}$/.test(file) || !title || caption.trim().length < 20) throw new Error('missing or bad inputs')
+  if (publishAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(publishAt)) throw new Error(`bad publish_at: ${publishAt}`)
+
+  const res = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(file)}&export=download&confirm=t`, { redirect: 'follow', signal: AbortSignal.timeout(120_000) })
+  if (!res.ok) throw new Error(`download failed (${res.status})`)
+  const buf = Buffer.from(await res.arrayBuffer())
+  if (buf.length > MAX_BYTES) throw new Error(`file too large (${buf.length} bytes)`)
+  if (buf.subarray(4, 8).toString('latin1') !== 'ftyp') throw new Error('the Drive file is not an MP4 (is it shared "anyone with the link"?)')
+  mkdirSync('out', { recursive: true })
+  const path = 'out/reel.mp4'
+  writeFileSync(path, buf)
+  const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height:format=duration', '-of', 'json', path]).toString())
+  const v = (probe.streams ?? []).find((s) => s.codec_type === 'video')
+  const dur = Number(probe.format?.duration ?? 0)
+  if (!v || v.width !== 1080 || v.height !== 1920) throw new Error(`not a 1080x1920 vertical video (${v ? `${v.width}x${v.height}` : 'no video'})`)
+  if (!(dur >= 3 && dur <= 180)) throw new Error(`bad length (${dur} s)`)
+  log(`reel ok: ${v.codec_name} ${v.width}x${v.height}, ${dur.toFixed(1)} s, ${statSync(path).size} bytes`)
+
+  await youtubePart(path)
+
+  const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
+  const blobPath = `reels/${day}/${slug.slice(0, 75).replace(/-+$/, '')}${TEST ? '-test' : ''}.mp4`
+  const { token } = await site('/api/reel-post/upload-token', { method: 'POST', body: JSON.stringify({ pathname: blobPath }) })
+  const blob = await put(blobPath, readFileSync(path), { access: 'public', token, contentType: 'video/mp4' })
+  log(`file: ${blob.url}`)
+
+  if (!TEST && publishAt) {
+    const wait = Math.max(0, Math.min(Date.parse(publishAt) - Date.now(), 3 * 3_600_000))
+    if (wait > 0) {
+      log(`waiting ${Math.round(wait / 60_000)} min for the slot (${publishAt})`)
+      await new Promise((r) => setTimeout(r, wait))
+    }
+  }
+
+  let ig = (await publish({ target: 'instagram-reel', url: blob.url })).result
+  if (ig?.pending) ig = (await publish({ target: 'finish', container: ig.pending })).result
+  log(`instagram${TEST ? ' (container only, not published)' : ''}: ${line(ig)}`)
+  const fb = (await publish({ target: 'facebook-reel', url: blob.url })).result
+  log(`facebook: ${line(fb)}`)
+}
+
+main()
+  .then(() => summary())
+  .catch((e) => {
+    log(`Reel post failed: ${e.message}`)
+    summary()
+    return reportYoutube('failed', { note: e.message }).then(() => process.exit(1))
+  })

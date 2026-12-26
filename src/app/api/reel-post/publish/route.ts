@@ -1,0 +1,31 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { authoriseCron } from '@/lib/news/cronGate'
+import { reelPublish } from '@/lib/reel/post'
+import { REEL_POST_TARGETS, type ReelPostTarget } from '@/lib/reel/postPure'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 300
+
+const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.slice(0, max) : undefined)
+
+/** POST from `reel-post.yml`: one post of a daily Reel to Instagram or Facebook ({ slug, target, url | container, caption, test }). */
+export async function POST(request: NextRequest) {
+  const auth = await authoriseCron(request.headers, 'reel-post.yml')
+  if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
+  let body: Record<string, unknown>
+  try {
+    body = (await request.json()) as Record<string, unknown>
+  } catch {
+    return NextResponse.json({ error: 'Send JSON.' }, { status: 400 })
+  }
+  const slug = str(body.slug, 200)?.trim()
+  const target = body.target as ReelPostTarget
+  if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !REEL_POST_TARGETS.includes(target)) return NextResponse.json({ error: 'slug and target are required' }, { status: 400 })
+  try {
+    return NextResponse.json(await reelPublish({ slug, target, url: str(body.url, 500), container: str(body.container, 64), caption: str(body.caption, 2400), test: body.test === true }))
+  } catch (error) {
+    console.error('Reel publish error:', error)
+    return NextResponse.json({ error: 'Server error' }, { status: 500 })
+  }
+}

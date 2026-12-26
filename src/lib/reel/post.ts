@@ -1,0 +1,91 @@
+import 'server-only'
+import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
+import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
+import { loadChannelConfig } from '@/lib/social/channels'
+import { igCaption } from '@/lib/social/igPlan'
+import { checkInstagramContainer, finishInstagramReel, instagramPublishingUsage, sendFacebookReel, startInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
+import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isReelBlobPath, parsePostState, REEL_POST_PREFIX, type ReelPostState, type ReelPostTarget } from './postPure'
+import { reelKey } from './youtubeQueue'
+
+/** A one-hour token that lets reel-post.yml put one Reel MP4 (reels/YYYY-MM-DD/<slug>.mp4) in the site's Blob store. */
+export async function reelUploadToken(pathname: string): Promise<string | null> {
+  const token = process.env.BLOB_READ_WRITE_TOKEN
+  if (!token || !isReelBlobPath(pathname)) return null
+  return generateClientTokenFromReadWriteToken({
+    token,
+    pathname,
+    allowedContentTypes: ['video/mp4'],
+    maximumSizeInBytes: 100 * 1024 * 1024,
+    validUntil: Date.now() + 60 * 60 * 1000,
+    addRandomSuffix: false,
+    allowOverwrite: true,
+  })
+}
+
+const postKey = (slug: string) => REEL_POST_PREFIX + reelKey(slug).slice('reelYt:'.length)
+
+export interface ReelPublishInput {
+  slug: string
+  target: ReelPostTarget
+  url?: string
+  container?: string
+  caption?: string
+  /** Test run: creates the Instagram container and waits for it to be processed, publishes nothing anywhere. */
+  test?: boolean
+}
+
+type Result = { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string }
+
+/** One post of a daily Reel: the Instagram Reel (or the finish of one still processing) or the Facebook Reel. Never throws. */
+export async function reelPublish(input: ReelPublishInput): Promise<{ result: Result; state: ReelPostState }> {
+  const key = postKey(input.slug)
+  const state = parsePostState(await getSetting(key))
+  const save = async (name: string, r: Result) => {
+    if (input.test) return
+    state[name] = { ...r, at: new Date().toISOString() }
+    await setSetting(key, JSON.stringify(state))
+  }
+  const cfg = loadChannelConfig(process.env)
+  const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) }
+  const toResult = (r: VideoSendResult): Result => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error })
+  const caption = cleanCaption(input.caption)
+
+  const mode = await getSocialMode()
+  if (!input.test && mode !== 'on') return { result: { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }, state }
+
+  if (input.target === 'finish') {
+    if (!input.container) return { result: { ok: false, error: 'no container' }, state }
+    const r = input.test ? toResult(await checkInstagramContainer(cfg, input.container, { ...deps, waitMs: 200_000 })) : toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 }))
+    await save('instagram-reel', r)
+    return { result: r, state }
+  }
+  if (!input.url || !isOwnReelBlob(input.url)) return { result: { ok: false, skipped: 'no file' }, state }
+  if (!caption) return { result: { ok: false, skipped: 'no caption' }, state }
+
+  if (input.target === 'instagram-reel') {
+    if (!cfg.instagram) return { result: { ok: false, skipped: 'Instagram is not set up' }, state }
+    if (!input.test && alreadyPosted(state, 'instagram-reel')) return { result: { ok: false, skipped: 'already on Instagram' }, state }
+    if (!igHasRoom(await instagramPublishingUsage(cfg, deps))) {
+      const r = { ok: false, skipped: 'Instagram limit of 50 posts in 24 hours nearly used' }
+      await save('instagram-reel', r)
+      return { result: r, state }
+    }
+    const started = await startInstagramReel(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA) }, deps)
+    if (!started.ok || !started.ref) {
+      const r = toResult(started)
+      await save('instagram-reel', r)
+      return { result: r, state }
+    }
+    const r = input.test ? toResult(await checkInstagramContainer(cfg, started.ref, { ...deps, waitMs: 200_000 })) : toResult(await finishInstagramReel(cfg, started.ref, { ...deps, waitMs: 200_000 }))
+    await save('instagram-reel', r)
+    return { result: r, state }
+  }
+
+  // facebook-reel
+  if (!cfg.facebook) return { result: { ok: false, skipped: 'Facebook is not set up' }, state }
+  if (input.test) return { result: { ok: true, skipped: 'test run: Facebook not posted (the Reel API has no unpublished upload)' }, state }
+  if (alreadyPosted(state, 'facebook-reel')) return { result: { ok: false, skipped: 'already on Facebook' }, state }
+  const r = toResult(await sendFacebookReel(cfg, { url: input.url, description: caption }, deps))
+  await save('facebook-reel', r)
+  return { result: r, state }
+}
