@@ -118,7 +118,8 @@ fx[i0:] += 0.07 * sum(np.sin(2 * np.pi * note(m) * tb) for m in prog[0]) * np.ex
 a_ = np.abs(vo_full); win = int(0.25 * SR)
 envv = np.convolve(a_, np.ones(win) / win, 'same'); envv = np.clip(envv / (envv.max() * 0.35 + 1e-9), 0, 1)
 duck = 1 - 0.55 * envv
-lvl = np.where(t > endt, 1.0, 0.55)
+# Owner 26 Dec 2026: "background music thoda tez hai isko thoda kam krdo": bed about 6 dB lower under the voice (was 0.55), 4 dB lower on the outro (was 1.0).
+lvl = np.where(t > endt, 0.6, 0.28)
 mix = vo_full + music * lvl * duck + fx * 0.8
 mix = mix / np.max(np.abs(mix)) * 0.89
 fo = int(1.0 * SR); mix[-fo:] *= np.linspace(1, 0, fo)
