@@ -204,6 +204,12 @@ function isOwnBlob(url: string): boolean {
 export type QuoteTarget =
   | 'instagram-image' | 'instagram-reel' | 'facebook-photo' | 'facebook-video' | 'x-image' | 'x-video'
   | 'telegram-photo' | 'telegram-video' | 'linkedin-image' | 'linkedin-video' | 'finish' | 'record'
+/**
+ * The Instagram cover of a statement Reel (owner 26 Dec 2026): the frame at 4.5 s, when the photo, the quote and the name are all in
+ * place (the Reel's first frames are still animating in, so the profile grid showed half-drawn cards).
+ */
+export const QUOTE_REEL_COVER_MS = 4500
+
 export interface QuotePublishInput {
   id: string
   target: QuoteTarget
@@ -273,7 +279,7 @@ export async function quotesPublish(input: QuotePublishInput): Promise<{ result?
         : { ok: false, skipped: 'LinkedIn is not set up' }
     }
     else if (input.target === 'instagram-image') result = cfg.instagram ? toResult(await sendInstagramImage(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA) }, deps)) : { ok: false, skipped: 'Instagram is not set up' }
-    else if (input.target === 'instagram-reel') result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA) }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
+    else if (input.target === 'instagram-reel') result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA), cover: { thumbOffsetMs: QUOTE_REEL_COVER_MS } }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
     else if (!cfg.facebook) result = { ok: false, skipped: 'Facebook is not set up' }
     // Facebook budget (fbBudget.ts, 25 Dec 2026): 5 statement cards a day by default; the rest go to the other handles only.
     else if (!(fbSlot = await fbReserve('quote')).ok) result = { ok: false, skipped: fbSlot.reason }

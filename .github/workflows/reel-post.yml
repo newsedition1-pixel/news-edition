@@ -42,8 +42,10 @@ jobs:
           node-version: 22
       - name: Install
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libraqm0 libfribidi0 libharfbuzz0b >/dev/null
           npm ci --no-audit --no-fund
+          # The cover (package/cover.py): Pillow with raqm for Hindi text.
+          python3 -m pip install --quiet pillow numpy || echo "cover tools not installed: the Reel goes out without a cover"
       - name: Post the Reel
         env:
           REEL_SLUG: ${{ inputs.slug }}
