@@ -49,9 +49,9 @@ export async function renderCard(card, key, { stills = false, format = 'both' } 
       music = null
     }
     if (music) {
-      // The bed under the card, faded in and out, a little below full level.
+      // The bed under the card, faded in and out, about 6 dB below the old level since 26 Dec 2026 (was 0.9; owner: music too loud).
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `out/${key}-reel.mp4`, '-i', `out/${key}-music.wav`,
-        '-filter_complex', '[1:a]atrim=0:6,asetpts=PTS-STARTPTS,volume=0.9[a]',
+        '-filter_complex', '[1:a]atrim=0:6,asetpts=PTS-STARTPTS,volume=0.45[a]',
         '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-shortest', '-movflags', '+faststart', `out/${key}-reel-a.mp4`])
     } else {
       // Instagram and YouTube want an audio track on a Reel/Short: a silent one when no bed is there.

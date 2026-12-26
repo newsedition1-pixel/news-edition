@@ -209,7 +209,7 @@ const ClassicNews: React.FC<{ spec: VideoSpec; vertical: boolean }> = ({ spec, v
         from += d
         return el
       })}
-      {spec.music && <Audio src={media(spec.music)} volume={0.08} loop />}
+      {spec.music && <Audio src={media(spec.music)} volume={0.04} loop />}
       <Classic.LogoBug vertical={vertical} />
       <Classic.TopicStrap topic={spec.topic} vertical={vertical} />
       <Classic.Ticker items={spec.ticker} vertical={vertical} label={spec.lang === 'hi' ? 'ताज़ा' : 'LATEST'} />
@@ -235,7 +235,7 @@ const Bulletin: React.FC<{ spec: VideoSpec; vertical: boolean }> = ({ spec, vert
         from += d
         return el
       })}
-      {spec.music && <Audio src={media(spec.music)} volume={0.08} loop />}
+      {spec.music && <Audio src={media(spec.music)} volume={0.04} loop />}
       <LogoBug vertical={vertical} />
       <DateLine text={spec.dateLine} vertical={vertical} />
       <Ticker items={spec.ticker} vertical={vertical} label={spec.lang === 'hi' ? 'ताज़ा' : 'LATEST'} />
