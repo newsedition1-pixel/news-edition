@@ -21,7 +21,11 @@ export function reelBlobPath(slug: string, day: string): string | null {
   return `reels/${day}/${slug.slice(0, 80).replace(/-+$/, '')}.mp4`
 }
 
-export const isReelBlobPath = (p: string) => /^reels\/\d{4}-\d{2}-\d{2}\/[a-z0-9]+(?:-[a-z0-9]+)*\.mp4$/.test(p) && p.length <= 110
+/** A Reel's MP4 (reels/YYYY-MM-DD/<slug>.mp4) or its cover picture (reels/YYYY-MM-DD/<slug>-cover.jpg, since 26 Dec 2026). */
+export const isReelBlobPath = (p: string) => /^reels\/\d{4}-\d{2}-\d{2}\/[a-z0-9]+(?:-[a-z0-9]+)*(\.mp4|-cover\.jpg)$/.test(p) && p.length <= 120
+
+/** A Reel's cover picture in the site's own Blob store. */
+export const isOwnReelCover = (url: string) => isOwnReelBlob(url) && /-cover\.jpg$/.test(new URL(url).pathname)
 
 /** A Reel file in the site's own Blob store (Meta fetches the video from this address). */
 export function isOwnReelBlob(url: string): boolean {

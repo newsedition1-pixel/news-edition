@@ -4,7 +4,7 @@ import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
 import { loadChannelConfig } from '@/lib/social/channels'
 import { igCaption } from '@/lib/social/igPlan'
 import { checkInstagramContainer, finishInstagramReel, instagramPublishingUsage, sendFacebookReel, startInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
-import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isReelBlobPath, parsePostState, REEL_POST_PREFIX, type ReelPostState, type ReelPostTarget } from './postPure'
+import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isOwnReelCover, isReelBlobPath, parsePostState, REEL_POST_PREFIX, type ReelPostState, type ReelPostTarget } from './postPure'
 import { reelKey } from './youtubeQueue'
 
 /** A one-hour token that lets reel-post.yml put one Reel MP4 (reels/YYYY-MM-DD/<slug>.mp4) in the site's Blob store. */
@@ -14,8 +14,8 @@ export async function reelUploadToken(pathname: string): Promise<string | null> 
   return generateClientTokenFromReadWriteToken({
     token,
     pathname,
-    allowedContentTypes: ['video/mp4'],
-    maximumSizeInBytes: 100 * 1024 * 1024,
+    allowedContentTypes: pathname.endsWith('.jpg') ? ['image/jpeg'] : ['video/mp4'],
+    maximumSizeInBytes: pathname.endsWith('.jpg') ? 8 * 1024 * 1024 : 100 * 1024 * 1024,
     validUntil: Date.now() + 60 * 60 * 1000,
     addRandomSuffix: false,
     allowOverwrite: true,
@@ -30,11 +30,13 @@ export interface ReelPublishInput {
   url?: string
   container?: string
   caption?: string
+  /** The Reel's cover picture (reels/YYYY-MM-DD/<slug>-cover.jpg): Instagram's cover and the Facebook thumbnail. */
+  cover?: string
   /** Test run: creates the Instagram container and waits for it to be processed, publishes nothing anywhere. */
   test?: boolean
 }
 
-type Result = { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string }
+type Result = { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string; thumb?: string }
 
 /** One post of a daily Reel: the Instagram Reel (or the finish of one still processing) or the Facebook Reel. Never throws. */
 export async function reelPublish(input: ReelPublishInput): Promise<{ result: Result; state: ReelPostState }> {
@@ -47,8 +49,9 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
   }
   const cfg = loadChannelConfig(process.env)
   const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) }
-  const toResult = (r: VideoSendResult): Result => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error })
+  const toResult = (r: VideoSendResult): Result => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error, ...(r.thumb ? { thumb: r.thumb } : {}) })
   const caption = cleanCaption(input.caption)
+  const coverUrl = input.cover && isOwnReelCover(input.cover) ? input.cover : undefined
 
   const mode = await getSocialMode()
   if (!input.test && mode !== 'on') return { result: { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }, state }
@@ -70,7 +73,7 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
       await save('instagram-reel', r)
       return { result: r, state }
     }
-    const started = await startInstagramReel(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA) }, deps)
+    const started = await startInstagramReel(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA), cover: coverUrl ? { coverUrl } : undefined }, deps)
     if (!started.ok || !started.ref) {
       const r = toResult(started)
       await save('instagram-reel', r)
@@ -85,7 +88,7 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
   if (!cfg.facebook) return { result: { ok: false, skipped: 'Facebook is not set up' }, state }
   if (input.test) return { result: { ok: true, skipped: 'test run: Facebook not posted (the Reel API has no unpublished upload)' }, state }
   if (alreadyPosted(state, 'facebook-reel')) return { result: { ok: false, skipped: 'already on Facebook' }, state }
-  const r = toResult(await sendFacebookReel(cfg, { url: input.url, description: caption }, deps))
+  const r = toResult(await sendFacebookReel(cfg, { url: input.url, description: caption, coverUrl }, deps))
   await save('facebook-reel', r)
   return { result: r, state }
 }

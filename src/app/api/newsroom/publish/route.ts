@@ -48,6 +48,7 @@ export async function POST(request: NextRequest) {
     title: str(body.title, 250),
     caption: str(body.caption, 2200),
     youtube,
+    cover: str(body.cover, 500),
   }
   try {
     return NextResponse.json(await newsroomPublish(input))

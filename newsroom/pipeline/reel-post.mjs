@@ -9,8 +9,13 @@
  * Steps: download and check the MP4 (1080x1920, at most 3 minutes); YouTube Short uploaded scheduled for the slot (skipped when the
  * channel already has an upload with this article's link); the MP4 in the site's Blob store; wait for the slot; Instagram Reel and
  * Facebook Reel through the site (/api/reel-post/publish), which checks the social mode and Instagram's 24-hour limit.
+ * Cover (owner 26 Dec 2026, "thumbnail ... apne hisaab se best krdo"): package/cover.py draws the headline over a darkened frame of
+ * the Reel (NewsEdition look, inside the Instagram grid's 3:4); it is the Instagram cover and the Facebook thumbnail. No cover, no
+ * problem: the Reel still goes out with Instagram's own first frame.
  */
 import { execFileSync } from 'node:child_process'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { accessToken, hasArticleUpload, latestUploads, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
@@ -67,7 +72,22 @@ async function youtubePart(path) {
 }
 
 const publish = (body) => site('/api/reel-post/publish', { method: 'POST', body: JSON.stringify({ slug, caption, test: TEST, ...body }) })
-const line = (r) => (r?.ok ? `posted (${r.ref ?? ''})${r.skipped ? `: ${r.skipped}` : ''}` : r?.skipped ? `skipped: ${r.skipped}` : `failed: ${r?.error ?? 'no answer'}`)
+
+/** The cover picture (out/cover/cover_v.jpg) from the Reel's own frame and its title, or null. */
+function makeCover(path) {
+  const headline = title.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim() || caption.split('\n').find((l) => l.trim())?.trim() || ''
+  if (!headline) return null
+  try {
+    writeFileSync('out/cover.json', JSON.stringify({ title: headline.slice(0, 110) }))
+    const py = join(dirname(fileURLToPath(import.meta.url)), '..', 'package', 'cover.py')
+    execFileSync('python3', [py, '--frame', path, 'out/cover.json', 'out/cover'], { stdio: 'inherit' })
+    return 'out/cover/cover_v.jpg'
+  } catch (e) {
+    log(`cover: not made (${e.message})`)
+    return null
+  }
+}
+const line = (r) => (r?.ok ? `posted (${r.ref ?? ''})${r.thumb ? `, thumbnail: ${r.thumb}` : ''}${r.skipped ? `: ${r.skipped}` : ''}` : r?.skipped ? `skipped: ${r.skipped}` : `failed: ${r?.error ?? 'no answer'}`)
 
 async function main() {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !/^[A-Za-z0-9_-]{20,100}$/.test(file) || !title || caption.trim().length < 20) throw new Error('missing or bad inputs')
@@ -95,6 +115,18 @@ async function main() {
   const { token } = await site('/api/reel-post/upload-token', { method: 'POST', body: JSON.stringify({ pathname: blobPath }) })
   const blob = await put(blobPath, readFileSync(path), { access: 'public', token, contentType: 'video/mp4' })
   log(`file: ${blob.url}`)
+  let cover
+  const coverFile = makeCover(path)
+  if (coverFile) {
+    try {
+      const coverPath = blobPath.replace(/\.mp4$/, '-cover.jpg')
+      const t = await site('/api/reel-post/upload-token', { method: 'POST', body: JSON.stringify({ pathname: coverPath }) })
+      cover = (await put(coverPath, readFileSync(coverFile), { access: 'public', token: t.token, contentType: 'image/jpeg' })).url
+      log(`cover: ${cover}`)
+    } catch (e) {
+      log(`cover: not uploaded (${e.message})`)
+    }
+  }
 
   if (!TEST && publishAt) {
     const wait = Math.max(0, Math.min(Date.parse(publishAt) - Date.now(), 3 * 3_600_000))
@@ -104,10 +136,10 @@ async function main() {
     }
   }
 
-  let ig = (await publish({ target: 'instagram-reel', url: blob.url })).result
+  let ig = (await publish({ target: 'instagram-reel', url: blob.url, ...(cover ? { cover } : {}) })).result
   if (ig?.pending) ig = (await publish({ target: 'finish', container: ig.pending })).result
   log(`instagram${TEST ? ' (container only, not published)' : ''}: ${line(ig)}`)
-  const fb = (await publish({ target: 'facebook-reel', url: blob.url })).result
+  const fb = (await publish({ target: 'facebook-reel', url: blob.url, ...(cover ? { cover } : {}) })).result
   log(`facebook: ${line(fb)}`)
 }
 

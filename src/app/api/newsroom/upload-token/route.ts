@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Send JSON with "pathname".' }, { status: 400 })
   }
-  if (typeof pathname !== 'string' || !isNewsroomPath(pathname)) return NextResponse.json({ error: 'pathname must look like newsroom/YYYY-MM-DD/<slug>-long.mp4' }, { status: 400 })
+  if (typeof pathname !== 'string' || !isNewsroomPath(pathname)) return NextResponse.json({ error: 'pathname must look like newsroom/YYYY-MM-DD/<slug>-long.mp4 (or <slug>-cover.jpg)' }, { status: 400 })
   const token = await newsroomUploadToken(pathname)
   if (!token) return NextResponse.json({ error: 'Vercel Blob is not connected (BLOB_READ_WRITE_TOKEN)' }, { status: 503 })
   return NextResponse.json({ token })

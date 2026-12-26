@@ -7,6 +7,9 @@ Each newsroom slot makes a Hindi news package: a vertical Short under a minute a
 - `spec.mjs` – package script + voice timings → renderer spec.
 - `pkg_render.py`, `render4.py`, `yatra3d.py` – the renderer (Pillow + numpy, frames piped to ffmpeg); `pkg_mix.py` –
   music made in code, whooshes, voice; `pkg_run.sh` – both formats.
+- `cover.py` – the covers (26 Dec 2026): a 9:16 Instagram Reel cover / Facebook thumbnail (headline inside the profile grid's
+  3:4) and a 16:9 YouTube thumbnail for the evening video, in the package look; `--frame` mode draws a daily Reel's cover over a
+  frame of the Reel itself (reel-post.mjs).
 - `fonts/` – Mukta, Noto Sans Devanagari, Inter, Oswald (SIL Open Font License). `geo/` – Natural Earth state outlines
   and city points (public domain); Jammu and Kashmir and Ladakh are never drawn.
 

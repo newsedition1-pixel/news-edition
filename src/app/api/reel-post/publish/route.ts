@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
   const target = body.target as ReelPostTarget
   if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !REEL_POST_TARGETS.includes(target)) return NextResponse.json({ error: 'slug and target are required' }, { status: 400 })
   try {
-    return NextResponse.json(await reelPublish({ slug, target, url: str(body.url, 500), container: str(body.container, 64), caption: str(body.caption, 2400), test: body.test === true }))
+    return NextResponse.json(await reelPublish({ slug, target, url: str(body.url, 500), container: str(body.container, 64), caption: str(body.caption, 2400), cover: str(body.cover, 500), test: body.test === true }))
   } catch (error) {
     console.error('Reel publish error:', error)
     return NextResponse.json({ error: 'Server error' }, { status: 500 })

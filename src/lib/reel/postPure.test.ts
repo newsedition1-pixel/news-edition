@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isReelBlobPath, parsePostState, reelBlobPath, waitForSlotMs } from './postPure'
+import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isOwnReelCover, isReelBlobPath, parsePostState, reelBlobPath, waitForSlotMs } from './postPure'
 
 test('reelBlobPath and isReelBlobPath agree, and refuse odd slugs', () => {
   const p = reelBlobPath('gold-hits-a-record', '2026-12-26')
@@ -39,4 +39,14 @@ test('alreadyPosted and igHasRoom', () => {
   assert.equal(igHasRoom(null), true)
   assert.equal(igHasRoom(47), true)
   assert.equal(igHasRoom(48), false)
+})
+
+test('a Reel cover picture is allowed next to its MP4, nothing else', () => {
+  assert.equal(isReelBlobPath('reels/2026-12-26/some-story-cover.jpg'), true)
+  assert.equal(isReelBlobPath('reels/2026-12-26/some-story-test-cover.jpg'), true)
+  assert.equal(isReelBlobPath('reels/2026-12-26/some-story.jpg'), false)
+  assert.equal(isReelBlobPath('reels/2026-12-26/some-story-cover.png'), false)
+  assert.equal(isOwnReelCover('https://abc.public.blob.vercel-storage.com/reels/2026-12-26/x-cover.jpg'), true)
+  assert.equal(isOwnReelCover('https://abc.public.blob.vercel-storage.com/reels/2026-12-26/x.mp4'), false)
+  assert.equal(isOwnReelCover('https://evil.example.com/reels/2026-12-26/x-cover.jpg'), false)
 })

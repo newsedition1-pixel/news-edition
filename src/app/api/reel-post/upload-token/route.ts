@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Send JSON with "pathname".' }, { status: 400 })
   }
-  if (typeof pathname !== 'string' || !isReelBlobPath(pathname)) return NextResponse.json({ error: 'pathname must look like reels/YYYY-MM-DD/<slug>.mp4' }, { status: 400 })
+  if (typeof pathname !== 'string' || !isReelBlobPath(pathname)) return NextResponse.json({ error: 'pathname must look like reels/YYYY-MM-DD/<slug>.mp4 (or <slug>-cover.jpg)' }, { status: 400 })
   const token = await reelUploadToken(pathname)
   if (!token) return NextResponse.json({ error: 'Vercel Blob is not connected (BLOB_READ_WRITE_TOKEN)' }, { status: 503 })
   return NextResponse.json({ token })

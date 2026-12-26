@@ -140,22 +140,22 @@ export async function newsroomStory(lang: NewsroomLang, opts: { test?: boolean; 
   return { skip: `no script passed the checks (${tried.join(' | ').slice(0, 600)})` }
 }
 
-/** A one-hour token that lets the workflow put one MP4 at `newsroom/...` in the site's Blob store. */
+/** A one-hour token that lets the workflow put one MP4 (or the package's cover JPEG) at `newsroom/...` in the site's Blob store. */
 export async function newsroomUploadToken(pathname: string): Promise<string | null> {
   const token = process.env.BLOB_READ_WRITE_TOKEN
   if (!token) return null
   return generateClientTokenFromReadWriteToken({
     token,
     pathname,
-    allowedContentTypes: ['video/mp4'],
-    maximumSizeInBytes: 300 * 1024 * 1024,
+    allowedContentTypes: pathname.endsWith('.jpg') ? ['image/jpeg'] : ['video/mp4'],
+    maximumSizeInBytes: pathname.endsWith('.jpg') ? 8 * 1024 * 1024 : 300 * 1024 * 1024,
     validUntil: Date.now() + 60 * 60 * 1000,
     addRandomSuffix: false,
     allowOverwrite: true,
   })
 }
 
-export const isNewsroomPath = (p: string) => /^newsroom\/\d{4}-\d{2}-\d{2}\/[a-z0-9-]{1,120}-(long|short-[1-4])\.mp4$/.test(p)
+export const isNewsroomPath = (p: string) => /^newsroom\/\d{4}-\d{2}-\d{2}\/[a-z0-9-]{1,120}-((long|short-[1-4])\.mp4|cover(-h)?\.jpg)$/.test(p)
 
 /** Only files from the site's own Blob store are handed to Meta. */
 function isOwnBlob(url: string): boolean {
@@ -184,9 +184,11 @@ export interface PublishInput {
   caption?: string
   /** YouTube uploads the workflow made, recorded in the log: key -> video id and privacy. */
   youtube?: Record<string, { id: string; privacy: string }>
+  /** The package's cover JPEG in the site's Blob store: the Instagram Reel cover and the Facebook video thumbnail. */
+  cover?: string
 }
 
-type Results = Record<string, { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string }>
+type Results = Record<string, { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string; thumb?: string }>
 
 const AI_NOTE = { hi: 'इस वीडियो में एंकर AI से बनाई गई है (AI-generated presenter)।', en: 'The presenter in this video is AI-generated.' }
 
@@ -206,21 +208,22 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
     const cfg = await withLinkedIn(loadChannelConfig(process.env))
     const mode = await getSocialMode()
     const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) }
-    const toResult = (r: VideoSendResult): Results[string] => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error })
+    const toResult = (r: VideoSendResult): Results[string] => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error, ...(r.thumb ? { thumb: r.thumb } : {}) })
     // The caption always carries the AI disclosure, even if the workflow sent one without it.
     const caption = (input.caption && /AI/.test(input.caption) ? input.caption : `${input.caption ?? entry?.title ?? ''}\n\n${AI_NOTE[input.lang]}`).slice(0, 2000)
     const title = (input.title || entry?.title || 'NewsEdition').slice(0, 250)
+    const coverUrl = input.cover && isOwnBlob(input.cover) && /\.jpg$/.test(new URL(input.cover).pathname) ? input.cover : undefined
     if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
     else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
     else if (!input.url || !isOwnBlob(input.url)) result = { ok: false, skipped: 'no video file' }
     else if (input.target === 'x') result = cfg.x ? toResult(await sendXVideo(cfg.x, { text: newsroomXText(title), videoUrl: input.url }, deps)) : { ok: false, skipped: 'X is not set up' }
     else if (input.target === 'telegram') result = cfg.telegram ? toResult(await sendTelegramMedia(cfg.telegram, { kind: 'video', url: input.url, caption }, deps)) : { ok: false, skipped: 'Telegram is not set up' }
     else if (input.target === 'linkedin') result = cfg.linkedin ? toResult(await sendLinkedIn(cfg, { text: caption, title, videoUrl: input.url }, deps)) : { ok: false, skipped: 'LinkedIn is not set up' }
-    else if (input.target === 'facebook') result = cfg.facebook ? toResult(await sendFacebookVideo(cfg, { url: input.url, title, description: caption }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
+    else if (input.target === 'facebook') result = cfg.facebook ? toResult(await sendFacebookVideo(cfg, { url: input.url, title, description: caption, coverUrl }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
     // Instagram (owner 25 Dec 2026, lib/social/igPlan.ts): Hindi newsroom Reels only by default (English ones got 2 to 27 views),
     // with a question and a follow line in the caption.
     else if (!igNewsroomLangs(process.env.NEWSROOM_IG_LANGS).includes(input.lang)) result = { ok: false, skipped: `${input.lang} newsroom Reels do not go to Instagram (NEWSROOM_IG_LANGS)` }
-    else result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA) }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
+    else result = cfg.instagram ? toResult(await sendInstagramReel(cfg, { url: input.url, caption: igCaption(caption, process.env.INSTAGRAM_CTA), cover: coverUrl ? { coverUrl } : undefined }, { ...deps, waitMs: 200_000 })) : { ok: false, skipped: 'Instagram is not set up' }
     results[input.key] = result
   }
   if (entry) await saveEntry({ ...entry, results })

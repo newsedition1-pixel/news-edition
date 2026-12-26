@@ -11,6 +11,9 @@
  *    minute) and the 16:9 video with newsroom/package/pkg_run.sh (Python, Pillow, ffmpeg; music made in code).
  * 4. Uploads as NEWSROOM_PUBLISH says: off (render only), private (YouTube private), public: YouTube Short (and the
  *    16:9 video in the evening slot), Facebook, the first Instagram Reel, X, Telegram and LinkedIn.
+ * Covers (owner 26 Dec 2026, "thumbnail ... apne hisaab se best krdo"): cover.py draws a 9:16 cover (the Instagram Reel cover,
+ * headline inside the profile grid's 3:4, and the Facebook thumbnail) and a 16:9 YouTube thumbnail for the evening video. The
+ * Short gets none: the Shorts feed shows the video itself, and its first frame is already the hook.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -19,7 +22,8 @@ import { fileURLToPath } from 'node:url'
 import { put } from '@vercel/blob/client'
 import { site } from '../pipeline/site.mjs'
 import { downloadPhoto, findPhoto } from '../pipeline/quotephoto.mjs'
-import { uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
+import { accessToken, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
+import { setYouTubeThumbnail } from '../pipeline/thumbnail.mjs'
 import { buildSpec, wordsFrom } from './spec.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -127,6 +131,17 @@ execFileSync('cp', [join(WORK, 'render', 'out_v.mp4'), shortFile])
 execFileSync('cp', [join(WORK, 'render', 'out_h.mp4'), longFile])
 execFileSync('rm', ['-rf', join(WORK, 'render', 'parts')])
 const shortLen = seconds(shortFile)
+// Covers: the person's photo the package already shows (the hook's, else the first one with a photo), else the opening number.
+const coverPhoto = [pkg.scenes[0]?.photo, ...(pkg.people ?? []).map((p) => p.key)].find((k) => k && photos[k]) ?? null
+const coverDir = join(OUT, 'cover')
+let cover = null
+try {
+  writeFileSync(join(WORK, 'cover.json'), JSON.stringify({ title: pkg.title, photo: coverPhoto }))
+  execFileSync('python3', [join(HERE, 'cover.py'), join(WORK, 'spec.json'), join(WORK, 'cover.json'), coverDir], { stdio: 'inherit' })
+  cover = { v: join(coverDir, 'cover_v.jpg'), h: join(coverDir, 'thumb_h.jpg') }
+} catch (e) {
+  log(`cover not made: ${e.message}`)
+}
 log(`rendered: Short ${shortLen.toFixed(1)} s, video ${seconds(longFile).toFixed(1)} s`)
 summary(`Rendered: Short ${shortLen.toFixed(1)} s, 16:9 ${seconds(longFile).toFixed(1)} s`)
 if (TEST || process.env.NEWSROOM_STILLS === '1') {
@@ -138,6 +153,11 @@ if (TEST || process.env.NEWSROOM_STILLS === '1') {
     const f = join(OUT, `still-${String(Math.round(t)).padStart(2, '0')}.jpg`)
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(t), '-i', shortFile, '-frames:v', '1', '-vf', 'scale=360:-1', '-q:v', '5', f])
     console.log(`[still ${t.toFixed(1)}] ${readFileSync(f).toString('base64')}`)
+  }
+  for (const [name, file, scale] of cover ? [['cover', cover.v, 'scale=360:-1'], ['thumbnail', cover.h, 'scale=640:-1']] : []) {
+    const f = join(OUT, `still-${name}.jpg`)
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-vf', scale, '-q:v', '5', f])
+    console.log(`[still ${name}] ${readFileSync(f).toString('base64')}`)
   }
 }
 
@@ -161,7 +181,7 @@ const privacy = MODE === 'public' ? 'public' : 'private'
 // The evening slot (from 6 PM IST) also sends the 16:9 video to YouTube and Facebook.
 const evening = nowIst().getUTCHours() >= 18
 const report = (key, r) => {
-  const line = `${key}: ${r?.ok ? `posted ${r.ref ?? ''}` : r?.skipped ?? r?.error ?? 'not posted'}`
+  const line = `${key}: ${r?.ok ? `posted ${r.ref ?? ''}${r.thumb ? ` (thumbnail: ${r.thumb})` : ''}` : r?.skipped ?? r?.error ?? 'not posted'}`
   log(line)
   summary(`- ${line}`)
 }
@@ -182,6 +202,15 @@ if (youtubeConfigured() || ytToken) {
       const r = await uploadToYouTube(file, { title, description: ytDescription, tags: words.youtube.tags, lang: 'hi', privacy, token: ytToken ?? undefined })
       youtube[key] = r
       log(`YouTube ${key}: https://youtu.be/${r.id} (${r.privacy})`)
+      if (key === 'youtube' && cover) {
+        // Custom thumbnails need a verified channel (it is: the old newsroom set them from 22 Dec 2026).
+        try {
+          await setYouTubeThumbnail(r.id, cover.h, ytToken ?? (await accessToken()))
+          log('YouTube thumbnail set')
+        } catch (e) {
+          log(`YouTube thumbnail not set: ${e.message}`)
+        }
+      }
     } catch (e) {
       failed = true
       log(`YOUTUBE FAILED (${key}): ${e.message}`)
@@ -194,9 +223,18 @@ for (const [k, v] of Object.entries(youtube)) report(k, { ok: true, ref: `${v.id
 
 if (MODE === 'public') {
   const base = `newsroom/${istDate()}/${story.slug.slice(0, 100)}-hi`
-  const toBlob = async (file, pathname) => {
+  const toBlob = async (file, pathname, contentType = 'video/mp4') => {
     const { token } = await site('/api/newsroom/upload-token', { method: 'POST', body: JSON.stringify({ pathname }) })
-    return (await put(pathname, readFileSync(file), { access: 'public', token, contentType: 'video/mp4', multipart: true })).url
+    return (await put(pathname, readFileSync(file), { access: 'public', token, contentType, multipart: contentType === 'video/mp4' })).url
+  }
+  // The cover in the Blob store: Instagram's cover_url and the Facebook thumbnail fetch it by address.
+  let coverUrl
+  if (cover) {
+    try {
+      coverUrl = await toBlob(cover.v, `${base}-cover.jpg`, 'image/jpeg')
+    } catch (e) {
+      log(`COVER UPLOAD FAILED (posts go out without it): ${e.message}`)
+    }
   }
   let shortUrl = null
   try {
@@ -207,13 +245,13 @@ if (MODE === 'public') {
   if (shortUrl) {
     for (const target of ['facebook', 'x', 'telegram', 'linkedin']) {
       try {
-        report(target, (await publish({ target, key: target, url: shortUrl, title: words.title, caption })).result)
+        report(target, (await publish({ target, key: target, url: shortUrl, title: words.title, caption, ...(target === 'facebook' && coverUrl ? { cover: coverUrl } : {}) })).result)
       } catch (e) {
         log(`${target.toUpperCase()} STEP FAILED: ${e.message}`)
       }
     }
     try {
-      let r = (await publish({ target: 'instagram', key: 'instagram-1', url: shortUrl, caption })).result
+      let r = (await publish({ target: 'instagram', key: 'instagram-1', url: shortUrl, caption, ...(coverUrl ? { cover: coverUrl } : {}) })).result
       if (r?.pending) r = (await publish({ target: 'finish', key: 'instagram-1', container: r.pending })).result
       report('instagram-1', r)
     } catch (e) {
@@ -223,7 +261,9 @@ if (MODE === 'public') {
   if (evening) {
     try {
       const url = await toBlob(longFile, `${base}-long.mp4`)
-      report('facebook-long', (await publish({ target: 'facebook', key: 'facebook-long', url, title: words.title, caption })).result)
+      let coverH
+      if (cover) coverH = await toBlob(cover.h, `${base}-cover-h.jpg`, 'image/jpeg').catch((e) => log(`16:9 cover upload failed: ${e.message}`))
+      report('facebook-long', (await publish({ target: 'facebook', key: 'facebook-long', url, title: words.title, caption, ...(coverH ? { cover: coverH } : {}) })).result)
     } catch (e) {
       log(`FACEBOOK VIDEO STEP FAILED: ${e.message}`)
     }
