@@ -8,6 +8,7 @@
  */
 
 import { createHash } from 'node:crypto'
+import { cleanCaption } from './postPure'
 
 export const REEL_YT_PREFIX = 'reelYt:'
 export const MIN_REEL_KEY_LENGTH = 32
@@ -19,6 +20,10 @@ export type ReelYoutubeRequest = {
   title: string
   /** The slot as an ISO time in UTC, or '' to go public at once. */
   publishAt: string
+  /** social=1 (owner 26 Dec 2026, no Metricool): the site also posts the Reel on Instagram and Facebook at the slot. */
+  social: boolean
+  /** With social: the caption for Instagram and Facebook, as the Reel task wrote it. */
+  caption: string
 }
 
 const SLUG_RX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -54,7 +59,10 @@ export function parseReelRequest(params: URLSearchParams, now: Date = new Date()
   const file = (params.get('file') ?? '').trim()
   if (!slug || slug.length > 200 || !SLUG_RX.test(slug)) return { ok: false, error: 'slug is missing or not a valid article slug' }
   if (!FILE_RX.test(file)) return { ok: false, error: 'file is missing or not a Google Drive file id' }
-  return { ok: true, value: { slug, file, title: cleanTitle(params.get('title')), publishAt: publishAtFor(params.get('at'), now) } }
+  const social = params.get('social') === '1'
+  const caption = social ? cleanCaption(params.get('caption')) : ''
+  if (social && caption.length < 20) return { ok: false, error: 'caption is required with social=1' }
+  return { ok: true, value: { slug, file, title: cleanTitle(params.get('title')), publishAt: publishAtFor(params.get('at'), now), social, caption } }
 }
 
 /** The YouTube description: the headline, the article link, the AI note and the hashtags (English, like the Reel's caption). */

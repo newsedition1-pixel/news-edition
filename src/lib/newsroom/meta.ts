@@ -88,8 +88,8 @@ export async function finishInstagramReel(cfg: ChannelConfig, containerId: strin
   }
 }
 
-/** The vertical Short as an Instagram Reel (also shown in the feed). */
-export async function sendInstagramReel(cfg: ChannelConfig, video: { url: string; caption: string }, deps: Deps): Promise<VideoSendResult> {
+/** Creates the Instagram Reel container only (nothing is published yet): `ref` is the container id. */
+export async function startInstagramReel(cfg: ChannelConfig, video: { url: string; caption: string }, deps: Deps): Promise<VideoSendResult> {
   const ig = cfg.instagram
   if (!ig) return { ok: false, error: 'not configured' }
   try {
@@ -98,11 +98,38 @@ export async function sendInstagramReel(cfg: ChannelConfig, video: { url: string
       ...form({ media_type: 'REELS', video_url: video.url, caption: video.caption, share_to_feed: 'true', access_token: ig.token }),
     })
     const containerId = created.body.id
-    if (!ok(created) || typeof containerId !== 'string') return { ok: false, error: metaError(created) }
-    return finishInstagramReel(cfg, containerId, deps)
+    return ok(created) && typeof containerId === 'string' ? { ok: true, ref: containerId } : { ok: false, error: metaError(created) }
   } catch (err) {
     return { ok: false, error: short(err instanceof Error ? err.message : String(err)) }
   }
+}
+
+/** Waits until Instagram has processed a container (FINISHED), without publishing it: for a test run. */
+export async function checkInstagramContainer(cfg: ChannelConfig, containerId: string, deps: Deps): Promise<VideoSendResult> {
+  const ig = cfg.instagram
+  if (!ig) return { ok: false, error: 'not configured' }
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((res) => setTimeout(res, ms)))
+  const deadline = Date.now() + (deps.waitMs ?? 150_000)
+  try {
+    for (;;) {
+      const s = await call(deps, `https://graph.facebook.com/${cfg.graphVersion}/${containerId}?fields=status_code&access_token=${encodeURIComponent(ig.token)}`, { method: 'GET' })
+      const status = String(s.body.status_code ?? '')
+      if (status === 'FINISHED') return { ok: true, ref: containerId }
+      if (status === 'ERROR' || status === 'EXPIRED') return { ok: false, error: `Instagram could not process the video (status ${status})` }
+      if (!ok(s)) return { ok: false, error: metaError(s) }
+      if (Date.now() >= deadline) return { ok: false, pending: containerId }
+      await sleep(8000)
+    }
+  } catch (err) {
+    return { ok: false, error: short(err instanceof Error ? err.message : String(err)) }
+  }
+}
+
+/** The vertical Short as an Instagram Reel (also shown in the feed). */
+export async function sendInstagramReel(cfg: ChannelConfig, video: { url: string; caption: string }, deps: Deps): Promise<VideoSendResult> {
+  const started = await startInstagramReel(cfg, video, deps)
+  if (!started.ok || !started.ref) return started
+  return finishInstagramReel(cfg, started.ref, deps)
 }
 
 /** A picture (a statement card) as a Facebook Page photo post. */

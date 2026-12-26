@@ -8,7 +8,11 @@ export const dynamic = 'force-dynamic'
 
 /** reel-youtube.yml reports how a Reel's YouTube upload ended: { slug, state: uploaded | skipped | failed, videoId?, note? }. */
 export async function POST(request: NextRequest) {
-  const auth = await authoriseCron(request.headers, 'reel-youtube.yml')
+  let auth = await authoriseCron(request.headers, 'reel-youtube.yml')
+  if (!auth.ok) {
+    const posts = await authoriseCron(request.headers, 'reel-post.yml')
+    if (posts.ok) auth = posts
+  }
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
   const body = (await request.json().catch(() => ({}))) as { slug?: string; state?: string; videoId?: string; note?: string }
   const slug = String(body.slug ?? '')

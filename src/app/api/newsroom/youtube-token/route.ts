@@ -22,6 +22,10 @@ export async function GET(request: NextRequest) {
     const reels = await authoriseCron(request.headers, 'reel-youtube.yml')
     if (reels.ok) auth = reels
   }
+  if (!auth.ok) {
+    const posts = await authoriseCron(request.headers, 'reel-post.yml')
+    if (posts.ok) auth = posts
+  }
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
   try {
     const t = await youtubeAccessToken()
