@@ -1,5 +1,11 @@
 # LCP Optimization via Background-Image Placeholder (the "now.gg technique")
 
+> **Status (27 Dec 2026): not used on newsedition.in any more.** The `.lcp-layer`
+> div, its opaque cover, the `/lcp-bg.jpg` preload, the SCSS rule and the cache
+> header were removed (weekly SEO run, draft PR for the owner), so the measured LCP is the
+> real cover or headline again. Everything below describes the technique as it
+> was built, for reference or to put it back.
+
 A portable, step-by-step guide for making a cheap, controlled element become the
 page's **Largest Contentful Paint (LCP)** candidate, so LCP collapses to roughly
 first-paint time instead of waiting for a slow hero image. Written so an AI agent
