@@ -161,6 +161,10 @@ test('breaking mode: the link follows the link mode and the link budget, a label
   assert.equal(planBreaking(breakingInput({ linkMode: 'never' })).link, false)
   assert.equal(planBreaking(breakingInput({ linkMode: 'always' })).link, true)
   assert.equal(planBreaking(breakingInput({ today: { ...none, links: X_LINK_DAILY_CAP } })).link, false)
+  // 24 Dec 2026: the environment's budget (xLinkCap) replaces the growth-mode 5 a day
+  assert.equal(planBreaking(breakingInput({ today: { ...none, links: X_LINK_DAILY_CAP }, linkCap: 40 })).link, true)
+  assert.equal(planBreaking(breakingInput({ today: { ...none, links: 12 }, linkCap: 12 })).link, false)
+  assert.equal(planBreaking(breakingInput({ linkCap: 0 })).link, false)
   assert.equal(planBreaking(breakingInput({ aiCover: true })).image, true)
   assert.equal(planBreaking(breakingInput({ hasImage: false })).image, false)
 })

@@ -5,6 +5,7 @@
  */
 import { BRAND_TAG, pickHashtags, toHashtag, type FeedChannel } from './hashtags'
 import { blobUrl, cloudinaryRenditionUrl, mediaBase, mediaKey, VARIANT_FOR_TRANSFORMATION } from '../media/keys'
+import { withUtm } from './utm'
 
 export interface ArticleForSocial {
   title: string
@@ -43,11 +44,15 @@ export interface ComposedSet {
   facebook: ComposedPost
   instagram: ComposedPost
   keywords: string[]
-  /** True when the cover is a labelled AI illustration (it is posted with the AI_IMAGE_NOTE line). */
+  /** True when the cover is a labelled AI illustration (since 24 Dec 2026 only the Instagram caption says so). */
   aiCover: boolean
 }
 
-/** The line a post carries when its picture is the labelled AI illustration, so the picture never passes as a photograph. */
+/**
+ * The line social posts used to carry under an AI illustration. Owner decision 24 Dec 2026 ("vo show nhi hona chaahiye kisi
+ * bhi post pr", then "Instagram par rhne do"): posts on X and Facebook no longer carry it; only Instagram captions do.
+ * The website article keeps its own label (AI_COVER_LABEL in news/images.ts), which `hasAiCover()` reads.
+ */
 export const AI_IMAGE_NOTE = 'Image: AI-generated illustration'
 
 export const X_LIMIT = 280
@@ -172,7 +177,7 @@ function composeTelegram(a: ArticleForSocial, headline: string, tags: string[]):
   const summary = summaryOf(a.excerpt, room)
   const parts = [`<b>${escapeHtml(headline)}</b>`]
   if (summary) parts.push(escapeHtml(summary))
-  parts.push(`<a href="${escapeAttr(a.url)}">${cta}</a>`)
+  parts.push(`<a href="${escapeAttr(withUtm(a.url, 'telegram'))}">${cta}</a>`)
   if (tagLine) parts.push(escapeHtml(tagLine))
   return { text: parts.join('\n\n'), hashtags: tags, link: null, imageUrl: cloudinaryVariant(a.imageUrl, TELEGRAM_IMAGE) }
 }
@@ -197,7 +202,7 @@ function composeX(a: ArticleForSocial, headline: string, tags: string[], withLin
   const spare = room - weightedLength(body) - 2
   const summary = spare >= 50 ? fitSentences(plain(a.excerpt), spare) : ''
   const parts = [summary ? `${body}\n\n${summary}` : body]
-  if (withLink) parts.push(a.url)
+  if (withLink) parts.push(withUtm(a.url, 'x'))
   if (tagLine) parts.push(tagLine)
   return { text: parts.join('\n\n'), hashtags: tags, link: null, imageUrl: null }
 }
@@ -207,13 +212,15 @@ function composeFacebook(a: ArticleForSocial, headline: string, tags: string[]):
   const parts = [headline]
   if (summary) parts.push(summary)
   if (tags.length) parts.push(tags.join(' '))
-  return { text: parts.join('\n\n'), hashtags: tags, link: a.url, imageUrl: null }
+  // The cover goes with it, so the Page can post a photo with the link in the first comment (see sendFacebook).
+  return { text: parts.join('\n\n'), hashtags: tags, link: withUtm(a.url, 'facebook'), imageUrl: cloudinaryVariant(a.imageUrl, TELEGRAM_IMAGE) }
 }
 
 function composeInstagram(a: ArticleForSocial, headline: string, tags: string[], keywords: string[]): ComposedPost {
   const more = `More on ${host(a.url)} (link in bio)`
   const topics = keywords.length ? `Topics: ${keywords.slice(0, 4).join(' · ')}` : ''
   const tagLine = tags.join(' ')
+  // Instagram keeps the line (owner 24 Dec 2026: "Instagram par rhne do"); Meta wants realistic AI pictures disclosed there.
   const note = hasAiCover(a.content) ? AI_IMAGE_NOTE : ''
   const fixed = [headline, note, more, topics, tagLine].filter(Boolean).join('\n\n').length + 8
   const summary = summaryOf(a.excerpt, Math.min(500, INSTAGRAM_CAPTION_LIMIT - fixed))

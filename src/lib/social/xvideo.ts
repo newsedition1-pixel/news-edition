@@ -212,9 +212,8 @@ export async function writeHindi(ask: (m: Message[]) => Promise<string | null>, 
 }
 
 export function buildSpec(row: VideoRow, words: VideoWords, now: Date): VideoSpec {
-  const publisher = publisherOf(row.content)
-  const source = publisher ? (publisher.length <= 28 ? `${publisher} via NewsEdition` : publisher.slice(0, 44)) : 'NewsEdition'
-  return { pillar: row.categoryName ?? 'News', headline: words.headline, points: words.points, source, date: dateLabel(now), handle: VIDEO_HANDLE }
+  // No outlet is named on an X post (owner 23 Dec 2026), so the source line is the site's own name.
+  return { pillar: row.categoryName ?? 'News', headline: words.headline, points: words.points, source: 'NewsEdition', date: dateLabel(now), handle: VIDEO_HANDLE }
 }
 
 // ── the words on the frames ─────────────────────────────────────────────────

@@ -7,7 +7,8 @@ import { writeDraft, type Message, type XDraft } from './xcopy'
 export const X_MODEL = process.env.OPENAI_X_MODEL || process.env.OPENAI_TEXT_MODEL || 'gpt-4o-mini'
 
 /** One JSON answer from the chat model, or null when there is no key, the call fails or it takes too long. Never throws. */
-export async function askJson(messages: Message[], maxTokens = 450): Promise<string | null> {
+/** timeoutMs: how long to wait for the model (30 s by default; long scripts such as the newsroom's need more). */
+export async function askJson(messages: Message[], maxTokens = 450, timeoutMs = 30_000): Promise<string | null> {
   const key = process.env.OPENAI_API_KEY
   if (!key) return null
   try {
@@ -18,7 +19,7 @@ export async function askJson(messages: Message[], maxTokens = 450): Promise<str
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({ model: X_MODEL, messages, response_format: { type: 'json_object' }, ...params }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(timeoutMs),
     })
     if (!res.ok) return null
     const data = (await res.json()) as { choices?: { message?: { content?: string | null } }[] }

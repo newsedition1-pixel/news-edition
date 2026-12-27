@@ -7,6 +7,10 @@ const WA_ICON = (
   </svg>
 )
 
+// NewsEdition's Telegram channel (also in the footer and the site's sameAs list, lib/seo.ts). Added 25 Dec 2026 so readers
+// who prefer Telegram can follow from the end of an article too.
+const TELEGRAM_URL = 'https://t.me/newsedition'
+
 /**
  * "Follow on WhatsApp" box. Shows the Channel button when WHATSAPP_CHANNEL_URL is set and the
  * chat-alerts button when WHATSAPP_NUMBER is set; renders nothing when neither is.
@@ -17,10 +21,10 @@ export function WhatsAppFollow() {
   if (!channelUrl && !chatUrl) return null
 
   return (
-    <section className={styles.box} aria-label="Follow NewsEdition on WhatsApp">
+    <section className={styles.box} aria-label="Follow NewsEdition on WhatsApp or Telegram">
       <div className={styles.text}>
         <p className={styles.title} role="heading" aria-level={2}>
-          Get NewsEdition on WhatsApp
+          Get NewsEdition on WhatsApp or Telegram
         </p>
         <p className={styles.subtitle}>
           {channelUrl
@@ -41,6 +45,9 @@ export function WhatsAppFollow() {
             Get alerts in chat
           </a>
         )}
+        <a href={TELEGRAM_URL} target="_blank" rel="noopener noreferrer" className={styles.secondary}>
+          Join on Telegram
+        </a>
       </div>
       {chatUrl && (
         <p className={styles.consent}>

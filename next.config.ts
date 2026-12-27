@@ -11,6 +11,12 @@ const nextConfig: NextConfig = {
   // Seobility flagged this as "unnecessary" info leakage (Server score issue).
   poweredByHeader: false,
 
+  // The breaking posters (lib/social/breakingPoster.ts) read their Hindi/English font files at run time.
+  outputFileTracingIncludes: {
+    '/api/cron/breaking': ['./src/assets/fonts/**'],
+    '/api/cron/news': ['./src/assets/fonts/**'],
+  },
+
   sassOptions: {
     additionalData: `${variables}\n${mixins}\n`,
   },

@@ -4,7 +4,8 @@
  * needs come from the database (`placementDb.ts`).
  *
  *   breaking  rare: carried by 3+ trusted publishers AND the headline reports something urgent
- *             (a death, attack, disaster, arrest, resignation, ceasefire, verdict ...). At most two at a
+ *             (a death, attack, disaster, arrest, resignation, ceasefire, verdict ...), and is not an explainer or
+ *             feature headline ("Why ...", "... explained", "key details", a question). At most two at a
  *             time, and the flag is removed again after `BREAKING_HOURS`.
  *   featured  the strongest stories: 2+ publishers, a real photograph (not an AI illustration), a full
  *             article, a good audit score. At most six a day, two per category.
@@ -57,6 +58,16 @@ export function isUrgentHeadline(title: string): boolean {
   return URGENT_RE.test(title)
 }
 
+// Explainers, analysis and other feature-style headlines (owner, 23 Dec 2026: a feature story goes to the feature slot, not the
+// breaking ticker). "Why FCRA bill sparks debate", "... key details", "What we know so far", a headline that is a question.
+const FEATURE_RE =
+  /^(why|how|what|explained|explainer|analysis|opinion|in pics|in pictures|timeline)\b|\b(explained|explainer|key details|what we know|what to know|all you need to know|everything you need to know|things to know|key takeaways|in charts|a look at|inside story|deep dive|analysis)\b|\?\s*$/i
+
+/** The headline is an explainer, analysis or other feature story, never breaking news. */
+export function isFeatureHeadline(title: string): boolean {
+  return FEATURE_RE.test(title.trim())
+}
+
 export function decidePlacement(input: PlacementInput, ctx: PlacementContext): Placement {
   const notes: string[] = []
 
@@ -64,6 +75,7 @@ export function decidePlacement(input: PlacementInput, ctx: PlacementContext): P
   let breaking = false
   if (input.publishers < BREAKING_MIN_PUBLISHERS) notes.push(`not breaking: ${input.publishers} publisher(s), needs ${BREAKING_MIN_PUBLISHERS}`)
   else if (!urgent) notes.push('not breaking: headline is not urgent news')
+  else if (isFeatureHeadline(input.title)) notes.push('not breaking: an explainer or feature headline')
   else if (ctx.breakingNow >= BREAKING_MAX_AT_ONCE) notes.push(`not breaking: ${ctx.breakingNow} already breaking`)
   else {
     breaking = true

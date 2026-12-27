@@ -1,0 +1,272 @@
+#!/usr/bin/env node
+/**
+ * NewsEdition 3D news package: one newsroom slot (owner 25 Dec 2026, "Look theek hai" and "Live automation k through
+ * automatic kr Dena"). Runs inside newsroom.yml when the package format is on.
+ *
+ * 1. Asks the site (/api/newsroom/package) for the next story and its checked package script (hook, open question,
+ *    3D charts and maps, payoff, poll). The site picks the story and checks every number against it.
+ * 2. Finds each named person's own reuse-allowed photo on Wikidata/Wikimedia Commons (no photo: no photo card).
+ *    The credit goes into the YouTube description only, never on screen (owner's rule).
+ * 3. Voices each scene with ElevenLabs (word timings drive the moving captions), renders the vertical Short (under a
+ *    minute) and the 16:9 video with newsroom/package/pkg_run.sh (Python, Pillow, ffmpeg; music made in code).
+ * 4. Uploads as NEWSROOM_PUBLISH says: off (render only), private (YouTube private), public: YouTube Short (and the
+ *    16:9 video in the evening slot), Facebook, the first Instagram Reel, X, Telegram and LinkedIn.
+ * Covers (owner 26 Dec 2026, "thumbnail ... apne hisaab se best krdo"): cover.py draws a 9:16 cover (the Instagram Reel cover,
+ * headline inside the profile grid's 3:4, and the Facebook thumbnail) and a 16:9 YouTube thumbnail for the evening video. The
+ * Short gets none: the Shorts feed shows the video itself, and its first frame is already the hook.
+ */
+import { execFileSync, spawnSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { put } from '@vercel/blob/client'
+import { site } from '../pipeline/site.mjs'
+import { downloadPhoto, findPhoto } from '../pipeline/quotephoto.mjs'
+import { accessToken, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
+import { setYouTubeThumbnail } from '../pipeline/thumbnail.mjs'
+import { buildSpec, wordsFrom } from './spec.mjs'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const OUT = join(process.cwd(), 'out')
+const WORK = join(OUT, 'package')
+mkdirSync(WORK, { recursive: true })
+const TEST = process.env.NEWSROOM_TEST === '1'
+const ASKED = ['off', 'private', 'public'].includes(process.env.NEWSROOM_PUBLISH) ? process.env.NEWSROOM_PUBLISH : 'off'
+const MODE = TEST && ASKED === 'public' ? 'private' : ASKED
+const EL = process.env.ELEVENLABS_API_KEY
+/** Shardul K, a Hindi news voice from the ElevenLabs library (the voice of the approved test packages). */
+const VOICE = process.env.PACKAGE_VOICE || 'xKThbEzS2F4oUvWHuZHU'
+const TTS_MODEL = process.env.NEWSROOM_TTS_MODEL || 'eleven_multilingual_v2'
+const AI_VOICE = 'इस वीडियो में आवाज़ AI से बनाई गई है (AI-generated voice)।'
+const SHORT_MAX = 59.4
+const log = (...a) => console.log('[package]', ...a)
+const summary = (line) => process.env.GITHUB_STEP_SUMMARY && appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`)
+const nowIst = () => new Date(Date.now() + 330 * 60_000)
+const istDate = () => nowIst().toISOString().slice(0, 10)
+const seconds = (f) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim())
+
+// ── 1. the story and its package ──
+log(`mode: ${MODE}${TEST ? ' (test)' : ''}`)
+const answer = await site(`/api/newsroom/package${TEST ? '?test=1' : ''}`)
+if (answer.skip) {
+  log(`no package this slot: ${answer.skip}`)
+  summary(`No package: ${answer.skip}`)
+  process.exit(0)
+}
+const { story } = answer
+const pkg = story.pkg
+log(`story: ${story.slug} — ${pkg.title}`)
+summary(`**Package**: ${pkg.title} (${story.url})`)
+writeFileSync(join(OUT, 'package-story.json'), JSON.stringify(story, null, 2))
+
+// ── 2. photos ──
+const photos = {}
+const credits = []
+for (const p of pkg.people ?? []) {
+  // Up to three of the person's reuse-allowed photos are tried: the first one with a clear face is cropped around it
+  // (facecrop.py); with none, the package shows the state map in its place.
+  const skip = []
+  for (let attempt = 0; attempt < 3 && !photos[p.key]; attempt++) {
+    const found = await findPhoto({ name: p.name, nameEn: p.nameEn, lang: 'hi', width: 900, skip })
+    if (!found) break
+    const dest = join(WORK, `${p.key}-${attempt}.jpg`)
+    const face = join(WORK, `${p.key}.png`)
+    const ok = (await downloadPhoto(found.url, dest, writeFileSync)) && spawnSync('python3', [join(HERE, 'facecrop.py'), dest, face], { stdio: 'inherit' }).status === 0
+    if (ok) {
+      photos[p.key] = { file: face, name: p.name }
+      if (found.credit) credits.push(found.credit)
+      log(`${p.key}: photo ${found.file} (${found.licence})`)
+    } else {
+      log(`${p.key}: no clear face in ${found.file}`)
+      skip.push(found.file)
+    }
+  }
+  if (!photos[p.key]) log(`${p.key}: no usable photo of ${p.name}`)
+}
+
+// ── 3. voice ──
+async function speak(text, file, speed) {
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE}/with-timestamps?output_format=mp3_44100_128`, {
+    method: 'POST',
+    headers: { 'xi-api-key': EL, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, model_id: TTS_MODEL, voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0.15, use_speaker_boost: true, speed } }),
+    signal: AbortSignal.timeout(120_000),
+  })
+  if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  const j = await res.json()
+  writeFileSync(file, Buffer.from(j.audio_base64, 'base64'))
+  return wordsFrom(j.alignment)
+}
+
+let spec = null
+// Speed 1.0 first; a package more than 1.5 s over a minute is voiced once more a little faster (each try costs voice credits).
+for (const speed of [1.0, 1.1]) {
+  const voiced = []
+  for (const [i, s] of pkg.scenes.entries()) {
+    const file = join(WORK, `s${i}.mp3`)
+    const words = await speak(s.say, file, speed)
+    // Speech ends at the last word; the file's own length adds a silent tail.
+    voiced.push({ len: words.length ? words[words.length - 1][2] : seconds(file), words })
+  }
+  spec = buildSpec(pkg, voiced, photos, new Date())
+  const total = spec.scenes.reduce((a, s) => a + s.dur, 0)
+  log(`voice at speed ${speed}: package ${total.toFixed(1)} s`)
+  if (total - SHORT_MAX > 1.5 && speed === 1.0) continue
+  if (total > SHORT_MAX) {
+    // Slightly long: shorten the pauses after the longer scenes so the Short stays under a minute.
+    const flex = spec.scenes.filter((s) => s.type !== 'end' && s.dur > 7)
+    const cut = (total - SHORT_MAX) / Math.max(1, flex.length)
+    for (const s of flex) s.dur = Number((s.dur - cut).toFixed(2))
+    log(`pauses shortened by ${cut.toFixed(2)} s in ${flex.length} scenes`)
+  }
+  break
+}
+writeFileSync(join(WORK, 'spec.json'), JSON.stringify(spec, null, 1))
+
+// ── 4. render ──
+execFileSync('bash', [join(HERE, 'pkg_run.sh'), join(WORK, 'spec.json'), WORK, join(WORK, 'render')], { stdio: 'inherit' })
+const shortFile = join(OUT, 'package-short.mp4')
+const longFile = join(OUT, 'package-video.mp4')
+execFileSync('cp', [join(WORK, 'render', 'out_v.mp4'), shortFile])
+execFileSync('cp', [join(WORK, 'render', 'out_h.mp4'), longFile])
+execFileSync('rm', ['-rf', join(WORK, 'render', 'parts')])
+const shortLen = seconds(shortFile)
+// Covers: the person's photo the package already shows (the hook's, else the first one with a photo), else the opening number.
+const coverPhoto = [pkg.scenes[0]?.photo, ...(pkg.people ?? []).map((p) => p.key)].find((k) => k && photos[k]) ?? null
+const coverDir = join(OUT, 'cover')
+let cover = null
+try {
+  writeFileSync(join(WORK, 'cover.json'), JSON.stringify({ title: pkg.title, photo: coverPhoto }))
+  execFileSync('python3', [join(HERE, 'cover.py'), join(WORK, 'spec.json'), join(WORK, 'cover.json'), coverDir], { stdio: 'inherit' })
+  cover = { v: join(coverDir, 'cover_v.jpg'), h: join(coverDir, 'thumb_h.jpg') }
+} catch (e) {
+  log(`cover not made: ${e.message}`)
+}
+log(`rendered: Short ${shortLen.toFixed(1)} s, video ${seconds(longFile).toFixed(1)} s`)
+summary(`Rendered: Short ${shortLen.toFixed(1)} s, 16:9 ${seconds(longFile).toFixed(1)} s`)
+if (TEST || process.env.NEWSROOM_STILLS === '1') {
+  // A review run prints the script, the voice level and small stills to the log (base64 JPEG lines), for a review from the log alone.
+  log(`script: ${JSON.stringify({ title: pkg.title, people: pkg.people, scenes: pkg.scenes.map(({ say: _s, ...x }) => x) })}`)
+  const vol = String(spawnSync('ffmpeg', ['-hide_banner', '-i', shortFile, '-af', 'volumedetect', '-vn', '-f', 'null', '-']).stderr ?? '')
+  log(`voice level: ${(vol.match(/mean_volume: [-\d.]+ dB|max_volume: [-\d.]+ dB/g) ?? []).join(', ')}`)
+  for (const t of [1, 2.5, 6, 12, 20, 30, 40, Math.max(1, shortLen - 4)]) {
+    const f = join(OUT, `still-${String(Math.round(t)).padStart(2, '0')}.jpg`)
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(t), '-i', shortFile, '-frames:v', '1', '-vf', 'scale=360:-1', '-q:v', '5', f])
+    console.log(`[still ${t.toFixed(1)}] ${readFileSync(f).toString('base64')}`)
+  }
+  for (const [name, file, scale] of cover ? [['cover', cover.v, 'scale=360:-1'], ['thumbnail', cover.h, 'scale=640:-1']] : []) {
+    const f = join(OUT, `still-${name}.jpg`)
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, '-vf', scale, '-q:v', '5', f])
+    console.log(`[still ${name}] ${readFileSync(f).toString('base64')}`)
+  }
+}
+
+// ── 5. upload ──
+const words = story.words
+const withCredits = (t) => [t, AI_VOICE, credits.join('\n')].filter(Boolean).join('\n\n')
+const ytDescription = withCredits(words.youtube.description).slice(0, 4900)
+const caption = `${words.caption}\n\n${AI_VOICE}`.slice(0, 2000)
+writeFileSync(join(OUT, 'package-words.json'), JSON.stringify({ title: words.youtube.title, description: ytDescription, caption }, null, 2))
+if (MODE === 'off') {
+  log('render only: nothing was posted')
+  summary('Nothing was posted (render only).')
+  process.exit(0)
+}
+if (shortLen > 60) {
+  log(`NOT POSTED: the Short is ${shortLen.toFixed(1)} s, over a minute`)
+  process.exit(1)
+}
+
+const privacy = MODE === 'public' ? 'public' : 'private'
+// The evening slot (from 6 PM IST) also sends the 16:9 video to YouTube and Facebook.
+const evening = nowIst().getUTCHours() >= 18
+const report = (key, r) => {
+  const line = `${key}: ${r?.ok ? `posted ${r.ref ?? ''}${r.thumb ? ` (thumbnail: ${r.thumb})` : ''}` : r?.skipped ?? r?.error ?? 'not posted'}`
+  log(line)
+  summary(`- ${line}`)
+}
+const youtube = {}
+let failed = false
+let ytToken = null
+if (!youtubeConfigured()) {
+  const t = await site('/api/newsroom/youtube-token').catch((e) => ({ skip: e.message }))
+  if (t.token) ytToken = t.token
+  else log(`YouTube is not connected: ${t.skip}`)
+}
+if (youtubeConfigured() || ytToken) {
+  const longTitle = words.youtube.title.replace(/\s*#Shorts\s*$/, '')
+  const jobs = [['youtube-short-1', shortFile, words.youtube.title]]
+  if (evening) jobs.push(['youtube', longFile, longTitle])
+  for (const [key, file, title] of jobs) {
+    try {
+      const r = await uploadToYouTube(file, { title, description: ytDescription, tags: words.youtube.tags, lang: 'hi', privacy, token: ytToken ?? undefined })
+      youtube[key] = r
+      log(`YouTube ${key}: https://youtu.be/${r.id} (${r.privacy})`)
+      if (key === 'youtube' && cover) {
+        // Custom thumbnails need a verified channel (it is: the old newsroom set them from 22 Dec 2026).
+        try {
+          await setYouTubeThumbnail(r.id, cover.h, ytToken ?? (await accessToken()))
+          log('YouTube thumbnail set')
+        } catch (e) {
+          log(`YouTube thumbnail not set: ${e.message}`)
+        }
+      }
+    } catch (e) {
+      failed = true
+      log(`YOUTUBE FAILED (${key}): ${e.message}`)
+    }
+  }
+}
+const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: 'hi', ...body }) })
+await publish({ target: 'record', key: 'youtube', youtube: Object.fromEntries(Object.entries(youtube).map(([k, v]) => [k, { id: v.id, privacy: v.privacy }])) })
+for (const [k, v] of Object.entries(youtube)) report(k, { ok: true, ref: `${v.id} (${v.privacy})` })
+
+if (MODE === 'public') {
+  const base = `newsroom/${istDate()}/${story.slug.slice(0, 100)}-hi`
+  const toBlob = async (file, pathname, contentType = 'video/mp4') => {
+    const { token } = await site('/api/newsroom/upload-token', { method: 'POST', body: JSON.stringify({ pathname }) })
+    return (await put(pathname, readFileSync(file), { access: 'public', token, contentType, multipart: contentType === 'video/mp4' })).url
+  }
+  // The cover in the Blob store: Instagram's cover_url and the Facebook thumbnail fetch it by address.
+  let coverUrl
+  if (cover) {
+    try {
+      coverUrl = await toBlob(cover.v, `${base}-cover.jpg`, 'image/jpeg')
+    } catch (e) {
+      log(`COVER UPLOAD FAILED (posts go out without it): ${e.message}`)
+    }
+  }
+  let shortUrl = null
+  try {
+    shortUrl = await toBlob(shortFile, `${base}-short-1.mp4`)
+  } catch (e) {
+    log(`SHORT UPLOAD FAILED: ${e.message}`)
+  }
+  if (shortUrl) {
+    for (const target of ['facebook', 'x', 'telegram', 'linkedin']) {
+      try {
+        report(target, (await publish({ target, key: target, url: shortUrl, title: words.title, caption, ...(target === 'facebook' && coverUrl ? { cover: coverUrl } : {}) })).result)
+      } catch (e) {
+        log(`${target.toUpperCase()} STEP FAILED: ${e.message}`)
+      }
+    }
+    try {
+      let r = (await publish({ target: 'instagram', key: 'instagram-1', url: shortUrl, caption, ...(coverUrl ? { cover: coverUrl } : {}) })).result
+      if (r?.pending) r = (await publish({ target: 'finish', key: 'instagram-1', container: r.pending })).result
+      report('instagram-1', r)
+    } catch (e) {
+      log(`INSTAGRAM STEP FAILED: ${e.message}`)
+    }
+  }
+  if (evening) {
+    try {
+      const url = await toBlob(longFile, `${base}-long.mp4`)
+      let coverH
+      if (cover) coverH = await toBlob(cover.h, `${base}-cover-h.jpg`, 'image/jpeg').catch((e) => log(`16:9 cover upload failed: ${e.message}`))
+      report('facebook-long', (await publish({ target: 'facebook', key: 'facebook-long', url, title: words.title, caption, ...(coverH ? { cover: coverH } : {}) })).result)
+    } catch (e) {
+      log(`FACEBOOK VIDEO STEP FAILED: ${e.message}`)
+    }
+  }
+}
+if (failed) process.exitCode = 1

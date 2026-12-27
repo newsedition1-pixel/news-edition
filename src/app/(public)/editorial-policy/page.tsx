@@ -1,13 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import styles from '../static.module.scss'
-import { siteUrl, pageAlternates } from '@/lib/seo'
+import { staticPageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = {
-  title: 'Editorial Policy',
-  description: 'How NewsEdition works: who runs it, what it covers, how authors and dates are shown, how AI tools are used, and how to report errors.',
-  alternates: pageAlternates(`${siteUrl}/editorial-policy`),
-}
+export const metadata: Metadata = staticPageMetadata('Editorial Policy', 'How NewsEdition works: who runs it, what it covers, how authors and dates are shown, how AI tools are used, and how to report errors.', '/editorial-policy')
 
 export default function EditorialPolicyPage() {
   return (

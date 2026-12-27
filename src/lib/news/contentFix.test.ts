@@ -1,0 +1,206 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { analysisSection, articleHealth, cleanStoredArticle, draftIssues, filterFaqs, fixLiteralEscapes, isSpecificPoint, metaSourceHits, removeRelatedBlock, stripMetaSourceSentences } from './contentFix'
+
+test('literal \\n sequences from the model are turned into real line breaks', () => {
+  assert.equal(fixLiteralEscapes('<p>One.</p>\\n\\n<h2>Two</h2>\\n<p>Three.</p>'), '<p>One.</p>\n\n<h2>Two</h2>\n<p>Three.</p>')
+})
+
+test('talk about "the reports" is found; a named document is not', () => {
+  assert.equal(metaSourceHits('The reports do not mention how many people were hurt.').length, 1)
+  assert.equal(metaSourceHits('Market experts quoted in the reports say buyers are cautious.').length, 1)
+  assert.equal(metaSourceHits('Sources said the talks failed.').length, 1)
+  assert.equal(metaSourceHits('The exact amount was not specified.').length, 1)
+  assert.equal(metaSourceHits('The CAG report says the project ran late. The FIR names three men.').length, 0)
+  assert.equal(metaSourceHits('Police said 12 people were hurt in the blast.').length, 0)
+  // An official answering the media is news, not talk about our sources.
+  assert.equal(metaSourceHits('The Court described media reports suggesting the presence of a religious leader as "misleading".').length, 0)
+  assert.equal(metaSourceHits('The ministry denied reports that the scheme would end.').length, 0)
+})
+
+test('the "reports do not say" sentences are removed and an empty paragraph goes with them', () => {
+  const html = '<p>Twelve people were hurt. The reports do not mention their names.</p><p>The reports do not say when.</p><h2>Next</h2>'
+  const out = stripMetaSourceSentences(html)
+  assert.equal(out.html, '<p>Twelve people were hurt.</p><h2>Next</h2>')
+  assert.equal(out.removed, 2)
+})
+
+const body = 'Delhi luxury home prices rose by up to 23% in 2026, led by South-Central Delhi. North Goa villa prices fell 3% to 5% as buyers moved to smaller homes. Rents in Delhi rose 13% over the year.'
+
+test('FAQs that bring a new figure, restate the body or talk about the sources are dropped', () => {
+  const r = filterFaqs([
+    { question: 'Did Bengaluru launch more projects?', answer: 'Yes, it added about 19,911 units.' },
+    { question: 'What happened to North Goa?', answer: 'North Goa villa prices fell 3% to 5% as buyers moved to smaller homes.' },
+    { question: 'Who are the buyers?', answer: 'The reports do not say.' },
+    { question: 'Which part of Delhi led?', answer: 'South-Central Delhi saw the steepest climb.' },
+    { question: 'Did rents move too?', answer: 'Yes. Delhi rents went up by 13%.' },
+  ], body)
+  assert.deepEqual(r.faqs.map((f) => f.question), ['Which part of Delhi led?', 'Did rents move too?'])
+  assert.equal(r.dropped.length, 3)
+})
+
+test('fewer than two good FAQs means no FAQ block', () => {
+  const r = filterFaqs([{ question: 'Which part of Delhi led?', answer: 'South-Central Delhi saw the steepest climb.' }], body)
+  assert.deepEqual(r.faqs, [])
+})
+
+test('a "what it means" point must name something concrete', () => {
+  assert.equal(isSpecificPoint('This could make homes costlier for tenants.'), false)
+  assert.equal(isSpecificPoint("Delhi's tenants could pay more as supply stays tight."), true)
+  assert.equal(isSpecificPoint('Supreme Court lawyers may file new pleas.'), true)
+  assert.equal(isSpecificPoint('Buyers may wait for prices to settle.'), false)
+  assert.equal(isSpecificPoint('The 13% rent rise could push tenants out.'), true)
+  assert.equal(isSpecificPoint('This puts pressure on the Haridwar administration.'), true)
+  const generic = '<h2>What it means for buyers</h2><p>This suggests demand is strong.</p><p>This could mean higher costs.</p><p>Buyers may wait.</p>'
+  assert.deepEqual(analysisSection(generic), { points: 3, specific: 0, speculative: 3, heading: 'What it means for buyers' })
+  assert.match(draftIssues(generic, []).join(' '), /generic/)
+  const specific = '<h2>Why it matters for Noida</h2><p>Buyers in Sector 150 now pay 9% more than a year ago.</p><p>Gurugram launches fell 6%, so fewer new flats reach the market this year.</p>'
+  assert.deepEqual(draftIssues(specific, []), [])
+})
+
+test('draft issues catch talk about the reports in the body and in FAQ answers', () => {
+  assert.match(draftIssues('<p>The reports do not mention the cause.</p>', []).join(' '), /talks about its own sources/)
+  assert.match(draftIssues('<p>Fine.</p>', [{ question: 'Why?', answer: 'Reports suggest a fault.' }]).join(' '), /talks about its own sources/)
+})
+
+test('the old related-reading block is removed, the new heading stays', () => {
+  const html = '<p>A</p><h2>Related reading on NewsEdition</h2><ul><li><a href="/article/x">X</a></li></ul><h2>More on this story</h2><ul><li>Y</li></ul>'
+  assert.equal(removeRelatedBlock(html), '<p>A</p><h2>More on this story</h2><ul><li>Y</li></ul>')
+})
+
+test('cleaning a stored article lists what changed and keeps the facts', () => {
+  const c = cleanStoredArticle({ content: '<p>Twelve hurt in Pune.</p>\\n<p>The reports do not mention names.</p><h2>Related reading on NewsEdition</h2><ul><li>Z</li></ul>', faqs: [{ question: 'Q', answer: 'The reports do not say.' }] }, { dropRelated: true })
+  assert.equal(c.content.includes('Twelve hurt in Pune.'), true)
+  assert.equal(c.content.includes('reports'), false)
+  assert.equal(c.content.includes('Related reading'), false)
+  assert.equal(c.faqs, null)
+  assert.ok(c.changes.length >= 3)
+})
+
+test('health: a horoscope or a short article is weak, a long sourced one is not', () => {
+  const horoscope = articleHealth({ title: 'December 22 horoscope: fresh starts for all signs', content: `<p>${'word '.repeat(500)}</p>`, faqs: null })
+  assert.equal(horoscope.weak, true)
+  assert.match(horoscope.reasons.join(' '), /horoscope/)
+  const good = articleHealth({ title: 'HC orders UP to finish court portal', content: `<p>The Allahabad High Court said in its order that "the work must end by March 31". ${'The bench heard the plea on Monday in Prayagraj. '.repeat(60)}</p>`, faqs: null })
+  assert.equal(good.weak, false)
+})
+
+test('publish gate: a clean article passes; faults keep it as a draft with reasons', async () => {
+  const { publishGate } = await import('./contentFix')
+  const para = '<p>The Allahabad High Court said in its order on Tuesday that the Uttar Pradesh government must finish the e-court portal by March 31, 2027, and pay Rs 9 crore to the vendor.</p>'
+  const good = `${para.repeat(14)}<h2>What it means for Prayagraj litigants</h2><p>The March 31 deadline gives the state 97 days.</p><p>The Rs 9 crore payment clears the vendor dispute.</p><h2>More on this story</h2><ul><li>x</li></ul><div class="article-sources"><h2>Further reading</h2></div>`
+  assert.deepEqual(publishGate({ html: good, faqs: [], primaryKind: 'document', outletHits: [], photoCover: true }), [])
+  const bad = publishGate({
+    html: `<p>The reports do not mention the cause.</p><h2>What it means</h2><p>This could matter.</p><p>Buyers may wait.</p><h2>Related reading on NewsEdition</h2><ul><li>y</li></ul><div class="article-sources"><p><em>Cover image (file photo): X, CC BY, via Wikimedia Commons.</em></p></div>`,
+    faqs: [1, 2, 3, 4].map((n) => ({ question: `Q${n}?`, answer: `Answer ${n}.` })),
+    primaryKind: null,
+    outletHits: ['according to The Hindu'],
+    photoCover: true,
+  }).join(' | ')
+  for (const want of ['no official document', 'only', 'talks about', 'generic', '4 FAQs', 'news outlet', 'old related-reading', 'image credit']) assert.match(bad, new RegExp(want))
+})
+
+test('the AI-illustration line is hidden and captions lose file-name leftovers', async () => {
+  const { hideAiCoverLabel, cleanCaption } = await import('./contentFix')
+  assert.equal(hideAiCoverLabel('<h2>Further reading</h2><p><em>Cover image: AI-generated illustration, not a photograph of the event.</em></p>'), '<h2>Further reading</h2>')
+  assert.equal(cleanCaption('File:Tehran skyline (2).jpg'), 'Tehran skyline')
+  assert.equal(cleanCaption('Iranian missile on display (2)'), 'Iranian missile on display')
+  assert.equal(cleanCaption('Class of 2026'), 'Class of 2026')
+})
+
+// 25 Dec 2026 morning check: FAQs that repeat the body or bring in what it never says, guessing "what it means" points,
+// and links on bare place names.
+test('filterFaqs drops an answer built on words the article never uses', async () => {
+  const { filterFaqs, novelWords } = await import('./contentFix')
+  const body =
+    'Chief minister Yogi Adityanath said his government has given jobs in the public sector to 10.25 lakh young people. ' +
+    'He alleged that before 2017 a government job needed personal recommendations or money, that exams were delayed and results withheld. ' +
+    'He said cheating rackets have been curbed under his administration and recruitment is now transparent.'
+  const faqs = [
+    { question: 'How many jobs were given?', answer: 'Adityanath says 10.25 lakh young people got public sector jobs.' },
+    { question: 'What did he say about recruitment?', answer: 'He alleged earlier recruitment was marred by corruption, while his government prioritised fairness and proper reservation policies.' },
+    { question: 'What changed about cheating rackets?', answer: 'He says the rackets have been curbed and recruitment is transparent now.' },
+  ]
+  assert.ok(novelWords(faqs[1].answer, body).includes('reservation'))
+  const r = filterFaqs(faqs, body, 3)
+  assert.deepEqual(r.faqs.map((f) => f.question), ['How many jobs were given?', 'What changed about cheating rackets?'])
+  assert.match(r.dropped.join(' '), /goes beyond the article/)
+})
+
+test('filterFaqs keeps answers that reword the article with plain words', async () => {
+  const { filterFaqs } = await import('./contentFix')
+  const body =
+    'The Kerala High Court ordered on 17 December that the status quo be maintained on the planning regulation until the Union government files its response. ' +
+    'Vessel operators apply to the Lakshadweep administration, which checks each application for cargo details and island requirements before permission is granted.'
+  const faqs = [
+    { question: 'What approvals are needed?', answer: 'Operators must apply to the Lakshadweep administration, which checks cargo details before granting permission.' },
+    { question: 'Is the regulation in force?', answer: 'Not for now: the Kerala High Court ordered the status quo until the Union government responds.' },
+  ]
+  assert.equal(filterFaqs(faqs, body, 3).faqs.length, 2)
+})
+
+test('a "what it means" section of guesses is sent back, and held when every point guesses', async () => {
+  const { analysisSection, draftIssues, isSpeculativePoint, publishGate } = await import('./contentFix')
+  assert.equal(isSpeculativePoint('This could mean lekhpals across Uttar Pradesh will receive higher payments.'), true)
+  assert.equal(isSpeculativePoint('The numbers cited by Adityanath suggest hiring has accelerated since 2017.'), true)
+  assert.equal(isSpeculativePoint('Revenue inspectors get ₹500 a month from January, up from ₹25 since 1986.'), false)
+  assert.equal(isSpeculativePoint('The order was passed on 12 May by the Kerala High Court.'), false)
+  const guesses =
+    '<h2>What it means for revenue staff</h2><p>This could mean lekhpals in Uttar Pradesh receive higher payments from 2027.</p>' +
+    '<p>The figures from Adityanath suggest hiring has grown since 2017.</p><p>The statements imply the Lucknow government wants to look merit-focused.</p>'
+  const a = analysisSection(guesses)
+  assert.equal(a?.speculative, 3)
+  assert.ok(draftIssues(guesses, []).some((i) => /guesses/.test(i)))
+  const words = Array.from({ length: 420 }, (_, i) => `word${i}`).join(' ')
+  const gate = publishGate({ html: `<p>${words}</p>${guesses}`, faqs: [], primaryKind: 'statement', outletHits: [], photoCover: false })
+  assert.ok(gate.includes('"what it means" section is only guesses'))
+  const plain = guesses.replace('This could mean lekhpals in Uttar Pradesh receive', 'Lekhpals in Uttar Pradesh receive').replace('suggest hiring has grown', 'show hiring has grown')
+  assert.ok(!publishGate({ html: `<p>${words}</p>${plain}`, faqs: [], primaryKind: 'statement', outletHits: [], photoCover: false }).some((i) => /guesses/.test(i)))
+})
+
+test('cleanStoredArticle takes links off bare place and institution names, not off story titles', async () => {
+  const { cleanStoredArticle } = await import('./contentFix')
+  const html =
+    '<p>Intro.</p><p>He said <a href="/article/akhilesh-seat-talks">Uttar Pradesh</a> is a breakthrough. In <a href="/article/renaming">West Bengal</a> too.</p>' +
+    '<p>Ask <a href="/article/x">Suvendu Adhikari</a>.</p><h2>More on this story</h2><ul><li><a href="/article/hc">Allahabad High Court rebukes UP for delay</a></li></ul>'
+  const r = cleanStoredArticle({ content: html, faqs: null })
+  assert.match(r.content, /He said Uttar Pradesh is/)
+  assert.match(r.content, /In West Bengal too/)
+  assert.match(r.content, /<a href="\/article\/x">Suvendu Adhikari<\/a>/)
+  assert.match(r.content, /<a href="\/article\/hc">Allahabad High Court rebukes UP for delay<\/a>/)
+  assert.ok(r.changes.some((c) => /2 link/.test(c)))
+})
+
+// 25 Dec 2026 night check: an Arabic word in a heading and a "Ravi Kapoor" who appears only in the analysis.
+test('words in another script are found, accented Latin is not', async () => {
+  const { foreignScriptWords } = await import('./contentFix')
+  assert.deepEqual(foreignScriptWords('What it means for قانون and the retail sector'), ['قانون'])
+  assert.deepEqual(foreignScriptWords('The impact of El Niño on José’s café, ₹500 and 10%'), [])
+  assert.deepEqual(foreignScriptWords('He said नमस्ते to the crowd'), ['नमस्ते'])
+})
+
+test('names and quotations that only the analysis or the FAQs give are caught, and the draft goes back', async () => {
+  const { draftIssues, newInAnalysisOrFaq, publishGate } = await import('./contentFix')
+  const html =
+    '<p>Praveen Govind of Deloitte India expects 10 per cent growth. Kumar Rajagopalan said "accuracy is the one retailers break most".</p>' +
+    '<h2>What it means for قانون and the retail sector</h2><ul><li>Praveen Govind’s projection points to faster growth in 2027.</li>' +
+    '<li>Ravi Kapoor’s comments on responsible business practices underline the need for rules.</li></ul><h2>What happens next</h2><p>Retailers await January.</p>'
+  assert.deepEqual(newInAnalysisOrFaq(html, []), ['Ravi Kapoor'])
+  assert.deepEqual(newInAnalysisOrFaq(html, [{ question: 'Who spoke?', answer: 'Rajagopalan said "customers forgive least" about accuracy.' }]), ['Ravi Kapoor', '“customers forgive least”'])
+  const issues = draftIssues(html, [])
+  assert.ok(issues.some((i) => /another script/.test(i)))
+  assert.ok(issues.some((i) => /Ravi Kapoor/.test(i)))
+  const words = Array.from({ length: 420 }, (_, i) => `word${i}`).join(' ')
+  const gate = publishGate({ html: `<p>${words}</p>${html}`, faqs: [], primaryKind: 'statement', outletHits: [], photoCover: false })
+  assert.ok(gate.some((i) => /another script/.test(i)))
+  assert.ok(gate.some((i) => /Ravi Kapoor/.test(i)))
+})
+
+test('a licensed photo dated years before the story is not a cover (26 Dec 2026)', async () => {
+  const { staleCaptionYear } = await import('./contentFix')
+  const now = new Date('2026-12-26T12:00:00Z')
+  assert.equal(staleCaptionYear('Episcopal Conference of the Democratic Republic of the Congo in Kinshasa December 2016', 'Kinshasa floods kill at least 115', now), 2016)
+  assert.equal(staleCaptionYear('Lucknow skyline at dusk', 'Lucknow search ends', now), null)
+  assert.equal(staleCaptionYear('Kumbh Mela 2025 at Prayagraj', 'Kumbh 2027 preparations', now), null)
+  assert.equal(staleCaptionYear('Babri Masjid in 1992', 'Ayodhya court revisits 1992 demolition case', now), null)
+})

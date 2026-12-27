@@ -26,14 +26,16 @@ export const DEFAULT_OG_IMAGE = {
   alt: `${SITE_NAME} — Breaking News, Latest Updates`,
 }
 
-// Only profiles that exist. The About page marks LinkedIn as "coming soon", so no LinkedIn URL is listed.
+// NewsEdition's own profiles only (owner-confirmed list, 23 Dec 2026). Keep in step with the footer,
+// About and Contact pages. facebook.com/newsedition is someone else's page, so the Page is linked by its id.
 export const SAME_AS = [
   'https://newsedition.medium.com',
   'https://t.me/newsedition',
   'https://x.com/NewsEdition_1',
-  'https://www.facebook.com/newsedition/',
-  'https://www.instagram.com/news_edition1',
-  'https://www.youtube.com/@newsedition1',
+  'https://www.facebook.com/profile.php?id=61574145775907',
+  'https://www.instagram.com/newseditionofficial',
+  'https://www.youtube.com/@NewsEdition1',
+  'https://www.linkedin.com/company/newsedition-in/',
 ]
 
 /** Whitespace-normalise and cut at a word boundary with an ellipsis. */
@@ -158,6 +160,12 @@ export const SECTION_TOPICS: Record<string, string> = {
   governance: 'government decisions, schemes and administration',
   state: 'news from Indian states',
   'haryana-news': 'local news from Haryana',
+  'uttar-pradesh-news': 'news from Uttar Pradesh: Lucknow, Noida, Kanpur, Varanasi and every district',
+  'delhi-news': 'news from Delhi: government, police, courts, civic bodies, metro, traffic and air quality',
+  'maharashtra-news': 'news from Maharashtra: Mumbai, Pune, Nagpur, Thane and every district',
+  'karnataka-news': 'news from Karnataka: Bengaluru, Mysuru, Mangaluru, Hubballi and every district',
+  'tamil-nadu-news': 'news from Tamil Nadu: Chennai, Coimbatore, Madurai, Tiruchirappalli and every district',
+  'kerala-news': 'news from Kerala: Thiruvananthapuram, Kochi, Kozhikode, Thrissur and every district',
 }
 
 // A category description from the admin panel shorter than this ("Latest world news and updates") says too little.
@@ -166,7 +174,8 @@ const CATEGORY_DESC_MIN = 50
 /**
  * Category meta description: the admin-panel description when it fits (50 to 155 characters), else its first whole
  * sentences when they fit, else a sentence built from the section's topics. A long description is never cut
- * mid-sentence ("... News Edition brings…"). The full description is still shown on the page itself.
+ * mid-sentence ("... News Edition brings…"), and neither is the topics sentence. The full description is still shown on
+ * the page itself.
  */
 export function categoryDescription(name: string, description?: string | null, slug?: string | null): string {
   const d = oneLine(description)
@@ -176,7 +185,18 @@ export function categoryDescription(name: string, description?: string | null, s
   // "Haryana News" -> "Latest Haryana News today", not "Latest Haryana News news today".
   const label = /\bnews$/i.test(name.trim()) ? name.trim() : `${name.trim()} news`
   const topics = slug ? SECTION_TOPICS[slug] : undefined
-  if (topics) return clip(`Latest ${label} today on NewsEdition: ${topics}, with new stories through the day.`, DESC_MAX)
+  if (topics) {
+    // "news from Uttar Pradesh: Lucknow, Noida, ..." names the section twice after "Latest Uttar Pradesh news", and the
+    // whole line ran to 170 characters, so it was cut ("... with new stories through…", live 27 Dec 2026). The places
+    // alone are used then, and a line that still does not fit drops its tail instead of being cut mid-sentence.
+    const places = topics.match(/^news from [^:]+:\s*(.+)$/i)?.[1]
+    const lines = [places, topics].filter((t): t is string => !!t).flatMap((t) => [
+      `Latest ${label} today on NewsEdition: ${t}, with new stories through the day.`,
+      `Latest ${label} today on NewsEdition: ${t}.`,
+    ])
+    const fit = lines.find((l) => l.length <= DESC_MAX)
+    if (fit) return fit
+  }
   return `Latest ${label} today: top stories, updates and analysis from NewsEdition.`
 }
 
@@ -220,6 +240,9 @@ export function seoTitleLooksCut(seoTitle: string, headline: string): boolean {
   const s = seoTitle.replace(/\s+/g, ' ').trim()
   if (!s) return false
   if (/(…|\.\.\.)$/.test(s)) return true
+  // A possessive needs the noun after it: "Big cat sighting: No evidence found in Lucknow’s" (live 27 Dec 2026, headline
+  // "... in Lucknow’s Faizullaganj After 40-Hour Search").
+  if (/\p{L}['’]s$/u.test(s)) return true
   if (/[.!?"'”’)]$/.test(s)) return false
   const words = titleWords(s)
   const last = words[words.length - 1]
@@ -327,6 +350,34 @@ export function pagedUrl(url: string, page: number): string {
 /** Canonical + RSS discovery link. Pages that set `alternates` replace the layout's, so every page must include `types`. */
 export function pageAlternates(canonical: string) {
   return { canonical, types: { 'application/rss+xml': `${siteUrl}${FEED_PATH}` } }
+}
+
+/**
+ * Metadata for a static public page (About, Team, Contact, the policies). The root layout's `openGraph` and `twitter`
+ * blocks describe the home page, and a page that sets only `title` and `description` inherits them: until 27 Dec 2026
+ * a share of /about or /editorial-policy showed the home page's card ("NewsEdition — Breaking News, Latest Updates")
+ * and its og:url pointed at the home page, so Facebook and LinkedIn treated it as a share of the home page. Each page
+ * now names itself, keeps siteName and locale (a page's `openGraph` replaces the layout's whole block) and lists the
+ * share image again. A description over 155 characters gives way to its whole first sentences.
+ */
+export function staticPageMetadata(title: string, description: string, path: string) {
+  const url = `${siteUrl}${path}`
+  const d = oneLine(description)
+  const desc = d.length <= DESC_MAX ? d : wholeSentences(d, DESC_MAX, 50) || clip(d, DESC_MAX)
+  const shareTitle = `${title} | ${SITE_NAME}`
+  return {
+    title,
+    description: desc,
+    alternates: pageAlternates(url),
+    openGraph: {
+      type: 'website' as const, url, siteName: SITE_NAME, locale: SITE_LOCALE, title: shareTitle, description: desc,
+      images: [DEFAULT_OG_IMAGE],
+    },
+    twitter: {
+      card: 'summary_large_image' as const, site: TWITTER_HANDLE, title: shareTitle, description: desc,
+      images: [DEFAULT_OG_IMAGE.url],
+    },
+  }
 }
 
 // ─── JSON-LD ────────────────────────────────────────────────────────────────
@@ -527,16 +578,77 @@ export const SPEAKABLE_SELECTORS = [`h1[${SPEAKABLE_ATTR}]`, `p[${SPEAKABLE_ATTR
 // (CLAUDE.md: "Haryana News" is local Haryana news); national sections have none.
 const SECTION_PLACES: Record<string, { name: string; type: 'AdministrativeArea' }> = {
   'haryana-news': { name: 'Haryana', type: 'AdministrativeArea' },
+  'uttar-pradesh-news': { name: 'Uttar Pradesh', type: 'AdministrativeArea' },
+  'delhi-news': { name: 'Delhi', type: 'AdministrativeArea' },
+  'maharashtra-news': { name: 'Maharashtra', type: 'AdministrativeArea' },
+  'karnataka-news': { name: 'Karnataka', type: 'AdministrativeArea' },
+  'tamil-nadu-news': { name: 'Tamil Nadu', type: 'AdministrativeArea' },
+  'kerala-news': { name: 'Kerala', type: 'AdministrativeArea' },
 }
 
-/** `contentLocation` of an article of a place-specific section (Haryana News), else nothing. */
-export function contentLocationFor(categorySlug: string | null | undefined) {
+// Haryana's 22 districts by their headquarters town (spellings readers and reports use), plus Chandigarh, the
+// state capital, which is a Union Territory and not part of Haryana. Used to name the town a Haryana News story is
+// about (Local SEO, weekly SEO run 20 Dec 2026). The town is matched in the headline first, then in the summary.
+const HARYANA_TOWNS: { name: string; rx: RegExp }[] = [
+  { name: 'Gurugram', rx: /\b(gurugram|gurgaon)\b/i },
+  { name: 'Faridabad', rx: /\bfaridabad\b/i },
+  { name: 'Rohtak', rx: /\brohtak\b/i },
+  { name: 'Hisar', rx: /\bhiss?ar\b/i },
+  { name: 'Karnal', rx: /\bkarnal\b/i },
+  { name: 'Panipat', rx: /\bpanipat\b/i },
+  { name: 'Ambala', rx: /\bambala\b/i },
+  { name: 'Sonipat', rx: /\bsone?pat\b/i },
+  { name: 'Yamunanagar', rx: /\byamuna ?nagar\b/i },
+  { name: 'Kurukshetra', rx: /\bkurukshetra\b/i },
+  { name: 'Kaithal', rx: /\bkaithal\b/i },
+  { name: 'Jind', rx: /\bjind\b/i },
+  { name: 'Sirsa', rx: /\bsirsa\b/i },
+  { name: 'Fatehabad', rx: /\bfatehabad\b/i },
+  { name: 'Bhiwani', rx: /\bbhiwani\b/i },
+  { name: 'Charkhi Dadri', rx: /\bcharkhi dadri\b/i },
+  { name: 'Narnaul', rx: /\b(narnaul|mahendragarh)\b/i },
+  { name: 'Rewari', rx: /\brewari\b/i },
+  { name: 'Jhajjar', rx: /\bjhajjar\b/i },
+  { name: 'Palwal', rx: /\bpalwal\b/i },
+  { name: 'Nuh', rx: /\b(nuh|mewat)\b/i },
+  { name: 'Panchkula', rx: /\bpanchkula\b/i },
+]
+
+const INDIA = { '@type': 'Country', name: 'India' }
+const HARYANA = { '@type': 'AdministrativeArea', name: 'Haryana', containedInPlace: INDIA }
+
+/** First town of Haryana (or Chandigarh) named in the texts, searched in order (headline, then summary). */
+export function haryanaTownIn(...texts: (string | null | undefined)[]): { name: string; inHaryana: boolean } | null {
+  for (const text of texts) {
+    if (!text) continue
+    let best: { name: string; inHaryana: boolean; at: number } | null = null
+    for (const t of HARYANA_TOWNS) {
+      const m = t.rx.exec(text)
+      if (m && (!best || m.index < best.at)) best = { name: t.name, inHaryana: true, at: m.index }
+    }
+    const c = /\bchandigarh\b/i.exec(text)
+    if (c && (!best || c.index < best.at)) best = { name: 'Chandigarh', inHaryana: false, at: c.index }
+    if (best) return { name: best.name, inHaryana: best.inHaryana }
+  }
+  return null
+}
+
+/**
+ * `contentLocation` of an article of a place-specific section (Haryana News), else nothing. When the headline or
+ * summary names a Haryana district town, the place is that town inside Haryana (Chandigarh is listed as its own
+ * city in India: it is a Union Territory); otherwise the state.
+ */
+export function contentLocationFor(categorySlug: string | null | undefined, ...texts: (string | null | undefined)[]) {
   const place = categorySlug ? SECTION_PLACES[categorySlug] : undefined
   if (!place) return null
+  if (categorySlug === 'haryana-news') {
+    const town = haryanaTownIn(...texts)
+    if (town) return { '@type': 'City', name: town.name, containedInPlace: town.inHaryana ? HARYANA : INDIA }
+  }
   return {
     '@type': place.type,
     name: place.name,
-    containedInPlace: { '@type': 'Country', name: 'India' },
+    containedInPlace: INDIA,
   }
 }
 
@@ -591,6 +703,7 @@ export function authorProfileJsonLd(p: {
 export function newsArticleJsonLd(a: ArticleLdInput) {
   const url = `${siteUrl}/article/${a.slug}`
   const published = a.publishedAt?.toISOString()
+  const location = contentLocationFor(a.category?.slug, a.title, a.excerpt)
   return {
     '@context': 'https://schema.org',
     '@type': 'NewsArticle',
@@ -616,7 +729,7 @@ export function newsArticleJsonLd(a: ArticleLdInput) {
     keywords: a.tags?.join(', '),
     articleSection: a.category?.name,
     speakable: { '@type': 'SpeakableSpecification', cssSelector: SPEAKABLE_SELECTORS },
-    ...(contentLocationFor(a.category?.slug) ? { contentLocation: contentLocationFor(a.category?.slug) } : {}),
+    ...(location ? { contentLocation: location } : {}),
     ...(a.wordCount ? { wordCount: a.wordCount } : {}),
     ...(a.citations?.length
       ? { citation: a.citations.map((c) => ({ '@type': 'CreativeWork', name: c.name, url: c.url })) }

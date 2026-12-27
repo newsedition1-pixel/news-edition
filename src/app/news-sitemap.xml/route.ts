@@ -2,10 +2,13 @@ import { db } from '@/lib/db'
 import { articles } from '@/lib/db/schema'
 import { and, desc, eq, gte } from 'drizzle-orm'
 import { notThinSql } from '@/lib/thinSql'
+import { newsSitemapHeaders } from '@/lib/sitemapPure'
 
 // Google News sitemap: only articles published in the last 48 hours,
 // max 1,000 URLs, with the <news:news> namespace.
-export const revalidate = 300
+// Rendered per request and CDN-cached for 5 minutes (newsSitemapHeaders); a database failure is a 503 that is not cached,
+// never an empty urlset (lib/sitemapPure.ts, 27 Dec 2026).
+export const dynamic = 'force-dynamic'
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in'
 const publicationName = 'NewsEdition'
@@ -51,13 +54,9 @@ export async function GET() {
       })
       .join('\n')
 
-    return new Response(`${XML_HEADER}\n${urlEntries}\n</urlset>`, {
-      headers: { 'Content-Type': 'application/xml; charset=utf-8' },
-    })
+    return new Response(`${XML_HEADER}\n${urlEntries}\n</urlset>`, { headers: newsSitemapHeaders(true) })
   } catch (error) {
     console.error('News sitemap error:', error)
-    return new Response(`${XML_HEADER}\n</urlset>`, {
-      headers: { 'Content-Type': 'application/xml; charset=utf-8' },
-    })
+    return new Response(`${XML_HEADER}\n</urlset>`, { status: 503, headers: newsSitemapHeaders(false) })
   }
 }

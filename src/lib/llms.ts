@@ -29,7 +29,13 @@ export const FALLBACK_CATEGORIES: LlmsCategory[] = [
   { name: 'Technology', slug: 'technology' },
   { name: 'Governance', slug: 'governance' },
   { name: 'State', slug: 'state' },
-  { name: 'Haryana News', slug: 'haryana-news' },
+  { name: 'Haryana', slug: 'haryana-news' },
+  { name: 'Uttar Pradesh', slug: 'uttar-pradesh-news' },
+  { name: 'Delhi', slug: 'delhi-news' },
+  { name: 'Maharashtra', slug: 'maharashtra-news' },
+  { name: 'Karnataka', slug: 'karnataka-news' },
+  { name: 'Tamil Nadu', slug: 'tamil-nadu-news' },
+  { name: 'Kerala', slug: 'kerala-news' },
 ]
 
 // Response headers of /llms.txt. The route is rendered per request and the CDN keeps a copy for 10 minutes, so the first
@@ -109,8 +115,11 @@ export function buildLlmsTxt(categories: LlmsCategory[], recent: LlmsArticle[]):
     '## Optional',
     '',
     '- [Telegram channel](https://t.me/newsedition)',
-    '- [YouTube](https://www.youtube.com/@newsedition1)',
-    '- [Instagram](https://www.instagram.com/news_edition1)',
+    '- [YouTube](https://www.youtube.com/@NewsEdition1)',
+    '- [Instagram](https://www.instagram.com/newseditionofficial)',
+    '- [X](https://x.com/NewsEdition_1)',
+    '- [Facebook](https://www.facebook.com/profile.php?id=61574145775907)',
+    '- [LinkedIn](https://www.linkedin.com/company/newsedition-in/)',
     '',
   ].join('\n')
 }

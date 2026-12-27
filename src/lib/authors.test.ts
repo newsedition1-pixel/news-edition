@@ -52,3 +52,14 @@ test('desk bylines are recognised; names of people are not (20 Dec 2026: 16 of t
   for (const n of ['Amit Gautam', 'Gaurav', 'Sanjay Kumar', 'Rinki Gautam', 'Dr Priya Kaul', 'Deskin Rao', '', null, undefined])
     assert.ok(!isDeskByline(n), String(n))
 })
+
+test('article bio: a desk bio about another beat is not shown, a long bio ends on a whole sentence', async () => {
+  const { bioForArticle } = await import('./authors')
+  assert.equal(bioForArticle('Covers business, markets and the economy for NewsEdition.', 'World'), null)
+  assert.equal(bioForArticle('Covers business, markets and the economy for NewsEdition.', 'Business'), 'Covers business, markets and the economy for NewsEdition.')
+  assert.equal(bioForArticle('Journalism is my passion.', 'World'), 'Journalism is my passion.')
+  const long = `${'Sanjay has reported from Haryana for many years. '.repeat(8)}`
+  const out = bioForArticle(long, 'State') ?? ''
+  assert.ok(out.length <= 320 && out.endsWith('.'))
+  assert.equal(bioForArticle('', 'World'), null)
+})

@@ -149,3 +149,13 @@ test('focus countries (owner 18 Dec 2026, X only): Pakistan, USA, Russia, Japan,
   assert.ok(!isFocusCountry('Tell us what you think'))
   assert.ok(!isFocusCountry('Floods hit Kerala'))
 })
+
+test('the election lane drops the war-of-words and process penalties (a leader statement is the news there)', () => {
+  const now = Date.parse('2027-02-10T10:00:00Z')
+  const input = { titles: ['Akhilesh Yadav slams Yogi Adityanath, calls BJP a party of lies'], publisherCount: 1, times: [new Date(now - 10 * 60_000).toISOString()], now }
+  const plain = viralScore(input)
+  const lane = viralScore({ ...input, electionLane: true })
+  assert.ok(plain.reasons.some((r) => /war of words/.test(r)))
+  assert.ok(!lane.reasons.some((r) => /war of words/.test(r)))
+  assert.equal(lane.score, plain.score + 12)
+})

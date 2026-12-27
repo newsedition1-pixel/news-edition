@@ -36,7 +36,8 @@ test('only official document links are picked from a report', () => {
     { url: 'https://www.rbi.org.in/Scripts/x', text: 'Monetary policy statement' },
     { url: 'https://twitter.com/rbi', text: 'tweet' },
     { url: 'https://www.rbi.org.in/Scripts/x', text: 'dup' },
-    { url: 'https://pib.gov.in/y', text: '' },
+    { url: 'https://pib.gov.in/PressReleasePage.aspx?PRID=2101234', text: '' },
+    { url: 'https://www.mha.gov.in/', text: 'home page, not a document' },
   ])
   assert.equal(docs.length, 2)
   assert.ok(docs[0].label.includes('rbi.org.in'))
@@ -72,4 +73,31 @@ test('an article with no document and no image credit has no sources block at al
   })
   assert.doesNotMatch(out.html, /article-sources/)
   assert.doesNotMatch(out.html, /<a /)
+})
+
+test('a bare institution name is never used as link text (24 Dec 2026)', () => {
+  const html = '<p>Lead.</p><p>The Enforcement Directorate filed its chargesheet in the Allahabad High Court.</p>'
+  const out = insertInternalLinks(html, [{ title: 'ED raids a Delhi firm', slug: 'ed-raid', tags: ['enforcement directorate', 'allahabad high court'] }], 3)
+  assert.equal(out.linked.length, 0)
+})
+
+test('a bare place name is never used as link text (25 Dec 2026)', async () => {
+  const { isBroadLinkText } = await import('./links')
+  const html = '<p>Lead.</p><p>Uttar Pradesh has become a breakthrough for the economy, the chief minister said in West Bengal.</p>'
+  const out = insertInternalLinks(html, [{ title: 'Akhilesh Yadav says no deadline for seat talks', slug: 'akhilesh', tags: ['uttar pradesh', 'west bengal'] }], 3)
+  assert.equal(out.linked.length, 0)
+  assert.equal(isBroadLinkText('Uttar Pradesh'), true)
+  assert.equal(isBroadLinkText('Lakshadweep construction curbs'), false)
+})
+
+test('a person’s name in the text is not used as link text (25 Dec 2026)', async () => {
+  const { isPersonName } = await import('./links')
+  const html = '<p>Lead.</p><p>Chief Minister Suvendu Adhikari asked ministers to stay away from Christmas events.</p><p>Lakshadweep construction curbs slowed ships.</p>'
+  const out = insertInternalLinks(html, [
+    { title: 'Mine blast toll hits 18', slug: 'mine', tags: ['suvendu adhikari'] },
+    { title: 'Lakshadweep rules', slug: 'lak', tags: ['lakshadweep construction curbs'] },
+  ], 3)
+  assert.deepEqual(out.linked.map((c) => c.slug), ['lak'])
+  assert.equal(isPersonName('Suvendu Adhikari'), true)
+  assert.equal(isPersonName('Lakshadweep construction curbs'), false)
 })

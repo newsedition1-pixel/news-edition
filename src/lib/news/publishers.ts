@@ -31,6 +31,11 @@ export const PUBLISHERS: Publisher[] = [
       'https://www.thehindu.com/news/national/feeder/default.rss',
       'https://www.thehindu.com/news/international/feeder/default.rss',
       'https://www.thehindu.com/business/feeder/default.rss',
+      // State feeds for the Karnataka, Tamil Nadu and Kerala sections (24 Dec 2026). Not checked from the development
+      // environment: the runtime log line "Feed not loaded" shows whether they work in production.
+      'https://www.thehindu.com/news/national/karnataka/feeder/default.rss',
+      'https://www.thehindu.com/news/national/tamil-nadu/feeder/default.rss',
+      'https://www.thehindu.com/news/national/kerala/feeder/default.rss',
     ],
   },
   {
@@ -48,6 +53,8 @@ export const PUBLISHERS: Publisher[] = [
       // Local feed for the Haryana News category. Not loaded from the development environment (the site blocks it
       // there): the runtime log line "Feed not loaded" shows whether it works in production.
       'https://indianexpress.com/section/cities/chandigarh/feed/',
+      // Local feed for the Uttar Pradesh News category (23 Dec 2026). Same note: check the log line "Feed not loaded".
+      'https://indianexpress.com/section/cities/lucknow/feed/',
     ],
   },
   {
@@ -59,6 +66,14 @@ export const PUBLISHERS: Publisher[] = [
       // Local feeds for the Haryana News category (same note as the Indian Express one: check the log line "Feed not loaded").
       'https://www.hindustantimes.com/feeds/rss/cities/chandigarh-news/rssfeed.xml',
       'https://www.hindustantimes.com/feeds/rss/cities/gurugram-news/rssfeed.xml',
+      // Local feeds for the Uttar Pradesh News category (23 Dec 2026; same note).
+      'https://www.hindustantimes.com/feeds/rss/cities/lucknow-news/rssfeed.xml',
+      'https://www.hindustantimes.com/feeds/rss/cities/noida-news/rssfeed.xml',
+      // Local feeds for the Delhi, Maharashtra and Karnataka sections (24 Dec 2026; same note).
+      'https://www.hindustantimes.com/feeds/rss/cities/delhi-news/rssfeed.xml',
+      'https://www.hindustantimes.com/feeds/rss/cities/mumbai-news/rssfeed.xml',
+      'https://www.hindustantimes.com/feeds/rss/cities/pune-news/rssfeed.xml',
+      'https://www.hindustantimes.com/feeds/rss/cities/bengaluru-news/rssfeed.xml',
     ],
   },
   {
@@ -121,6 +136,12 @@ export const PUBLISHERS: Publisher[] = [
 
 /** Google Trends "trending now" RSS for India. Optional signal; failures are ignored. */
 export const TRENDS_FEED = 'https://trends.google.com/trending/rss?geo=IN'
+/**
+ * Google Trends countries read for story picks (owner, 22 Dec 2026: the site's readers are global). India first, then the largest
+ * English-reading audiences; a story trending in several of them ranks higher (lib/news/viewership.ts).
+ */
+export const TREND_GEOS = ['IN', 'US', 'GB', 'CA', 'AU', 'AE'] as const
+export const trendsFeedFor = (geo: string) => `https://trends.google.com/trending/rss?geo=${geo}`
 
 function hostOf(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -161,6 +182,15 @@ const PRIMARY_HOST_PATTERNS: RegExp[] = [
   /(^|\.)rbi\.org\.in$/i,
   /(^|\.)sci\.gov\.in$/i,
   /(^|\.)pib\.gov\.in$/i,
+  // Added 24 Dec 2026 (articles built on primary documents): courts outside gov.in/nic.in, other governments,
+  // international bodies and stock-exchange filings.
+  /(^|\.)allahabadhighcourt\.in$/i,
+  /(^|\.)gov\.[a-z]{2}$/i,
+  /(^|\.)gc\.ca$/i,
+  /(^|\.)int$/i,
+  /(^|\.)bseindia\.com$/i,
+  /(^|\.)nseindia\.com$/i,
+  /(^|\.)sec\.gov$/i,
 ]
 
 export function isPrimarySourceUrl(raw: string | null | undefined): boolean {

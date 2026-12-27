@@ -26,7 +26,7 @@ STRICT RULES
 - Do not rewrite the article. Do not change facts to sound original.
 
 TASK
-1. claims: check up to 14 claims, the most checkable ones first: names, dates, places, figures, official statements, who said what, and cause-and-effect statements. Skip the section headed "Analysis" unless it states a new fact, figure, name or quotation that the reports do not contain.
+1. claims: check up to 14 claims, the most checkable ones first: names, dates, places, figures, official statements, who said what, and cause-and-effect statements. Skip the section headed "Analysis", "What it means" or "Why it matters" unless it states a new fact, figure, name or quotation that the reports do not contain.
 2. aiStyle: up to 4 repetitive sentences, generic phrases, robotic transitions or predictable structures, each with a snippet.
 3. weak: up to 4 paragraphs that need work (vague, repeated, unsupported leaps, padding). For each: a snippet, the problem, and a fix that uses only facts from the reports.
 4. originality: up to 3 ways to add reader value (context, explanation, comparison) that need only facts already in the reports.

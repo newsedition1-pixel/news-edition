@@ -44,7 +44,7 @@ test('videos of the day are counted by the Indian calendar day', () => {
 test('the frame text comes with the publisher, the desk and the date', () => {
   assert.equal(publisherOf(row().content), 'The Indian Express')
   const spec = buildSpec(row(), { headline: 'h', points: ['a', 'b', 'c'] }, NOW)
-  assert.deepEqual({ pillar: spec.pillar, source: spec.source, date: spec.date, handle: spec.handle }, { pillar: 'Business', source: 'The Indian Express via NewsEdition', date: '22 Nov 2026', handle: '@NewsEdition_1' })
+  assert.deepEqual({ pillar: spec.pillar, source: spec.source, date: spec.date, handle: spec.handle }, { pillar: 'Business', source: 'NewsEdition', date: '22 Nov 2026', handle: '@NewsEdition_1' })
   assert.equal(dateLabel(new Date('2026-12-31T20:00:00Z')), '1 Jan 2027')
 })
 

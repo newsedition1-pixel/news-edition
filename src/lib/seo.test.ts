@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   SITE_LANGUAGE, SITE_LOCALE, newsArticleJsonLd, organizationJsonLd, sourceCitations, wordCountOf,
-  SPEAKABLE_ATTR, SPEAKABLE_SELECTORS, contentLocationFor, EDITOR_IN_CHIEF,
-  articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, articleDescription, wholeSentences, DESC_MAX, DESC_SOFT_MAX, DESC_THIN,
+  SPEAKABLE_ATTR, SPEAKABLE_SELECTORS, contentLocationFor, haryanaTownIn, EDITOR_IN_CHIEF,
+  articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, SECTION_TOPICS, articleDescription, wholeSentences, DESC_MAX, DESC_SOFT_MAX, DESC_THIN,
 } from './seo'
 import { pageParam, pagedUrl, authorDescription } from './seo'
 
@@ -237,6 +237,36 @@ test('categoryDescription: a long description keeps its whole first sentences in
   }
 })
 
+// Live 27 Dec 2026: /uttar-pradesh-news had "Latest Uttar Pradesh news today on NewsEdition: news from Uttar Pradesh:
+// Lucknow, Noida, Kanpur, Varanasi and every district, with new stories through…" (the state sections of 24 Dec).
+test('categoryDescription: the state sections get a whole sentence that names the state once', () => {
+  assert.equal(
+    categoryDescription('Uttar Pradesh', null, 'uttar-pradesh-news'),
+    'Latest Uttar Pradesh news today on NewsEdition: Lucknow, Noida, Kanpur, Varanasi and every district, with new stories through the day.',
+  )
+  const names: Record<string, string> = {
+    'uttar-pradesh-news': 'Uttar Pradesh', 'delhi-news': 'Delhi', 'maharashtra-news': 'Maharashtra', 'karnataka-news': 'Karnataka',
+    'tamil-nadu-news': 'Tamil Nadu', 'kerala-news': 'Kerala', 'haryana-news': 'Haryana',
+  }
+  for (const slug of Object.keys(SECTION_TOPICS)) {
+    const name = names[slug] ?? slug.charAt(0).toUpperCase() + slug.slice(1)
+    const d = categoryDescription(name, '', slug)
+    assert.ok(d.length >= 50 && d.length <= DESC_MAX, `${slug}: ${d.length} ${d}`)
+    assert.ok(!d.endsWith('…') && d.endsWith('.'), `${slug}: ${d}`)
+    assert.ok(!/news from [^:]+:/.test(d), `${slug} names the section twice: ${d}`)
+  }
+})
+
+test('seoTitleLooksCut: a title that ends on a possessive is cut (live 27 Dec 2026)', () => {
+  const headline = 'No Evidence of Big Cat Found in Lucknow’s Faizullaganj After 40-Hour Search'
+  assert.equal(seoTitleLooksCut('Big cat sighting: No evidence found in Lucknow’s', headline), true)
+  assert.equal(articleTitleText('Big cat sighting: No evidence found in Lucknow’s', headline), headline)
+  assert.equal(seoTitleLooksCut("Delhi court rejects bail plea in Rahul Gandhi's", "Delhi court rejects bail plea in Rahul Gandhi's defamation case"), true)
+  // A possessive inside the title, a plural and a complete title stay as they are.
+  assert.equal(seoTitleLooksCut('Lucknow’s Faizullaganj search finds no big cat', headline), false)
+  assert.equal(seoTitleLooksCut('India beat Australia to win the series', 'India beat Australia to win the series'), false)
+})
+
 test('wholeSentences: whole sentences only; abbreviations, initials and decimals do not end one', () => {
   assert.equal(wholeSentences('One two three. Four five six. Seven eight', 30), 'One two three. Four five six.')
   assert.equal(wholeSentences('One two three. Four five six.', 20), 'One two three.')
@@ -382,4 +412,29 @@ test('authorDescription: the bio when it fits, whole sentences of a long one, el
   assert.equal(authorDescription('Sanjay Kumar', sanjay), 'Read all articles published by Sanjay Kumar on NewsEdition: latest news, analysis and reports.')
   const long = 'Covers courts and crime in Haryana for NewsEdition since 2024, from Gurugram and Chandigarh. Before that she reported for regional papers on farm policy, water and power for many years.'
   assert.equal(authorDescription('Aastha', long), 'Covers courts and crime in Haryana for NewsEdition since 2024, from Gurugram and Chandigarh.')
+})
+
+test('Haryana News contentLocation names the district town in the headline, else the summary, else the state (20 Dec 2026)', () => {
+  // Live headline of 16 Dec 2026: a Delhi toll story about the Gurugram border.
+  const toll = newsArticleJsonLd({
+    slug: 's', title: 'Delhi’s barrier-free toll system faces payment glitches at Gurugram borders',
+    category: { name: 'Haryana News', slug: 'haryana-news' },
+  })
+  assert.deepEqual(toll.contentLocation, {
+    '@type': 'City', name: 'Gurugram',
+    containedInPlace: { '@type': 'AdministrativeArea', name: 'Haryana', containedInPlace: { '@type': 'Country', name: 'India' } },
+  })
+  assert.equal(haryanaTownIn('Gurgaon metro work', null)?.name, 'Gurugram')
+  assert.equal(haryanaTownIn('Nipah advisory issued', 'Two deaths in Sirsa and Hissar')?.name, 'Sirsa')
+  assert.equal(haryanaTownIn('Sonepat and Rohtak roads shut')?.name, 'Sonipat')
+  assert.equal(haryanaTownIn('Ex-sarpanch held in Mahendragarh')?.name, 'Narnaul')
+  // Chandigarh is a Union Territory, not part of Haryana.
+  const chd = contentLocationFor('haryana-news', 'Chandigarh MC accountant denied bail in IDFC fund case') as Record<string, unknown>
+  assert.equal(chd.name, 'Chandigarh')
+  assert.deepEqual(chd.containedInPlace, { '@type': 'Country', name: 'India' })
+  // No town, or a word that only contains a town's letters: the state.
+  assert.equal(contentLocationFor('haryana-news', 'Jindal Steel expands plant', 'State cabinet meets')?.name, 'Haryana')
+  assert.equal(haryanaTownIn('Jindal Steel expands plant'), null)
+  // Other sections get no place, even when a Haryana town is named.
+  assert.equal(contentLocationFor('india', 'Gurugram building collapse'), null)
 })

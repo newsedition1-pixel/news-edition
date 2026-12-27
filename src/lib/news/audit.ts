@@ -340,7 +340,8 @@ function assessSeo(input: AuditInput, wordCount: number, faqs: number): { score:
     { id: 'kw-first', label: 'Focus keyword is in the first paragraph', pass: !!kw && firstPara.includes(kw), weight: 10, applicable: true },
     { id: 'headings', label: 'At least two subheadings', pass: h2s >= 2, weight: 10, applicable: true },
     { id: 'length', label: 'Body of 600 words or more', pass: wordCount >= 600, weight: 5, applicable: true },
-    { id: 'faq', label: 'At least two FAQs', pass: faqs >= 2, weight: 10, applicable: true },
+    // Since 24 Dec 2026 weak FAQs are dropped (contentFix.ts filterFaqs): an article with none is not marked down for it.
+    { id: 'faq', label: 'At least two FAQs', pass: faqs >= 2, weight: 10, applicable: faqs > 0 },
     { id: 'internal', label: 'Links to related articles on the site', pass: (input.links?.internal ?? 0) >= 1, weight: 10, applicable: !!input.links },
     // 'Links to the publishers' was removed on 28 Nov 2026: articles no longer name or link their news sources.
     { id: 'alt', label: 'Cover image has alt text', pass: !!input.cover?.alt && input.cover.alt.trim().length > 5, weight: 5, applicable: !!input.cover },
@@ -390,7 +391,7 @@ function assessOriginality(input: AuditInput, analysis: number | null, close: nu
     { id: 'analysis', label: 'Has an analysis section with two or more points', pass: (analysis ?? 0) >= 2, weight: 40, applicable: true },
     { id: 'wording', label: 'Wording is the writer’s own (little overlap with the reports)', pass: input.quality.copiedRatio < 0.03, weight: 20, applicable: true },
     { id: 'context', label: 'Goes beyond the lead: several sections and paragraphs', pass: paras >= 6 && h2s >= 2, weight: 15, applicable: true },
-    { id: 'faq', label: 'FAQs answer real questions without restating the article', pass: faqs >= 2 && !repetitionInFaqs, weight: 15, applicable: true },
+    { id: 'faq', label: 'FAQs answer real questions without restating the article', pass: faqs === 0 || (faqs >= 2 && !repetitionInFaqs), weight: 15, applicable: true },
     { id: 'paraphrase', label: 'Few sentences stay close to one report sentence', pass: close < 3, weight: 10, applicable: true },
   ]
   return { score: scoreChecks(checks), issues: checks.filter((c) => !c.pass).map((c) => c.label), ideas: llm?.originality ?? [] }

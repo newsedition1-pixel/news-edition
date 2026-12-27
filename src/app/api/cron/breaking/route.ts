@@ -4,6 +4,7 @@ import { runScheduledArticle } from '@/lib/news/scheduler'
 import { authoriseCron } from '@/lib/news/cronGate'
 import { getNewsScheduleEnabled } from '@/lib/settings'
 import { runXAlerts } from '@/lib/social/xalertRun'
+import { runXDigest } from '@/lib/social/xdigestRun'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -41,6 +42,9 @@ async function watch(onlyAlerts = false) {
   const { stories } = await discoverStories('')
   const alerts = await runXAlerts({ stories })
   if (alerts.ran) console.log('X alerts:', alerts.message)
+  // The evening thread of the X growth plan (lib/social/xdigestRun.ts): once a day, 9-11 PM IST; a no-op at any other time.
+  const digest = await runXDigest()
+  if (digest.startsWith('thread')) console.log('X digest:', digest)
   if (onlyAlerts) return { status: 'alerts-only' as const, message: 'Alert check only.', alerts: alerts.message }
   const outcome = await runScheduledArticle({ breakingOnly: true, stories })
   console.log('Breaking watch:', outcome.status, outcome.message)

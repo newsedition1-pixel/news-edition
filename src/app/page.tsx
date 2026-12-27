@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { db } from '@/lib/db'
 import { articles, categories, users, homeSections } from '@/lib/db/schema'
-import { eq, desc, and, sql, asc, notInArray } from 'drizzle-orm'
+import { eq, desc, and, sql, asc, notInArray, gte } from 'drizzle-orm'
 import { PublicLayout } from '@/components/layout/PublicLayout'
 import { AdSenseScript } from '@/components/layout/AdSenseScript'
 import { ArticleCard } from '@/components/news/ArticleCard'
@@ -11,6 +11,8 @@ import { NewsletterSignup } from '@/components/news/NewsletterSignup'
 import { WhatsAppFollow } from '@/components/news/WhatsAppFollow'
 import styles from './(public)/page.module.scss'
 import type { ArticleWithRelations } from '@/types'
+import { loadTicker } from '@/lib/news/tickerDb'
+import { HERO_HOURS, pickHero } from '@/lib/news/hero'
 import { siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, pageAlternates, organizationJsonLd } from '@/lib/seo'
 
 export const metadata: Metadata = {
@@ -74,12 +76,11 @@ const ARTICLE_FIELDS = {
 }
 
 async function getHomeData() {
-  const [breaking, featured, latest, cats, sectionDefs] = await Promise.all([
-    db.select({ id: articles.id, title: articles.title, slug: articles.slug })
-      .from(articles)
-      .where(and(eq(articles.status, 'published'), eq(articles.isBreaking, true)))
-      .orderBy(desc(articles.publishedAt))
-      .limit(5),
+  const now = new Date()
+  const heroSince = new Date(now.getTime() - HERO_HOURS * 3_600_000)
+  const [breaking, featuredRows, heroPool, latest, cats, sectionDefs] = await Promise.all([
+    // Fresh breaking only: X alerts of the last hours and breaking articles still inside their window (lib/news/ticker.ts).
+    loadTicker(now),
 
     db.select({
       id: articles.id, title: articles.title, slug: articles.slug,
@@ -101,6 +102,15 @@ async function getHomeData() {
       .where(and(eq(articles.status, 'published'), eq(articles.isFeatured, true)))
       .orderBy(desc(articles.publishedAt))
       .limit(1),
+
+    // Feature-worthy stories of the last day, for when nothing fresh is flagged featured (lib/news/hero.ts).
+    db.select(ARTICLE_FIELDS)
+      .from(articles)
+      .leftJoin(categories, eq(articles.categoryId, categories.id))
+      .leftJoin(users, eq(articles.authorId, users.id))
+      .where(and(eq(articles.status, 'published'), gte(articles.publishedAt, heroSince)))
+      .orderBy(desc(articles.publishedAt))
+      .limit(30),
 
     db.select({
       id: articles.id, title: articles.title, slug: articles.slug,
@@ -144,6 +154,9 @@ async function getHomeData() {
       .where(eq(homeSections.isActive, true))
       .orderBy(asc(homeSections.sortOrder)),
   ])
+
+  const hero = pickHero(featuredRows, heroPool, now)
+  const featured = hero ? [hero] : []
 
   const excludeIds = [
     ...(featured[0] ? [featured[0].id] : []),
@@ -213,7 +226,7 @@ export default async function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteLd) }} />
       <AdSenseScript />
 
-      {breaking.length > 0 && <BreakingTicker articles={breaking} />}
+      {breaking.length > 0 && <BreakingTicker items={breaking} />}
 
       <div className={styles.page}>
         {/* FIX: H1 uses content-matching words (India, Politics, Business, World)

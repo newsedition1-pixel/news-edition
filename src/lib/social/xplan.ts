@@ -19,8 +19,14 @@ import type { ShareEntry } from './log'
 /** Posts per day (IST). Override with the X_DAILY_CAP environment variable (not set in Vercel on 22 Nov 2026). */
 export const X_DAILY_CAP_DEFAULT = 20
 export const X_DAILY_CAP_MAX = 40
-/** Posts that carry the article link per day (each costs $0.20 on the X API instead of $0.015). */
+/** Posts that carry the article link per day in growth mode (each costs $0.20 on the X API instead of $0.015). */
 export const X_LINK_DAILY_CAP = 5
+/**
+ * Posts that carry the article link per day in breaking mode (the default). Owner decision 24 Dec 2026 ("website k article link k
+ * sath post hone chhiye"): every article post and every link reply under a breaking alert carries the link, so the budget is as
+ * large as the daily post limit; X_LINK_DAILY_CAP in the environment lowers it (0 = no links at all), X_LINK_MODE=never also stops them.
+ */
+export const X_LINK_DAILY_CAP_DEFAULT = X_DAILY_CAP_MAX
 export const X_POLL_DAILY_CAP = 1
 /** Videos per day (the x-video workflow makes one). */
 export const X_VIDEO_DAILY_CAP = 1
@@ -87,7 +93,7 @@ export interface XPlanInput {
   linkMode: XLinkMode
   dailyCap: number
   hasImage: boolean
-  /** The cover is a labelled AI illustration: since 9 Dec 2026 it is attached like a photo, with the AI_IMAGE_NOTE line (xcopy.ts). */
+  /** The cover is a labelled AI illustration: since 9 Dec 2026 it is attached like a photo (since 24 Dec 2026 with no AI-image line, xcopy.ts). */
   aiCover: boolean
   /** The topic is fit for a neutral poll (see isPollSafe in xcopy.ts). */
   pollSafe: boolean
@@ -165,8 +171,10 @@ export interface BreakingPlanInput {
   today: XDay
   linkMode: XLinkMode
   dailyCap: number
+  /** Links a day (`xLinkCap`); growth mode's X_LINK_DAILY_CAP when absent. */
+  linkCap?: number
   hasImage: boolean
-  /** The cover is a labelled AI illustration: since 9 Dec 2026 it is attached like a photo, with the AI_IMAGE_NOTE line (xcopy.ts). */
+  /** The cover is a labelled AI illustration: since 9 Dec 2026 it is attached like a photo (since 24 Dec 2026 with no AI-image line, xcopy.ts). */
   aiCover: boolean
 }
 
@@ -176,17 +184,46 @@ export interface BreakingPlanInput {
  * does not wait for a slot; the daily limit below is the only brake, the site's "two at a time" applies to
  * the site flag, not to X), with its link, because the point is to bring readers to the story (the link
  * budget of `X_LINK_DAILY_CAP` and `X_LINK_MODE=never` still apply), and with its picture when the cover is a
- * real photo or the labelled AI illustration (the tweet then says so). No poll, no ordinary story. The daily limit stays as a guard against a runaway.
+ * real photo or the labelled AI illustration. No poll, no ordinary story. The daily limit stays as a guard against a runaway.
  */
 export function planBreaking(i: BreakingPlanInput): XPlan {
   if (!i.breaking) return skip('not breaking news: X posts breaking news only')
   if (i.today.posts >= i.dailyCap) return skip(`daily limit of ${i.dailyCap} X posts reached`)
   return {
     format: 'post',
-    link: i.linkMode !== 'never' && i.today.links < X_LINK_DAILY_CAP,
+    link: i.linkMode !== 'never' && i.today.links < (i.linkCap ?? X_LINK_DAILY_CAP),
     image: i.hasImage,
     reason: i.breakingReason ?? 'breaking news',
   }
+}
+
+/** Whether every article goes to X, not only breaking news (owner 23 Dec 2026; X_ARTICLES=off brings back breaking news only). */
+export function xArticlesOn(raw: string | undefined): boolean {
+  return (raw ?? '').trim().toLowerCase() !== 'off'
+}
+
+/**
+ * Every article on X (owner 23 Dec 2026). Breaking news keeps the plan of `planBreaking` (link, at once). Any other article that
+ * breaking mode would skip only for not being breaking goes as an ordinary post with its picture, never marked breaking. Since 24 Dec 2026
+ * ("website k article link k sath post hone chhiye") it carries the article link too, as breaking news does: the link follows
+ * `X_LINK_MODE` (never = none) and the day's link budget (`xLinkCap`, a post with a link costs about $0.20 against about $0.015 without).
+ * The shared daily limit still applies, so breaking alerts keep room.
+ */
+export function planEveryArticle(
+  breaking: XPlan,
+  i: { on: boolean; today: XDay; dailyCap: number; hasImage: boolean; linkMode?: XLinkMode; linkCap?: number },
+): XPlan {
+  if (!i.on || breaking.format !== 'skip' || !breaking.reason.startsWith('not breaking news')) return breaking
+  if (i.today.posts >= i.dailyCap) return skip(`daily limit of ${i.dailyCap} X posts reached`)
+  const link = (i.linkMode ?? 'top') !== 'never' && i.today.links < (i.linkCap ?? X_LINK_DAILY_CAP_DEFAULT)
+  return { format: 'post', link, image: i.hasImage, reason: link ? 'every article: an ordinary post, with the article link' : 'every article: an ordinary post, without the link' }
+}
+
+/** X_LINK_DAILY_CAP from the environment (breaking mode): links a day, 0 to X_DAILY_CAP_MAX; the default lets every post carry one. */
+export function xLinkCap(raw: string | undefined): number {
+  const t = (raw ?? '').trim()
+  if (!/^\d+$/.test(t)) return X_LINK_DAILY_CAP_DEFAULT
+  return Math.min(Number.parseInt(t, 10), X_DAILY_CAP_MAX)
 }
 
 /** X_DAILY_CAP from the environment, kept in a sane range. */

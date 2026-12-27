@@ -64,6 +64,11 @@ export interface ViralInput {
   now: number
   /** An official account marked it BREAKING / JUST IN itself. */
   officialMark?: boolean
+  /**
+   * The five-state election lane (xelection.ts, owner 22 Dec 2026): a leader's statement against a rival is the news there ("kis political
+   * leader ne kya statement diya hai kiske against diya"), so the process and war-of-words penalties do not apply.
+   */
+  electionLane?: boolean
 }
 
 export interface ViralScore {
@@ -243,11 +248,11 @@ export function viralScore(input: ViralInput): ViralScore {
     reasons.push('foreign, small, no India angle -10')
   }
 
-  if (PROCESS_RE.test(headlines) && deaths < 3 && !MASS_EVENT_RE.test(headlines)) {
+  if (!input.electionLane && PROCESS_RE.test(headlines) && deaths < 3 && !MASS_EVENT_RE.test(headlines)) {
     score -= 12
     reasons.push('process news -12')
   }
-  if (SPAT_RE.test(headlines)) {
+  if (!input.electionLane && SPAT_RE.test(headlines)) {
     score -= 12
     reasons.push('war of words -12')
   }

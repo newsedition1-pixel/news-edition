@@ -26,6 +26,12 @@ const CATEGORY_TAGS: Record<string, string> = {
   state: '#StateNews',
   governance: '#Governance',
   'haryana-news': '#HaryanaNews',
+  'uttar-pradesh-news': '#UttarPradeshNews',
+  'delhi-news': '#DelhiNews',
+  'maharashtra-news': '#MaharashtraNews',
+  'karnataka-news': '#KarnatakaNews',
+  'tamil-nadu-news': '#TamilNaduNews',
+  'kerala-news': '#KeralaNews',
   entertainment: '#EntertainmentNews',
 }
 

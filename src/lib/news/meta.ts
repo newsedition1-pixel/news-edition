@@ -53,7 +53,7 @@ export function slugFromTitle(title: string, max = 80): string {
   return (dash > max * 0.6 ? cut.slice(0, dash) : base.slice(0, max)).replace(/-+$/, '')
 }
 
-const WEAK_WORDS = new Set(['india', 'indian', 'indians', 'government', 'minister', 'ministry', 'state', 'states', 'court', 'police', 'party', 'news', 'says', 'over', 'amid', 'after', 'with', 'from', 'that', 'this', 'will', 'have', 'been', 'their', 'more', 'than', 'govt', 'delhi', 'centre', 'union', 'crore', 'lakh', 'politics', 'political', 'governance', 'business', 'entertainment', 'world', 'latest', 'update', 'updates', 'report', 'reports', 'management', 'authority', 'board', 'commission', 'committee', 'scheme', 'policy'])
+const WEAK_WORDS = new Set(['india', 'indian', 'indians', 'government', 'minister', 'ministry', 'state', 'states', 'court', 'police', 'party', 'news', 'says', 'over', 'amid', 'after', 'with', 'from', 'that', 'this', 'will', 'have', 'been', 'their', 'more', 'than', 'govt', 'delhi', 'centre', 'union', 'crore', 'lakh', 'politics', 'political', 'governance', 'business', 'entertainment', 'world', 'latest', 'update', 'updates', 'report', 'reports', 'management', 'authority', 'board', 'commission', 'committee', 'scheme', 'policy', '2025', '2026', '2027', 'year', 'years', 'people', 'city', 'district', 'country', 'national', 'world', 'global', 'today', 'week', 'month', 'prices', 'price', 'rise', 'falls', 'drops', 'surge', 'record', 'high', 'first', 'major', 'deal', 'case', 'probe'])
 
 /** One shared word is usually a section label or a place name; two is a shared topic. */
 const MIN_SHARED_WORDS = 2
@@ -81,7 +81,9 @@ export function rankInternalCandidates(
       const score = shared * 2 + (subject.categoryId !== null && r.categoryId === subject.categoryId ? 1 : 0)
       return { r, shared, score }
     })
-    .filter((x) => x.shared >= MIN_SHARED_WORDS)
+    // Two shared words were often a place plus a section word ("Delhi housing" next to "Delhi inflation"); since 24 Dec 2026
+    // a story in another section needs three, one in the same section two (the review found unrelated "Related reading" links).
+    .filter((x) => x.shared >= MIN_SHARED_WORDS + (subject.categoryId !== null && x.r.categoryId === subject.categoryId ? 0 : 1))
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
   return scored.map((x) => ({ title: x.r.title, slug: x.r.slug, tags: x.r.tags }))

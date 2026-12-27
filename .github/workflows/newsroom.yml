@@ -1,11 +1,19 @@
 name: AI newsroom
 
+# Since 26 Dec 2026 each slot makes a 3D news package (newsroom/package/, owner 25 Dec 2026: "Look theek hai" and
+# "Live automation k through automatic kr Dena"): a Hindi Short under a minute with a hook, an open question and its
+# answer, moving captions, 3D charts and maps and real licensed photos, plus a 16:9 version (YouTube and Facebook get it
+# in the evening slot). The repository variable NEWSROOM_FORMAT=classic, or a run's format input, brings back the
+# earlier voice-over bulletin below.
+
 # Three anchored news videos a day from the site's own stories: 09:00 IST Hindi, 14:00 IST English, 19:30 IST Hindi.
+# The site's Vercel cron starts each slot (vercel.json → /api/cron/newsroom → a run here with "scheduled" on), because
+# GitHub's own timer ran hours late or skipped runs (20 Dec 2026). A scheduled run behaves like the old timer did.
 # Each run asks /api/newsroom/story for the next story and its checked script (GitHub OIDC, no site secret),
 # makes the voice (ElevenLabs), the AI anchor (HeyGen) and the graphics (Remotion), renders a 16:9 video and a
-# vertical Short, then uploads them as the repository variable NEWSROOM_PUBLISH says:
+# vertical Short, then uploads them (YouTube: one upload per story) as the repository variable NEWSROOM_PUBLISH says:
 #   off (default): render only · private: YouTube private uploads · public: YouTube + Facebook + Instagram.
-# The daily schedule runs only when the repository variable NEWSROOM_ENABLED is "true".
+# The daily slots run only when the repository variable NEWSROOM_ENABLED is "true".
 # Every upload is labelled as AI-generated (YouTube's synthetic-media flag, the caption and the on-screen badge).
 #
 # Secrets: ELEVENLABS_API_KEY, HEYGEN_API_KEY, and for YouTube YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET,
@@ -14,10 +22,6 @@ name: AI newsroom
 # or with "publish: private" to also upload it to YouTube as a private video.
 
 on:
-  schedule:
-    - cron: '30 3 * * *' # 09:00 IST, Hindi
-    - cron: '30 8 * * *' # 14:00 IST, English
-    - cron: '0 14 * * *' # 19:30 IST, Hindi
   workflow_dispatch:
     inputs:
       lang:
@@ -34,6 +38,39 @@ on:
         type: choice
         options: ['off', 'private']
         default: 'off'
+      scheduled:
+        description: 'Daily slot run (set by the site timer): needs NEWSROOM_ENABLED, posts as NEWSROOM_PUBLISH says, ignores test and publish'
+        type: boolean
+        default: false
+      avatar:
+        description: 'HeyGen studio avatar id for this run (empty: the repository variable NEWSROOM_AVATAR_ID, else the talking photo)'
+        type: string
+        default: ''
+      new_look:
+        description: 'Use the bulletin look in this run even if the repository variable NEWSROOM_LOOK is classic'
+        type: boolean
+        default: false
+      list_avatars:
+        description: 'Only list the HeyGen studio avatars and print numbered sheets of the news-style ones (lineup ids, or the shortlist) to the log (no video)'
+        type: boolean
+        default: false
+      lineup:
+        description: 'With list_avatars: comma-separated look ids for the picture sheets (empty: the news shortlist)'
+        type: string
+        default: ''
+      ai_pictures:
+        description: 'Draw AI illustrations for the news parts in this run (else the repository variable NEWSROOM_AI_PICTURES)'
+        type: boolean
+        default: false
+      sample:
+        description: 'Review run: render the sample story (specs/) with print-outs of frames in the log; posts nothing, works on any branch'
+        type: boolean
+        default: false
+      format:
+        description: 'package: 3D news package · classic: the earlier bulletin · auto: the repository variable NEWSROOM_FORMAT (package unless it is classic)'
+        type: choice
+        options: [auto, package, classic]
+        default: auto
 
 concurrency:
   group: newsroom
@@ -45,9 +82,11 @@ permissions:
 
 jobs:
   video:
-    if: github.event_name == 'workflow_dispatch' || vars.NEWSROOM_ENABLED == 'true'
+    if: ${{ !inputs.scheduled || vars.NEWSROOM_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    env:
+      FORMAT: ${{ (inputs.format == 'package' || (inputs.format != 'classic' && vars.NEWSROOM_FORMAT != 'classic')) && !inputs.list_avatars && !inputs.sample && 'package' || 'classic' }}
     defaults:
       run:
         working-directory: newsroom
@@ -56,17 +95,76 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install the package tools
+        if: ${{ env.FORMAT == 'package' }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libraqm0 libfribidi0 libharfbuzz0b >/dev/null
+          npm ci --no-audit --no-fund
+          python3 -m pip install --quiet pillow numpy 'opencv-python-headless<5'
+          python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow has no raqm: Hindi text would break'"
+      - name: Make and upload the 3D news package
+        if: ${{ env.FORMAT == 'package' }}
+        env:
+          NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
+          NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
+          NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: node package/run.mjs
       - name: Install
+        if: ${{ env.FORMAT == 'classic' }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core >/dev/null
           npm ci --no-audit --no-fund
           npx remotion browser ensure
-      - name: Make and upload the video
+      - name: List the studio avatars
+        if: ${{ inputs.list_avatars }}
         env:
-          NEWSROOM_LANG: ${{ github.event_name == 'workflow_dispatch' && inputs.lang || (github.event.schedule == '30 8 * * *' && 'en' || 'hi') }}
-          NEWSROOM_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.test && '1' || '' }}
-          # A run started by hand can upload at most as private; public uploads only come from the schedule's variable.
-          NEWSROOM_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish || vars.NEWSROOM_PUBLISH || 'off' }}
+          HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
+          NEWSROOM_LINEUP: ${{ inputs.lineup }}
+        run: node pipeline/lineup.mjs
+      - name: Render the sample story for review
+        if: ${{ !inputs.list_avatars && inputs.sample }}
+        env:
+          NEWSROOM_AVATAR_ID: ${{ inputs.avatar || vars.NEWSROOM_AVATAR_ID }}
+          NEWSROOM_ANCHOR: ${{ inputs.avatar && 'on' || 'off' }}
+          NEWSROOM_STILLS: '1'
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: node pipeline/make-test.mjs specs/test-hi-canada-cepa.json
+      - name: Make and upload the video
+        if: ${{ env.FORMAT == 'classic' && !inputs.list_avatars && !inputs.sample }}
+        env:
+          # The bulletin look is the only look in use; the repository variable NEWSROOM_LOOK=classic brings back the
+          # first layout. (The older variable NEWSROOM_NEW_LOOK is no longer read.)
+          NEWSROOM_NEW_LOOK: ${{ (inputs.new_look || vars.NEWSROOM_LOOK != 'classic') && '1' || '' }}
+          # No presenter: Amit asked on 21 Dec 2026 to remove the AI anchor. NEWSROOM_ANCHOR=on (or a run's avatar
+          # input) brings back the studio presenter named by NEWSROOM_AVATAR_ID.
+          NEWSROOM_ANCHOR: ${{ (inputs.avatar || vars.NEWSROOM_ANCHOR == 'on') && 'on' || 'off' }}
+          NEWSROOM_AVATAR_ID: ${{ inputs.avatar || (vars.NEWSROOM_AVATAR_ID != 'photo' && (vars.NEWSROOM_AVATAR_ID || 'Freja_public_6@avatar_iii')) || '' }}
+          NEWSROOM_PHOTOS: ${{ vars.NEWSROOM_PHOTOS == '1' && '1' || '' }}
+          NEWSROOM_LANG: ${{ inputs.lang }}
+          # YouTube gets the Hindi slots only (owner 23 Dec 2026); set the variable to 'hi,en' to bring English back.
+          NEWSROOM_YT_LANGS: ${{ vars.NEWSROOM_YT_LANGS }}
+          # One YouTube upload per story (owner 23 Dec 2026): the first Short by default, the 16:9 video when this is 'long'.
+          NEWSROOM_YT_FORMAT: ${{ vars.NEWSROOM_YT_FORMAT }}
+          NEWSROOM_IG_SHORTS: ${{ vars.NEWSROOM_IG_SHORTS }}
+          NEWSROOM_FANOUT: ${{ vars.NEWSROOM_FANOUT }}
+          NEWSROOM_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
+          NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          # AI illustrations, about $0.40 a video on the site's OpenAI account. Amit saw the private test and said
+          # "Haan" to turning them on for every daily video (21 Dec 2026). The variable NEWSROOM_AI_PICTURES=0 turns them off.
+          # format() turns an unset variable into '' first: GitHub compares an unset variable (null) with '0' as
+          # numbers, 0 == 0, so a bare `vars.X != '0'` is false when the variable does not exist.
+          NEWSROOM_AI_PICTURES: ${{ (inputs.ai_pictures || format('{0}', vars.NEWSROOM_AI_PICTURES) != '0') && '1' || '' }}
+          # A run started by hand can upload at most as private; public uploads only come from a slot run and the variable.
+          NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}

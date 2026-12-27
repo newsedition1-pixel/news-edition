@@ -6,7 +6,7 @@
  * documents) the story actually came from for external links. Nothing is invented.
  */
 import { cleanSourceName, safeHttpUrl } from '../sources'
-import { isPrimarySourceUrl } from './publishers'
+import { isDocumentLink } from './primary'
 import { wrapSources } from './sourcesBlock'
 
 export function escapeHtml(value: string): string {
@@ -50,8 +50,34 @@ function linkFirstOccurrence(paragraphInner: string, phrase: string, anchor: (ma
   return null
 }
 
+/**
+ * Names of institutions that appear in many unrelated stories ("Enforcement Directorate", "Allahabad High Court"): a
+ * link on them sent readers to another case (night check, 24 Dec 2026), so they are never used as link text.
+ */
+const INSTITUTION_RE = /\b(?:court|bench|directorate|ministry|department|commission|police|government|board|authority|agency|bureau|tribunal|assembly|parliament|lok sabha|rajya sabha|party|congress|bjp|council|corporation|university|bank|army|navy)\b/i
+
+/**
+ * A place on its own ("Uttar Pradesh", "West Bengal", "Delhi", "India") is in hundreds of unrelated stories: the 25 Dec 2026 check
+ * found "Uttar Pradesh" in a lekhpal-allowance article linked to an Akhilesh Yadav seat-talks story. Never link text.
+ */
+const PLACE_ONLY_RE = new RegExp(
+  String.raw`^(?:the\s+)?(?:india|bharat|uttar pradesh|up|delhi|new delhi|delhi-ncr|ncr|haryana|punjab|bihar|maharashtra|gujarat|rajasthan|madhya pradesh|karnataka|kerala|tamil nadu|telangana|andhra pradesh|odisha|west bengal|bengal|assam|jharkhand|chhattisgarh|uttarakhand|himachal pradesh|goa|jammu and kashmir|jammu|kashmir|ladakh|manipur|meghalaya|mizoram|nagaland|tripura|sikkim|arunachal pradesh|lakshadweep|puducherry|chandigarh|andaman and nicobar|mumbai|kolkata|chennai|bengaluru|bangalore|hyderabad|pune|ahmedabad|jaipur|lucknow|patna|bhopal|noida|ghaziabad|gurugram|kanpur|varanasi|prayagraj|agra|ayodhya|pakistan|china|bangladesh|nepal|sri lanka|usa|us|united states|america|uk|united kingdom|britain|russia|ukraine|iran|israel|gaza|europe|asia|africa|middle east)$`,
+  'i',
+)
+
+/** Link text that matches too many unrelated stories to be a link: a bare place, or an institution's name. */
+export function isBroadLinkText(text: string): boolean {
+  const t = text.replace(/\s+/g, ' ').trim()
+  return PLACE_ONLY_RE.test(t) || INSTITUTION_RE.test(t)
+}
+
+/** Two or three capitalised words as written in the article: a person's (or similar) name, not a topic phrase. */
+export function isPersonName(text: string): boolean {
+  return /^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}$/.test(text.trim())
+}
+
 function phrasesFor(c: InternalCandidate): string[] {
-  const tags = (c.tags ?? []).map((t) => t.trim()).filter(Boolean)
+  const tags = (c.tags ?? []).map((t) => t.trim()).filter((t) => t && !isBroadLinkText(t))
   const good = tags.filter((t) => t.includes(' ') ? t.length >= 6 : t.length >= 6)
   return good.sort((a, b) => b.length - a.length).slice(0, 4)
 }
@@ -70,6 +96,9 @@ export function insertInternalLinks(html: string, candidates: InternalCandidate[
       if (linked.includes(c)) continue
       for (const phrase of phrasesFor(c)) {
         const replaced = linkFirstOccurrence(inner, phrase, (m) => `<a href="/article/${escapeHtml(c.slug)}">${m}</a>`)
+        // A person's name in the text ("Suvendu Adhikari") is in every story about them: the 25 Dec 2026 night check found it
+        // linked to older stories on another day's events. Topic phrases ("lakshadweep construction curbs") stay linkable.
+        if (replaced && isPersonName(replaced.match(/<a href="\/article\/[^"]*">([^<]*)<\/a>/)?.[1] ?? '')) continue
         if (replaced) {
           linked.push(c)
           return `<p>${replaced}</p>`
@@ -85,7 +114,8 @@ export function relatedArticlesBlock(candidates: InternalCandidate[], exclude: I
   const picks = candidates.filter((c) => !exclude.includes(c)).slice(0, max)
   if (picks.length === 0) return ''
   const items = picks.map((c) => `<li><a href="/article/${escapeHtml(c.slug)}">${escapeHtml(c.title)}</a></li>`).join('')
-  return `<h2>Related reading on NewsEdition</h2><ul>${items}</ul>`
+  // "More on this story" since 24 Dec 2026: the old heading marks the blocks matched loosely, which the article page drops.
+  return `<h2>More on this story</h2><ul>${items}</ul>`
 }
 
 export interface FurtherReadingItem {
@@ -99,7 +129,7 @@ export function primaryDocumentLinks(links: { url: string; text: string }[], max
   const seen = new Set<string>()
   for (const l of links) {
     const url = safeHttpUrl(l.url)
-    if (!url || seen.has(url) || !isPrimarySourceUrl(url)) continue
+    if (!url || seen.has(url) || !isDocumentLink(url)) continue
     seen.add(url)
     let host = ''
     try { host = new URL(url).hostname.replace(/^www\./, '') } catch { continue }

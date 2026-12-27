@@ -8,6 +8,7 @@ import { slugify, sanitizeFaqs } from '@/lib/utils'
 import { deleteMedia } from '@/lib/media'
 import { notifyIndexing } from '@/lib/googleIndexing'
 import { shareArticle } from '@/lib/social/share'
+import { bylineIdAfterMove } from '@/lib/news/deskAuthor'
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -39,7 +40,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       ? (publishedAt ? new Date(publishedAt) : new Date())
       : (status === 'published' ? existing.publishedAt : null)
 
+    // An article moved to another section takes that section's desk byline, when its byline was the old section's desk (24 Dec 2026).
+    const nextCategoryId = categoryId !== undefined ? (categoryId ? Number(categoryId) : null) : existing.categoryId
+    const movedAuthorId = nextCategoryId !== existing.categoryId
+      ? await bylineIdAfterMove(existing.authorId, existing.categoryId, nextCategoryId).catch(() => null)
+      : null
+
     const [updated] = await db.update(articles).set({
+      ...(movedAuthorId ? { authorId: movedAuthorId } : {}),
       title: title?.trim() ?? existing.title,
       slug,
       content: content ?? existing.content,
@@ -47,7 +55,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       coverImage: coverImage ?? existing.coverImage,
       coverImageAlt: coverImageAlt?.trim() || null,
       coverImagePublicId: coverImagePublicId ?? existing.coverImagePublicId,
-      categoryId: categoryId !== undefined ? (categoryId ? Number(categoryId) : null) : existing.categoryId,
+      categoryId: nextCategoryId,
       status: status ?? existing.status,
       isFeatured: isFeatured !== undefined ? Boolean(isFeatured) : existing.isFeatured,
       isBreaking: isBreaking !== undefined ? Boolean(isBreaking) : existing.isBreaking,

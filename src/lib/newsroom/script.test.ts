@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  SHORT_MAX_S, planShorts, shortSeconds, shortSpec, NEWSROOM_REUSE_MS, addNewsroomEntry, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript, pickNewsroomRows,
+  brollTerms,
+  SHORT_MAX_S, appealScore, regionScore, planShorts, shortSeconds, shortSpec, NEWSROOM_REUSE_MS, addNewsroomEntry, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript, pickNewsroomRows,
   speechSeconds, storyText, uploadWords, usedRecently, type NewsroomLogEntry, type NewsroomRow,
 } from './script'
 import { finishInstagramReel, sendFacebookVideo, sendInstagramReel } from './meta'
@@ -29,6 +30,12 @@ test('pickNewsroomRows: ranks breaking and featured first, skips old, thin, sens
   ]
   const log: NewsroomLogEntry[] = [{ articleId: 6, slug: 'f', lang: 'en', at: new Date(NOW.getTime() - 3_600_000).toISOString(), title: 't' }]
   assert.deepEqual(pickNewsroomRows(rows, log, NOW).map((r) => r.id), [2, 1])
+})
+
+test('pickNewsroomRows: a full story from earlier today or yesterday still gets a video (19:30 slot on 20 Dec found none)', () => {
+  const evening = new Date('2026-12-20T14:00:00Z')
+  const rows = [row({ id: 7, slug: 'g', publishedAt: new Date('2026-12-19T20:00:00Z') }), row({ id: 8, slug: 'h', publishedAt: new Date('2026-12-18T10:00:00Z') })]
+  assert.deepEqual(pickNewsroomRows(rows, [], evening).map((r) => r.id), [7])
 })
 
 test('usedRecently: a story can come back after the reuse window', () => {
@@ -197,10 +204,49 @@ test('planShorts: uses the writer plan when it holds, otherwise groups segments 
   assert.equal(groups[0].segments[0], 'open')
 })
 
-test('shortSpec: a silent hook card, then only the chosen segments', () => {
+test('shortSpec: only the chosen segments, voice from the first frame, the hook drawn over the start', () => {
   const s = parseScript(goodRaw(), 'en')
   assert.ok(s)
   const clip = shortSpec(s.spec, { title: 'Hook', segments: ['proscons', 'close'] })
-  assert.deepEqual(clip.segments.map((x) => x.id), ['hook', 'proscons', 'close'])
-  assert.equal(clip.segments[0].text, '')
+  assert.deepEqual(clip.segments.map((x) => x.id), ['proscons', 'close'])
+  assert.deepEqual(clip.hook, { text: 'Hook', seconds: 2.6 })
+  assert.equal(shortSeconds({ title: 'Hook', segments: ['proscons', 'close'] }, s.spec.segments), clip.segments.reduce((a, x) => a + x.duration, 0))
+})
+
+test('appealScore: what viewers watch ranks above summit and treaty stories', () => {
+  assert.ok(appealScore({ title: 'Yung DSA becomes youngest Bigg Boss 20 winner', categorySlug: 'entertainment' }) > 20)
+  assert.ok(appealScore({ title: 'Mumbai traffic advisory for Fred Again concerts', categorySlug: 'india' }) > 0)
+  assert.ok(appealScore({ title: "G20's Doral Declaration reflects India's priorities", categorySlug: 'world' }) < 0)
+  assert.ok(appealScore({ title: 'Wholesale inflation eases to 11.92% in November', categorySlug: 'business' }) < 0)
+})
+
+test('pickNewsroomRows: an entertainment story beats a summit story of the same size and age', () => {
+  const body = '<p>' + 'word '.repeat(600) + '</p>'
+  const at = new Date(NOW.getTime() - 3 * 3_600_000)
+  const rows = [
+    { id: 1, slug: 'g20', title: 'G20 summit adopts declaration on energy', excerpt: null, content: body, isBreaking: false, isFeatured: false, publishedAt: at, categorySlug: 'world', categoryName: 'World' },
+    { id: 2, slug: 'bb', title: 'Bigg Boss winner takes home Rs 50 lakh', excerpt: null, content: body, isBreaking: false, isFeatured: false, publishedAt: at, categorySlug: 'entertainment', categoryName: 'Entertainment' },
+  ]
+  assert.deepEqual(pickNewsroomRows(rows, [], NOW).map((r) => r.id), [2, 1])
+})
+
+test('brollTerms keeps plain English stock-footage terms and drops the rest', () => {
+  assert.deepEqual(brollTerms(['Hacker typing keyboard', 'सरकारी दफ्तर', 'server room, data centre!', 'x', 'city traffic night']), ['hacker typing keyboard', 'server room data centre', 'city traffic night'])
+  assert.equal(brollTerms('not a list'), undefined)
+  assert.equal(brollTerms([]), undefined)
+})
+
+test('regionScore: Hindi slots put Uttar Pradesh first, then Uttarakhand and Punjab; English slots unchanged', () => {
+  assert.ok(regionScore({ title: 'Lucknow metro gets new route' }, 'hi') > regionScore({ title: 'Dehradun gets new bus depot' }, 'hi'))
+  assert.ok(regionScore({ title: 'लखनऊ में नई मेट्रो लाइन' }, 'hi') > 0)
+  assert.ok(regionScore({ title: 'Punjab farmers get new canal' }, 'hi') > 0)
+  assert.equal(regionScore({ title: 'Lucknow metro gets new route' }, 'en'), 0)
+  assert.equal(regionScore({ title: 'Agrarian reforms in Kerala' }, 'hi'), 0) // "agra" only as a whole word
+})
+
+test('pickNewsroomRows: a Hindi slot ranks a UP story above an otherwise equal story; English keeps the old order', () => {
+  const plain = row({ id: 10, slug: 'kerala', title: 'Kerala opens new water metro route', categorySlug: 'india', publishedAt: new Date('2026-12-20T03:00:00Z') })
+  const up = row({ id: 11, slug: 'kanpur', title: 'Kanpur opens new water metro route', categorySlug: 'india', publishedAt: new Date('2026-12-20T02:00:00Z') })
+  assert.deepEqual(pickNewsroomRows([plain, up], [], NOW, 3, 'hi').map((r) => r.id), [11, 10])
+  assert.deepEqual(pickNewsroomRows([plain, up], [], NOW, 3, 'en').map((r) => r.id), [10, 11])
 })

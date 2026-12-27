@@ -1,0 +1,54 @@
+name: Article health
+
+# Read-only list of weak published articles (24 Dec 2026, after AdSense said "Low-value content"). Calls the site's
+# /api/cron/article-health route page by page and prints every weak article with its score and reasons, plus a
+# summary. Nothing on the site changes. Like media-copy.yml, no secret is needed: the run proves its identity with
+# GitHub's OIDC token, and the route only lets in this workflow file on the master branch. Run it from the Actions tab.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: article-health
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: List weak articles
+        env:
+          AUDIENCE: https://newsedition.in
+        run: |
+          set -eu
+          ENCODED_AUDIENCE=$(jq -rn --arg audience "$AUDIENCE" '$audience | @uri')
+          after=0
+          echo '[]' > weak.json
+          checked=0
+          while [ "$after" != "null" ]; do
+            TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${ENCODED_AUDIENCE}" | jq -r .value)
+            code=$(curl -sS -o page.json -w '%{http_code}' --max-time 115 \
+              -H "Authorization: Bearer $TOKEN" \
+              "https://newsedition.in/api/cron/article-health?after=${after}&limit=200")
+            test "$code" = "200" || { cat page.json; exit 1; }
+            checked=$((checked + $(jq -r .checked page.json)))
+            jq -s '.[0] + .[1].weak' weak.json page.json > merged.json && mv merged.json weak.json
+            after=$(jq -r .next page.json)
+          done
+          echo "Checked: $checked published articles. Weak: $(jq length weak.json)"
+          echo "By reason:"
+          jq -r '[.[].reasons[] | sub(" \\(.*\\)$"; "") | sub("^[0-9]+ "; "")] | group_by(.) | map("\(length)\t\(.[0])") | .[]' weak.json
+          echo "By score:"
+          jq -r 'group_by(.score) | map("score \(.[0].score): \(length)") | .[]' weak.json
+          echo "Articles (score, slug, reasons):"
+          jq -r 'sort_by(.score) | .[] | "\(.score)\t\(.slug)\t\(.reasons | join("; "))"' weak.json
+      - name: Keep the list
+        uses: actions/upload-artifact@v4
+        with:
+          name: weak-articles
+          path: weak.json

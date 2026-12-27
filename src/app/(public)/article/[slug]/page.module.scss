@@ -280,6 +280,29 @@
   margin-top: $space-8;
 }
 
+// ─── Read next (25 Dec 2026) ─────────────────────────────────────────────────
+.readNext {
+  margin: $space-8 0 $space-6;
+  padding-top: $space-6;
+  border-top: 1px solid var(--border);
+}
+
+.readNextTitle {
+  font-size: $text-lg;
+  font-weight: $font-extrabold;
+  color: var(--text-primary);
+  margin-bottom: $space-4;
+  padding-bottom: $space-3;
+  border-bottom: 2px solid var(--color-primary);
+}
+
+.readNextGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: $space-4;
+  @include md { grid-template-columns: 1fr 1fr; }
+}
+
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
 .sidebar { display: none; @include lg { display: block; } }
 

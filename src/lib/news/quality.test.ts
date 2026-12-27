@@ -169,12 +169,12 @@ test('headings in Title Case do not count as invented names; the copy message na
 })
 
 test('an article without an Analysis section is blocked, one with a thin section only warns', () => {
-  const none = assessArticle({ ...base, contentHtml: goodHtml().replace('<h2>Analysis: why the timing matters</h2>', '<h2>Why the timing matters</h2>') })
+  const none = assessArticle({ ...base, contentHtml: goodHtml().replace('<h2>Analysis: why the timing matters</h2>', '<h2>Why the timing matters</h2>').replace('<h2>What it means for borrowers</h2>', '<h2>The borrowers</h2>') })
   assert.equal(none.ok, false)
-  assert.match(none.blocking.join(' '), /no analysis section/)
-  const thin = assessArticle({ ...base, contentHtml: goodHtml().replace(/(<h2>Analysis: why the timing matters<\/h2>)<p>[\s\S]*?<\/p><p>[\s\S]*?<\/p>/, '$1<p>One point only.</p>') })
+  assert.match(none.blocking.join(' '), /no "what it means" section/)
+  const thin = assessArticle({ ...base, contentHtml: goodHtml().replace('<h2>What it means for borrowers</h2>', '<h2>The borrowers</h2>').replace(/(<h2>Analysis: why the timing matters<\/h2>)<p>[\s\S]*?<\/p><p>[\s\S]*?<\/p>/, '$1<p>One point only.</p>') })
   assert.match(thin.warnings.join(' '), /analysis section has 1 point/)
-  assert.ok(!thin.blocking.join(' ').includes('no analysis section'))
+  assert.ok(!thin.blocking.join(' ').includes('no "what it means" section'))
 })
 
 test('analysisPoints counts paragraphs and list items under the Analysis heading only', () => {

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   cleanName, newsArticleJsonLd, DEFAULT_OG_IMAGE, profileUrls, authorProfileJsonLd, authorEntityId,
-  aboutPageJsonLd, FOUNDER_ID, ABOUT_DESCRIPTION, DESC_MAX,
+  aboutPageJsonLd, FOUNDER_ID, ABOUT_DESCRIPTION, DESC_MAX, staticPageMetadata, siteUrl, SITE_NAME, SITE_LOCALE,
 } from './seo'
 
 test('cleanName: an all-capitals name becomes a normal name (live byline "GAURAV", 24 Nov 2026)', () => {
@@ -125,4 +125,44 @@ test('static pages keep the RSS alternate link: no page sets a bare canonical-on
     try { src = readFileSync(join(appDir, dir, 'page.tsx'), 'utf8') } catch { continue }
     assert.ok(!/alternates:\s*\{\s*canonical:/.test(src), `${dir}/page.tsx sets alternates without pageAlternates()`)
   }
+})
+
+test('staticPageMetadata: a static page names itself in og:/twitter: tags, not the home page (27 Dec 2026)', () => {
+  const m = staticPageMetadata('About Us', ABOUT_DESCRIPTION, '/about')
+  assert.equal(m.title, 'About Us')
+  assert.equal(m.description, ABOUT_DESCRIPTION)
+  assert.equal(m.alternates.canonical, `${siteUrl}/about`)
+  assert.ok(m.alternates.types['application/rss+xml'].endsWith('/feed.xml'))
+  assert.equal(m.openGraph.url, `${siteUrl}/about`)
+  assert.equal(m.openGraph.title, `About Us | ${SITE_NAME}`)
+  assert.equal(m.openGraph.siteName, SITE_NAME)
+  assert.equal(m.openGraph.locale, SITE_LOCALE)
+  assert.equal(m.openGraph.type, 'website')
+  assert.deepEqual(m.openGraph.images, [DEFAULT_OG_IMAGE])
+  assert.equal(m.twitter.title, `About Us | ${SITE_NAME}`)
+  assert.equal(m.twitter.card, 'summary_large_image')
+  assert.deepEqual(m.twitter.images, [DEFAULT_OG_IMAGE.url])
+})
+
+test('staticPageMetadata: a long description gives way to its whole first sentences (Advertise page, 188 characters)', () => {
+  const long = 'Advertise on NewsEdition: banner ads, sponsored articles and category sponsorships next to daily India, world, business and Haryana news. Email us for rates and current audience figures.'
+  const m = staticPageMetadata('Advertise With Us', long, '/advertise')
+  assert.equal(m.description, 'Advertise on NewsEdition: banner ads, sponsored articles and category sponsorships next to daily India, world, business and Haryana news.')
+  assert.equal(m.openGraph.description, m.description)
+  assert.ok(m.description.length <= DESC_MAX)
+})
+
+test('every static public page builds its metadata with staticPageMetadata (or sets its own openGraph)', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const appDir = join(process.cwd(), 'src/app/(public)')
+  let checked = 0
+  for (const dir of readdirSync(appDir)) {
+    let src = ''
+    try { src = readFileSync(join(appDir, dir, 'page.tsx'), 'utf8') } catch { continue }
+    if (!/export const metadata\b/.test(src)) continue
+    checked++
+    assert.ok(/staticPageMetadata\(/.test(src) || /openGraph:/.test(src), `${dir}/page.tsx inherits the home page's og:url and og:title`)
+  }
+  assert.ok(checked >= 11, `only ${checked} static pages found`)
 })

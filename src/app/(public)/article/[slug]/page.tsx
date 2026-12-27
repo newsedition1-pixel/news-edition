@@ -1,18 +1,23 @@
 import type { Metadata } from 'next'
+import { isFreshBreaking } from '@/lib/news/ticker'
 import { notFound } from 'next/navigation'
 import Image from 'next/image'
 import Link from 'next/link'
 import { db } from '@/lib/db'
 import { articles, categories, users, comments } from '@/lib/db/schema'
-import { eq, and, desc, ne } from 'drizzle-orm'
+import { eq, and, desc, ne, gte, or, arrayOverlaps } from 'drizzle-orm'
+import { pickReadNext } from '@/lib/readNext'
 import { ShareButtons } from '@/components/news/ShareButtons'
+import { ViewBeacon } from '@/components/news/ViewBeacon'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import { NewsletterSignup } from '@/components/news/NewsletterSignup'
 import { WhatsAppFollow } from '@/components/news/WhatsAppFollow'
 import { formatDate } from '@/lib/utils'
 import { splitSources, unlinkPublisherLinks } from '@/lib/news/sourcesBlock'
+import { cleanCaption, cleanStoredArticle, hideAiCoverLabel } from '@/lib/news/contentFix'
+import { bioForArticle } from '@/lib/authors'
 import {
-  siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, pageAlternates, cleanName, authorPath, authorRoleLabel, clip,
+  siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, pageAlternates, cleanName, authorPath, authorRoleLabel,
   articleTitleField, articleTitleText, articleDescription, newsArticleJsonLd, breadcrumbJsonLd, wasUpdated,
   wordCountOf, sourceCitations,
 } from '@/lib/seo'
@@ -112,19 +117,26 @@ export default async function ArticlePage({ params }: Props) {
     author: row.authorId ? { id: row.authorId, name: row.authorName!, image: row.authorImage } : null,
   }
 
-  // Fetch related articles & approved comments in parallel
-  const [related, approvedComments] = await Promise.all([
-    db.select({
-      id: articles.id, title: articles.title, slug: articles.slug,
-      excerpt: articles.excerpt, coverImage: articles.coverImage,
-      coverImageAlt: articles.coverImageAlt, coverImagePublicId: articles.coverImagePublicId,
-      content: articles.content, status: articles.status, isFeatured: articles.isFeatured,
-      isBreaking: articles.isBreaking, tags: articles.tags, seoTitle: articles.seoTitle,
-      seoDescription: articles.seoDescription, viewCount: articles.viewCount,
-      publishedAt: articles.publishedAt, createdAt: articles.createdAt, updatedAt: articles.updatedAt,
-      categoryId: categories.id, categoryName: categories.name, categorySlug: categories.slug, categoryColor: categories.color,
-      authorId: users.id, authorName: users.name, authorImage: users.image,
-    })
+  // Card fields for the sidebar's related stories and the Read next block.
+  const cardFields = {
+    id: articles.id, title: articles.title, slug: articles.slug,
+    excerpt: articles.excerpt, coverImage: articles.coverImage,
+    coverImageAlt: articles.coverImageAlt, coverImagePublicId: articles.coverImagePublicId,
+    content: articles.content, status: articles.status, isFeatured: articles.isFeatured,
+    isBreaking: articles.isBreaking, tags: articles.tags, seoTitle: articles.seoTitle,
+    seoDescription: articles.seoDescription, viewCount: articles.viewCount,
+    publishedAt: articles.publishedAt, createdAt: articles.createdAt, updatedAt: articles.updatedAt,
+    categoryId: categories.id, categoryName: categories.name, categorySlug: categories.slug, categoryColor: categories.color,
+    authorId: users.id, authorName: users.name, authorImage: users.image,
+  }
+
+  // Read next (25 Dec 2026): stories of the last 10 days that share this article's topic tags or category; lib/readNext.ts ranks them.
+  const tagList = (row.tags ?? []).filter(Boolean)
+  const readNextSince = new Date((row.publishedAt ?? new Date()).getTime() - 10 * 24 * 60 * 60 * 1000)
+
+  // Fetch related articles, Read next candidates, the newest stories (Read next fill) & approved comments in parallel
+  const [related, readNextPool, latestPool, approvedComments] = await Promise.all([
+    db.select(cardFields)
       .from(articles)
       .leftJoin(categories, eq(articles.categoryId, categories.id))
       .leftJoin(users, eq(articles.authorId, users.id))
@@ -135,6 +147,32 @@ export default async function ArticlePage({ params }: Props) {
       ))
       .orderBy(desc(articles.publishedAt))
       .limit(3),
+
+    db.select(cardFields)
+      .from(articles)
+      .leftJoin(categories, eq(articles.categoryId, categories.id))
+      .leftJoin(users, eq(articles.authorId, users.id))
+      .where(and(
+        eq(articles.status, 'published'),
+        ne(articles.slug, slug),
+        gte(articles.publishedAt, readNextSince),
+        or(
+          row.categoryId ? eq(articles.categoryId, row.categoryId) : undefined,
+          tagList.length ? arrayOverlaps(articles.tags, tagList) : undefined,
+        ),
+      ))
+      .orderBy(desc(articles.publishedAt))
+      .limit(24),
+
+    // Newest stories of any section: tops Read next up when the topic and section picks are too few (a story in a
+    // thin section with no shared tags had no Read next block and linked to no other story, 27 Dec 2026).
+    db.select(cardFields)
+      .from(articles)
+      .leftJoin(categories, eq(articles.categoryId, categories.id))
+      .leftJoin(users, eq(articles.authorId, users.id))
+      .where(and(eq(articles.status, 'published'), ne(articles.slug, slug)))
+      .orderBy(desc(articles.publishedAt))
+      .limit(8),
 
     db.select({
       id: comments.id, content: comments.content, createdAt: comments.createdAt,
@@ -148,13 +186,34 @@ export default async function ArticlePage({ params }: Props) {
       .limit(50),
   ])
 
+  // The sidebar's three stories are not repeated below the article unless too few others are left.
+  const relatedIds = new Set(related.map((r) => r.id))
+  const freshPool = readNextPool.filter((r) => !relatedIds.has(r.id))
+  const readNext = pickReadNext(
+    { slug, title: row.title, tags: row.tags, categoryId: row.categoryId },
+    freshPool.length >= 4 ? freshPool : readNextPool,
+    4,
+    latestPool,
+    relatedIds,
+  )
+
   const articleUrl = `${siteUrl}/article/${slug}`
   const showUpdated = wasUpdated(article.publishedAt, article.updatedAt)
 
   // Sources and image credit are shown small, at the very bottom of the page. Older AI articles also link
   // publisher names inside the text; those links are dropped here (the same links are in the sources block).
-  const { body: splitBody, sources: sourcesHtml } = splitSources(article.content)
+  const { body: storedBody, sources: storedSources } = splitSources(article.content)
+  // The AI-illustration line is kept in the stored HTML (social posts read it) but not shown on the site (owner 24 Dec 2026).
+  const rawBody = hideAiCoverLabel(storedBody)
+  const sourcesHtml = /<a\b|<p\b|<li\b/i.test(hideAiCoverLabel(storedSources).replace(/<div[^>]*>|<\/div>/gi, '')) ? hideAiCoverLabel(storedSources) : ''
+  const caption = cleanCaption(article.coverImageAlt)
+  // AI articles published before 24 Dec 2026 carry template faults the AdSense review found: literal "\n", "the reports
+  // do not mention" lines, FAQs that repeat or contradict the text, and a related-reading block of unrelated stories
+  // (newer articles use the heading "More on this story"). They are cleaned when the page is built (lib/news/contentFix.ts).
+  const cleaned = row.isAiGenerated ? cleanStoredArticle({ content: rawBody, faqs: article.faqs ?? null }, { dropRelated: true }) : null
+  const splitBody = cleaned?.content ?? rawBody
   const contentHtml = rewriteHtmlMedia(row.isAiGenerated ? unlinkPublisherLinks(splitBody) : splitBody, mediaBase())
+  const authorBio = bioForArticle(row.authorBio, row.categoryName)
 
   // Manual AdSense units (each renders only when its slot ID env var is set; see lib/ads.ts).
   const adClient = adsenseClient(configuredPublisherId())
@@ -178,7 +237,7 @@ export default async function ArticlePage({ params }: Props) {
     citations: sourceCitations(sourcesHtml),
   })
 
-  const faqs = article.faqs ?? []
+  const faqs = (cleaned ? cleaned.faqs : article.faqs) ?? []
   const faqLd = faqs.length > 0 ? {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -201,6 +260,7 @@ export default async function ArticlePage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
       {faqLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />}
 
+      <ViewBeacon slug={article.slug} />
       <div className={styles.page}>
         <article className={styles.article}>
           {/* Breadcrumb */}
@@ -223,7 +283,7 @@ export default async function ArticlePage({ params }: Props) {
                 {article.category.name}
               </Link>
             )}
-            {article.isBreaking && <span className={styles.breaking}>Breaking</span>}
+            {isFreshBreaking(article) && <span className={styles.breaking}>Breaking</span>}
           </div>
 
           <h1 className={styles.title} data-speakable>{article.title}</h1>
@@ -235,7 +295,7 @@ export default async function ArticlePage({ params }: Props) {
                 <div className={styles.authorAvatar}>
                   {article.author.image ? (
                     <Image src={article.author.image} alt={cleanName(article.author.name)} width={40} height={40} />
-                  ) : article.author.name.charAt(0)}
+                  ) : <span aria-hidden="true">{cleanName(article.author.name).charAt(0).toUpperCase()}</span>}
                 </div>
                 <div>
                   <span className={styles.authorName}>{cleanName(article.author.name)}</span>
@@ -260,14 +320,14 @@ export default async function ArticlePage({ params }: Props) {
             <figure className={styles.coverImage}>
               <Image
                 src={article.coverImage}
-                alt={article.coverImageAlt || article.title}
+                alt={caption || article.title}
                 width={1200}
                 height={630}
                 sizes="(max-width: 768px) 100vw, (max-width: 1280px) 75vw, 800px"
                 priority
                 className={styles.img}
               />
-              {article.coverImageAlt && <figcaption>{article.coverImageAlt}</figcaption>}
+              {caption && <figcaption>{caption}</figcaption>}
             </figure>
           )}
 
@@ -287,13 +347,30 @@ export default async function ArticlePage({ params }: Props) {
 
           {adClient && afterArticleSlot && <AdSlot client={adClient} slot={afterArticleSlot} />}
 
+          {/* Read next: more on the same topic, right where a reader finishes (phones do not show the sidebar) */}
+          {readNext.length > 0 && (
+            <section className={styles.readNext} aria-label="Read next">
+              <p className={styles.readNextTitle} role="heading" aria-level={2}>Read next</p>
+              <div className={styles.readNextGrid}>
+                {readNext.map((r) => (
+                  <ArticleCard key={r.id} article={{
+                    ...r,
+                    status: r.status as 'published',
+                    category: r.categoryId ? { id: r.categoryId, name: r.categoryName!, slug: r.categorySlug!, color: r.categoryColor! } : null,
+                    author: r.authorId ? { id: r.authorId, name: r.authorName!, image: r.authorImage } : null,
+                  }} variant="compact" />
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Author box: who published this, with a link to the full profile */}
           {article.author && (
             <aside className={styles.authorBox} aria-label={row.isAiGenerated ? 'Published by' : 'About the author'}>
               <div className={styles.authorAvatar}>
                 {article.author.image ? (
                   <Image src={article.author.image} alt={cleanName(article.author.name)} width={40} height={40} />
-                ) : article.author.name.charAt(0)}
+                ) : <span aria-hidden="true">{cleanName(article.author.name).charAt(0).toUpperCase()}</span>}
               </div>
               <div className={styles.authorBoxText}>
                 <p className={styles.authorBoxLabel}>{row.isAiGenerated ? 'Published by' : 'About the author'}</p>
@@ -301,7 +378,7 @@ export default async function ArticlePage({ params }: Props) {
                   {cleanName(article.author.name)}
                 </Link>
                 <span className={styles.authorBoxRole}>{authorRoleLabel(row.authorRole, article.author.name)}</span>
-                {row.authorBio && <p className={styles.authorBoxBio}>{clip(row.authorBio, 240)}</p>}
+                {authorBio && <p className={styles.authorBoxBio}>{authorBio}</p>}
                 <Link href={authorPath(article.author)} className={styles.authorBoxMore}>
                   More articles by {cleanName(article.author.name)}
                 </Link>

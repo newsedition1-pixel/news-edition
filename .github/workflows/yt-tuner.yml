@@ -1,0 +1,45 @@
+name: YouTube tuner
+
+# Daily self-tuning of the YouTube channel (owner 24 Dec 2026: "YouTube par konsi video/shorts home par aani chahiye ye tum khud
+# automatic adjust krte rha krna ... followers / views highest growth k liye jo kr sakte kro ... mujhe bas result chahiye").
+# Reads the last 14 days of uploads (public counts), lets the site turn them into weights for the card picker and the newsroom's
+# Short length, and keeps the "नेताओं के बयान" and "उत्तर प्रदेश की खबरें" playlists and the channel trailer up to date when the
+# YouTube connection has the manage permission. See newsroom/pipeline/yt-tuner.mjs.
+# Repository variables: YT_TUNER=off stops the daily run; YT_TUNER_EDITS=off keeps playlists and trailer as they are.
+
+on:
+  schedule:
+    - cron: '30 0 * * *' # 6:00 AM IST
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: 'Dry run: read and report only, save and change nothing'
+        type: boolean
+        default: true
+
+concurrency:
+  group: yt-tuner
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  tune:
+    if: ${{ format('{0}', vars.YT_TUNER) != 'off' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: newsroom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tune
+        env:
+          YT_TUNER_DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry && '1' || '' }}
+          YT_TUNER_EDITS: ${{ vars.YT_TUNER_EDITS }}
+        run: node pipeline/yt-tuner.mjs

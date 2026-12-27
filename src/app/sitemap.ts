@@ -4,6 +4,7 @@ import { articles, categories, users } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { notThinSql } from '@/lib/thinSql'
 import { slugify } from '@/lib/utils'
+import { categorySitemapEntries } from '@/lib/sitemapPure'
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in'
 
@@ -59,23 +60,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (a.categoryId != null) latestByCategory.set(a.categoryId, latest(latestByCategory.get(a.categoryId), when)!)
       if (a.authorId) latestByAuthor.set(a.authorId, latest(latestByAuthor.get(a.authorId), when)!)
     }
-    // A parent category page also lists its subcategories' articles.
-    const categoryLastmod = (cat: { id: number }) => {
-      let d = latestByCategory.get(cat.id)
-      for (const child of activeCategories) {
-        if (child.parentId === cat.id) d = latest(d, latestByCategory.get(child.id))
-      }
-      return d
-    }
 
     const staticRoutes: MetadataRoute.Sitemap = [
       { url: siteUrl, lastModified: latestOverall, changeFrequency: 'hourly', priority: 1.0 },
       ...STATIC_PAGES.map((p) => ({ url: `${siteUrl}/${p}`, changeFrequency: 'yearly' as const, priority: 0.3 })),
     ]
 
-    const categoryRoutes: MetadataRoute.Sitemap = activeCategories.map((cat) => ({
-      url: `${siteUrl}/${cat.slug}`,
-      lastModified: categoryLastmod(cat),
+    // A parent category page also lists its subcategories' articles; a category with no published story is left out
+    // (lib/sitemapPure.ts).
+    const categoryRoutes: MetadataRoute.Sitemap = categorySitemapEntries(activeCategories, latestByCategory).map((c) => ({
+      ...c,
       changeFrequency: 'hourly',
       priority: 0.8,
     }))

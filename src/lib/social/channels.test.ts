@@ -88,9 +88,9 @@ test('X says so when the credits are used up', async () => {
   assert.match(r.error ?? '', /credits/)
 })
 
-test('Facebook posts the text with the link and the page token', async () => {
+test('Facebook (link style) posts the text with the link and the page token', async () => {
   const f = fake(() => ({ body: { id: '111_999' } }))
-  const r = await sendFacebook(cfg, post, { fetch: f.fetch })
+  const r = await sendFacebook({ ...cfg, facebookStyle: 'link' }, post, { fetch: f.fetch })
   assert.deepEqual(r, { ok: true, ref: '111_999' })
   assert.equal(f.calls[0].url, 'https://graph.facebook.com/v23.0/111/feed')
   const form = new URLSearchParams(f.calls[0].body)
@@ -111,9 +111,41 @@ test('Facebook is given more time than the other senders for its link preview, a
   assert.ok(signal instanceof AbortSignal)
 })
 
+test('Facebook (photo style, the default) posts the cover with the text, then the link as the first comment', async () => {
+  assert.equal(loadChannelConfig(env).facebookStyle, 'photo')
+  assert.equal(loadChannelConfig({ ...env, FACEBOOK_POST_STYLE: 'link' }).facebookStyle, 'link')
+  const f = fake((c) => (c.url.endsWith('/111/photos') ? { body: { id: '555', post_id: '111_555' } } : { body: { id: '111_555_9' } }))
+  const r = await sendFacebook(cfg, post, { fetch: f.fetch })
+  assert.deepEqual(r, { ok: true, ref: '111_555' })
+  assert.equal(f.calls[0].url, 'https://graph.facebook.com/v23.0/111/photos')
+  const photo = new URLSearchParams(f.calls[0].body)
+  assert.equal(photo.get('url'), post.imageUrl)
+  assert.ok(photo.get('message')?.startsWith(post.text))
+  assert.ok(photo.get('message')?.endsWith('link in the first comment.'))
+  assert.equal(photo.get('link'), null)
+  assert.equal(f.calls[1].url, 'https://graph.facebook.com/v23.0/111_555/comments')
+  assert.equal(new URLSearchParams(f.calls[1].body).get('message'), `Read the full story: ${post.link}`)
+})
+
+test('Facebook (photo style): a refused photo falls back to the link post; a refused comment still counts as posted', async () => {
+  const refused = fake((c) => (c.url.endsWith('/photos') ? { status: 400, body: { error: { message: 'bad image', code: 324 } } } : { body: { id: '111_777' } }))
+  const r = await sendFacebook(cfg, post, { fetch: refused.fetch })
+  assert.equal(r.ok, true)
+  assert.equal(r.ref, '111_777')
+  assert.match(r.note ?? '', /link post.*bad image/)
+  assert.equal(refused.calls[1].url, 'https://graph.facebook.com/v23.0/111/feed')
+  const noComment = fake((c) => (c.url.endsWith('/photos') ? { body: { id: '5', post_id: '111_5' } } : { status: 400, body: { error: { message: 'nope' } } }))
+  const r2 = await sendFacebook(cfg, post, { fetch: noComment.fetch })
+  assert.equal(r2.ok, true)
+  assert.match(r2.note ?? '', /comment was refused/)
+  const noImage = fake(() => ({ body: { id: '111_8' } }))
+  await sendFacebook(cfg, { ...post, imageUrl: null }, { fetch: noImage.fetch })
+  assert.equal(noImage.calls[0].url, 'https://graph.facebook.com/v23.0/111/feed')
+})
+
 test('Facebook shows the platform error', async () => {
   const f = fake(() => ({ status: 400, body: { error: { message: 'Invalid OAuth access token.', code: 190 } } }))
-  const r = await sendFacebook(cfg, post, { fetch: f.fetch })
+  const r = await sendFacebook({ ...cfg, facebookStyle: 'link' }, post, { fetch: f.fetch })
   assert.equal(r.ok, false)
   assert.match(r.error ?? '', /Invalid OAuth access token.*190/)
 })

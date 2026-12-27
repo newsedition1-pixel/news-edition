@@ -15,8 +15,8 @@ Script: the site's OpenAI key. Voice: ElevenLabs. AI anchor: HeyGen talking phot
    `renderClip` renders each Short from the same voice and anchor clips (no extra AI anchor cost).
 3. Uploads, by the repository variable `NEWSROOM_PUBLISH`:
    - `off` (default): render only. The videos stay as a download on the run page for 7 days.
-   - `private`: YouTube private uploads (video + `NEWSROOM_YT_SHORTS` Shorts, default 1: the default API quota allows
-     6 uploads a day).
+   - `private`: YouTube private uploads. YouTube gets one upload per story, never the same story twice: the first
+     Short by default, or the 16:9 video when the repository variable `NEWSROOM_YT_FORMAT` is `long`.
    - `public`: YouTube public, plus the video on the Facebook Page and every Short as an Instagram Reel through
      `POST /api/newsroom/publish` (one upload per call), which
      uses the Page token the site already has and only posts when the site's social posting is on.

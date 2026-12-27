@@ -1,0 +1,34 @@
+name: Article fixes
+
+# One-off fixes from the 24 Dec 2026 night check (see src/app/api/cron/article-fixes/route.ts), approved by the owner.
+# "apply" off only reports. GitHub OIDC like media-copy.yml; the route only lets in this file on master.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Make the changes (off = report only)'
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Run
+        env:
+          AUDIENCE: https://newsedition.in
+          APPLY: ${{ inputs.apply && '1' || '0' }}
+        run: |
+          set -eu
+          ENCODED_AUDIENCE=$(jq -rn --arg audience "$AUDIENCE" '$audience | @uri')
+          TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${ENCODED_AUDIENCE}" | jq -r .value)
+          code=$(curl -sS -o out.json -w '%{http_code}' --max-time 55 -H "Authorization: Bearer $TOKEN" \
+            "https://newsedition.in/api/cron/article-fixes?apply=${APPLY}")
+          jq -r '.results[] | "\(.result)\t\(.slug)\t\(.what)"' out.json || cat out.json
+          test "$code" = "200"

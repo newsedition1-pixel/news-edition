@@ -5,6 +5,7 @@ import { formatRelativeTime } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import { cleanName } from '@/lib/seo'
 import type { ArticleWithRelations } from '@/types'
+import { isFreshBreaking } from '@/lib/news/ticker'
 
 interface ArticleCardProps {
   article: ArticleWithRelations
@@ -12,8 +13,9 @@ interface ArticleCardProps {
   priority?: boolean
 }
 
+/** View counts are not shown to readers (owner's call, 23 Dec 2026); the owner sees them in Admin > Articles. */
 export function ArticleCard({ article, variant = 'default', priority = false }: ArticleCardProps) {
-  const { title, slug, excerpt, coverImage, coverImageAlt, category, author, publishedAt, viewCount, isBreaking } = article
+  const { title, slug, excerpt, coverImage, coverImageAlt, category, author, publishedAt, isBreaking } = article
 
   return (
     /*
@@ -57,7 +59,7 @@ export function ArticleCard({ article, variant = 'default', priority = false }: 
             {category.name}
           </span>
         )}
-        {isBreaking && <span className={styles.breakingBadge}>Breaking</span>}
+        {isFreshBreaking({ isBreaking, publishedAt }) && <span className={styles.breakingBadge}>Breaking</span>}
       </div>
 
       <div className={styles.body}>
@@ -101,15 +103,6 @@ export function ArticleCard({ article, variant = 'default', priority = false }: 
                   )}
                 </div>
                 <span>{cleanName(author.name)}</span>
-              </div>
-            )}
-            {viewCount > 0 && (
-              <div className={styles.views}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-                <span>{viewCount.toLocaleString('en-IN')}</span>
               </div>
             )}
           </div>

@@ -371,12 +371,12 @@ def main():
         cmd += ["-i", wav]
         if voice:
             cmd += ["-i", voice]
-            # music under the voice (side-chain duck), then one loudness target
-            flt = ("[1:a]volume=0.55[m];[2:a]adelay=600|600,apad,asplit=2[v][vs];"
+            # music under the voice (side-chain duck), then one loudness target. Bed about 6 dB lower since 26 Dec 2026 (was 0.55, owner: music too loud).
+            flt = ("[1:a]volume=0.28[m];[2:a]adelay=600|600,apad,asplit=2[v][vs];"
                    "[m][vs]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[md];"
                    "[md][v]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-15:TP=-1.5:LRA=9,aresample=44100[a]")
         else:
-            flt = "[1:a]loudnorm=I=-17:TP=-1.5:LRA=9,aresample=44100[a]"
+            flt = "[1:a]loudnorm=I=-20:TP=-1.5:LRA=9,aresample=44100[a]"  # music only: 3 dB softer since 26 Dec 2026 (was -17)
         cmd += ["-filter_complex", flt, "-map", "0:v", "-map", "[a]"]
     else:
         cmd += ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"]
