@@ -471,3 +471,17 @@ export function cleanCaption(alt: string | null | undefined): string {
     .replace(/\s+/g, ' ')
     .trim()
 }
+
+/**
+ * The year a licensed photo's caption dates it to, when that is two or more years before `now` and the story's title does not
+ * name it (26 Dec 2026 night check: a Kinshasa floods article carried "Episcopal Conference of the Democratic Republic of the
+ * Congo in Kinshasa December 2016"). Such a photo shows another event, so it is not used as the cover. Null when the caption is fine.
+ */
+export function staleCaptionYear(caption: string, title: string, now: Date = new Date()): number | null {
+  const current = now.getUTCFullYear()
+  for (const m of caption.matchAll(/\b(19\d{2}|20\d{2})\b/g)) {
+    const year = Number(m[1])
+    if (year <= current - 2 && !title.includes(m[1])) return year
+  }
+  return null
+}

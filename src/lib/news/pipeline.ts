@@ -11,7 +11,7 @@ import { sanitizeFaqs } from '@/lib/utils'
 import { fetchText, fetchTrustedArticle, type TrustedArticle } from './feeds'
 import { extractArticle } from './articleText'
 import { documentCandidates, primaryAnchor, type PrimaryDocument, type PrimaryKind } from './primary'
-import { cleanCaption, draftIssues, filterFaqs, publishGate } from './contentFix'
+import { cleanCaption, draftIssues, filterFaqs, publishGate, staleCaptionYear } from './contentFix'
 import { isPrimarySourceUrl } from './publishers'
 import { assessArticle, htmlToText, outletAttributions, sanitizeArticleHtml, type QualityReport } from './quality'
 import { auditArticle, auditHoldReason, betterAudit, chooseSeo, parseAuditMode, retryIssues, summarizeAudit, verifyFindings, type AuditMode, type AuditResult, type AuditSummary, type LlmFindings } from './audit'
@@ -353,6 +353,11 @@ async function pickCover(
       notes.push('Wikimedia: no licensed match')
       return null
     }
+    const oldYear = staleCaptionYear(cleanCaption(img.title), article.title)
+    if (oldYear) {
+      notes.push(`Wikimedia: the match is a ${oldYear} photo of another event, not used`)
+      return null
+    }
     try {
       // A portrait photo of a person is padded to 16:9, not cropped (see PORTRAIT_SHAPE in images.ts).
       const stored = await storeImage(img.url, uploadedBy, { pad: img.portrait })
@@ -412,7 +417,9 @@ async function pickCover(
         }
         try {
           const stored = await storeImage(url, uploadedBy)
-          return { ...stored, alt: article.imageAlt, creditHtml: coverNoteHtml('publisher'), kind: 'publisher' }
+          // No caption on a publisher's photo (26 Dec 2026 night check): the model's imageAlt describes the picture it imagined, not
+          // this photo, so a photo of Donald Trump went out captioned "Suburban American homes". The page then uses the title as alt.
+          return { ...stored, alt: '', creditHtml: coverNoteHtml('publisher'), kind: 'publisher' }
         } catch (e) {
           notes.push(`${who}: ${reasonOf(e)}`)
         }
@@ -538,7 +545,7 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
         quality: report,
         llm,
         links: { internal: assembled.internalLinks, external: assembled.externalLinks, documents: docLinks.length },
-        cover: { kind: cover?.kind ?? 'none', alt: cover?.alt ?? null },
+        cover: { kind: cover?.kind ?? 'none', alt: cover?.alt || article.title },
       })
     : null
 
@@ -552,7 +559,7 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
     seoDescription: seo.seoDescription,
     categoryId,
     coverImage: cover?.url ?? null,
-    coverImageAlt: cover?.alt ?? null,
+    coverImageAlt: cover?.alt || null,
     coverImagePublicId: cover?.publicId ?? null,
     sourceUrl: reports[0].finalUrl,
     stats: {
