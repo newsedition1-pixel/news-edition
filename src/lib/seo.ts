@@ -174,7 +174,8 @@ const CATEGORY_DESC_MIN = 50
 /**
  * Category meta description: the admin-panel description when it fits (50 to 155 characters), else its first whole
  * sentences when they fit, else a sentence built from the section's topics. A long description is never cut
- * mid-sentence ("... News Edition brings…"). The full description is still shown on the page itself.
+ * mid-sentence ("... News Edition brings…"), and neither is the topics sentence. The full description is still shown on
+ * the page itself.
  */
 export function categoryDescription(name: string, description?: string | null, slug?: string | null): string {
   const d = oneLine(description)
@@ -184,7 +185,18 @@ export function categoryDescription(name: string, description?: string | null, s
   // "Haryana News" -> "Latest Haryana News today", not "Latest Haryana News news today".
   const label = /\bnews$/i.test(name.trim()) ? name.trim() : `${name.trim()} news`
   const topics = slug ? SECTION_TOPICS[slug] : undefined
-  if (topics) return clip(`Latest ${label} today on NewsEdition: ${topics}, with new stories through the day.`, DESC_MAX)
+  if (topics) {
+    // "news from Uttar Pradesh: Lucknow, Noida, ..." names the section twice after "Latest Uttar Pradesh news", and the
+    // whole line ran to 170 characters, so it was cut ("... with new stories through…", live 27 Dec 2026). The places
+    // alone are used then, and a line that still does not fit drops its tail instead of being cut mid-sentence.
+    const places = topics.match(/^news from [^:]+:\s*(.+)$/i)?.[1]
+    const lines = [places, topics].filter((t): t is string => !!t).flatMap((t) => [
+      `Latest ${label} today on NewsEdition: ${t}, with new stories through the day.`,
+      `Latest ${label} today on NewsEdition: ${t}.`,
+    ])
+    const fit = lines.find((l) => l.length <= DESC_MAX)
+    if (fit) return fit
+  }
   return `Latest ${label} today: top stories, updates and analysis from NewsEdition.`
 }
 
@@ -228,6 +240,9 @@ export function seoTitleLooksCut(seoTitle: string, headline: string): boolean {
   const s = seoTitle.replace(/\s+/g, ' ').trim()
   if (!s) return false
   if (/(…|\.\.\.)$/.test(s)) return true
+  // A possessive needs the noun after it: "Big cat sighting: No evidence found in Lucknow’s" (live 27 Dec 2026, headline
+  // "... in Lucknow’s Faizullaganj After 40-Hour Search").
+  if (/\p{L}['’]s$/u.test(s)) return true
   if (/[.!?"'”’)]$/.test(s)) return false
   const words = titleWords(s)
   const last = words[words.length - 1]

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import {
   SITE_LANGUAGE, SITE_LOCALE, newsArticleJsonLd, organizationJsonLd, sourceCitations, wordCountOf,
   SPEAKABLE_ATTR, SPEAKABLE_SELECTORS, contentLocationFor, haryanaTownIn, EDITOR_IN_CHIEF,
-  articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, articleDescription, wholeSentences, DESC_MAX, DESC_SOFT_MAX, DESC_THIN,
+  articleTitleText, articleTitleField, seoTitleLooksCut, categoryDescription, SECTION_TOPICS, articleDescription, wholeSentences, DESC_MAX, DESC_SOFT_MAX, DESC_THIN,
 } from './seo'
 import { pageParam, pagedUrl, authorDescription } from './seo'
 
@@ -235,6 +235,36 @@ test('categoryDescription: a long description keeps its whole first sentences in
     const d = categoryDescription(slug, null, slug)
     assert.ok(d.length >= 50 && d.length <= DESC_MAX && !d.endsWith('…'), d)
   }
+})
+
+// Live 27 Dec 2026: /uttar-pradesh-news had "Latest Uttar Pradesh news today on NewsEdition: news from Uttar Pradesh:
+// Lucknow, Noida, Kanpur, Varanasi and every district, with new stories through…" (the state sections of 24 Dec).
+test('categoryDescription: the state sections get a whole sentence that names the state once', () => {
+  assert.equal(
+    categoryDescription('Uttar Pradesh', null, 'uttar-pradesh-news'),
+    'Latest Uttar Pradesh news today on NewsEdition: Lucknow, Noida, Kanpur, Varanasi and every district, with new stories through the day.',
+  )
+  const names: Record<string, string> = {
+    'uttar-pradesh-news': 'Uttar Pradesh', 'delhi-news': 'Delhi', 'maharashtra-news': 'Maharashtra', 'karnataka-news': 'Karnataka',
+    'tamil-nadu-news': 'Tamil Nadu', 'kerala-news': 'Kerala', 'haryana-news': 'Haryana',
+  }
+  for (const slug of Object.keys(SECTION_TOPICS)) {
+    const name = names[slug] ?? slug.charAt(0).toUpperCase() + slug.slice(1)
+    const d = categoryDescription(name, '', slug)
+    assert.ok(d.length >= 50 && d.length <= DESC_MAX, `${slug}: ${d.length} ${d}`)
+    assert.ok(!d.endsWith('…') && d.endsWith('.'), `${slug}: ${d}`)
+    assert.ok(!/news from [^:]+:/.test(d), `${slug} names the section twice: ${d}`)
+  }
+})
+
+test('seoTitleLooksCut: a title that ends on a possessive is cut (live 27 Dec 2026)', () => {
+  const headline = 'No Evidence of Big Cat Found in Lucknow’s Faizullaganj After 40-Hour Search'
+  assert.equal(seoTitleLooksCut('Big cat sighting: No evidence found in Lucknow’s', headline), true)
+  assert.equal(articleTitleText('Big cat sighting: No evidence found in Lucknow’s', headline), headline)
+  assert.equal(seoTitleLooksCut("Delhi court rejects bail plea in Rahul Gandhi's", "Delhi court rejects bail plea in Rahul Gandhi's defamation case"), true)
+  // A possessive inside the title, a plural and a complete title stay as they are.
+  assert.equal(seoTitleLooksCut('Lucknow’s Faizullaganj search finds no big cat', headline), false)
+  assert.equal(seoTitleLooksCut('India beat Australia to win the series', 'India beat Australia to win the series'), false)
 })
 
 test('wholeSentences: whole sentences only; abbreviations, initials and decimals do not end one', () => {
