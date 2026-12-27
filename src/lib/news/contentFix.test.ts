@@ -195,3 +195,12 @@ test('names and quotations that only the analysis or the FAQs give are caught, a
   assert.ok(gate.some((i) => /another script/.test(i)))
   assert.ok(gate.some((i) => /Ravi Kapoor/.test(i)))
 })
+
+test('a licensed photo dated years before the story is not a cover (26 Dec 2026)', async () => {
+  const { staleCaptionYear } = await import('./contentFix')
+  const now = new Date('2026-12-26T12:00:00Z')
+  assert.equal(staleCaptionYear('Episcopal Conference of the Democratic Republic of the Congo in Kinshasa December 2016', 'Kinshasa floods kill at least 115', now), 2016)
+  assert.equal(staleCaptionYear('Lucknow skyline at dusk', 'Lucknow search ends', now), null)
+  assert.equal(staleCaptionYear('Kumbh Mela 2025 at Prayagraj', 'Kumbh 2027 preparations', now), null)
+  assert.equal(staleCaptionYear('Babri Masjid in 1992', 'Ayodhya court revisits 1992 demolition case', now), null)
+})
