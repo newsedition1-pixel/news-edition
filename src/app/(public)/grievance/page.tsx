@@ -1,13 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import styles from '../static.module.scss'
-import { siteUrl, pageAlternates } from '@/lib/seo'
+import { staticPageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = {
-  title: 'Grievance Officer and Complaints',
-  description: 'How to send a complaint about content on NewsEdition, who the Grievance Officer is, and how long a reply takes.',
-  alternates: pageAlternates(`${siteUrl}/grievance`),
-}
+export const metadata: Metadata = staticPageMetadata('Grievance Officer and Complaints', 'How to send a complaint about content on NewsEdition, who the Grievance Officer is, and how long a reply takes.', '/grievance')
 
 export default function GrievancePage() {
   return (

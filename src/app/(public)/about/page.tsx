@@ -3,19 +3,14 @@ import Link from 'next/link'
 import { db } from '@/lib/db'
 import { articles, users } from '@/lib/db/schema'
 import { and, count, desc, eq, or, sql } from 'drizzle-orm'
-import { siteUrl, pageAlternates, authorPath, aboutPageJsonLd, ABOUT_DESCRIPTION, EDITOR_IN_CHIEF } from '@/lib/seo'
+import { siteUrl, authorPath, aboutPageJsonLd, ABOUT_DESCRIPTION, EDITOR_IN_CHIEF, staticPageMetadata } from '@/lib/seo'
 import styles from '../static.module.scss'
 
 // The founder's author page is read from the database (rebuilt once a day); the rest of the page is static.
 export const revalidate = 86400
 
-export const metadata: Metadata = {
-  title: 'About Us',
-  // One complete sentence under 155 characters (the old text was 175 and was cut in search results).
-  description: ABOUT_DESCRIPTION,
-  // pageAlternates keeps the RSS <link rel="alternate"> of the root layout.
-  alternates: pageAlternates(`${siteUrl}/about`),
-}
+// ABOUT_DESCRIPTION: one complete sentence under 155 characters (the old text was 175 and was cut in search results).
+export const metadata: Metadata = staticPageMetadata('About Us', ABOUT_DESCRIPTION, '/about')
 
 /**
  * Author page of the founder and Editor-in-Chief: the staff account with his name that has the most published

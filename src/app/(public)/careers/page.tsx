@@ -1,12 +1,8 @@
 import type { Metadata } from 'next'
-import { siteUrl, pageAlternates } from '@/lib/seo'
+import { staticPageMetadata } from '@/lib/seo'
 import styles from '../static.module.scss'
 
-export const metadata: Metadata = {
-  title: 'Careers',
-  description: 'Join the NewsEdition team. We are looking for passionate interns in news publishing and marketing. Apply today.',
-  alternates: pageAlternates(`${siteUrl}/careers`),
-}
+export const metadata: Metadata = staticPageMetadata('Careers', 'Join the NewsEdition team. We are looking for passionate interns in news publishing and marketing. Apply today.', '/careers')
 
 const OPENINGS = [
   {
