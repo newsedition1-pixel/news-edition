@@ -20,6 +20,15 @@ test('system prompt asks for one question-shaped subheading with the direct answ
   assert.match(p, /Never use "Introduction", "Overview", "Background" or "Conclusion"/)
 })
 
+// Weekly SEO run, 20 Dec 2026: keyword stubs pasted into subheadings and FAQ questions ("the australia cyberattacks").
+test('system prompt asks for a natural focus keyword and keeps it out of subheadings and FAQ questions', () => {
+  const p = buildSystemPrompt(800, 6, 600)
+  assert.match(p, /a phrase that reads as English/)
+  assert.match(p, /do not paste the focus keyword into them/)
+  assert.match(p, /do not paste the focus keyword into a question/)
+  assert.match(p, /It must appear in the title, in the first paragraph and in seoTitle/)
+})
+
 test('length target never goes below the minimum', () => {
   assert.match(buildSystemPrompt(100, 0, 600), /the target is 600/)
   assert.match(buildSystemPrompt(100, 0, 600), /"faqs": an empty array/)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { aiPhraseHits, analysisPoints, assessArticle, copiedPassages, copyStats, extractFigures, extractQuotes, outletAttributions, repetitionIssues, sanitizeArticleHtml, sentenceOverlap, ungroundedProperNouns } from './quality'
+import { aiPhraseHits, analysisPoints, assessArticle, copiedPassages, copyStats, extractFigures, extractQuotes, keywordStuffing, outletAttributions, repetitionIssues, sanitizeArticleHtml, sentenceOverlap, ungroundedProperNouns } from './quality'
 
 const SOURCE = `The Reserve Bank of India kept the repo rate unchanged at 6.5 per cent on Friday, Governor Sanjay Malhotra said after the three day meeting of the monetary policy committee in Mumbai. Retail inflation stood at 4.2 per cent in October, up from 3.7 per cent a month earlier, according to government data. "We will remain watchful on food prices," Malhotra told reporters. The committee voted 5 to 1 to hold rates. Economists at several banks expect no cut before February. Home loan borrowers will see no change in their monthly instalments for now, and the central bank also left the cash reserve ratio at 4 per cent. The bank projected growth of 6.8 per cent for the year.`
 
@@ -225,4 +225,34 @@ test('acronyms are grounded when the source spells them out, and the other way r
   assert.deepEqual(ungroundedProperNouns('The DEA said the NIH report was wrong.', 'The Drug Enforcement Administration said the National Institutes of Health report was wrong.'), [])
   assert.deepEqual(ungroundedProperNouns('The Central Bureau of Investigation said the Drug Enforcement Administration helped.', 'The CBI said the DEA helped.'), [])
   assert.deepEqual(ungroundedProperNouns('The XYZ said it helped.', 'The agency said it helped.'), ['XYZ'])
+})
+
+test('keywordStuffing: a pasted keyword stub and a lower-cased place name are reported (live articles, 20 Dec 2026)', () => {
+  const bangladesh = keywordStuffing({
+    title: 'Bangladesh clashes over Hasina’s return leave 7 dead, disrupt transport',
+    focusKeyword: 'bangladesh clashes hasina return',
+    contentHtml: '<p>Seven people died in Bangladesh.</p><h2>Who was affected by the Bangladesh clashes Hasina return?</h2><p>Text.</p><h2>Why did tensions rise over Hasina’s planned return?</h2><p>Text.</p>',
+    faqs: [{ question: 'Who were killed in the Bangladesh clashes?', answer: 'Seven people.' }],
+  })
+  assert.equal(bangladesh.length, 1)
+  assert.match(bangladesh[0], /pasted into 1 subheading/)
+  const australia = keywordStuffing({
+    title: "Australia's Home Affairs Department Disables Online Services After Cyberattacks",
+    focusKeyword: 'australia cyberattacks',
+    contentHtml: "<p>Services were taken offline in Australia on Saturday. Officials in Australia said the attacks hit several systems.</p><h2>Analysis: the broader impact of the australia cyberattacks</h2><p>Banks in Australia were also hit.</p>",
+    faqs: [{ question: 'What caused the australia cyberattacks?', answer: 'The reports do not say.' }],
+  })
+  assert.equal(australia.length, 2)
+  assert.match(australia[0], /"australia cyberattacks" is pasted into 2 subheading/)
+  assert.equal(australia[1], 'Names written in lower case in a subheading or question: australia.')
+})
+
+test('keywordStuffing: natural subheadings and the Analysis heading pass', () => {
+  assert.deepEqual(keywordStuffing({
+    title: 'RBI raises repo rate hike to 6% as inflation stays high',
+    focusKeyword: 'repo rate hike',
+    contentHtml: '<p>The Reserve Bank of India raised rates. Borrowers in Mumbai and Delhi will pay more, the RBI said in Mumbai.</p><h2>What the repo rate hike means for borrowers</h2><p>Text.</p><h2>Analysis: why the RBI moved now</h2><p>Text.</p>',
+    faqs: [{ question: 'Will my EMI go up?', answer: 'Yes.' }],
+  }), [])
+  assert.deepEqual(keywordStuffing({ title: 'T', contentHtml: '<p>x</p>' }), [])
 })
