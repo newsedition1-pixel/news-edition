@@ -134,8 +134,8 @@ export default async function ArticlePage({ params }: Props) {
   const tagList = (row.tags ?? []).filter(Boolean)
   const readNextSince = new Date((row.publishedAt ?? new Date()).getTime() - 10 * 24 * 60 * 60 * 1000)
 
-  // Fetch related articles, Read next candidates & approved comments in parallel
-  const [related, readNextPool, approvedComments] = await Promise.all([
+  // Fetch related articles, Read next candidates, the newest stories (Read next fill) & approved comments in parallel
+  const [related, readNextPool, latestPool, approvedComments] = await Promise.all([
     db.select(cardFields)
       .from(articles)
       .leftJoin(categories, eq(articles.categoryId, categories.id))
@@ -164,6 +164,16 @@ export default async function ArticlePage({ params }: Props) {
       .orderBy(desc(articles.publishedAt))
       .limit(24),
 
+    // Newest stories of any section: tops Read next up when the topic and section picks are too few (a story in a
+    // thin section with no shared tags had no Read next block and linked to no other story, 27 Dec 2026).
+    db.select(cardFields)
+      .from(articles)
+      .leftJoin(categories, eq(articles.categoryId, categories.id))
+      .leftJoin(users, eq(articles.authorId, users.id))
+      .where(and(eq(articles.status, 'published'), ne(articles.slug, slug)))
+      .orderBy(desc(articles.publishedAt))
+      .limit(8),
+
     db.select({
       id: comments.id, content: comments.content, createdAt: comments.createdAt,
       guestName: comments.guestName, userId: comments.userId,
@@ -183,6 +193,8 @@ export default async function ArticlePage({ params }: Props) {
     { slug, title: row.title, tags: row.tags, categoryId: row.categoryId },
     freshPool.length >= 4 ? freshPool : readNextPool,
     4,
+    latestPool,
+    relatedIds,
   )
 
   const articleUrl = `${siteUrl}/article/${slug}`

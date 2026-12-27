@@ -21,10 +21,18 @@ function topicTags(tags: string[] | null | undefined): Set<string> {
   return new Set((tags ?? []).map(norm).filter((t) => t && !GENERIC.has(t)))
 }
 
+/**
+ * `fill` (newest stories of any section, 27 Dec 2026) tops the list up when the topic and category picks are fewer
+ * than `limit`: a story in a thin section with no shared tags (the first Maharashtra story, Pune, live 27 Dec 2026) had
+ * no Read next block at all, so the page linked to no other story. Ids in `exclude` (the sidebar's stories) are not
+ * used for the fill.
+ */
 export function pickReadNext<T extends ReadNextCandidate>(
   current: { slug: string; title: string; tags: string[] | null; categoryId: number | null },
   candidates: T[],
   limit = 4,
+  fill: T[] = [],
+  exclude: Iterable<number> = [],
 ): T[] {
   const mine = topicTags(current.tags)
   const seenTitles = new Set([norm(current.title)])
@@ -42,6 +50,19 @@ export function pickReadNext<T extends ReadNextCandidate>(
     const t = norm(c.title)
     if (seenTitles.has(t)) continue
     seenTitles.add(t)
+    out.push(c)
+    if (out.length >= limit) break
+  }
+  if (out.length >= limit || fill.length === 0) return out
+  const skip = new Set<number>([...exclude, ...out.map((c) => c.id)])
+  const newest = fill
+    .filter((c) => c.slug !== current.slug && !skip.has(c.id))
+    .sort((a, b) => (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0))
+  for (const c of newest) {
+    const t = norm(c.title)
+    if (seenTitles.has(t)) continue
+    seenTitles.add(t)
+    skip.add(c.id)
     out.push(c)
     if (out.length >= limit) break
   }
