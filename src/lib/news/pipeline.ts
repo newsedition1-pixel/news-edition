@@ -13,6 +13,7 @@ import { extractArticle } from './articleText'
 import { documentCandidates, primaryAnchor, type PrimaryDocument, type PrimaryKind } from './primary'
 import { cleanCaption, draftIssues, filterFaqs, publishGate, staleCaptionYear } from './contentFix'
 import { isPrimarySourceUrl } from './publishers'
+import { unreadableDetail } from './readReasons'
 import { assessArticle, htmlToText, outletAttributions, sanitizeArticleHtml, type QualityReport } from './quality'
 import { auditArticle, auditHoldReason, betterAudit, chooseSeo, parseAuditMode, retryIssues, summarizeAudit, verifyFindings, type AuditMode, type AuditResult, type AuditSummary, type LlmFindings } from './audit'
 import { assembleArticleHtml, primaryDocumentLinks, type ExternalSource } from './links'
@@ -150,7 +151,10 @@ async function storeImage(src: string, uploadedBy: string, opts: { pad?: boolean
 /** Full text of up to three complete reports from trusted publishers, longest first. */
 async function gatherReports(story: StoryRef): Promise<TrustedArticle[]> {
   const sources = story.sources.filter((s) => isTrustedUrl(s.url)).slice(0, 6)
-  const loaded = await Promise.all(sources.map((s) => fetchTrustedArticle(s.url)))
+  // Why a page did not load is kept for the skip message (27 Dec 2026): a blocked page (HTTP 403), a timeout, a
+  // paywall and a report that is too short were one fixed sentence before, and 8 of 9 sports attempts ended there.
+  const whys = sources.map(() => ({}) as { reason?: string })
+  const loaded = await Promise.all(sources.map((s, i) => fetchTrustedArticle(s.url, whys[i])))
   const complete = loaded
     .filter((r): r is TrustedArticle => !!r && !r.paywalled && r.wordCount >= MIN_REPORT_WORDS)
     .sort((a, b) => b.wordCount - a.wordCount)
@@ -160,7 +164,14 @@ async function gatherReports(story: StoryRef): Promise<TrustedArticle[]> {
   const picked = distinct.slice(0, MAX_REPORTS)
   const total = picked.reduce((n, r) => n + r.wordCount, 0)
   if (picked.length === 0 || total < MIN_TOTAL_WORDS) {
-    throw new SkipStory('The publishers’ full articles could not be read (paywall, blocked or too short), so the story was skipped instead of guessing.', 'unreadable')
+    const detail = unreadableDetail(
+      sources.map((s, i) => ({ url: s.url, reason: whys[i].reason, wordCount: loaded[i]?.wordCount, paywalled: loaded[i]?.paywalled })),
+      { minWords: MIN_REPORT_WORDS, usableWords: total, minTotal: MIN_TOTAL_WORDS }
+    )
+    throw new SkipStory(
+      `The publishers’ full articles could not be read (paywall, blocked or too short), so the story was skipped instead of guessing.${detail ? ` [${detail}]` : ''}`,
+      'unreadable'
+    )
   }
   return picked
 }

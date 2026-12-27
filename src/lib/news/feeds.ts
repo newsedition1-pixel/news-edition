@@ -93,12 +93,22 @@ export interface TrustedArticle extends ExtractedArticle {
   publisher: Publisher
 }
 
-/** Fetches one report. Refuses any URL (before or after redirects) that is not a trusted publisher's. */
-export async function fetchTrustedArticle(url: string): Promise<TrustedArticle | null> {
-  if (!isTrustedUrl(url)) return null
-  const page = await fetchText(url, 12000)
+/**
+ * Fetches one report. Refuses any URL (before or after redirects) that is not a trusted publisher's.
+ * `why` (optional) is filled with a short reason when the report is not returned, for the runtime log
+ * (`readReasons.ts`: "HTTP 403" for a page the publisher blocks, a timeout, an untrusted redirect).
+ */
+export async function fetchTrustedArticle(url: string, why?: { reason?: string }): Promise<TrustedArticle | null> {
+  if (!isTrustedUrl(url)) {
+    if (why) why.reason = 'host not trusted'
+    return null
+  }
+  const page = await fetchText(url, 12000, why)
   if (!page) return null
   const publisher = publisherForUrl(page.finalUrl)
-  if (!publisher) return null
+  if (!publisher) {
+    if (why) why.reason = 'redirected to a host that is not trusted'
+    return null
+  }
   return { ...extractArticle(page.text, page.finalUrl), finalUrl: page.finalUrl, publisher }
 }
