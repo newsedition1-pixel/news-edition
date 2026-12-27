@@ -337,6 +337,34 @@ export function pageAlternates(canonical: string) {
   return { canonical, types: { 'application/rss+xml': `${siteUrl}${FEED_PATH}` } }
 }
 
+/**
+ * Metadata for a static public page (About, Team, Contact, the policies). The root layout's `openGraph` and `twitter`
+ * blocks describe the home page, and a page that sets only `title` and `description` inherits them: until 27 Dec 2026
+ * a share of /about or /editorial-policy showed the home page's card ("NewsEdition — Breaking News, Latest Updates")
+ * and its og:url pointed at the home page, so Facebook and LinkedIn treated it as a share of the home page. Each page
+ * now names itself, keeps siteName and locale (a page's `openGraph` replaces the layout's whole block) and lists the
+ * share image again. A description over 155 characters gives way to its whole first sentences.
+ */
+export function staticPageMetadata(title: string, description: string, path: string) {
+  const url = `${siteUrl}${path}`
+  const d = oneLine(description)
+  const desc = d.length <= DESC_MAX ? d : wholeSentences(d, DESC_MAX, 50) || clip(d, DESC_MAX)
+  const shareTitle = `${title} | ${SITE_NAME}`
+  return {
+    title,
+    description: desc,
+    alternates: pageAlternates(url),
+    openGraph: {
+      type: 'website' as const, url, siteName: SITE_NAME, locale: SITE_LOCALE, title: shareTitle, description: desc,
+      images: [DEFAULT_OG_IMAGE],
+    },
+    twitter: {
+      card: 'summary_large_image' as const, site: TWITTER_HANDLE, title: shareTitle, description: desc,
+      images: [DEFAULT_OG_IMAGE.url],
+    },
+  }
+}
+
 // ─── JSON-LD ────────────────────────────────────────────────────────────────
 
 // Office and phone exactly as the Contact, Grievance and Privacy pages print them (seoEntity.test.ts compares them),

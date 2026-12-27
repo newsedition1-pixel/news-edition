@@ -1,12 +1,8 @@
 import type { Metadata } from 'next'
-import { siteUrl, pageAlternates } from '@/lib/seo'
+import { staticPageMetadata } from '@/lib/seo'
 import styles from '../static.module.scss'
 
-export const metadata: Metadata = {
-  title: 'Terms of Service',
-  description: 'NewsEdition Terms of Service — the rules governing your use of our platform.',
-  alternates: pageAlternates(`${siteUrl}/terms`),
-}
+export const metadata: Metadata = staticPageMetadata('Terms of Service', 'NewsEdition Terms of Service — the rules governing your use of our platform.', '/terms')
 
 export default function TermsPage() {
   return (

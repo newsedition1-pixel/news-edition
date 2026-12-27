@@ -1,13 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import styles from '../static.module.scss'
-import { siteUrl, pageAlternates } from '@/lib/seo'
+import { staticPageMetadata } from '@/lib/seo'
 
-export const metadata: Metadata = {
-  title: 'Corrections Policy',
-  description: 'Found an error on NewsEdition? Here is how to report a factual mistake and how corrections are shown on the article.',
-  alternates: pageAlternates(`${siteUrl}/corrections`),
-}
+export const metadata: Metadata = staticPageMetadata('Corrections Policy', 'Found an error on NewsEdition? Here is how to report a factual mistake and how corrections are shown on the article.', '/corrections')
 
 export default function CorrectionsPage() {
   return (
