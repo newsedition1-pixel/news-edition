@@ -258,3 +258,13 @@ test('a UP-lane article set in Delhi is recognised (25 Dec 2026)', async () => {
   const lucknow = 'Yogi Adityanath spoke in Lucknow to new lekhpals of Uttar Pradesh. He said UP had changed since 2017, and that Delhi-NCR investment reached Noida.'
   assert.equal(upSetElsewhere(lucknow), false)
 })
+
+test('a national trade story that names one UP export hub stays in Business (FTA outreach, 27 Dec 2026)', () => {
+  assert.equal(classifyStory({
+    title: 'Govt to Start FTA Utilisation Outreach for Exporters from January 5',
+    summary: 'The government will begin a month-long FTA outreach on January 5, offering exporters in hubs like Bhadohi and Tirupur targeted training and support.',
+  }), 'business')
+  assert.equal(classifyStory({ title: 'India-UK free trade agreement gives exporters zero-duty access from July' }), 'business')
+  // A UP headline still goes to Uttar Pradesh.
+  assert.equal(classifyStory({ title: 'Bhadohi carpet exporters seek help as orders fall', summary: 'Exporters in Bhadohi say US tariffs have cut orders.' }), 'uttar-pradesh-news')
+})
