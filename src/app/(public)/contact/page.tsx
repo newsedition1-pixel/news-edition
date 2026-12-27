@@ -1,12 +1,8 @@
 import type { Metadata } from 'next'
-import { siteUrl, pageAlternates } from '@/lib/seo'
+import { staticPageMetadata } from '@/lib/seo'
 import styles from '../static.module.scss'
 
-export const metadata: Metadata = {
-  title: 'Contact Us',
-  description: 'Get in touch with NewsEdition. Reach us by email, phone, or visit our office in Connaught Place, New Delhi.',
-  alternates: pageAlternates(`${siteUrl}/contact`),
-}
+export const metadata: Metadata = staticPageMetadata('Contact Us', 'Get in touch with NewsEdition. Reach us by email, phone, or visit our office in Connaught Place, New Delhi.', '/contact')
 
 const EmailIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

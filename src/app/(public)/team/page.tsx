@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { db } from '@/lib/db'
 import { articles, categories, users } from '@/lib/db/schema'
 import { and, count, desc, eq, isNull, or } from 'drizzle-orm'
-import { siteUrl, SITE_NAME, pageAlternates, cleanName, authorPath, authorRoleLabel, publisherJsonLd } from '@/lib/seo'
+import { siteUrl, SITE_NAME, cleanName, authorPath, authorRoleLabel, publisherJsonLd, staticPageMetadata } from '@/lib/seo'
 import { fallbackAuthorBio } from '@/lib/authors'
 import styles from '../static.module.scss'
 
@@ -15,11 +15,7 @@ export const revalidate = 3600
 const title = 'Our Team'
 const description = 'The editors and writers who publish NewsEdition, the sections they cover and links to all their articles.'
 
-export const metadata: Metadata = {
-  title,
-  description,
-  alternates: pageAlternates(`${siteUrl}/team`),
-}
+export const metadata: Metadata = staticPageMetadata(title, description, '/team')
 
 async function getTeam() {
   const published = and(eq(articles.status, 'published'), or(isNull(users.banned), eq(users.banned, false)))
