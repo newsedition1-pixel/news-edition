@@ -24,7 +24,22 @@ export type ReelYoutubeRequest = {
   social: boolean
   /** With social: the caption for Instagram and Facebook, as the Reel task wrote it. */
   caption: string
+  /** topic=1 (owner 27 Dec 2026): a Reel about a trending topic that has no NewsEdition article; the slug is `topic-...`. */
+  topic: boolean
+  /** With topic: the site section (one of REEL_SECTIONS) the YouTube description points to; '' = the home page. */
+  section: string
+  /** test=1 (needs social=1): the workflow runs as a test (nothing is posted) and the site keeps no record. */
+  test: boolean
 }
+
+/** A topic Reel's slug starts with this, so it can never be taken for an article's. */
+export const TOPIC_SLUG_PREFIX = 'topic-'
+
+/** The site sections a topic Reel may point to (the paths of /llms.txt); anything else gives the home page. */
+export const REEL_SECTIONS = [
+  'haryana-news', 'india', 'uttar-pradesh-news', 'world', 'delhi-news', 'politics', 'business', 'maharashtra-news',
+  'entertainment', 'karnataka-news', 'governance', 'tamil-nadu-news', 'technology', 'kerala-news', 'state', 'sports',
+] as const
 
 const SLUG_RX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const FILE_RX = /^[A-Za-z0-9_-]{20,100}$/
@@ -62,7 +77,14 @@ export function parseReelRequest(params: URLSearchParams, now: Date = new Date()
   const social = params.get('social') === '1'
   const caption = social ? cleanCaption(params.get('caption')) : ''
   if (social && caption.length < 20) return { ok: false, error: 'caption is required with social=1' }
-  return { ok: true, value: { slug, file, title: cleanTitle(params.get('title')), publishAt: publishAtFor(params.get('at'), now), social, caption } }
+  const title = cleanTitle(params.get('title'))
+  const topic = params.get('topic') === '1'
+  if (topic && !slug.startsWith(TOPIC_SLUG_PREFIX)) return { ok: false, error: `a topic slug starts with ${TOPIC_SLUG_PREFIX}` }
+  if (topic && !title) return { ok: false, error: 'title is required with topic=1' }
+  const section = topic ? ((REEL_SECTIONS as readonly string[]).includes(params.get('section') ?? '') ? (params.get('section') as string) : '') : ''
+  const test = params.get('test') === '1'
+  if (test && !social) return { ok: false, error: 'test=1 needs social=1' }
+  return { ok: true, value: { slug, file, title, publishAt: publishAtFor(params.get('at'), now), social, caption, topic, section, test } }
 }
 
 /** The YouTube description: the headline, the article link, the AI note and the hashtags (English, like the Reel's caption). */
@@ -72,6 +94,23 @@ export function reelDescription(headline: string, slug: string, siteUrl = 'https
     '',
     `Read the full story: ${siteUrl.replace(/\/$/, '')}/article/${slug}`,
     'This article was prepared with the help of AI tools. The Hindi voiceover is AI text-to-speech.',
+    '',
+    '#NewsEdition #IndiaNews #HindiNews #NewsToday #Shorts',
+  ].join('\n')
+}
+
+/**
+ * The YouTube description of a topic Reel (no article of its own): the headline, a link to the site's section (or the home page),
+ * the AI note and the hashtags. It carries no `/article/` link, because there is none.
+ */
+export function reelTopicDescription(headline: string, section: string, siteUrl = 'https://newsedition.in'): string {
+  const base = siteUrl.replace(/\/$/, '')
+  const path = (REEL_SECTIONS as readonly string[]).includes(section) ? `/${section}` : ''
+  return [
+    headline.trim(),
+    '',
+    `More news: ${base}${path}`,
+    'This video was prepared with the help of AI tools. The Hindi voiceover is AI text-to-speech.',
     '',
     '#NewsEdition #IndiaNews #HindiNews #NewsToday #Shorts',
   ].join('\n')

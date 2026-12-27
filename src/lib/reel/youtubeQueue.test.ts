@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanTitle, mayStart, parseReelRequest, parseState, publishAtFor, reelDescription, reelKey } from './youtubeQueue'
+import { cleanTitle, mayStart, parseReelRequest, parseState, publishAtFor, reelDescription, reelKey, reelTopicDescription, REEL_SECTIONS } from './youtubeQueue'
 
 const now = new Date('2026-12-24T06:00:00Z') // 11:30 IST
 
@@ -73,4 +73,46 @@ test('parseReelRequest: social=1 needs a caption and carries it cleaned', () => 
   }
   const plain = parseReelRequest(new URLSearchParams(base), now)
   assert.equal(plain.ok && plain.value.social, false)
+})
+
+test('parseReelRequest: topic=1 needs a topic- slug and a title, and keeps only a known section', () => {
+  const base = { file: '1AbC_def-GHIjklMNOpqrSTuv', topic: '1' }
+  const ok = parseReelRequest(new URLSearchParams({ ...base, slug: 'topic-new-rules-from-1-jan-2027', title: 'New money rules from 1 Jan 2027', section: 'business' }), now)
+  assert.equal(ok.ok, true)
+  if (ok.ok) {
+    assert.equal(ok.value.topic, true)
+    assert.equal(ok.value.section, 'business')
+  }
+  // an unknown section (or a path, or a link) falls back to the home page
+  for (const section of ['evil', '../admin', 'https://evil.example', 'Business ']) {
+    const r = parseReelRequest(new URLSearchParams({ ...base, slug: 'topic-a-story', title: 'A story', section }), now)
+    assert.equal(r.ok && r.value.section, '')
+  }
+  // not a topic slug, or no title: refused
+  assert.equal(parseReelRequest(new URLSearchParams({ ...base, slug: 'an-article-slug', title: 'A story' }), now).ok, false)
+  assert.equal(parseReelRequest(new URLSearchParams({ ...base, slug: 'topic-a-story' }), now).ok, false)
+  // without topic=1 nothing changes: topic is false and the section is ignored
+  const plain = parseReelRequest(new URLSearchParams({ slug: 'topic-a-story', file: base.file, section: 'business' }), now)
+  assert.equal(plain.ok && plain.value.topic, false)
+  assert.equal(plain.ok && plain.value.section, '')
+})
+
+test('parseReelRequest: test=1 needs social=1', () => {
+  const base = { slug: 'a-story', file: '1AbC_def-GHIjklMNOpqrSTuv', test: '1' }
+  assert.equal(parseReelRequest(new URLSearchParams(base), now).ok, false)
+  const ok = parseReelRequest(new URLSearchParams({ ...base, social: '1', caption: 'Gold hits a record\n\n• Price up 2%' }), now)
+  assert.equal(ok.ok && ok.value.test, true)
+  const live = parseReelRequest(new URLSearchParams({ slug: 'a-story', file: base.file }), now)
+  assert.equal(live.ok && live.value.test, false)
+})
+
+test('reelTopicDescription points to a section or the home page, never to an article, and keeps the AI note', () => {
+  const d = reelTopicDescription('New money rules from 1 Jan 2027', 'business')
+  assert.match(d, /More news: https:\/\/newsedition\.in\/business\n/)
+  assert.doesNotMatch(d, /\/article\//)
+  assert.match(d, /prepared with the help of AI tools/)
+  assert.match(d, /AI text-to-speech/)
+  assert.match(reelTopicDescription('X', ''), /More news: https:\/\/newsedition\.in\n/)
+  assert.match(reelTopicDescription('X', 'not-a-section'), /More news: https:\/\/newsedition\.in\n/)
+  assert.ok(REEL_SECTIONS.includes('sports'))
 })
