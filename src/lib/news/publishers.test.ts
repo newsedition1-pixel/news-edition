@@ -27,6 +27,20 @@ test('official document hosts are recognised', () => {
   assert.equal(isPrimarySourceUrl('https://notgov.in.example.com/'), false)
 })
 
+test('sports are polled from publishers whose article pages can be read (27 Dec 2026)', () => {
+  // NDTV and The Times of India carry the sports flashes, but their article pages answered HTTP 403 to our bot when tested
+  // from a sandbox, so a sports story with only those reports is skipped as "unreadable" (8 of 9 sports attempts in 24 h).
+  for (const [key, feed] of [
+    ['the-hindu', 'https://www.thehindu.com/sport/feeder/default.rss'],
+    ['indian-express', 'https://indianexpress.com/section/sports/feed/'],
+  ]) {
+    const p = PUBLISHERS.find((x) => x.key === key)
+    assert.ok(p, key)
+    assert.ok(p.feeds.includes(feed), `${key} polls ${feed}`)
+    assert.equal(publisherForUrl(feed)?.key, key, 'feed items would pass the "belongs to this publisher" filter')
+  }
+})
+
 test('a publisher without a polled feed is still a trusted source', () => {
   // Business Standard and News18 block Vercel's servers (HTTP 403), so their feeds are not polled.
   for (const key of ['business-standard', 'news18']) {

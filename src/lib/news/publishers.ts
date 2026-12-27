@@ -36,6 +36,11 @@ export const PUBLISHERS: Publisher[] = [
       'https://www.thehindu.com/news/national/karnataka/feeder/default.rss',
       'https://www.thehindu.com/news/national/tamil-nadu/feeder/default.rss',
       'https://www.thehindu.com/news/national/kerala/feeder/default.rss',
+      // Sports (27 Dec 2026): no feed carried sports before, and 8 of 9 sports attempts in 24 h ended "reports could not be
+      // read". Tested from a sandbox on 27 Dec 2026 (not from Vercel): NDTV and Times of India article pages answered HTTP 403
+      // to our bot, while this feed loads and its articles read at 330-590 words. The skip message now says why a report was
+      // not read (readReasons.ts), and the log line "Feed not loaded" shows if Vercel is refused.
+      'https://www.thehindu.com/sport/feeder/default.rss',
     ],
   },
   {
@@ -55,6 +60,8 @@ export const PUBLISHERS: Publisher[] = [
       'https://indianexpress.com/section/cities/chandigarh/feed/',
       // Local feed for the Uttar Pradesh News category (23 Dec 2026). Same note: check the log line "Feed not loaded".
       'https://indianexpress.com/section/cities/lucknow/feed/',
+      // Sports (27 Dec 2026; same note as The Hindu's sport feed: checked, articles read at 300-580 words).
+      'https://indianexpress.com/section/sports/feed/',
     ],
   },
   {
