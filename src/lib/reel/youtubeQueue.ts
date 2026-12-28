@@ -84,7 +84,23 @@ export function parseReelRequest(params: URLSearchParams, now: Date = new Date()
   const section = topic ? ((REEL_SECTIONS as readonly string[]).includes(params.get('section') ?? '') ? (params.get('section') as string) : '') : ''
   const test = params.get('test') === '1'
   if (test && !social) return { ok: false, error: 'test=1 needs social=1' }
-  return { ok: true, value: { slug, file, title, publishAt: publishAtFor(params.get('at'), now), social, caption, topic, section, test } }
+  const publishAt = social ? socialSlot(publishAtFor(params.get('at'), now), now) : publishAtFor(params.get('at'), now)
+  return { ok: true, value: { slug, file, title, publishAt, social, caption, topic, section, test } }
+}
+
+/** reel-post.yml waits at most 3 hours for the slot (a GitHub job runs at most 6). */
+export const SOCIAL_MAX_AHEAD_MS = 2 * 3_600_000 + 50 * 60_000
+
+/**
+ * With social=1 the site posts Instagram and Facebook when the workflow's wait ends, and YouTube goes public at publishAt. A slot more
+ * than 2 h 50 min ahead (a late run that picked tomorrow morning's slot) would split them: Instagram and Facebook after 3 hours, at
+ * night, and YouTube at the slot. Such a slot becomes now + 40 minutes, rounded up to 5 minutes, so all three go out together.
+ */
+export function socialSlot(publishAt: string, now: Date = new Date()): string {
+  if (!publishAt || Date.parse(publishAt) - now.getTime() <= SOCIAL_MAX_AHEAD_MS) return publishAt
+  const step = 5 * 60_000
+  const at = Math.ceil((now.getTime() + 40 * 60_000) / step) * step
+  return new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z')
 }
 
 /** The YouTube description: the headline, the article link, the AI note and the hashtags (English, like the Reel's caption). */

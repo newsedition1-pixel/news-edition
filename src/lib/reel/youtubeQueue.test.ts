@@ -116,3 +116,14 @@ test('reelTopicDescription points to a section or the home page, never to an art
   assert.match(reelTopicDescription('X', 'not-a-section'), /More news: https:\/\/newsedition\.in\n/)
   assert.ok(REEL_SECTIONS.includes('sports'))
 })
+
+test('socialSlot: a slot more than 2 h 50 min ahead becomes now + 40 min (rounded to 5 min) with social=1 only', () => {
+  const base = { slug: 'a-story', file: '1AbC_def-GHIjklMNOpqrSTuv', caption: 'Gold hits a record high today' }
+  // now = 11:30 IST; tomorrow 08:00 IST is 20.5 h ahead
+  const far = parseReelRequest(new URLSearchParams({ ...base, social: '1', at: '2026-12-25T08:00:00+05:30' }), now)
+  assert.equal(far.ok && far.value.publishAt, '2026-12-24T06:40:00Z')
+  const near = parseReelRequest(new URLSearchParams({ ...base, social: '1', at: '2026-12-24T13:00:00+05:30' }), now)
+  assert.equal(near.ok && near.value.publishAt, '2026-12-24T07:30:00Z')
+  const yt = parseReelRequest(new URLSearchParams({ ...base, at: '2026-12-25T08:00:00+05:30' }), now)
+  assert.equal(yt.ok && yt.value.publishAt, '2026-12-25T02:30:00Z')
+})
