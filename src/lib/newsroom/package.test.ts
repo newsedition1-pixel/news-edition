@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildVerifyPrompt, checkPackage, hindiNumber, hindiSpoken, packageWords, parsePackage, parseVerify } from './package'
+import { buildVerifyPrompt, checkPackage, govSourcePages, hindiNumber, hindiSpoken, packageWords, parsePackage, parseVerify } from './package'
 
 test('numbers are read aloud in Hindi words', () => {
   assert.equal(hindiNumber(25), 'पच्चीस')
@@ -78,4 +78,9 @@ test('the fact checker findings become retry notes for the right lines', () => {
   assert.equal(issues.length, 1)
   assert.match(issues[0], /wrong year/)
   assert.deepEqual(parseVerify({ unsupported: [] }, p), [])
+})
+
+test('only the story own PIB and PMO source pages may give a photo', () => {
+  const content = '<p>x</p><div class="article-sources"><ul><li><a href="https://pib.gov.in/PressReleasePage.aspx?PRID=1&amp;reg=3">PIB</a></li><li><a href="https://www.pmindia.gov.in/en/news_updates/x/">PMO</a></li><li><a href="https://x.com/PIB_India/status/1">X</a></li><li><a href="https://niti.gov.in/a">NITI</a></li><li><a href="http://pib.gov.in/old">old</a></li></ul></div>'
+  assert.deepEqual(govSourcePages(content), ['https://pib.gov.in/PressReleasePage.aspx?PRID=1&reg=3', 'https://www.pmindia.gov.in/en/news_updates/x/'])
 })

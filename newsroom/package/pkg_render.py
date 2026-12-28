@@ -70,6 +70,9 @@ class Pkg(R4.R):
     # ---------- photos (licensed only, from the spec) ----------
     def load_photos(self):
         self.photos = {}
+        # On-screen source tag only where the source's policy asks for a prominent credit (PIB, PMO photos); a Commons
+        # photo's credit stays in the YouTube description (owner's rule).
+        self.CREDIT = {k: p['tag'] for k, p in (self.spec.get('photos') or {}).items() if p.get('tag')}
         for k, p in (self.spec.get('photos') or {}).items():
             try:
                 im = Image.open(p['file']).convert('RGB')

@@ -4,7 +4,7 @@ import { db } from '@/lib/db'
 import { articles, categories } from '@/lib/db/schema'
 import { getSetting, setSetting } from '@/lib/settings'
 import { askJson } from '@/lib/social/xwriter'
-import { buildPackagePrompt, buildVerifyPrompt, checkPackage, packageMessages, packageRetryNote, packageWords, parsePackage, parseVerify, type NewsPackage } from './package'
+import { buildPackagePrompt, buildVerifyPrompt, checkPackage, govSourcePages, packageMessages, packageRetryNote, packageWords, parsePackage, parseVerify, type NewsPackage } from './package'
 import { NEWSROOM_MAX_AGE_MS, addNewsroomEntry, parseNewsroomLog, pickNewsroomRows, storyText, type NewsroomRow } from './script'
 import { NEWSROOM_LOG_KEY } from './run'
 
@@ -23,6 +23,8 @@ export interface PackageStory {
   publishedAt: string | null
   pkg: NewsPackage
   words: ReturnType<typeof packageWords>
+  /** The story's own source pages on PIB or the PMO site, where the workflow may take a photo (lib/newsroom/package.ts). */
+  govPages: string[]
 }
 
 async function writePackage(row: NewsroomRow, deadline: number): Promise<{ pkg: NewsPackage | null; issues: string[] }> {
@@ -94,7 +96,7 @@ export async function newsroomPackage(opts: { test?: boolean; now?: Date } = {})
       const fresh = parseNewsroomLog(await getSetting(NEWSROOM_LOG_KEY))
       await setSetting(NEWSROOM_LOG_KEY, JSON.stringify(addNewsroomEntry(fresh, { articleId: row.id, slug: row.slug, lang: 'hi', at: now.toISOString(), title: pkg.title })))
     }
-    return { story: { articleId: row.id, slug: row.slug, url, publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null, pkg, words: packageWords(pkg, url) } }
+    return { story: { articleId: row.id, slug: row.slug, url, publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null, pkg, words: packageWords(pkg, url), govPages: govSourcePages(row.content) } }
   }
   return { skip: `no package passed the checks (${tried.join(' | ').slice(0, 600)})` }
 }
