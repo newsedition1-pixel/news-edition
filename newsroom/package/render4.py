@@ -371,10 +371,10 @@ class R(Yatra3D):
         im.paste(g, (x0, y1 - h // 3), g)
         cr = self.CREDIT.get(k)
         if cr and w > 200 * self.s:
-            fc = F('b', 20 * self.s)
+            fc = F('h', 26 * self.s)
             cw = tw(cr, fc) + 16 * self.s
-            d.rectangle((x0 + 10 * self.s, y0 + 10 * self.s, x0 + 10 * self.s + cw, y0 + 40 * self.s), fill=(0, 0, 0, int(150 * a)))
-            d.text((x0 + 18 * self.s, y0 + 25 * self.s), cr, font=fc, fill=(255, 255, 255, max(1, int(230 * a))), anchor='lm')
+            d.rectangle((x0 + 10 * self.s, y0 + 10 * self.s, x0 + 10 * self.s + cw, y0 + 46 * self.s), fill=(0, 0, 0, int(170 * a)))
+            d.text((x0 + 18 * self.s, y0 + 28 * self.s), cr, font=fc, fill=(255, 255, 255, max(1, int(230 * a))), anchor='lm')
 
     def photo_circle(self, im, k, c, r, a, zoom=1.0):
         size = int(2 * r)

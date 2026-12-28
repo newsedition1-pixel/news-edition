@@ -26,7 +26,8 @@ const MIN = { hook: 6.5, teaser: 6.0, poll: 6.5 }
 
 export function buildSpec(pkg, voiced, photos, now) {
   const name = Object.fromEntries((pkg.people ?? []).map((p) => [p.key, p]))
-  const photo = (k) => (k && photos[k] ? k : undefined)
+  // A person's own photo first; where there is none, the government photo of the event (photos.g1) fills the hook and teaser.
+  const photo = (k, gov = false) => (k && photos[k] ? k : gov && photos.g1 ? 'g1' : undefined)
   const scenes = pkg.scenes.map((s, i) => {
     const { len, words } = voiced[i]
     const dur = Math.max(MIN[s.type] ?? 4.0, len + offset(s.type) + 0.3)
@@ -38,12 +39,12 @@ export function buildSpec(pkg, voiced, photos, now) {
           ...base,
           ...(s.from && s.to ? { seq: [[s.from, s.from_label || 'पहले'], [s.to, s.to_label || 'अब']], split: Number(Math.min(2.8, len * 0.45).toFixed(2)) } : { number: s.number, label: s.label || '' }),
           lines: s.lines ?? [],
-          photo: photo(s.photo),
+          photo: photo(s.photo, true),
           stay: false,
         }
       case 'teaser': {
         const w = words.findIndex((x) => /आखिर|आख़िर|अंत/.test(x[0]))
-        return { ...base, photo: photo(s.photo), title: s.title || '', teaser: s.teaser || '', teaser_at: w >= 0 ? words[w][1] : at(0.5) }
+        return { ...base, photo: photo(s.photo, true), title: s.title || '', teaser: s.teaser || '', teaser_at: w >= 0 ? words[w][1] : at(0.5) }
       }
       case 'points':
         return { ...base, title: s.title || '', points: s.points ?? [], times: (s.points ?? []).map((_, k, a) => at(k / a.length)) }

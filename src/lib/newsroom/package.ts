@@ -364,3 +364,30 @@ export function packageWords(p: NewsPackage, url: string, credits: string[] = []
   const caption = [p.title, p.summary, question ? `आपकी राय: ${question}` : '', `पूरी खबर: ${url}`, tags.join(' ')].filter(Boolean).join('\n\n').slice(0, 2000)
   return { youtube: { title, description, tags: tags.map((t) => t.slice(1)) }, caption, title: p.title }
 }
+
+// ── government photos (owner 28 Dec 2026: "Haan, niyam jodo") ──────────────
+
+/**
+ * Government sites whose published copyright policy lets anyone reproduce their material free of charge, with no prior
+ * permission, when the source is acknowledged (read 28 Dec 2026):
+ * - PIB: https://pib.gov.in/Content/102_2_Copyright-Policy.aspx ("there is no need for any prior approval")
+ * - PMO: https://www.pmindia.gov.in/?p=156 ("Material featured on this website may be reproduced free of charge")
+ * Both exclude third-party material and ask for accurate use, not derogatory or misleading. Sites that ask for permission
+ * first (NITI Aayog, Rashtrapati Bhavan, UP Police and most ministries) are not on the list, and neither are X accounts,
+ * party or leaders' own handles, or any news agency or channel. Only photos, from the release the story itself cites.
+ */
+export const GOV_PHOTO_SITES = ['pib.gov.in', 'www.pib.gov.in', 'pmindia.gov.in', 'www.pmindia.gov.in']
+
+/** The story's own source pages on those sites (from its sources list), at most three. */
+export function govSourcePages(content: string): string[] {
+  const out: string[] = []
+  for (const m of content.matchAll(/href="(https:\/\/[^"\s]+)"/g)) {
+    try {
+      const u = new URL(m[1].replace(/&amp;/g, '&'))
+      if (u.protocol === 'https:' && GOV_PHOTO_SITES.includes(u.hostname) && !out.includes(u.href)) out.push(u.href)
+    } catch {
+      /* not a URL */
+    }
+  }
+  return out.slice(0, 3)
+}

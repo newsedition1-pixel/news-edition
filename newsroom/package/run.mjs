@@ -25,6 +25,7 @@ import { downloadPhoto, findPhoto } from '../pipeline/quotephoto.mjs'
 import { accessToken, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { setYouTubeThumbnail } from '../pipeline/thumbnail.mjs'
 import { buildSpec, wordsFrom } from './spec.mjs'
+import { govPhotos } from './govsource.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const OUT = join(process.cwd(), 'out')
@@ -82,6 +83,22 @@ for (const p of pkg.people ?? []) {
     }
   }
   if (!photos[p.key]) log(`${p.key}: no usable photo of ${p.name}`)
+}
+
+// A photo of the same event from the story's own PIB or PMO source page (their policies allow reuse with the source
+// prominently acknowledged, govsource.mjs): it fills the hook or teaser when no person photo is there, with a small
+// "फोटो: PIB" tag on the card and the credit in every upload's words.
+const govCredits = []
+for (const g of await govPhotos(story.govPages ?? [], { max: 1, log })) {
+  const file = join(WORK, 'g1.jpg')
+  writeFileSync(file, g.bytes)
+  const size = spawnSync('python3', ['-c', 'import sys;from PIL import Image;w,h=Image.open(sys.argv[1]).size;print(w,h)', file]).stdout?.toString().trim().split(' ').map(Number) ?? []
+  if (!(size[0] >= 600 && size[1] >= 340)) {
+    log(`government photo too small (${size.join('x')}), not used`)
+    continue
+  }
+  photos.g1 = { file, name: '', tag: g.tag }
+  govCredits.push(g.credit)
 }
 
 // ── 3. voice ──
@@ -163,9 +180,10 @@ if (TEST || process.env.NEWSROOM_STILLS === '1') {
 
 // ── 5. upload ──
 const words = story.words
-const withCredits = (t) => [t, AI_VOICE, credits.join('\n')].filter(Boolean).join('\n\n')
+const withCredits = (t) => [t, AI_VOICE, [...govCredits, ...credits].join('\n')].filter(Boolean).join('\n\n')
 const ytDescription = withCredits(words.youtube.description).slice(0, 4900)
-const caption = `${words.caption}\n\n${AI_VOICE}`.slice(0, 2000)
+// A government photo's source is acknowledged where the post is read, as its policy asks (Commons credits stay in the YouTube description).
+const caption = [words.caption, AI_VOICE, govCredits.join('\n')].filter(Boolean).join('\n\n').slice(0, 2000)
 writeFileSync(join(OUT, 'package-words.json'), JSON.stringify({ title: words.youtube.title, description: ytDescription, caption }, null, 2))
 if (MODE === 'off') {
   log('render only: nothing was posted')
