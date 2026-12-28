@@ -396,6 +396,10 @@ export function draftIssues(contentHtml: string, faqs: FaqItem[]): string[] {
   if (foreign.length > 0) {
     issues.push(`The article contains words in another script (${foreign.slice(0, 3).join(', ')}). Write everything in English; give a non-English name or term only in Latin letters, and only when the material uses it.`)
   }
+  const outlets = knownOutletNames(`${htmlToText(contentHtml)}\n${faqs.map((f) => `${f.question} ${f.answer}`).join('\n')}`)
+  if (outlets.length > 0) {
+    issues.push(`The article names a news outlet (${outlets.slice(0, 3).join(', ')}). Never name a newspaper, channel or agency anywhere in the text, even as part of an event's or award's name: write "an awards event in Lucknow" instead.`)
+  }
   const added = newInAnalysisOrFaq(contentHtml, faqs)
   if (added.length > 0) {
     issues.push(`The "what it means" section or the FAQs bring in what the article above never gives (${added.slice(0, 3).join('; ')}). Use only people, quotations and facts already in the body.`)
@@ -446,6 +450,10 @@ export function publishGate(g: GateInput): string[] {
   const kept = filterFaqs(g.faqs, body, MAX_GATE_FAQS).faqs.length
   if (g.faqs.length > 0 && kept < g.faqs.length) issues.push('FAQs repeat or go beyond the article')
   if (g.outletHits.length > 0) issues.push(`names a news outlet as a source (${g.outletHits[0].slice(0, 60)})`)
+  else {
+    const outlets = knownOutletNames(`${body}\n${g.faqs.map((f) => `${f.question} ${f.answer}`).join('\n')}`)
+    if (outlets.length > 0) issues.push(`names a news outlet (${outlets.slice(0, 2).join(', ')})`)
+  }
   if (/Related reading on NewsEdition/i.test(g.html)) issues.push('old related-reading block')
   if (g.photoCover && /\b(?:cover image|image|photo|picture)\s*(?:\(file photo\))?\s*(?:credit)?\s*:/i.test(htmlToText(g.html.match(/<div class="article-sources">[\s\S]*$/i)?.[0] ?? ''))) {
     issues.push('image credit line on a cover photo')
@@ -484,4 +492,16 @@ export function staleCaptionYear(caption: string, title: string, now: Date = new
     if (year <= current - 2 && !title.includes(m[1])) return year
   }
   return null
+}
+
+/**
+ * Names of news outlets that must not appear in the article text, even inside an event's name (owner rule of 28 Nov 2026: no
+ * source outlet names; 27 Dec 2026 night check: "the Hindustan Times Digital Streams Millennial Awards"). Case-sensitive, so
+ * ordinary words ("mint", "express") do not count; short agency codes that are also other words (AP) are left out.
+ */
+const KNOWN_OUTLETS_RE = /\b(?:Hindustan Times|Times of India|The Times of India|Indian Express|The Indian Express|Financial Express|Economic Times|The Economic Times|Business Standard|Business Today|Hindu BusinessLine|The Hindu|Deccan Herald|Deccan Chronicle|The Tribune|The Telegraph|The Statesman|India Today|Aaj Tak|NDTV|News18|CNN-News18|Zee News|ABP News|Republic TV|TV9 Bharatvarsh|Dainik Jagran|Dainik Bhaskar|Amar Ujala|Navbharat Times|Jansatta|Lokmat|Manorama|Mathrubhumi|Moneycontrol|Livemint|Firstpost|ThePrint|The Print|The Wire|Scroll\.in|The Quint|News Laundry|Newslaundry|Outlook India|Press Trust of India|PTI|ANI|IANS|Reuters|Associated Press|Agence France-Presse|AFP|Bloomberg|BBC|CNN|Al Jazeera|The Guardian|New York Times|Washington Post|Wall Street Journal|Financial Times|Dawn|Khaleej Times|Gulf News)\b/g
+
+/** Outlet names found in a text, each once. */
+export function knownOutletNames(text: string): string[] {
+  return [...new Set(text.match(KNOWN_OUTLETS_RE) ?? [])]
 }

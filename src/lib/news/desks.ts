@@ -361,6 +361,19 @@ export function upSetElsewhere(text: string): boolean {
   return m.elsewhere >= 5 && m.elsewhere > m.up
 }
 
+/** UP places and leaders a written UP-lane article needs when its headline names none (28 Dec 2026). */
+export const UP_MIN_MENTIONS_WITHOUT_HEADLINE = 8
+
+/**
+ * True when a written UP-lane article is not a UP story: set elsewhere (`upSetElsewhere`), or a national story whose headline
+ * names no UP place or leader and whose text names UP only in passing (27 Dec 2026 night check: a national FTA outreach story
+ * went to Uttar Pradesh because Bhadohi was one of the export hubs listed).
+ */
+export function notUpStory(title: string, text: string): boolean {
+  if (upSetElsewhere(`${title}\n${text}`)) return true
+  return !upInHeadline(title) && placeMentions(text).up < UP_MIN_MENTIONS_WITHOUT_HEADLINE
+}
+
 /**
  * Categories ordered by how long ago the schedule last published in them: never-published first,
  * then the oldest. Ties keep the fixed `SCHEDULE_SLUGS` order. Slugs not in `lastPublished` are ignored.

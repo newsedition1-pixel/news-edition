@@ -172,7 +172,7 @@ export default async function ArticlePage({ params }: Props) {
       .leftJoin(users, eq(articles.authorId, users.id))
       .where(and(eq(articles.status, 'published'), ne(articles.slug, slug)))
       .orderBy(desc(articles.publishedAt))
-      .limit(8),
+      .limit(40),
 
     db.select({
       id: comments.id, content: comments.content, createdAt: comments.createdAt,
