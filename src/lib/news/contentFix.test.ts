@@ -54,7 +54,7 @@ test('a "what it means" point must name something concrete', () => {
   const generic = '<h2>What it means for buyers</h2><p>This suggests demand is strong.</p><p>This could mean higher costs.</p><p>Buyers may wait.</p>'
   assert.deepEqual(analysisSection(generic), { points: 3, specific: 0, speculative: 3, heading: 'What it means for buyers' })
   assert.match(draftIssues(generic, []).join(' '), /generic/)
-  const specific = '<h2>Why it matters for Noida</h2><p>Buyers in Sector 150 now pay 9% more than a year ago.</p><p>Gurugram launches fell 6%, so fewer new flats reach the market this year.</p>'
+  const specific = '<p>Flats in Sector 150 cost 9% more and Gurugram launches fell 6%.</p><h2>Why it matters for Noida</h2><p>Buyers in Sector 150 now pay 9% more than a year ago.</p><p>Gurugram launches fell 6%, so fewer new flats reach the market this year.</p>'
   assert.deepEqual(draftIssues(specific, []), [])
 })
 
@@ -88,7 +88,7 @@ test('health: a horoscope or a short article is weak, a long sourced one is not'
 test('publish gate: a clean article passes; faults keep it as a draft with reasons', async () => {
   const { publishGate } = await import('./contentFix')
   const para = '<p>The Allahabad High Court said in its order on Tuesday that the Uttar Pradesh government must finish the e-court portal by March 31, 2027, and pay Rs 9 crore to the vendor.</p>'
-  const good = `${para.repeat(14)}<h2>What it means for Prayagraj litigants</h2><p>The March 31 deadline gives the state 97 days.</p><p>The Rs 9 crore payment clears the vendor dispute.</p><h2>More on this story</h2><ul><li>x</li></ul><div class="article-sources"><h2>Further reading</h2></div>`
+  const good = `${para.repeat(14)}<h2>What it means for Prayagraj litigants</h2><p>The March 31, 2027 deadline binds the Uttar Pradesh government.</p><p>The Rs 9 crore payment clears the vendor dispute.</p><h2>More on this story</h2><ul><li>x</li></ul><div class="article-sources"><h2>Further reading</h2></div>`
   assert.deepEqual(publishGate({ html: good, faqs: [], primaryKind: 'document', outletHits: [], photoCover: true }), [])
   const bad = publishGate({
     html: `<p>The reports do not mention the cause.</p><h2>What it means</h2><p>This could matter.</p><p>Buyers may wait.</p><h2>Related reading on NewsEdition</h2><ul><li>y</li></ul><div class="article-sources"><p><em>Cover image (file photo): X, CC BY, via Wikimedia Commons.</em></p></div>`,
@@ -166,9 +166,10 @@ test('cleanStoredArticle takes links off bare place and institution names, not o
   const r = cleanStoredArticle({ content: html, faqs: null })
   assert.match(r.content, /He said Uttar Pradesh is/)
   assert.match(r.content, /In West Bengal too/)
-  assert.match(r.content, /<a href="\/article\/x">Suvendu Adhikari<\/a>/)
+  // A person's name loses its link too (owner rule 25 Dec 2026; 28 Dec: "DK Shivakumar" opened a Karnataka story).
+  assert.match(r.content, /Ask Suvendu Adhikari\./)
   assert.match(r.content, /<a href="\/article\/hc">Allahabad High Court rebukes UP for delay<\/a>/)
-  assert.ok(r.changes.some((c) => /2 link/.test(c)))
+  assert.ok(r.changes.some((c) => /3 link/.test(c)))
 })
 
 // 25 Dec 2026 night check: an Arabic word in a heading and a "Ravi Kapoor" who appears only in the analysis.
@@ -182,7 +183,7 @@ test('words in another script are found, accented Latin is not', async () => {
 test('names and quotations that only the analysis or the FAQs give are caught, and the draft goes back', async () => {
   const { draftIssues, newInAnalysisOrFaq, publishGate } = await import('./contentFix')
   const html =
-    '<p>Praveen Govind of Deloitte India expects 10 per cent growth. Kumar Rajagopalan said "accuracy is the one retailers break most".</p>' +
+    '<p>Praveen Govind of Deloitte India expects 10 per cent growth in 2027. Kumar Rajagopalan said "accuracy is the one retailers break most".</p>' +
     '<h2>What it means for قانون and the retail sector</h2><ul><li>Praveen Govind’s projection points to faster growth in 2027.</li>' +
     '<li>Ravi Kapoor’s comments on responsible business practices underline the need for rules.</li></ul><h2>What happens next</h2><p>Retailers await January.</p>'
   assert.deepEqual(newInAnalysisOrFaq(html, []), ['Ravi Kapoor'])
@@ -218,4 +219,17 @@ test('a headline or description number the article never gives is caught (28 Dec
   assert.deepEqual(summaryNumbersNotInBody(['Avalanches and rockfall kill 8 in Kashmir'], body), ['8'])
   assert.deepEqual(summaryNumbersNotInBody(['Four tourists among those killed in 2026 Kashmir rockfall'], body), [])
   assert.ok(draftIssues(`<p>${body}</p>`, [], ['Eleven dead in Kashmir']).some((i) => /number the article never gives/.test(i)))
+})
+
+test('28 Dec 2026 watch: analysis figures, credited claims, "reports from" tolls and initials links are caught', async () => {
+  const { newInAnalysisOrFaq, metaSourceHits, unlinkBroadAnchors } = await import('./contentFix')
+  const body = '<p>Police shot Rubel Sheikh on December 25. Superintendent of Police Iraj Raja said 22 trucks were stopped.</p>'
+  const seventh = `${body}<h2>What it means for the case</h2><ul><li>This is the seventh police shooting since the BJP formed the government.</li><li>The court wants a report from the state on the 22 trucks.</li></ul>`
+  assert.ok(newInAnalysisOrFaq(seventh, []).includes('the figure 7th'))
+  const credited = `${body}<h2>What it means for Ballia</h2><ul><li>Police have taken one of the largest actions on the border, according to Superintendent of Police Iraj Raja.</li></ul>`
+  assert.ok(newInAnalysisOrFaq(credited, []).some((x) => /credits a claim/.test(x)))
+  const plain = `${body}<h2>What it means for Ballia</h2><ul><li>All 22 trucks stopped on December 25 were moving without a transit pass.</li></ul>`
+  assert.deepEqual(newInAnalysisOrFaq(plain, []), [])
+  assert.equal(metaSourceHits('Reports from Assam indicate that the total casualties could be as high as 18.').length, 1)
+  assert.equal(unlinkBroadAnchors('<p><a href="/article/karnataka-cow-bill">DK Shivakumar</a> visited Goa.</p>').html, '<p>DK Shivakumar visited Goa.</p>')
 })

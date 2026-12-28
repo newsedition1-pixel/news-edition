@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { addNewest, nightRepair } from './nightFix'
 
 const filler = Array.from({ length: 430 }, (_, i) => `fact${i}`).join(' ')
-const intro = `<p>Praveen Govind of Deloitte India expects retail growth of about 10 per cent in 2027. Kumar Rajagopalan of the Retailers Association of India said sales rose. ${filler}</p>`
+const intro = `<p>Praveen Govind of Deloitte India expects retail growth of about 10 per cent in 2027. Kumar Rajagopalan of the Retailers Association of India said garment sales rose 12 per cent by November, above 2026 levels. ${filler}</p>`
 const sources = '<div class="article-sources"><h2>Further reading</h2><ul><li><a href="https://pib.gov.in/x">Release</a></li></ul></div>'
 
 test('a guessing, unsupported "what it means" section is removed and the article stays published', () => {
@@ -26,7 +26,7 @@ test('links on a person’s name and on a place go, the story-title links stay',
   const r = nightRepair({ title: 'Muted Christmas', content: html, faqs: null })
   assert.match(r.content, /Chief Minister Suvendu Adhikari spoke in West Bengal\./)
   assert.match(r.content, /<a href="\/article\/asansol">/)
-  assert.ok(r.changes.some((c) => /person's name/.test(c)))
+  assert.ok(r.changes.some((c) => /link/.test(c)))
 })
 
 test('FAQs that bring in a name the body never gives are dropped; too few left means none', () => {

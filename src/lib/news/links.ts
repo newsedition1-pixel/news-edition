@@ -73,7 +73,11 @@ export function isBroadLinkText(text: string): boolean {
 
 /** Two or three capitalised words as written in the article: a person's (or similar) name, not a topic phrase. */
 export function isPersonName(text: string): boolean {
-  return /^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}$/.test(text.trim())
+  const t = text.trim()
+  if (/^[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}$/.test(t)) return true
+  // Initials too (28 Dec 2026: "DK Shivakumar" linked to a Karnataka cow-protection story): "DK Shivakumar", "Conrad K. Sangma",
+  // "M. K. Stalin". It must end in a name word, so "UP Police" counts as well, which is no loss: an institution takes no link either.
+  return /^(?:(?:[A-Z]{1,3}|[A-Z]\.|[A-Z][a-z]+)\s+){1,3}[A-Z][a-z]{2,}$/.test(t) && /[A-Z]{1,3}\.?\s/.test(t)
 }
 
 function phrasesFor(c: InternalCandidate): string[] {
