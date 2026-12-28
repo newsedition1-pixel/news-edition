@@ -204,3 +204,10 @@ test('a licensed photo dated years before the story is not a cover (26 Dec 2026)
   assert.equal(staleCaptionYear('Kumbh Mela 2025 at Prayagraj', 'Kumbh 2027 preparations', now), null)
   assert.equal(staleCaptionYear('Babri Masjid in 1992', 'Ayodhya court revisits 1992 demolition case', now), null)
 })
+
+test('a news outlet named anywhere in the text is caught, ordinary words are not (27 Dec 2026)', async () => {
+  const { knownOutletNames, draftIssues } = await import('./contentFix')
+  assert.deepEqual(knownOutletNames('He spoke at the Hindustan Times Digital Streams Millennial Awards in Lucknow.'), ['Hindustan Times'])
+  assert.deepEqual(knownOutletNames('The mint has an express line; the Andhra Pradesh (AP) government said.'), [])
+  assert.ok(draftIssues('<p>He spoke at the Hindustan Times awards.</p>', []).some((i) => /news outlet/.test(i)))
+})

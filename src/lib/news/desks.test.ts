@@ -268,3 +268,10 @@ test('a national trade story that names one UP export hub stays in Business (FTA
   // A UP headline still goes to Uttar Pradesh.
   assert.equal(classifyStory({ title: 'Bhadohi carpet exporters seek help as orders fall', summary: 'Exporters in Bhadohi say US tariffs have cut orders.' }), 'uttar-pradesh-news')
 })
+
+test('a national story that names UP only in passing is not a UP story (28 Dec 2026)', async () => {
+  const { notUpStory } = await import('./desks')
+  const fta = 'The Department of Commerce will run workshops for exporters in hubs including Bhadohi in Uttar Pradesh, Tirupur in Tamil Nadu and Ludhiana in Punjab. Bhadohi carpet makers will attend.'
+  assert.equal(notUpStory('Govt to start FTA utilisation outreach for exporters from January 5', fta), true)
+  assert.equal(notUpStory('Bhadohi carpet exporters get FTA workshop', fta), false)
+})
