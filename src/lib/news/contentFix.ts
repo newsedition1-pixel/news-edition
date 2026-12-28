@@ -381,9 +381,13 @@ export function articleHealth(a: HealthInput): ArticleHealth {
  * Checks on a new draft that send it back to the writer (they become blocking issues in the pipeline): talk about
  * "the reports", and a "what it means" section whose points name nothing concrete.
  */
-export function draftIssues(contentHtml: string, faqs: FaqItem[]): string[] {
+export function draftIssues(contentHtml: string, faqs: FaqItem[], summaries: string[] = []): string[] {
   const issues: string[] = []
   const body = htmlToText(contentHtml)
+  const stray = summaryNumbersNotInBody(summaries, body)
+  if (stray.length > 0) {
+    issues.push(`The headline, excerpt or SEO description gives a number the article never gives (${stray.slice(0, 3).join(', ')}). Every number in them must be one the body states.`)
+  }
   const meta = metaSourceHits(`${body}\n${faqs.map((f) => f.answer).join('\n')}`)
   if (meta.length > 0) {
     issues.push(`The article talks about its own sources instead of the news, for example: "${meta[0]}". Never mention "the reports", "accounts" or "sources", and never write that a detail was not mentioned or not specified: if a detail is not in the material, leave it out.`)
@@ -423,6 +427,8 @@ export interface GateInput {
   outletHits: string[]
   /** True when the cover is a real photo (publisher or Wikimedia), which must carry no credit line. */
   photoCover: boolean
+  /** Headline, excerpt and search description: their numbers must be the body's (28 Dec 2026). */
+  summaries?: string[]
 }
 
 /**
@@ -446,6 +452,8 @@ export function publishGate(g: GateInput): string[] {
   if (foreign.length > 0) issues.push(`words in another script (${foreign.slice(0, 2).join(', ')})`)
   const added = newInAnalysisOrFaq(g.html.replace(/<div class="article-sources">[\s\S]*$/i, ''), g.faqs)
   if (added.length > 0) issues.push(`"what it means" or FAQs bring in what the body never gives (${added.slice(0, 2).join('; ')})`)
+  const stray = summaryNumbersNotInBody(g.summaries ?? [], body)
+  if (stray.length > 0) issues.push(`headline or description gives a number the article does not (${stray.slice(0, 2).join(', ')})`)
   if (g.faqs.length > MAX_GATE_FAQS) issues.push(`${g.faqs.length} FAQs (max ${MAX_GATE_FAQS})`)
   const kept = filterFaqs(g.faqs, body, MAX_GATE_FAQS).faqs.length
   if (g.faqs.length > 0 && kept < g.faqs.length) issues.push('FAQs repeat or go beyond the article')
@@ -504,4 +512,29 @@ const KNOWN_OUTLETS_RE = /\b(?:Hindustan Times|Times of India|The Times of India
 /** Outlet names found in a text, each once. */
 export function knownOutletNames(text: string): string[] {
   return [...new Set(text.match(KNOWN_OUTLETS_RE) ?? [])]
+}
+
+const NUMBER_WORDS: Record<string, string> = {
+  one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11',
+  twelve: '12', thirteen: '13', fourteen: '14', fifteen: '15', sixteen: '16', seventeen: '17', eighteen: '18', nineteen: '19', twenty: '20',
+}
+
+/** The numbers a text gives, as digits ("seven" and "7" are the same; commas dropped). */
+function numbersOf(text: string): Set<string> {
+  const out = new Set<string>()
+  for (const m of text.matchAll(/\d[\d,]*(?:\.\d+)?/g)) out.add(m[0].replace(/,/g, ''))
+  for (const m of text.toLowerCase().matchAll(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b/g)) out.add(NUMBER_WORDS[m[1]])
+  return out
+}
+
+/**
+ * Numbers that the headline, the search and share description or the excerpt give but the article itself never does (28 Dec
+ * 2026: after the avalanche headline was corrected to seven dead, the description still said "kill 8"). The summary lines must
+ * say what the article says.
+ */
+export function summaryNumbersNotInBody(summaries: string[], bodyText: string): string[] {
+  const body = numbersOf(bodyText)
+  const out = new Set<string>()
+  for (const t of summaries) for (const n of numbersOf(t)) if (!body.has(n)) out.add(n)
+  return [...out]
 }
