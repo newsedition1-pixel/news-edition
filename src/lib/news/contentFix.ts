@@ -13,7 +13,7 @@
  *   - "Related reading" links to unrelated stories: `removeRelatedBlock` (old articles); new ones are matched
  *     more strictly in meta.ts.
  */
-import { isBroadLinkText } from './links'
+import { isBroadLinkText, isPersonName } from './links'
 import { ANALYSIS_HEADING_RE, contentWords, htmlToText, sentenceOverlap, sentencesOf } from './quality'
 
 /** The model sometimes returns "\n" as two characters inside the HTML; browsers then print it. */
@@ -36,6 +36,8 @@ const META_SOURCE_RES: RegExp[] = [
   /\bit\s+(?:is|was|remains)\s+(?:not|un)\s*(?:yet\s+)?(?:clear|known|specified|mentioned|disclosed)\s+(?:from|in)\s+(?:the\s+)?(?:reports?|accounts?|available)/i,
   /\b(?:no|further|more|exact|specific|additional)\s+details?\s+(?:on|about|of|regarding)?[^.]{0,60}?\s+(?:were|was|is|are|have been|has been)\s+(?:not\s+)?(?:mentioned|specified|disclosed|given|provided|available)\s+in\s+the\s+(?:reports?|accounts?)/i,
   /\b(?:were|was|is|are)\s+not\s+(?:mentioned|specified|stated|detailed)\b/i,
+  // 28 Dec 2026 watch: "Reports from Assam indicate ... the total casualties could be as high as 18".
+  /\b(?:reports|unconfirmed reports)\s+from\s+[a-z][\w-]+(?:\s+[a-z][\w-]+)?\s+(?:indicate|indicated|suggest|suggested|say|said|show|showed|claim|claimed|state|stated)\b/i,
 ]
 
 // An official answering the media is news, not talk about our sources: "the court described media reports ... as
@@ -252,8 +254,58 @@ export function newInAnalysisOrFaq(contentHtml: string, faqs: FaqItem[]): string
     const q = m[1].trim().toLowerCase()
     if (!lower.includes(q.slice(0, 40))) out.push(`“${m[1].trim().slice(0, 60)}”`)
   }
+  // 28 Dec 2026 watch: "the seventh police shooting since the BJP formed the government" only in "What it means".
+  const bodyNumbers = numbersOf(body)
+  for (const n of numbersOf(extra)) if (n !== '1' && n !== '2' && !bodyNumbers.has(n)) out.push(`the figure ${n.replace(/^ord/, '') + (n.startsWith('ord') ? 'th' : '')}`)
+  // 28 Dec 2026 watch: "..., according to Superintendent of Police Iraj Raja" for a claim he never made. A point states a
+  // consequence plainly; it does not put it in an official's mouth.
+  for (const point of analysisPoints(contentHtml)) {
+    const credit = creditedClaimNotInBody(point, body)
+    if (credit) out.push(`"${credit}" (the analysis credits a claim the body does not give that person)`)
+  }
   return out
 }
+
+const ORG_WORDS_RE = /\b(?:Administration|Ministry|Department|Directorate|Commission|Authority|Board|Council|Survey|Review|Report|Index|Bureau|Agency|Institute|Association|Federation|Corporation|Court|Bank|Government|Office|Organisation|Organization|Committee|Tribunal|Data)\b/
+
+/** The points (list items and paragraphs) of the "what it means" section, as text. */
+function analysisPoints(contentHtml: string): string[] {
+  const parts = contentHtml.split(/(<h2\b[^>]*>[\s\S]*?<\/h2>)/i)
+  for (let i = 1; i < parts.length; i += 2) {
+    if (!ANALYSIS_HEADING_RE.test(htmlToText(parts[i]))) continue
+    const section = parts[i + 1] ?? ''
+    const items = [...section.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map((m) => htmlToText(m[1]))
+    const paras = [...section.replace(/<li\b[\s\S]*?<\/li>/gi, '').matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].map((m) => htmlToText(m[1]))
+    return [...items, ...paras].filter((x) => x.trim().length > 0)
+  }
+  return []
+}
+
+/**
+ * A point that credits its claim to a named person ("according to Superintendent of Police Iraj Raja") although the body's
+ * sentences about that person never say it: most of the claim's words are missing from them. A claim credited to a body,
+ * a report or a survey ("as described by the Food Safety and Drug Administration") is not checked here.
+ */
+function creditedClaimNotInBody(point: string, bodyText: string): string | null {
+  const m = point.match(ANALYSIS_ATTRIBUTION_RE)
+  if (!m) return null
+  if (ORG_WORDS_RE.test(m[0])) return null
+  const name = personLikeNames(m[0])[0]
+  if (!name) return null
+  const surname = name.split(' ').pop() as string
+  const sentences = sentencesOf(bodyText)
+  const said: string[] = []
+  sentences.forEach((x, i) => {
+    if (x.includes(surname)) said.push(x, sentences[i + 1] ?? '', sentences[i + 2] ?? '')
+  })
+  const claim = point.replace(m[0], ' ')
+  const words = [...contentWords(claim)].filter((w) => !GENERIC_WORDS.has(w) && !/^\d/.test(w))
+  if (words.length < 3) return null
+  const missing = novelWords(claim, said.join(' ')).length
+  return missing / words.length > 0.5 ? m[0].trim() : null
+}
+
+const ANALYSIS_ATTRIBUTION_RE = /\b(?:according to|as (?:explained|outlined|stated|noted|described|said|claimed) (?:by|in))\s+[^,.;]{2,60}/i
 
 /**
  * Inline links to another NewsEdition article on a bare place or an institution's name ("Uttar Pradesh", "West Bengal",
@@ -264,7 +316,7 @@ export function unlinkBroadAnchors(html: string): { html: string; removed: numbe
   let removed = 0
   const out = html.replace(/<a\s+href="\/article\/[^"]*"[^>]*>([^<]{1,80})<\/a>/gi, (full, text: string) => {
     // Four words at most: the titles in "More on this story" are longer and stay linked.
-    if (text.trim().split(/\s+/).length > 4 || !isBroadLinkText(text)) return full
+    if (text.trim().split(/\s+/).length > 4 || !(isBroadLinkText(text) || isPersonName(text))) return full
     removed += 1
     return text
   })
@@ -514,15 +566,21 @@ export function knownOutletNames(text: string): string[] {
   return [...new Set(text.match(KNOWN_OUTLETS_RE) ?? [])]
 }
 
+const ORDINAL_WORDS: Record<string, string> = {
+  third: '3', fourth: '4', fifth: '5', sixth: '6', seventh: '7', eighth: '8', ninth: '9', tenth: '10', eleventh: '11', twelfth: '12',
+}
+
 const NUMBER_WORDS: Record<string, string> = {
   one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11',
   twelve: '12', thirteen: '13', fourteen: '14', fifteen: '15', sixteen: '16', seventeen: '17', eighteen: '18', nineteen: '19', twenty: '20',
 }
 
-/** The numbers a text gives, as digits ("seven" and "7" are the same; commas dropped). */
+/** The numbers a text gives, as digits ("seven" and "7" are the same; commas dropped). Ordinals ("seventh", "7th") are kept apart as ord7. */
 function numbersOf(text: string): Set<string> {
   const out = new Set<string>()
   for (const m of text.matchAll(/\d[\d,]*(?:\.\d+)?/g)) out.add(m[0].replace(/,/g, ''))
+  for (const m of text.matchAll(/\b(\d+)(?:st|nd|rd|th)\b/g)) out.add(`ord${m[1]}`)
+  for (const m of text.toLowerCase().matchAll(/\b(third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)\b/g)) out.add(`ord${ORDINAL_WORDS[m[1]]}`)
   for (const m of text.toLowerCase().matchAll(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b/g)) out.add(NUMBER_WORDS[m[1]])
   return out
 }
@@ -535,6 +593,6 @@ function numbersOf(text: string): Set<string> {
 export function summaryNumbersNotInBody(summaries: string[], bodyText: string): string[] {
   const body = numbersOf(bodyText)
   const out = new Set<string>()
-  for (const t of summaries) for (const n of numbersOf(t)) if (!body.has(n)) out.add(n)
+  for (const t of summaries) for (const n of numbersOf(t)) if (!body.has(n)) out.add(n.startsWith('ord') ? `${n.slice(3)}th` : n)
   return [...out]
 }

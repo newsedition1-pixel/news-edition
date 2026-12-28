@@ -101,3 +101,9 @@ test('a person’s name in the text is not used as link text (25 Dec 2026)', asy
   assert.equal(isPersonName('Suvendu Adhikari'), true)
   assert.equal(isPersonName('Lakshadweep construction curbs'), false)
 })
+
+test('names with initials count as person names (28 Dec 2026)', async () => {
+  const { isPersonName } = await import('./links')
+  for (const n of ['DK Shivakumar', 'Conrad K. Sangma', 'M. K. Stalin', 'Rubel Sheikh']) assert.ok(isPersonName(n), n)
+  for (const n of ['CBI', 'Supreme Court of India', 'Meghalaya']) assert.ok(!isPersonName(n), n)
+})

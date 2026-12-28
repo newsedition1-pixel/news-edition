@@ -274,7 +274,7 @@ async function rewriteVerified(
       publisherNames,
     })
     // Talk about "the reports" and a generic "what it means" section send the draft back too (contentFix.ts).
-    const extra = draftIssues(content, faqs, [article.title, article.excerpt ?? '', article.seoDescription ?? ''])
+    const extra = draftIssues(content, faqs, [article.title, article.seoTitle ?? '', article.excerpt ?? '', article.seoDescription ?? ''])
     if (extra.length > 0) {
       report.blocking.push(...extra)
       report.ok = false
@@ -536,7 +536,7 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
     primaryKind: anchor.kind,
     outletHits: outletAttributions(`${article.title}\n${htmlToText(assembled.html)}\n${faqs.map((f) => `${f.question} ${f.answer}`).join('\n')}`, reports.map((r) => r.publisher.name)),
     photoCover: cover?.kind === 'commons' || cover?.kind === 'publisher',
-    summaries: [article.title, article.excerpt ?? '', article.seoDescription ?? ''],
+    summaries: [article.title, article.seoTitle ?? '', article.excerpt ?? '', article.seoDescription ?? ''],
   })
   if (gate.length > 0) {
     console.warn(`Quality gate: "${article.title.slice(0, 80)}" kept as a draft: ${gate.join('; ')}`)
