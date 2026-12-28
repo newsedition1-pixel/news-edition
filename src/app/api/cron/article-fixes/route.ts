@@ -18,6 +18,14 @@ interface Fix {
 }
 
 /**
+ * A fix that changes the headline must give the search and share description too (28 Dec 2026: the avalanche and cyberattacks
+ * headlines were corrected while their descriptions kept the old claims). Such a change is refused, not applied, until it does.
+ */
+function headlineWithoutDescription(change: Partial<Row>): boolean {
+  return change.title !== undefined && change.seoDescription === undefined
+}
+
+/**
  * One-off fixes from the 27 Dec 2026 night quality watch (the text fixes ran once and are done, run 52222952746; the list now holds
  * only the two search descriptions found on 28 Dec), approved by the owner ("Haan, theek karo"). The Pune story's unrelated
  * Read next links are fixed on the page itself (lib/readNext.ts), so it needs nothing here. The fixes of 26 Dec ran once and
@@ -60,6 +68,10 @@ export async function GET(request: NextRequest) {
       const change = await f.apply(row)
       if (!change) {
         results.push({ slug: f.slug, what: f.what, result: 'nothing to change' })
+        continue
+      }
+      if (headlineWithoutDescription(change)) {
+        results.push({ slug: f.slug, what: f.what, result: 'not applied: the headline changes but the description does not' })
         continue
       }
       await db.update(articles).set({ ...change, updatedAt: row.updatedAt }).where(eq(articles.id, row.id))

@@ -211,3 +211,11 @@ test('a news outlet named anywhere in the text is caught, ordinary words are not
   assert.deepEqual(knownOutletNames('The mint has an express line; the Andhra Pradesh (AP) government said.'), [])
   assert.ok(draftIssues('<p>He spoke at the Hindustan Times awards.</p>', []).some((i) => /news outlet/.test(i)))
 })
+
+test('a headline or description number the article never gives is caught (28 Dec 2026)', async () => {
+  const { summaryNumbersNotInBody, draftIssues } = await import('./contentFix')
+  const body = 'Three people died in Bandipora and four tourists from Odisha died in a rockfall near Banihal in 2026.'
+  assert.deepEqual(summaryNumbersNotInBody(['Avalanches and rockfall kill 8 in Kashmir'], body), ['8'])
+  assert.deepEqual(summaryNumbersNotInBody(['Four tourists among those killed in 2026 Kashmir rockfall'], body), [])
+  assert.ok(draftIssues(`<p>${body}</p>`, [], ['Eleven dead in Kashmir']).some((i) => /number the article never gives/.test(i)))
+})
