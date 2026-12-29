@@ -78,7 +78,7 @@ def _usable(p: dict, min_w: int, landscape: bool) -> tuple[bool, float]:
     ii = (p.get('imageinfo') or [{}])[0]
     meta = ii.get('extmetadata', {})
     title = p.get('title', '')
-    if ii.get('mime') not in ('image/jpeg', 'image/png') or BAD_TITLE.search(title):
+    if ii.get('mime') != 'image/jpeg' or BAD_TITLE.search(title):
         return False, 0
     lic = (meta.get('LicenseShortName', {}) or {}).get('value', '')
     if not FREE_LICENCE.match(lic.strip()):
@@ -120,11 +120,15 @@ def _candidates_search(q: str) -> list[str]:
     return [s['title'] for s in d.get('query', {}).get('search', [])]
 
 
-def _words_match(p: dict, q: str) -> bool:
+def _text(p: dict) -> str:
     ii = (p.get('imageinfo') or [{}])[0]
     meta = ii.get('extmetadata', {})
-    text = ' '.join([p.get('title', ''), (meta.get('ImageDescription', {}) or {}).get('value', ''),
+    return ' '.join([p.get('title', ''), _strip((meta.get('ImageDescription', {}) or {}).get('value', '')) ,
                      (meta.get('ObjectName', {}) or {}).get('value', '')]).lower()
+
+
+def _words_match(p: dict, q: str) -> bool:
+    text = _text(p)
     return all(w in text for w in re.findall(r'[a-z0-9]{3,}', q.lower()))
 
 
@@ -166,11 +170,17 @@ def _download(url: str, dest: Path, max_w: int) -> tuple[int, int]:
     return im.width, im.height
 
 
-def resolve(slot: dict, out_dir: Path, used: set[str]) -> Photo | None:
-    """slot = {id, person?, categories?: [...], search?: [...], landscape?: bool, min_width?: int}"""
+def resolve(slot: dict, out_dir: Path, used: set[str], log: dict | None = None) -> Photo | None:
+    """slot = {id, file?, person?, categories?: [...], search?: [...], must?: regex, landscape?: bool, min_width?: int}
+
+    `file` pins one Commons file (still checked for licence and size); `must` is a pattern the file's title or description
+    has to match, so a category or search hit is about the subject and not just filed near it."""
     landscape = slot.get('landscape', True)
-    min_w = slot.get('min_width', 1600 if landscape else 700)
+    min_w = slot.get('min_width', 1600 if landscape else 450)
+    must = re.compile(slot['must'], re.I) if slot.get('must') else None
     tries: list[tuple[str, list[str], str | None]] = []
+    if slot.get('file'):
+        tries.append(('file', [slot['file']], None))
     if slot.get('person'):
         f = person_file(slot['person'])
         if f:
@@ -183,16 +193,19 @@ def resolve(slot: dict, out_dir: Path, used: set[str]) -> Photo | None:
         titles = [t for t in titles if t not in used]
         if not titles:
             continue
-        best: tuple[float, dict] | None = None
+        ranked: list[tuple[float, dict]] = []
         for p in _info_for(titles):
-            ok, score = _usable(p, min_w, landscape and how != 'person')
-            if not ok or (q and not _words_match(p, q)):
+            ok, score = _usable(p, min_w, landscape and how not in ('person', 'file'))
+            if not ok or (q and not _words_match(p, q)) or (must and how not in ('person', 'file') and not must.search(_text(p))):
                 continue
-            if best is None or score > best[0]:
-                best = (score, p)
-        if not best:
+            ranked.append((score, p))
+        ranked.sort(key=lambda t: -t[0])
+        if log is not None:
+            log.setdefault(slot['id'], []).extend(
+                f"{how} {sc:.1f} {p['imageinfo'][0]['width']}x{p['imageinfo'][0]['height']} {p['title']}" for sc, p in ranked[:6])
+        if not ranked:
             continue
-        p = best[1]
+        p = ranked[0][1]
         ii = p['imageinfo'][0]
         meta = ii.get('extmetadata', {})
         src = ii.get('thumburl') or ii['url']
@@ -205,12 +218,12 @@ def resolve(slot: dict, out_dir: Path, used: set[str]) -> Photo | None:
     return None
 
 
-def resolve_all(slots: list[dict], out_dir: Path) -> dict[str, dict]:
+def resolve_all(slots: list[dict], out_dir: Path, log: dict | None = None) -> dict[str, dict]:
     used: set[str] = set()
     found: dict[str, dict] = {}
     for s in slots:
         try:
-            ph = resolve(s, out_dir, used)
+            ph = resolve(s, out_dir, used, log)
         except Exception as e:  # noqa: BLE001 - one bad slot must not stop the issue
             print(f'[photos] {s["id"]}: error {e}')
             ph = None
@@ -225,5 +238,7 @@ if __name__ == '__main__':
     import sys
     spec = json.loads(Path(sys.argv[1]).read_text())
     out = Path(sys.argv[2])
-    res = resolve_all(spec['photos'] if isinstance(spec, dict) else spec, out)
+    log: dict = {}
+    res = resolve_all(spec['photos'] if isinstance(spec, dict) else spec, out, log)
     (out / 'photos.json').write_text(json.dumps(res, indent=1, ensure_ascii=False))
+    (out / 'candidates.json').write_text(json.dumps(log, indent=1, ensure_ascii=False))

@@ -173,131 +173,144 @@
  "photos": [
   {
    "id": "up-assembly",
-   "categories": [
-    "Vidhan Bhavan, Lucknow",
-    "Uttar Pradesh Legislative Assembly"
-   ],
-   "search": [
-    "Vidhan Sabha Lucknow"
-   ]
+   "file": "File:Vidhan Bhawan Lucknow.jpg"
   },
   {
    "id": "akhilesh",
    "person": "Akhilesh Yadav",
+   "categories": [
+    "Akhilesh Yadav"
+   ],
+   "must": "akhilesh",
    "landscape": false
   },
   {
    "id": "yogi",
+   "categories": [
+    "Yogi Adityanath"
+   ],
    "person": "Yogi Adityanath",
-   "landscape": false
+   "must": "yogi|adityanath",
+   "landscape": false,
+   "min_width": 700
   },
   {
    "id": "sangam",
    "categories": [
-    "Triveni Sangam"
+    "Triveni Sangam, Prayagraj",
+    "Sangam, Prayagraj",
+    "Triveni Sangam",
+    "Boats in Prayagraj"
    ],
    "search": [
-    "Sangam boats Prayagraj"
-   ]
+    "Sangam Prayagraj",
+    "Sangam Allahabad"
+   ],
+   "must": "sangam|prayag|allahabad"
   },
   {
    "id": "exam",
    "categories": [
-    "Examination halls in India"
+    "Examinations in India",
+    "Examination halls"
    ],
    "search": [
-    "examination hall India"
-   ]
+    "examination hall students"
+   ],
+   "must": "exam"
   },
   {
    "id": "straw",
    "categories": [
+    "Rice straw",
+    "Stubble burning in India",
     "Paddy straw"
    ],
    "search": [
-    "paddy straw"
-   ]
+    "rice straw",
+    "paddy straw",
+    "stubble burning"
+   ],
+   "must": "straw|stubble|paddy"
   },
   {
    "id": "harkipauri",
-   "categories": [
-    "Har Ki Pauri"
-   ]
+   "file": "File:Blessings at Har-Ki-Pauri (Haridwar).jpg"
   },
   {
    "id": "goa-assembly",
-   "categories": [
-    "Goa Legislative Assembly",
-    "Panaji"
-   ],
-   "search": [
-    "Goa Legislative Assembly"
-   ]
+   "file": "File:Goa Legislative Assembly Complex, one view.jpg"
   },
   {
    "id": "coal",
    "categories": [
-    "Coal mining in West Bengal",
-    "Raniganj Coalfield"
+    "Raniganj Coalfield",
+    "Coal mines in West Bengal",
+    "Coal mining in India",
+    "Jharia coalfield"
    ],
    "search": [
-    "Raniganj coal"
-   ]
+    "coal mine India",
+    "Raniganj coal",
+    "Asansol coal"
+   ],
+   "must": "coal|colliery|mine"
   },
   {
    "id": "dreamliner",
    "categories": [
-    "Air India Boeing 787-8"
+    "Air India Boeing 787-8 Dreamliner",
+    "Boeing 787-8 of Air India",
+    "Air India Boeing 787"
    ],
    "search": [
-    "Air India 787"
-   ]
+    "Air India Boeing 787",
+    "Air India Dreamliner",
+    "Air India 787-8"
+   ],
+   "must": "air india"
   },
   {
    "id": "sc",
-   "categories": [
-    "Supreme Court of India building",
-    "Supreme Court of India"
-   ]
+   "file": "File:Hon'ble Apex Court.jpg"
   },
   {
    "id": "chenab",
-   "categories": [
-    "Chenab Rail Bridge",
-    "Vande Bharat Express"
-   ],
-   "search": [
-    "Chenab bridge"
-   ]
+   "file": "File:Aerial view of Chenab Bridge in 2017 2.jpg"
   },
   {
    "id": "gurez",
    "categories": [
+    "Gurez Valley",
     "Gurez",
+    "Bandipora district",
     "Kupwara district"
    ],
    "search": [
-    "Gurez snow"
-   ]
+    "Gurez valley",
+    "Gurez snow",
+    "Kupwara"
+   ],
+   "must": "gurez|kupwara|bandipora|machil|tulail"
   },
   {
    "id": "havana",
    "categories": [
     "El Capitolio (Havana)",
-    "Malecón (Havana)"
+    "El Capitolio",
+    "Malecón (Havana)",
+    "Malecón, Havana"
    ],
    "search": [
-    "Havana Malecon"
-   ]
+    "Havana Capitolio",
+    "Havana Malecon",
+    "Havana skyline"
+   ],
+   "must": "havana|habana|capitolio|malec"
   },
   {
    "id": "kyiv",
-   "categories": [
-    "Maidan Nezalezhnosti"
-   ],
-   "search": [
-    "Kyiv Independence Square"
-   ]
+   "file": "File:Independence Square, Maidan Nezalezhnosti, Kiev (41888389110).jpg"
   },
   {
    "id": "padma",
@@ -305,73 +318,90 @@
     "Padma Bridge"
    ],
    "search": [
+    "Padma Multipurpose Bridge",
     "Padma Bridge"
-   ]
+   ],
+   "must": "padma"
   },
   {
    "id": "capitol",
    "categories": [
-    "United States Capitol"
+    "United States Capitol",
+    "East front of the United States Capitol",
+    "West front of the United States Capitol"
    ],
    "search": [
-    "United States Capitol"
-   ]
+    "United States Capitol building",
+    "US Capitol dome"
+   ],
+   "must": "capitol"
   },
   {
    "id": "port-la",
    "categories": [
-    "Port of Los Angeles"
+    "Port of Los Angeles",
+    "Port of Long Beach",
+    "Container ships"
    ],
    "search": [
-    "container ship port"
-   ]
+    "container port cranes",
+    "container ship"
+   ],
+   "must": "container"
   },
   {
    "id": "berlaymont",
-   "categories": [
-    "Berlaymont building"
-   ]
+   "file": "File:Belgique - Bruxelles - Schuman - Berlaymont - 01.jpg"
   },
   {
    "id": "jnpt",
-   "categories": [
-    "Jawaharlal Nehru Port"
-   ],
-   "search": [
-    "Nhava Sheva container"
-   ]
+   "file": "File:JNPT Port container handling.jpg"
   },
   {
    "id": "parliament-hill",
    "categories": [
+    "Centre Block",
     "Parliament Hill"
    ],
    "search": [
-    "Parliament Hill Ottawa"
-   ]
+    "Parliament Hill Ottawa",
+    "Centre Block Ottawa"
+   ],
+   "must": "parliament|centre block|ottawa"
   },
   {
    "id": "bse",
    "categories": [
+    "Phiroze Jeejeebhoy Towers",
     "Bombay Stock Exchange"
    ],
    "search": [
-    "Bombay Stock Exchange"
-   ]
+    "Phiroze Jeejeebhoy Towers",
+    "Bombay Stock Exchange building",
+    "Dalal Street"
+   ],
+   "must": "jeejeebhoy|stock exchange|bse|dalal"
   },
   {
    "id": "goyal",
    "person": "Piyush Goyal",
+   "categories": [
+    "Piyush Goyal"
+   ],
+   "must": "goyal",
    "landscape": false
   },
   {
    "id": "cricket",
    "categories": [
-    "ICC Academy"
+    "India women's national cricket team",
+    "Women's cricket in India"
    ],
    "search": [
+    "India women cricket",
     "women's cricket India"
-   ]
+   ],
+   "must": "women|cricket"
   },
   {
    "id": "gukesh",
@@ -381,46 +411,59 @@
   {
    "id": "sarabjot",
    "person": "Sarabjot Singh",
+   "categories": [
+    "Sarabjot Singh"
+   ],
+   "must": "sarabjot",
    "landscape": false
   },
   {
    "id": "maradona",
    "person": "Diego Maradona",
+   "categories": [
+    "Diego Maradona"
+   ],
+   "must": "maradona",
    "landscape": false
   },
   {
    "id": "iitb",
    "categories": [
-    "Indian Institute of Technology Bombay"
+    "Indian Institute of Technology Bombay",
+    "IIT Bombay"
    ],
    "search": [
-    "IIT Bombay"
-   ]
+    "IIT Bombay",
+    "IIT Powai"
+   ],
+   "must": "iit|powai|bombay"
   },
   {
    "id": "techpark",
-   "categories": [
-    "Electronic City"
-   ],
-   "search": [
-    "Bangalore IT park"
-   ]
+   "file": "File:Electronic City Phase 2.jpg"
   },
   {
    "id": "gpu",
    "search": [
     "Nvidia H100",
-    "Nvidia GPU"
-   ]
+    "Nvidia GPU",
+    "GPU server",
+    "data center servers"
+   ],
+   "must": "nvidia|gpu|server|data cent"
   },
   {
    "id": "fifa",
    "categories": [
-    "Home of FIFA"
+    "Home of FIFA",
+    "FIFA headquarters"
    ],
    "search": [
-    "FIFA headquarters Zurich"
-   ]
+    "FIFA headquarters Zurich",
+    "Home of FIFA",
+    "FIFA Zurich"
+   ],
+   "must": "fifa"
   },
   {
    "id": "shraddha",
@@ -431,8 +474,7 @@
    "id": "q-yogi",
    "person": "Yogi Adityanath",
    "landscape": false,
-   "min_width": 400,
-   "reuse": true
+   "min_width": 400
   },
   {
    "id": "q-shivakumar",
@@ -443,6 +485,10 @@
   {
    "id": "q-modi",
    "person": "Narendra Modi",
+   "categories": [
+    "Narendra Modi"
+   ],
+   "must": "modi",
    "landscape": false,
    "min_width": 400
   },
@@ -459,8 +505,8 @@
    "min_width": 400
   },
   {
-   "id": "q-sharma",
-   "person": "Arvind Kumar Sharma",
+   "id": "q-goyal",
+   "person": "Piyush Goyal",
    "landscape": false,
    "min_width": 400
   }
@@ -1588,8 +1634,7 @@
   {
    "text": "Investors should take one step forward, and the state government is ready to walk three steps with them.",
    "by": "AK Sharma",
-   "role": "UP energy minister",
-   "photo": "q-sharma"
+   "role": "UP energy minister"
   },
   {
    "text": "There is no lack of seriousness on our part.",
@@ -1623,7 +1668,8 @@
   {
    "text": "Ab watan tumhare hawale.",
    "by": "Piyush Goyal",
-   "role": "Commerce Minister, to exporters"
+   "role": "Commerce Minister, to exporters",
+   "photo": "q-goyal"
   },
   {
    "text": "Listing day is rarely the verdict.",
