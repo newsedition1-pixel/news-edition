@@ -343,15 +343,9 @@
    "min_width": 400
   },
   {
-   "id": "karni",
-   "categories": [
-    "Dr. Karni Singh Shooting Range"
-   ],
-   "search": [
-    "Karni Singh Shooting Range",
-    "Karni Singh range Delhi"
-   ],
-   "must": "karni"
+   "id": "messi",
+   "person": "Lionel Messi",
+   "landscape": false
   }
  ],
  "stories": [
@@ -1230,22 +1224,53 @@
    }
   },
   {
-   "id": "sarabjot",
+   "id": "messi",
    "section": "sport",
-   "kicker": "Sport · Shooting",
-   "headline": "Sarabjot Singh finds his aim again",
-   "standfirst": "The Paris bronze medallist won national gold in the 10m air pistol after a long slump — with help from a psychologist and a return to basics.",
+   "kicker": "Sport · Football",
+   "photo": "messi",
+   "caption": "Lionel Messi. File photo.",
+   "headline": "Messi on grief, a “very average” season and taking it one year at a time",
+   "standfirst": "The death of his father, Jorge, made football hard to enjoy, the Inter Miami captain said, and left his future in the game unclear.",
    "body": [
-    "Haryana’s Sarabjot Singh won gold in the 10m air pistol at the national shooting championships, narrowly beating junior World Cup winner Jonathan Gavin Anthony.",
-    "At the Paris Olympics he missed the individual final by a whisker, finishing ninth with 577, before winning mixed team bronze with Manu Bhaker. Then his form slipped: 10th at the ISSF World Cup in Munich last year and 31st in Cairo this year.",
+    "Lionel Messi has spoken openly about the hardest stretch of his career — not a lost final or an injury, but the death of his father, Jorge, who guided him from his first days in football.",
+    "“The second half of the year was really hard for me because of the personal situation I had to go through,” Messi said. He travelled to Argentina several times to be with his family, which broke up his training and match routine, and he said he never regained the form he expects of himself.",
+    "“I was never able to be 100 per cent focused on playing football,” he said.",
     {
-     "h": "Back to basics"
+     "h": "A season that fell short"
     },
-    "Singh described the period as full of “ups and downs”. He sought help from a psychologist and began meditating to rebuild his self-belief. About six months before the nationals he worked with coach Pradeep Singh at Delhi’s Karni Singh range, varying sessions from 20 to 75 shots and putting quality first, and drew on advice from head foreign coach Jelena Arunovic.",
-    "He names Samrat Rana, Jaypal Malviya and Udhayveer Sidhu as rising shooters, but says his main rival is himself. Next up: the ISSF World Cup in Delhi, which offers quota places for the Los Angeles Olympics."
+    "On the pitch, Inter Miami won the Campeones Cup and finished high in the regular MLS standings. Messi still called the season “very average”. The club went out early from a competition it had hoped to win, and he named Nashville as the only side he saw as consistently strong.",
+    "He admitted that adapting to the new coach, Kily Gonzalez, had been difficult, but placed the blame on the players rather than the coaching: the problems, he said, were largely the players’ own mistakes.",
+    {
+     "h": "One year at a time"
+    },
+    "The bigger question is what comes next. Messi said he now plans one year at a time rather than looking far ahead, and he has not confirmed his decision about his next step.",
+    "For a player who has won almost everything the game has to offer, it was an unusually personal account — and a reminder that even the greatest careers are lived one season, and one loss, at a time."
    ],
-   "photo": "karni",
-   "caption": "The Dr Karni Singh Shooting Range in Delhi, where he trained. File photo."
+   "quote": {
+    "text": "I was never able to be 100 per cent focused on playing football",
+    "by": "Lionel Messi"
+   },
+   "factbox": {
+    "title": "Inter Miami’s season",
+    "rows": [
+     [
+      "Trophy won",
+      "Campeones Cup"
+     ],
+     [
+      "MLS regular season",
+      "finished high"
+     ],
+     [
+      "New coach",
+      "Kily Gonzalez"
+     ],
+     [
+      "Messi’s verdict",
+      "“very average”"
+     ]
+    ]
+   }
   },
   {
    "id": "maradona",
