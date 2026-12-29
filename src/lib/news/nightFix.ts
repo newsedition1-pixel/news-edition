@@ -5,7 +5,7 @@
  * figure. Whatever cannot be repaired that way moves the article to draft (never deleted). The route keeps the old version so an
  * editor can restore it. Pure and unit-tested.
  */
-import {
+import { storyFaults,
   analysisSection,
   cleanStoredArticle,
   filterFaqs,
@@ -24,6 +24,8 @@ export interface NightInput {
   title: string
   content: string
   faqs: FaqItem[] | null
+  excerpt?: string | null
+  seoDescription?: string | null
 }
 
 export interface NightResult {
@@ -33,6 +35,9 @@ export interface NightResult {
   changes: string[]
   /** What could not be repaired: when any is left, the article goes to draft. */
   remaining: string[]
+  /** Faults that need an editor's words (a headline stating an allegation as fact, a "Top 10" over fewer items, an unnamed
+   * source, a subheading about another place): logged for the next quality check, the article stays as it is. */
+  flags: string[]
 }
 
 const SOURCES_RE = /<div class="article-sources">[\s\S]*$/i
@@ -122,7 +127,8 @@ export function nightRepair(a: NightInput): NightResult {
   const words = text.split(/\s+/).filter(Boolean).length
   if (words < NIGHT_MIN_WORDS) remaining.push(`only ${words} words`)
 
-  return { content: `${body}${sources}`, faqs, changes, remaining }
+  const flags = storyFaults(body, [a.title, a.excerpt ?? '', a.seoDescription ?? '']).map((f) => f.short)
+  return { content: `${body}${sources}`, faqs, changes, remaining, flags }
 }
 
 /** One night's record of one article, shown in Admin > News Automation. */
@@ -132,6 +138,8 @@ export interface NightLogEntry {
   title: string
   changes: string[]
   remaining: string[]
+  /** Left for an editor (see NightResult.flags); older entries have none. */
+  flags?: string[]
   drafted: boolean
 }
 

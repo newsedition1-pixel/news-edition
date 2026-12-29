@@ -30,7 +30,7 @@ export function NightFixCard({ log }: { log: NightLogEntry[] }) {
             {recent.map((e) => (
               <tr key={`${e.slug}-${e.at}`}>
                 <td><a href={e.drafted ? '/admin/articles' : `/article/${e.slug}`}>{e.title.length > 60 ? `${e.title.slice(0, 57)}…` : e.title}</a></td>
-                <td>{[...e.changes, ...e.remaining].join('; ') || '-'}</td>
+                <td>{[...e.changes, ...e.remaining, ...(e.flags ?? []).map((f) => `needs an editor: ${f}`)].join('; ') || '-'}</td>
                 <td className={e.drafted ? styles.missing : styles.ok}>{e.drafted ? 'Moved to draft' : 'Fixed'}</td>
                 <td>{formatWhen(e.at)}</td>
               </tr>

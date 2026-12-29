@@ -233,3 +233,20 @@ test('28 Dec 2026 watch: analysis figures, credited claims, "reports from" tolls
   assert.equal(metaSourceHits('Reports from Assam indicate that the total casualties could be as high as 18.').length, 1)
   assert.equal(unlinkBroadAnchors('<p><a href="/article/karnataka-cow-bill">DK Shivakumar</a> visited Goa.</p>').html, '<p>DK Shivakumar visited Goa.</p>')
 })
+
+test('29 Dec 2026 watch: allegation headlines, Top N, unnamed sources, off-place headings and off-target links', async () => {
+  const { allegationAsFact, topNShortfall, unnamedSourceLines, headingPlaceMismatch, unlinkBroadAnchors, storyFaults } = await import('./contentFix')
+  const body = 'Punjab Police have detained two men accused of being part of an ISI-backed terror network in the killing of an officer. Police said more arrests are likely.'
+  assert.ok(allegationAsFact(['Two Held for Murder Linked to ISI-Backed Terror Network'], body))
+  assert.equal(allegationAsFact(['Two Held for Murder, Police Allege ISI Links'], body), null)
+  assert.ok(topNShortfall('Top 10 IPO Stories of 2026', '<h2>A</h2><p>x</p><h2>B</h2><p>y</p>'))
+  assert.equal(topNShortfall('Top 3 IPOs', '<h2>A</h2><h2>B</h2><h2>C</h2>'), null)
+  assert.equal(unnamedSourceLines('Officials stated, “With the court resolving the issue, buyers have regained hope.” The Authority collected money.').length, 1)
+  assert.equal(unnamedSourceLines('Out of 336 IPOs reviewed by analysts, 158 traded lower.').length, 1)
+  assert.equal(unnamedSourceLines('Local officials said there were about 130 attacks.').length, 0)
+  const zap = `<h2>How officials described the recent Zaporizhzhia attacks</h2><p>${'In Sumy region a drone hit a shelter and in Kharkiv two cars were struck. '.repeat(4)}</p>`
+  assert.ok(headingPlaceMismatch(zap, 'Three killed in Zaporizhzhia as Russia and Ukraine swap prisoners'))
+  assert.equal(unlinkBroadAnchors('<p>In <a href="/article/mohammed-shami-begins-process-to-shift-voter-registration">Amroha</a> on Sunday.</p>').html, '<p>In Amroha on Sunday.</p>')
+  assert.match(unlinkBroadAnchors('<p>The <a href="/article/aqua-line-extension-approved">Aqua Line extension</a> opens.</p>').html, /<a href/)
+  assert.equal(storyFaults(`<p>${body}</p>`, ['Two Held for Murder Linked to ISI-Backed Terror Network']).length, 1)
+})

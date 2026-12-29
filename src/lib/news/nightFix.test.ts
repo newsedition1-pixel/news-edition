@@ -56,3 +56,11 @@ test('a clean article is left alone', () => {
 test('addNewest keeps the newest first and caps the list', () => {
   assert.deepEqual(addNewest([3, 4, 5], [1, 2], 4), [1, 2, 3, 4])
 })
+
+test('a headline stating an allegation as fact is flagged for an editor, not changed or drafted (29 Dec 2026)', () => {
+  const html = `<p>Police have detained two men accused of being part of an ISI-backed network. ${filler}</p>`
+  const r = nightRepair({ title: 'Two Held for Murder Linked to ISI-Backed Network', content: html, faqs: null })
+  assert.equal(r.content, html)
+  assert.deepEqual(r.remaining, [])
+  assert.equal(r.flags.length, 1)
+})

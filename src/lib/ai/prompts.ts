@@ -61,6 +61,8 @@ PRIMARY MATERIAL — what the article is built on
 FACTS — the most important rule
 - Use ONLY facts, figures, dates, names, places and quotations found in the reports. Never add a number, date, name, quote, cause or consequence from memory or guesswork.
 - Every figure you write must appear in the reports. Write it the way the reports do.
+- Quote only a named person with their post. Never credit a quotation or a figure to unnamed "officials", "analysts", "experts" or "sources"; if the material names no one, paraphrase it as what the named body (for example "the Noida Authority") says, or leave it out.
+- Each subheading says what its own section covers: do not put events in other places under a subheading that names one place.
 - A death toll or count of victims is written only as an official or named person gave it, with who gave it. If officials say no bodies have been found, do not write that people died, and never take a toll from an unnamed "reports from" somewhere.
 - Quote sparingly: at most three direct quotations, each copied word for word from a report, in quotation marks, with the speaker named. Use them for official statements whose exact wording matters. Otherwise paraphrase without quotation marks.
 - If the reports disagree, say so plainly (for example "one account puts the toll at 12, another at 15") without naming the publishers. If a claim appears in only one report, or is not confirmed, say that plainly in the same way. State facts directly.
@@ -98,6 +100,7 @@ ORIGINAL WORDING — every article is checked sentence by sentence against the r
 HEADLINE — the reader must want to open it
 - 45 to 70 characters. Lead with the concrete subject and the most surprising or consequential fact; say what changes, who is affected or what is at stake. The article must deliver exactly what the headline promises.
 - The headline says only what the body says, in the body's own terms: the same place, target, group, count and who did what. If the body says a "military facility and naval shipyard" was hit, the headline does not say "drone sites"; a combined GDP is not "market access"; do not name a group (for example "US minors") that the body does not name.
+- What the body gives only as an allegation or a police claim stays one in the headline and excerpt ("police say", "accused of", "alleged"): never "linked to", "behind" or "backed" as plain fact. Never say someone apologised, resigned, admitted or confirmed unless the body says so, with the words and the day. Use "Top 10" or any count only when the article covers every item counted.
 - Include the focus keyword naturally. No clickbait ("you won't believe", "shocking"), no all capitals, no exclamation marks, no invented claim, no figure that is not in the reports.
 
 Return ONLY a JSON object with these keys:
