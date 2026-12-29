@@ -61,11 +61,11 @@ export async function GET(request: NextRequest) {
   const log: NightLogEntry[] = []
   const saved: NightBackup[] = []
   for (const r of rows) {
-    const res = nightRepair({ title: r.title, content: r.content, faqs: r.faqs ?? null })
+    const res = nightRepair({ title: r.title, content: r.content, faqs: r.faqs ?? null, excerpt: r.excerpt, seoDescription: r.seoDescription })
     const drafted = res.remaining.length > 0
-    if (res.changes.length === 0 && !drafted) continue
-    log.push({ at, slug: r.slug, title: r.title, changes: res.changes, remaining: res.remaining, drafted })
-    if (dry) continue
+    if (res.changes.length === 0 && !drafted && res.flags.length === 0) continue
+    log.push({ at, slug: r.slug, title: r.title, changes: res.changes, remaining: res.remaining, flags: res.flags, drafted })
+    if (dry || (res.changes.length === 0 && !drafted)) continue
     saved.push({ id: r.id, slug: r.slug, at, status: r.status, content: r.content, faqs: r.faqs ?? null })
     await db
       .update(articles)
@@ -81,5 +81,5 @@ export async function GET(request: NextRequest) {
     await setSetting(NIGHT_LOG_KEY, JSON.stringify(addNewest(old, log, NIGHT_LOG_MAX)))
     revalidatePath('/')
   }
-  return NextResponse.json({ dry, checked: rows.length, changed: log.filter((l) => !l.drafted).length, drafted: log.filter((l) => l.drafted).length, log })
+  return NextResponse.json({ dry, checked: rows.length, changed: log.filter((l) => !l.drafted && l.changes.length > 0).length, flagged: log.filter((l) => (l.flags ?? []).length > 0).length, drafted: log.filter((l) => l.drafted).length, log })
 }

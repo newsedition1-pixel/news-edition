@@ -316,11 +316,25 @@ export function unlinkBroadAnchors(html: string): { html: string; removed: numbe
   let removed = 0
   const out = html.replace(/<a\s+href="\/article\/[^"]*"[^>]*>([^<]{1,80})<\/a>/gi, (full, text: string) => {
     // Four words at most: the titles in "More on this story" are longer and stay linked.
-    if (text.trim().split(/\s+/).length > 4 || !(isBroadLinkText(text) || isPersonName(text))) return full
+    if (text.trim().split(/\s+/).length > 4) return full
+    if (!(isBroadLinkText(text) || isPersonName(text) || !anchorFitsTarget(text, full))) return full
     removed += 1
     return text
   })
   return { html: out, removed }
+}
+
+/**
+ * True when a short inline link's words appear in the address of the story it opens (29 Dec 2026: "Amroha" opened Shami's
+ * voter registration story, "Uttar Pradesh elections" opened a Saifai story). A link whose words share nothing with the
+ * other story's address is about something else, so its words stay and the link goes.
+ */
+function anchorFitsTarget(text: string, anchorHtml: string): boolean {
+  const slug = anchorHtml.match(/href="\/article\/([^"]+)"/)?.[1] ?? ''
+  const slugWords = slug.toLowerCase().split('-').filter(Boolean).map((w) => w.slice(0, 5))
+  const words = text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && /[a-z]/.test(w))
+  if (words.length === 0) return true
+  return words.some((w) => slugWords.includes(w.slice(0, 5)))
 }
 
 /** The "Related reading on NewsEdition" block that older articles carry inside their text. */
@@ -460,6 +474,7 @@ export function draftIssues(contentHtml: string, faqs: FaqItem[], summaries: str
   if (added.length > 0) {
     issues.push(`The "what it means" section or the FAQs bring in what the article above never gives (${added.slice(0, 3).join('; ')}). Use only people, quotations and facts already in the body.`)
   }
+  for (const fault of storyFaults(contentHtml, summaries)) issues.push(fault.long)
   if (analysis && analysis.speculative >= 2) {
     issues.push(`The "${analysis.heading.slice(0, 60)}" section guesses: ${analysis.speculative} of its ${analysis.points} points say "could", "may", "suggests" or "implies". Each point must state plainly a consequence that follows from facts already in the article (who is affected, what changes, from when), with no "could", "may", "might", "suggests" or "implies". A view on what happens next is given only as the words of the person who said it.`)
   }
@@ -506,6 +521,7 @@ export function publishGate(g: GateInput): string[] {
   if (added.length > 0) issues.push(`"what it means" or FAQs bring in what the body never gives (${added.slice(0, 2).join('; ')})`)
   const stray = summaryNumbersNotInBody(g.summaries ?? [], body)
   if (stray.length > 0) issues.push(`headline or description gives a number the article does not (${stray.slice(0, 2).join(', ')})`)
+  for (const fault of storyFaults(g.html.replace(/<div class="article-sources">[\s\S]*$/i, ''), g.summaries ?? [])) issues.push(fault.short)
   if (g.faqs.length > MAX_GATE_FAQS) issues.push(`${g.faqs.length} FAQs (max ${MAX_GATE_FAQS})`)
   const kept = filterFaqs(g.faqs, body, MAX_GATE_FAQS).faqs.length
   if (g.faqs.length > 0 && kept < g.faqs.length) issues.push('FAQs repeat or go beyond the article')
@@ -595,4 +611,102 @@ export function summaryNumbersNotInBody(summaries: string[], bodyText: string): 
   const out = new Set<string>()
   for (const t of summaries) for (const n of numbersOf(t)) if (!body.has(n)) out.add(n.startsWith('ord') ? `${n.slice(3)}th` : n)
   return [...out]
+}
+
+// ---- 29 Dec 2026 watch: headlines that say more than the body, unnamed sources, headings that promise another place ----
+
+const LINK_CLAIM_RE = /\b(?:linked to|tied to|ties to|links to|backed|behind|masterminded|plotted|funded by|working for)\b/i
+const HEDGE_RE = /\b(?:alleged|allegedly|allege|alleges|accused|suspected|suspects?|police say|police said|claims?|claimed|says|said|denies|denied|probe|probed)\b/i
+const BODY_HEDGE_RE = /\b(?:alleged|allegedly|accused of|suspected of|believed to|police believe|is said to|are said to|claimed|purportedly)\b/i
+
+/**
+ * A headline, excerpt or description that states as fact what the body gives only as an allegation (28 Dec 2026 watch:
+ * "Two Held for ASI Joga Singh's Murder Linked to ISI-Backed Terror Network" while the body says the men are "accused of
+ * being part of" it). Only link claims ("linked to", "backed", "behind") are checked, and only when the summary line has no
+ * hedge of its own ("police say", "alleged", "accused").
+ */
+export function allegationAsFact(summaries: string[], bodyText: string): string | null {
+  const lead = sentencesOf(bodyText).slice(0, 4).join(' ')
+  if (!BODY_HEDGE_RE.test(lead)) return null
+  for (const t of summaries) {
+    const m = t.match(LINK_CLAIM_RE)
+    if (m && !HEDGE_RE.test(t)) return t.slice(0, 90)
+  }
+  return null
+}
+
+const COUNT_WORDS: Record<string, number> = { three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20 }
+
+/**
+ * A "Top 10" (or "10 best", "five biggest") headline over a body that does not set out that many items: fewer list items
+ * and fewer subheadings than the number (29 Dec 2026: "Top 10 IPO Stories of 2026" with about five IPOs named).
+ */
+export function topNShortfall(title: string, contentHtml: string): string | null {
+  const m = title.match(/\b(?:top|best|biggest|largest|worst)\s+(\d{1,2}|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)\b|\b(\d{1,2}|five|seven|ten)\s+(?:best|biggest|largest|top|things|ways|reasons|stories|moments)\b/i)
+  if (!m) return null
+  const raw = (m[1] ?? m[2]).toLowerCase()
+  const n = /^\d+$/.test(raw) ? Number(raw) : COUNT_WORDS[raw]
+  if (!n || n < 3) return null
+  const items = (contentHtml.match(/<li\b/gi) ?? []).length - (contentHtml.match(/<h2[^>]*>\s*More on this story/gi) ? 6 : 0)
+  const heads = (contentHtml.match(/<h[23]\b/gi) ?? []).length
+  return Math.max(items, heads) >= n ? null : `"${m[0]}" but the article does not set out ${n} items`
+}
+
+/**
+ * A quotation or a figure credited only to unnamed "officials", "analysts" or "sources" (29 Dec 2026: the main Noida Sports
+ * City quote under "Officials stated", "336 IPOs reviewed by analysts"). The owner's rule is official documents or named,
+ * on-record people.
+ */
+export function unnamedSourceLines(bodyText: string): string[] {
+  const out: string[] = []
+  for (const sentence of sentencesOf(bodyText)) {
+    const unnamed = /\b(?:officials?|analysts?|sources?|experts?|insiders?)\s+(?:said|stated|say|says|told|noted|added|claimed|reviewed)\b|\b(?:reviewed|compiled|estimated|tracked)\s+by\s+(?:analysts|experts|officials)\b|\baccording to (?:officials|analysts|sources|experts)\b/i
+    if (!unnamed.test(sentence)) continue
+    const quoted = /[“"][^”"]{15,}[”"]/.test(sentence)
+    const compiled = /\b(?:reviewed|compiled|estimated|tracked)\s+by\s+(?:analysts|experts|officials)\b/i.test(sentence)
+    if (quoted || compiled) out.push(sentence.slice(0, 100))
+  }
+  return out
+}
+
+/**
+ * A subheading that names a place the section under it never mentions, while the section is about other places
+ * (29 Dec 2026: "How officials described the recent Zaporizhzhia attacks" over Sumy, Kharkiv and Belgorod). "What it means"
+ * and "What happens next" headings are not checked: they name the story, not a section's place.
+ */
+export function headingPlaceMismatch(contentHtml: string, title: string): string | null {
+  const parts = contentHtml.split(/(<h2\b[^>]*>[\s\S]*?<\/h2>)/i)
+  const titleWords = new Set(title.split(/[^A-Za-z]+/).filter((w) => /^[A-Z][a-z]{4,}$/.test(w)))
+  for (let i = 1; i < parts.length; i += 2) {
+    const heading = htmlToText(parts[i])
+    if (ANALYSIS_HEADING_RE.test(heading) || /^\s*(?:what happens next|what comes next|what next|more on this story|further reading|frequently asked)/i.test(heading)) continue
+    const section = htmlToText(parts[i + 1] ?? '')
+    // Only a place named as the scene of an event ("the Zaporizhzhia attacks", "the Kupwara avalanche").
+    for (const m of heading.matchAll(/\b([A-Z][a-z]{4,})\s+(?:attacks?|strikes?|blasts?|region|city|district|floods?|violence|avalanches?|clashes|shelling)\b/g)) {
+      const w = m[1]
+      if (!titleWords.has(w) || NAME_STOP.has(w)) continue
+      if (!section.includes(w) && section.length > 200) return `"${heading.slice(0, 70)}" never mentions ${w} in its section`
+    }
+  }
+  return null
+}
+
+/**
+ * The 29 Dec 2026 checks together, each with a short line for the gate's log and a longer one telling the writer what to fix.
+ * `summaries` starts with the headline. The body is read without the "More on this story" list.
+ */
+export function storyFaults(contentHtml: string, summaries: string[]): { short: string; long: string }[] {
+  const html = contentHtml.replace(/<h2[^>]*>\s*More on this story[\s\S]*$/i, '')
+  const body = htmlToText(html)
+  const title = summaries[0] ?? ''
+  const out: { short: string; long: string }[] = []
+  const alleged = allegationAsFact(summaries.filter(Boolean), body)
+  if (alleged) out.push({ short: `headline or description states an allegation as fact ("${alleged.slice(0, 60)}")`, long: `The headline, excerpt or description states as fact what the body gives only as an allegation ("${alleged}"). Keep it an allegation there too: "police say", "accused of", "alleged".` })
+  const topN = title ? topNShortfall(title, html) : null
+  if (topN) out.push({ short: topN, long: `The headline promises a list the article does not deliver (${topN}). Either cover every item the headline counts or drop the number from the headline.` })
+  const unnamed = unnamedSourceLines(body)
+  if (unnamed.length > 0) out.push({ short: `quote or figure from unnamed officials or analysts ("${unnamed[0].slice(0, 60)}")`, long: `A quotation or figure is credited only to unnamed officials, analysts or sources ("${unnamed[0]}"). Name who said it, with their post, or leave it out.` })
+  const heading = title ? headingPlaceMismatch(html, title) : null
+  if (heading) out.push({ short: `subheading names a place its section never covers (${heading.slice(0, 70)})`, long: `A subheading promises one place and its section is about others (${heading}). Make each subheading say what its own section covers.` })
+  return out
 }

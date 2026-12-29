@@ -38,5 +38,5 @@ jobs:
           if [ -n "$RESTORE" ]; then QUERY="restore=$(jq -rn --arg s "$RESTORE" '$s | @uri')"; fi
           code=$(curl -sS -o out.json -w '%{http_code}' --max-time 55 -H "Authorization: Bearer $TOKEN" \
             "https://newsedition.in/api/cron/night-fix?${QUERY}")
-          jq -r 'if .log then (.checked|tostring) + " checked, " + (.changed|tostring) + " changed, " + (.drafted|tostring) + " drafted", (.log[] | "\(if .drafted then "DRAFT" else "FIXED" end)\t\(.slug)\t\(.changes|join("; "))\t\(.remaining|join("; "))") else . end' out.json || cat out.json
+          jq -r 'if .log then (.checked|tostring) + " checked, " + (.changed|tostring) + " changed, " + (.drafted|tostring) + " drafted", (.log[] | "\(if .drafted then "DRAFT" elif (.changes|length) > 0 then "FIXED" else "FLAG" end)\t\(.slug)\t\(.changes|join("; "))\t\(.remaining|join("; "))\t\((.flags // [])|join("; "))") else . end' out.json || cat out.json
           test "$code" = "200"
