@@ -12,6 +12,7 @@ import { askJson } from '@/lib/social/xwriter'
 import { AI_COVER_LABEL, searchCommonsImage } from '@/lib/news/images'
 import type { Message } from '@/lib/social/xcopy'
 import { finishInstagramReel, sendFacebookVideo, sendInstagramReel, type VideoSendResult } from './meta'
+import { fbReserve } from '@/lib/social/fbBudget'
 import { igCaption, igNewsroomLangs } from '@/lib/social/igPlan'
 import {
   NEWSROOM_MAX_AGE_MS, addNewsroomEntry, buildRetryNote, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript,
@@ -212,6 +213,7 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
     // The caption always carries the AI disclosure, even if the workflow sent one without it.
     const caption = (input.caption && /AI/.test(input.caption) ? input.caption : `${input.caption ?? entry?.title ?? ''}\n\n${AI_NOTE[input.lang]}`).slice(0, 2000)
     const title = (input.title || entry?.title || 'NewsEdition').slice(0, 250)
+    let fbSlot: { ok: boolean; reason: string } = { ok: true, reason: '' }
     const coverUrl = input.cover && isOwnBlob(input.cover) && /\.jpg$/.test(new URL(input.cover).pathname) ? input.cover : undefined
     if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
     else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
@@ -219,7 +221,10 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
     else if (input.target === 'x') result = cfg.x ? toResult(await sendXVideo(cfg.x, { text: newsroomXText(title), videoUrl: input.url }, deps)) : { ok: false, skipped: 'X is not set up' }
     else if (input.target === 'telegram') result = cfg.telegram ? toResult(await sendTelegramMedia(cfg.telegram, { kind: 'video', url: input.url, caption }, deps)) : { ok: false, skipped: 'Telegram is not set up' }
     else if (input.target === 'linkedin') result = cfg.linkedin ? toResult(await sendLinkedIn(cfg, { text: caption, title, videoUrl: input.url }, deps)) : { ok: false, skipped: 'LinkedIn is not set up' }
-    else if (input.target === 'facebook') result = cfg.facebook ? toResult(await sendFacebookVideo(cfg, { url: input.url, title, description: caption, coverUrl }, deps)) : { ok: false, skipped: 'Facebook is not set up' }
+    else if (input.target === 'facebook' && !cfg.facebook) result = { ok: false, skipped: 'Facebook is not set up' }
+    // Facebook budget (fbBudget.ts, 29 Dec 2026): 1 newsroom or package video a day by default, within 10 Facebook items in all.
+    else if (input.target === 'facebook' && !(fbSlot = await fbReserve('video')).ok) result = { ok: false, skipped: fbSlot.reason }
+    else if (input.target === 'facebook') result = toResult(await sendFacebookVideo(cfg, { url: input.url, title, description: caption, coverUrl }, deps))
     // Instagram (owner 25 Dec 2026, lib/social/igPlan.ts): Hindi newsroom Reels only by default (English ones got 2 to 27 views),
     // with a question and a follow line in the caption.
     else if (!igNewsroomLangs(process.env.NEWSROOM_IG_LANGS).includes(input.lang)) result = { ok: false, skipped: `${input.lang} newsroom Reels do not go to Instagram (NEWSROOM_IG_LANGS)` }

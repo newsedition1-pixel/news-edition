@@ -6,6 +6,7 @@ import { igCaption } from '@/lib/social/igPlan'
 import { checkInstagramContainer, finishInstagramReel, instagramPublishingUsage, sendFacebookReel, startInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
 import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isOwnReelCover, isReelBlobPath, parsePostState, REEL_POST_PREFIX, type ReelPostState, type ReelPostTarget } from './postPure'
 import { reelKey } from './youtubeQueue'
+import { fbReserve } from '@/lib/social/fbBudget'
 
 /** A one-hour token that lets reel-post.yml put one Reel MP4 (reels/YYYY-MM-DD/<slug>.mp4) in the site's Blob store. */
 export async function reelUploadToken(pathname: string): Promise<string | null> {
@@ -88,6 +89,13 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
   if (!cfg.facebook) return { result: { ok: false, skipped: 'Facebook is not set up' }, state }
   if (input.test) return { result: { ok: true, skipped: 'test run: Facebook not posted (the Reel API has no unpublished upload)' }, state }
   if (alreadyPosted(state, 'facebook-reel')) return { result: { ok: false, skipped: 'already on Facebook' }, state }
+  // Facebook budget (fbBudget.ts, 29 Dec 2026): 4 text-card Reels a day by default, within 10 Facebook items a day in all.
+  const slot = await fbReserve('reel')
+  if (!slot.ok) {
+    const r = { ok: false, skipped: slot.reason }
+    await save('facebook-reel', r)
+    return { result: r, state }
+  }
   const r = toResult(await sendFacebookReel(cfg, { url: input.url, description: caption, coverUrl }, deps))
   await save('facebook-reel', r)
   return { result: r, state }

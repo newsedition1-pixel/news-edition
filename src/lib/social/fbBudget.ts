@@ -8,15 +8,23 @@
  * audience is asleep), and a gap between two posts. Breaking news ignores the gap but not the cap.
  *
  * Telegram, X, Instagram and LinkedIn are not touched. FB_BUDGET=off brings back the old behaviour (every item to Facebook).
- * FB_DAILY_CAPS="article=4,quote=5,breaking=5" changes the caps, FB_MIN_GAP_MIN the gap, FB_QUIET="0-7" the quiet hours.
+ * FB_DAILY_CAPS="article=1,quote=2,breaking=2,reel=4,video=1" changes the caps, FB_DAILY_TOTAL the total (default 10), FB_MIN_GAP_MIN the gap, FB_QUIET="0-7" the quiet hours.
  * The decision itself is pure and unit-tested; fbReserve keeps the day's count in the settings table.
  */
 import { istDay, istHours } from './policy'
 
-export type FbKind = 'article' | 'quote' | 'breaking'
+export type FbKind = 'article' | 'quote' | 'breaking' | 'reel' | 'video'
 
 export const FB_BUDGET_KEY = 'fbBudget'
-export const FB_DEFAULT_CAPS: Record<FbKind, number> = { article: 4, quote: 5, breaking: 5 }
+/**
+ * 29 Dec 2026: 8-10 of the best items a day in all (the Page still sent 19-28 a day: the daily text-card Reels, newsroom and package
+ * videos had no cap). Text-card Reels get the most room, since they had the most views of any kind on the Page.
+ */
+export const FB_DEFAULT_CAPS: Record<FbKind, number> = { article: 1, quote: 2, breaking: 2, reel: 4, video: 1 }
+/** All kinds together, a day (FB_DAILY_TOTAL, 0-50). */
+export const FB_DEFAULT_TOTAL = 10
+/** Kinds that keep their own timing (breaking news, Reels on their slots) and skip the gap, never the caps. */
+const NO_GAP: FbKind[] = ['breaking', 'reel']
 export const FB_DEFAULT_GAP_MIN = 40
 export const FB_DEFAULT_QUIET: [number, number] = [0, 7]
 
@@ -34,10 +42,15 @@ export function fbBudgetOn(raw: string | undefined): boolean {
 export function fbCaps(raw: string | undefined): Record<FbKind, number> {
   const caps = { ...FB_DEFAULT_CAPS }
   for (const part of (raw ?? '').split(',')) {
-    const m = part.trim().match(/^(article|quote|breaking)\s*=\s*(\d{1,2})$/)
+    const m = part.trim().match(/^(article|quote|breaking|reel|video)\s*=\s*(\d{1,2})$/)
     if (m) caps[m[1] as FbKind] = Math.min(50, Number(m[2]))
   }
   return caps
+}
+
+export function fbTotal(raw: string | undefined): number {
+  const n = Number(raw)
+  return raw !== undefined && raw.trim() !== '' && Number.isFinite(n) ? Math.min(Math.max(Math.round(n), 0), 50) : FB_DEFAULT_TOTAL
 }
 
 export function fbGapMs(raw: string | undefined): number {
@@ -82,9 +95,10 @@ export function fbDecide(
   state: FbBudgetState | null,
   kind: FbKind,
   now: Date,
-  opts: { caps?: Record<FbKind, number>; gapMs?: number; quiet?: [number, number] | null } = {},
+  opts: { caps?: Record<FbKind, number>; total?: number; gapMs?: number; quiet?: [number, number] | null } = {},
 ): FbDecision {
   const caps = opts.caps ?? FB_DEFAULT_CAPS
+  const total = opts.total ?? FB_DEFAULT_TOTAL
   const gapMs = opts.gapMs ?? FB_DEFAULT_GAP_MIN * 60_000
   const quiet = opts.quiet === undefined ? FB_DEFAULT_QUIET : opts.quiet
   const day = istDay(now)
@@ -92,8 +106,10 @@ export function fbDecide(
   const used = cur.counts[kind] ?? 0
   if (quiet && inQuiet(istHours(now), quiet)) return { ok: false, reason: `Facebook: quiet hours ${quiet[0]}:00-${quiet[1]}:00 IST`, next: cur }
   if (used >= caps[kind]) return { ok: false, reason: `Facebook: ${caps[kind]} ${kind} posts today already`, next: cur }
+  const all = Object.values(cur.counts).reduce((a, b) => a + (b ?? 0), 0)
+  if (all >= total) return { ok: false, reason: `Facebook: ${total} posts today already (all kinds)`, next: cur }
   const last = cur.lastAt ? Date.parse(cur.lastAt) : NaN
-  if (kind !== 'breaking' && Number.isFinite(last) && now.getTime() - last < gapMs) {
+  if (!NO_GAP.includes(kind) && Number.isFinite(last) && now.getTime() - last < gapMs) {
     return { ok: false, reason: `Facebook: last post ${Math.round((now.getTime() - last) / 60000)} min ago (gap ${Math.round(gapMs / 60000)})`, next: cur }
   }
   return { ok: true, reason: 'within the Facebook budget', next: { day, counts: { ...cur.counts, [kind]: used + 1 }, lastAt: now.toISOString() } }
@@ -129,6 +145,7 @@ export async function fbReserve(kind: FbKind, now = new Date()): Promise<{ ok: b
     const { getSetting, setSetting } = await import('@/lib/settings')
     const d = fbDecide(parseFbBudget(await getSetting(FB_BUDGET_KEY)), kind, now, {
       caps: fbCaps(process.env.FB_DAILY_CAPS),
+      total: fbTotal(process.env.FB_DAILY_TOTAL),
       gapMs: fbGapMs(process.env.FB_MIN_GAP_MIN),
       quiet: fbQuiet(process.env.FB_QUIET),
     })
