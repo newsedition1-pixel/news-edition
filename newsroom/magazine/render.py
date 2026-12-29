@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 from weasyprint import CSS, HTML
+from weasyprint.formatting_structure import boxes
 from weasyprint.text.fonts import FontConfiguration
 
 HERE = Path(__file__).parent
@@ -67,10 +68,10 @@ body { margin: 0; }
        text-transform: uppercase; color: #6b7686; display: flex; justify-content: space-between; align-items: center; }
 .run .sec { color: #0b2a55; white-space: nowrap; } .run > span { white-space: nowrap; }
 .run .sq { width: 2.6mm; height: 2.6mm; display: inline-block; margin-right: 2.2mm; vertical-align: -0.3mm; }
-.foot { position: fixed; bottom: -12mm; left: 0; right: 0; height: 8mm; display: flex; justify-content: space-between; align-items: center;
+.foot { position: fixed; bottom: -13mm; left: 0; right: 0; height: 9mm; display: block;
         font: 600 6.6pt 'Open Sans'; letter-spacing: .1em; color: #6b7686; border-top: 0.3pt solid #d5dae2; padding-top: 2mm; }
 .foot b { color: #0b2a55; letter-spacing: .14em; }
-.pn { width: 6.4mm; height: 6.4mm; border-radius: 50%; color: #fff; font: 700 7.4pt/6.4mm 'Open Sans'; text-align: center; letter-spacing: 0; }
+.pn { position: absolute; right: 0; top: 1.3mm; width: 6.4mm; height: 6.4mm; border-radius: 3.2mm; color: #fff; font: 700 7.4pt/6.4mm 'Open Sans'; text-align: center; letter-spacing: 0; }
 .kicker { font: 700 7.4pt 'Open Sans'; letter-spacing: .18em; text-transform: uppercase; margin: 0 0 1.6mm; }
 h1 { font: 700 24pt/1.12 'Lora'; color: #0b2a55; margin: 0 0 2.4mm; letter-spacing: -.005em; }
 .stand { font: italic 400 11.4pt/1.42 'Lora'; color: #34405a; margin: 0 0 3.6mm; padding-bottom: 3.4mm; border-bottom: 0.4pt solid #cfd6e0; }
@@ -87,7 +88,8 @@ h1 { font: 700 24pt/1.12 'Lora'; color: #0b2a55; margin: 0 0 2.4mm; letter-spaci
 .dc { float: left; display: block; font: 700 31pt/0.86 'Lora'; padding: 0.8mm 1.6mm 0 0; }
 .body h3 { font: 700 7pt 'Open Sans'; letter-spacing: .16em; text-transform: uppercase; margin: 3mm 0 1.4mm; break-after: avoid; }
 .body ul { margin: 0 0 2.2mm; padding-left: 4mm; } .body li { margin-bottom: 1mm; }
-.quote { break-inside: avoid; margin: 1mm 0 3mm; padding: 2.6mm 0 2.6mm 4mm; border-left: 1.2mm solid; font: italic 600 11pt/1.35 'Lora';
+.extras { display: flex; gap: 6mm; align-items: stretch; margin-top: 2mm; } .extras > div { flex: 1; }
+.quote { break-inside: avoid; margin: 3.4mm 0 0; padding: 2.6mm 0 2.6mm 4mm; border-left: 1.2mm solid; font: italic 600 11pt/1.35 'Lora';
          color: #0b2a55; text-align: left; }
 .quote span { display: block; font: 600 6.8pt 'Open Sans'; letter-spacing: .1em; text-transform: uppercase; color: #6b7686; margin-top: 1.6mm; font-style: normal; }
 .fact { break-inside: avoid; margin-top: 3.4mm; background: #f2f5f9; border-radius: 1.2mm; padding: 3mm 4mm; font: 400 8pt/1.35 'Open Sans'; }
@@ -146,7 +148,8 @@ def story_html(s: dict, page: int, label: str, photos: dict, photo_dir: Path, bo
     if ph and portrait:
         top = (f'<div class="top2"><div class="txt">{head}</div><div class="por"><img src="{img_path.as_uri()}">{cap}</div></div>')
     elif ph:
-        top = f'<img class="hero" src="{img_path.as_uri()}">{cap}{head}'
+        focus = f' style="object-position:{e(s["focus"])}"' if s.get('focus') else ''
+        top = f'<img class="hero"{focus} src="{img_path.as_uri()}">{cap}{head}'
     else:
         top = head
     extras = ''
@@ -164,7 +167,8 @@ def story_html(s: dict, page: int, label: str, photos: dict, photo_dir: Path, bo
         rows = ''.join(f'<tr><td>{e(a)}</td><td class="v">{e(b)}</td></tr>' for a, b in f['rows'])
         extras += f'<div class="fact"><div class="t" style="color:{colour}">{e(f["title"])}</div><table>{rows}</table></div>'
     css = f'<style>.body{{font-size:{size}pt}} .hero{{height:{hero}mm}} .top2 .por img{{height:{hero * 0.95:.0f}mm}}</style>'
-    return f'{css}{frame(page, sec, label)}{top}<div class="body">{para_html(body, colour)}{extras}</div>'
+    extras_html = f'<div class="extras">{extras}</div>' if extras else ''
+    return f'{css}{frame(page, sec, label)}{top}<div class="body">{para_html(body, colour)}</div>{extras_html}'
 
 
 def doc(body_html: str, fc: FontConfiguration):
@@ -172,17 +176,50 @@ def doc(body_html: str, fc: FontConfiguration):
     return HTML(string=page, base_url=str(HERE)).render(stylesheets=[CSS(string=fonts_css() + BASE_CSS, font_config=fc)], font_config=fc)
 
 
-# Picture height (mm) and body type size (pt), roomiest first: a short story gets a bigger picture and type, a long one smaller.
-FITS = ((104, 10.4), (100, 10.2), (96, 10.0), (92, 9.8), (88, 9.6), (84, 9.4), (80, 9.2), (76, 9.0), (72, 8.8), (68, 8.6))
+# Body type sizes (pt), largest first, and picture heights (mm) tried for each. The fitter takes the largest type at which the
+# story fills most of the page without running over, growing the picture to use the space a short story leaves.
+SIZES = (10.4, 10.0, 9.6, 9.3, 9.0, 8.7)
+HEROES = (150, 138, 126, 114, 104, 94, 86, 78, 70)
+PAGE_BOTTOM_PX = (303 - 21) * 96 / 25.4  # bottom of the text area
+
+
+def content_bottom(d) -> float:
+    """Lowest edge of the page's flowing text and pictures (the fixed header and footer left out), in CSS px."""
+    low = 0.0
+
+    def walk(box):
+        nonlocal low
+        if box.style['position'] == 'fixed':
+            return
+        if isinstance(box, (boxes.LineBox, boxes.ReplacedBox)):
+            low = max(low, box.position_y + box.margin_height())
+        for child in getattr(box, 'children', []) or []:
+            walk(child)
+
+    walk(d.pages[0]._page_box)
+    return low
 
 
 def fit_story(s: dict, page: int, label: str, photos: dict, photo_dir: Path, fc) -> tuple:
     body = list(s['body'])
+    has_photo = bool(photos.get(s.get('photo') or ''))
+    heroes = HEROES if has_photo else (0,)
+    sizes = SIZES if has_photo else (11.8, 11.4, 11.0) + SIZES
     while True:
-        for hero, size in FITS:
-            d = doc(story_html(s, page, label, photos, photo_dir, body, size, hero), fc)
-            if len(d.pages) == 1:
-                return d, size, len(s['body']) - len(body)
+        best = None
+        for size in sizes:
+            for hero in heroes:
+                d = doc(story_html(s, page, label, photos, photo_dir, body, size, hero), fc)
+                if len(d.pages) != 1:
+                    continue
+                fill = content_bottom(d) / PAGE_BOTTOM_PX
+                if best is None or fill > best[0] + 0.02:
+                    best = (fill, d, size)
+                break  # the tallest picture that fits at this size
+            if best and best[0] >= 0.9:
+                break
+        if best:
+            return best[1], best[2], len(s['body']) - len(body)
         # Drop the last paragraph (and a heading left dangling before it), then try again.
         body.pop()
         while body and isinstance(body[-1], dict):
@@ -286,7 +323,7 @@ def quotes_html(issue: dict, label: str, photos: dict, photo_dir: Path) -> str:
         cards += (f'<div class="qc"><div class="qm">“</div><div class="qt">{e(q["text"])}</div><div class="qb">{img}'
                   f'<div><b>{e(q["by"])}</b><br>{e(q["role"])}</div></div></div>')
     css = """<style>
-    .qg { display: flex; flex-wrap: wrap; gap: 5mm; } .qc { width: 90.5mm; height: 55mm; background: #f2f5f9; border-radius: 1.4mm; padding: 4.4mm 5mm; position: relative; }
+    .qg { display: flex; flex-wrap: wrap; gap: 4.4mm; } .qc { width: 90.8mm; height: 49mm; background: #f2f5f9; border-radius: 1.4mm; padding: 4.4mm 5mm; position: relative; }
     .qm { font: 700 34pt/0.8 'Lora'; color: #d71f2b; height: 7mm; } .qt { font: italic 600 11pt/1.36 'Lora'; color: #0b2a55; }
     .qb { position: absolute; left: 5mm; right: 5mm; bottom: 4mm; display: flex; gap: 3mm; align-items: center; font: 400 7.4pt/1.35 'Open Sans'; color: #4a5568; }
     .qb b { color: #0b2a55; font-weight: 700; } .qb img, .ini { width: 11mm; height: 11mm; border-radius: 50%; object-fit: cover; object-position: 50% 20%; flex: none; }
@@ -337,16 +374,17 @@ def credits_html(issue: dict, label: str, photos: dict, pages: dict) -> str:
     for pid, pg in sorted(where.items(), key=lambda kv: int(kv[1][0])):
         ph = photos[pid]
         name = ph['file'].replace('File:', '')
-        rows += (f'<tr><td class="cp">{e(", ".join(dict.fromkeys(pg)))}</td><td>{e(name)} — {e(ph["author"])}. '
-                 f'Licence: {e(ph["licence"])}. Wikimedia Commons, {e(ph["page"])}</td></tr>')
+        link = ph['page'].replace('https://', '')
+        rows += (f'<div class="ce"><b>p. {e(", ".join(dict.fromkeys(pg)))}</b> {e(name)} — {e(ph["author"])}. '
+                 f'{e(ph["licence"])}. {e(link)}</div>')
     css = """<style>
-    table.cr { width: 100%; border-collapse: collapse; font: 400 6.6pt/1.35 'Open Sans'; color: #3a4558; }
-    .cr td { padding: 1.1mm 0; border-bottom: .3pt solid #e4e8ee; vertical-align: top; word-break: break-all; } .cp { width: 12mm; font-weight: 700; color: #0b2a55; word-break: normal; }
-    .imprint { margin-top: 6mm; display: flex; gap: 6mm; font: 400 8pt/1.5 'Open Sans'; } .imprint > div { flex: 1; background: #f2f5f9; padding: 4mm 5mm; border-radius: 1.4mm; }
+    .crs { columns: 2; column-gap: 6mm; font: 400 5.9pt/1.32 'Open Sans'; color: #3a4558; }
+    .ce { break-inside: avoid; padding: .8mm 0; border-bottom: .3pt solid #e4e8ee; overflow-wrap: anywhere; } .ce b { color: #0b2a55; }
+    .imprint { margin-top: 5mm; display: flex; gap: 6mm; font: 400 8pt/1.5 'Open Sans'; } .imprint > div { flex: 1; background: #f2f5f9; padding: 4mm 5mm; border-radius: 1.4mm; }
     </style>"""
     return (f'{css}{frame(39, "extras", label)}<div class="sectitle" style="color:{RED}">Credits</div><h2 class="big">Photo credits</h2>'
-            f'<div class="sub">Every photograph in this issue is a real photograph used under the free licence shown.</div>'
-            f'<table class="cr">{rows}</table><div class="imprint"><div><div class="sectitle" style="color:{RED}">About News Edition</div>'
+            f'<div class="sub">Every photograph inside this issue is a real photograph from Wikimedia Commons, used under the free licence shown.</div>'
+            f'<div class="crs">{rows}</div><div class="imprint"><div><div class="sectitle" style="color:{RED}">About News Edition</div>'
             f'News Edition is an independent digital news platform covering India and the world — politics, the economy, sport and technology — '
             f'with verified reporting and context. Read the latest at www.newsedition.in.</div>'
             f'<div><div class="sectitle" style="color:{NAVY}">This edition</div>News Edition Monthly E-Magazine, {e(issue["volume"])}, '

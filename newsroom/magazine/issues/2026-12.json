@@ -347,6 +347,17 @@
    "person": "Piyush Goyal",
    "landscape": false,
    "min_width": 400
+  },
+  {
+   "id": "karni",
+   "categories": [
+    "Dr. Karni Singh Shooting Range"
+   ],
+   "search": [
+    "Karni Singh Shooting Range",
+    "Karni Singh range Delhi"
+   ],
+   "must": "karni"
   }
  ],
  "stories": [
@@ -1238,7 +1249,9 @@
     },
     "Singh described the period as full of “ups and downs”. He sought help from a psychologist and began meditating to rebuild his self-belief. About six months before the nationals he worked with coach Pradeep Singh at Delhi’s Karni Singh range, varying sessions from 20 to 75 shots and putting quality first, and drew on advice from head foreign coach Jelena Arunovic.",
     "He names Samrat Rana, Jaypal Malviya and Udhayveer Sidhu as rising shooters, but says his main rival is himself. Next up: the ISSF World Cup in Delhi, which offers quota places for the Los Angeles Olympics."
-   ]
+   ],
+   "photo": "karni",
+   "caption": "The Dr Karni Singh Shooting Range in Delhi, where he trained. File photo."
   },
   {
    "id": "maradona",
