@@ -182,38 +182,19 @@
   },
   {
    "id": "yogi",
-   "categories": [
-    "Yogi Adityanath"
-   ],
-   "person": "Yogi Adityanath",
-   "must": "yogi|adityanath",
-   "landscape": false,
-   "min_width": 700
+   "min_width": 700,
+   "file": "File:Prime Minister of Bharat Shri Narendra Damodardas Modi with Chief Minster of Uttar Pradesh Mahant Shri Yogi Adityanath.jpg",
+   "landscape": true
   },
   {
    "id": "sangam",
-   "categories": [
-    "Triveni Sangam, Prayagraj",
-    "Sangam, Prayagraj",
-    "Triveni Sangam",
-    "Boats in Prayagraj"
-   ],
-   "search": [
-    "Sangam Prayagraj",
-    "Sangam Allahabad"
-   ],
-   "must": "sangam|prayag|allahabad"
+   "file": "File:Boats and visitors along Triveni Sangam riverbank, Prayagraj (2026-12-24).jpg",
+   "landscape": true
   },
   {
    "id": "exam",
-   "categories": [
-    "Examinations in India",
-    "Examination halls"
-   ],
-   "search": [
-    "examination hall students"
-   ],
-   "must": "exam"
+   "file": "File:Curzon Exam Hall 2.jpg",
+   "landscape": true
   },
   {
    "id": "straw",
@@ -257,14 +238,8 @@
   },
   {
    "id": "padma",
-   "categories": [
-    "Padma Bridge"
-   ],
-   "search": [
-    "Padma Multipurpose Bridge",
-    "Padma Bridge"
-   ],
-   "must": "padma"
+   "file": "File:The padma bridge 02.jpg",
+   "landscape": true
   },
   {
    "id": "capitol",
@@ -301,38 +276,18 @@
   },
   {
    "id": "cricket",
-   "categories": [
-    "India women's national cricket team",
-    "Women's cricket in India"
-   ],
-   "search": [
-    "India women cricket",
-    "women's cricket India"
-   ],
-   "must": "women|cricket"
+   "file": "File:2017 Women's Cricket World Cup IMG 2716 (36007539511).jpg",
+   "landscape": true
   },
   {
    "id": "gukesh",
-   "person": "Gukesh Dommaraju",
-   "landscape": false
-  },
-  {
-   "id": "sarabjot",
-   "person": "Sarabjot Singh",
-   "categories": [
-    "Sarabjot Singh"
-   ],
-   "must": "sarabjot",
-   "landscape": false
+   "file": "File:Gukesh in 2024.jpg",
+   "landscape": true
   },
   {
    "id": "maradona",
-   "person": "Diego Maradona",
-   "categories": [
-    "Diego Maradona"
-   ],
-   "must": "maradona",
-   "landscape": false
+   "file": "File:Diego Maradona holding the FIFA World Cup trophy after beating West Germany in the final.jpg",
+   "landscape": true
   },
   {
    "id": "iitb",
@@ -344,26 +299,13 @@
   },
   {
    "id": "gpu",
-   "search": [
-    "Nvidia H100",
-    "Nvidia GPU",
-    "GPU server",
-    "data center servers"
-   ],
-   "must": "nvidia|gpu|server|data cent"
+   "file": "File:Turing Chips TU104 TU106 TU116 DSC08849-DSC08940 - ZS-retouched (50914922912).jpg",
+   "landscape": true
   },
   {
    "id": "fifa",
-   "categories": [
-    "Home of FIFA",
-    "FIFA headquarters"
-   ],
-   "search": [
-    "FIFA headquarters Zurich",
-    "Home of FIFA",
-    "FIFA Zurich"
-   ],
-   "must": "fifa"
+   "file": "File:Germany champions 2014 FIFA World Cup.jpg",
+   "landscape": true
   },
   {
    "id": "shraddha",
@@ -384,13 +326,9 @@
   },
   {
    "id": "q-modi",
-   "person": "Narendra Modi",
-   "categories": [
-    "Narendra Modi"
-   ],
-   "must": "modi",
-   "landscape": false,
-   "min_width": 400
+   "min_width": 400,
+   "file": "File:Official portrait of the Prime Minister Narendra Modi, 2020.jpg",
+   "landscape": false
   },
   {
    "id": "q-trump",
@@ -460,7 +398,8 @@
       "37 seats"
      ]
     ]
-   }
+   },
+   "focus": "50% 30%"
   },
   {
    "id": "akhilesh",
@@ -493,7 +432,7 @@
    "section": "up",
    "kicker": "Uttar Pradesh · Governance",
    "photo": "yogi",
-   "caption": "Chief Minister Yogi Adityanath. File photo.",
+   "caption": "Prime Minister Narendra Modi with Chief Minister Yogi Adityanath. File photo.",
    "headline": "Yogi Adityanath: UP is now known for jobs, not extortion",
    "standfirst": "Handing appointment letters to new lekhpals in Lucknow, the Chief Minister set out his government’s record on recruitment and raised allowances frozen for decades.",
    "body": [
@@ -536,7 +475,7 @@
    "section": "up",
    "kicker": "Uttar Pradesh · Caste and coalitions",
    "photo": "sangam",
-   "caption": "Boats at the Sangam in Prayagraj, part of the Nishad community’s heartland. File photo.",
+   "caption": "Boats along the Triveni Sangam riverbank in Prayagraj, part of the Nishad community’s heartland. File photo.",
    "headline": "Why the Nishad Party matters to the BJP",
    "standfirst": "A party built on a community of about 5% can tilt 50 to 60 seats — and its leader wants seats and a reservation promise in return.",
    "body": [
@@ -579,7 +518,7 @@
    "section": "up",
    "kicker": "Uttar Pradesh · Crime",
    "photo": "exam",
-   "caption": "An examination hall. File photo.",
+   "caption": "Candidates in an examination hall. File photo.",
    "headline": "Bluetooth, SIM cards and hired solvers: inside the TGT exam racket",
    "standfirst": "The STF arrested four men during the Trained Graduate Teacher examination held across 36 districts on 23 and 24 December.",
    "body": [
@@ -954,7 +893,7 @@
    "section": "world",
    "kicker": "World · Bangladesh",
    "photo": "padma",
-   "caption": "The Padma River, Bangladesh. File photo.",
+   "caption": "The Padma Bridge, Bangladesh. File photo.",
    "headline": "Seven dead as Bangladesh clashes over Hasina’s return",
    "standfirst": "Supporters of the banned Awami League tried to enforce a ‘lockdown’; bus routes over the Padma Bridge were halted.",
    "body": [
@@ -1232,7 +1171,7 @@
    "section": "sport",
    "kicker": "Sport · Cricket",
    "photo": "cricket",
-   "caption": "Women’s cricket. File photo.",
+   "caption": "India’s women at the 2017 Women’s Cricket World Cup in England. File photo.",
    "headline": "Asia Cup champions — but no trophy from Naqvi",
    "standfirst": "India’s U-19 women beat Sri Lanka by 65 runs in Dubai, then declined to take the trophy from the ACC president.",
    "body": [
@@ -1271,7 +1210,7 @@
    "section": "sport",
    "kicker": "Sport · Chess",
    "photo": "gukesh",
-   "caption": "D Gukesh. File photo.",
+   "caption": "D Gukesh at the board. File photo.",
    "headline": "“I completely lost my sense of danger”: Gukesh falls behind",
    "standfirst": "Javokhir Sindarov’s queen sacrifice in Game 12 put him one draw from the world title, on his 21st birthday.",
    "body": [
@@ -1289,8 +1228,6 @@
    "id": "sarabjot",
    "section": "sport",
    "kicker": "Sport · Shooting",
-   "photo": "sarabjot",
-   "caption": "Sarabjot Singh. File photo.",
    "headline": "Sarabjot Singh finds his aim again",
    "standfirst": "The Paris bronze medallist won national gold in the 10m air pistol after a long slump — with help from a psychologist and a return to basics.",
    "body": [
@@ -1308,7 +1245,7 @@
    "section": "sport",
    "kicker": "Sport · Football",
    "photo": "maradona",
-   "caption": "Diego Maradona. File photo.",
+   "caption": "Diego Maradona with the World Cup in 1986. File photo.",
    "headline": "Six of Maradona’s medical team convicted over his death",
    "standfirst": "An Argentine court found that their care during his recovery from brain surgery contributed to his death in 2020.",
    "body": [
@@ -1352,7 +1289,7 @@
    "section": "sport",
    "kicker": "Sport · Football",
    "photo": "fifa",
-   "caption": "The Home of FIFA in Zurich. File photo.",
+   "caption": "Germany’s players celebrate the 2014 FIFA World Cup. File photo.",
    "headline": "FIFA’s Peace Prize goes quiet after one winner",
    "standfirst": "The award first given to Donald Trump will skip 2026, and its future will not be decided before 2027.",
    "body": [
@@ -1466,7 +1403,7 @@
    "section": "technology",
    "kicker": "Technology · Chips",
    "photo": "gpu",
-   "caption": "A data-centre graphics processor. File photo.",
+   "caption": "Nvidia graphics chips, photographed close up. File photo.",
    "headline": "The scramble for AI chips: controls, smuggling and record profits",
    "standfirst": "From export rules to a $200 million bust, the race for computing power is redrawing the technology map.",
    "body": [

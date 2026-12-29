@@ -1,0 +1,72 @@
+name: Magazine
+
+# The NewsEdition Monthly E-Magazine (owner 29 Dec 2026: "Har month ki 1st date ko magzine create hogi ... pdf file format me
+# download kr diya krna jisse me print krwa saku"; "1st jan se every month morning 9 AM par"). A 40-page print PDF about the month
+# just ended, laid out like the November 2026 issue, with real licensed photos; see newsroom/magazine/monthly.py.
+# The site's Vercel cron starts it at 8:15 AM IST on the 1st (/api/cron/magazine); GitHub's timer below is a back-up and does
+# nothing if the month is already published. Repository variable MAGAZINE=off stops it.
+
+on:
+  schedule:
+    - cron: '15 3 1 * *' # 8:45 AM IST on the 1st, back-up only
+  workflow_dispatch:
+    inputs:
+      scheduled:
+        description: 'Started by the site timer'
+        type: string
+        default: ''
+      month:
+        description: 'Month to make, YYYY-MM (empty = the month just ended)'
+        type: string
+        default: ''
+      dry:
+        description: 'Dry run: make the PDF as a run artifact, upload and mail nothing'
+        type: boolean
+        default: false
+      force:
+        description: 'Make it again even if the month is already published'
+        type: boolean
+        default: false
+
+concurrency:
+  group: magazine
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  make:
+    if: ${{ format('{0}', vars.MAGAZINE) != 'off' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q poppler-utils libpango-1.0-0 libpangoft2-1.0-0
+          pip install -q 'weasyprint>=66' pillow numpy
+          npm install --prefix newsroom/magazine --no-save --no-audit --no-fund @vercel/blob@2
+      - name: Make the magazine
+        env:
+          MAGAZINE_DRY: ${{ inputs.dry && '1' || '' }}
+          MAGAZINE_FORCE: ${{ inputs.force && '1' || '' }}
+        run: python newsroom/magazine/monthly.py out "${{ inputs.month }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: magazine-${{ github.run_id }}
+          path: |
+            out/dist/*.pdf
+            out/dist/preview-*.png
+            out/dist/fit-report.json
+            out/issue.json
+            out/photos/photos.json
+          retention-days: 30

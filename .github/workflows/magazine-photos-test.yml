@@ -21,8 +21,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install pillow numpy
-      - name: Explore candidates
-        run: python newsroom/magazine/explore.py newsroom/magazine/issues/explore-2026-12.json out/explore
       - name: Resolve photos
         run: python newsroom/magazine/photos.py newsroom/magazine/issues/2026-12.json out/photos
       - name: Push to magazine-test-assets
