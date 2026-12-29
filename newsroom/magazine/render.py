@@ -78,8 +78,8 @@ h1 { font: 700 24pt/1.12 'Lora'; color: #0b2a55; margin: 0 0 2.4mm; letter-spaci
 .hero { width: 100%; height: 88mm; object-fit: cover; display: block; border-radius: 1.2mm; }
 .cap { font: 400 6.8pt/1.35 'Open Sans'; color: #59647a; margin: 1.6mm 0 3.6mm; }
 .cap b { font-weight: 700; letter-spacing: .14em; margin-right: 1.6mm; }
-.top2 { display: flex; gap: 6mm; margin-bottom: 1mm; }
-.top2 .txt { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; }
+.top2 { display: flex; gap: 6mm; margin-bottom: 1mm; align-items: flex-end; }
+.top2 .txt { flex: 1; display: block; }
 .top2 .por { width: 66mm; }
 .top2 .por img { width: 66mm; height: 82mm; object-fit: cover; object-position: 50% 22%; border-radius: 1.2mm; display: block; }
 .top2 h1 { font-size: 25pt; }
@@ -166,7 +166,7 @@ def story_html(s: dict, page: int, label: str, photos: dict, photo_dir: Path, bo
         f = s['factbox']
         rows = ''.join(f'<tr><td>{e(a)}</td><td class="v">{e(b)}</td></tr>' for a, b in f['rows'])
         extras += f'<div class="fact"><div class="t" style="color:{colour}">{e(f["title"])}</div><table>{rows}</table></div>'
-    css = f'<style>.body{{font-size:{size}pt}} .hero{{height:{hero}mm}} .top2 .por img{{height:{hero * 0.95:.0f}mm}}</style>'
+    css = f'<style>.body{{font-size:{size}pt}} .hero{{height:{hero}mm}} .top2 .por img{{height:{min(hero * 0.95, 118):.0f}mm}}</style>'
     extras_html = f'<div class="extras">{extras}</div>' if extras else ''
     return f'{css}{frame(page, sec, label)}{top}<div class="body">{para_html(body, colour)}</div>{extras_html}'
 
