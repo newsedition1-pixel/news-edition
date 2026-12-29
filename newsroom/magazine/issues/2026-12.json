@@ -343,12 +343,6 @@
    "min_width": 400
   },
   {
-   "id": "q-goyal",
-   "person": "Piyush Goyal",
-   "landscape": false,
-   "min_width": 400
-  },
-  {
    "id": "karni",
    "categories": [
     "Dr. Karni Singh Shooting Range"
@@ -1519,7 +1513,7 @@
    "text": "Ab watan tumhare hawale.",
    "by": "Piyush Goyal",
    "role": "Commerce Minister, to exporters",
-   "photo": "q-goyal"
+   "photo": "goyal"
   },
   {
    "text": "Listing day is rarely the verdict.",

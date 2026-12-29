@@ -63,9 +63,22 @@ def main() -> None:
         if chk.get('published'):
             print(f"[magazine] {chk['month']} is already published, nothing to do")
             return
-    plan = site(f'/api/magazine/source{q}')
+    ready = HERE / 'issues' / f'{month}.json' if month else None
+    if not month:
+        month = site('/api/magazine/source?check=1')['month']
+        ready = HERE / 'issues' / f'{month}.json'
+    if ready.exists():
+        # An issue the owner has already seen and approved (the December 2026 test issue) is printed as it is.
+        print(f'[magazine] {month}: using the approved issue file {ready.name}')
+        issue = json.loads(ready.read_text())
+        (out / 'issue.json').write_text(json.dumps(issue, ensure_ascii=False, indent=1))
+        import photos
+        found = photos.resolve_all(issue['photos'], out / 'photos')
+        (out / 'photos' / 'photos.json').write_text(json.dumps(found, ensure_ascii=False, indent=1))
+        finish(out, month)
+        return
+    plan = site(f'/api/magazine/source?month={month}')
     meta = plan['meta']
-    month = meta['month']
     print(f"[magazine] {meta['label']}: {len(plan['items'])} pages planned from {plan['candidates']} articles")
 
     stories, slots = [], []
@@ -114,6 +127,10 @@ def main() -> None:
             qt.pop('photo', None)
     (out / 'issue.json').write_text(json.dumps(issue, ensure_ascii=False, indent=1))
 
+    finish(out, month)
+
+
+def finish(out: Path, month: str) -> None:
     import render
     pdf = render.render(out / 'issue.json', out / 'photos', out / 'dist')
     subprocess.run(['pdftoppm', '-r', '24', '-png', str(pdf), str(out / 'dist' / 'preview')], check=False)
