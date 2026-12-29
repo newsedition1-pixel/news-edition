@@ -177,12 +177,8 @@
   },
   {
    "id": "akhilesh",
-   "person": "Akhilesh Yadav",
-   "categories": [
-    "Akhilesh Yadav"
-   ],
-   "must": "akhilesh",
-   "landscape": false
+   "landscape": true,
+   "file": "File:Akhilesh Yadav.JPG"
   },
   {
    "id": "yogi",
@@ -221,17 +217,7 @@
   },
   {
    "id": "straw",
-   "categories": [
-    "Rice straw",
-    "Stubble burning in India",
-    "Paddy straw"
-   ],
-   "search": [
-    "rice straw",
-    "paddy straw",
-    "stubble burning"
-   ],
-   "must": "straw|stubble|paddy"
+   "file": "File:Paddy Straw Rick Small Balamuri Coorg Feb24 A7C 09405.jpg"
   },
   {
    "id": "harkipauri",
@@ -243,32 +229,11 @@
   },
   {
    "id": "coal",
-   "categories": [
-    "Raniganj Coalfield",
-    "Coal mines in West Bengal",
-    "Coal mining in India",
-    "Jharia coalfield"
-   ],
-   "search": [
-    "coal mine India",
-    "Raniganj coal",
-    "Asansol coal"
-   ],
-   "must": "coal|colliery|mine"
+   "file": "File:Coal mine in West bengal.jpg"
   },
   {
    "id": "dreamliner",
-   "categories": [
-    "Air India Boeing 787-8 Dreamliner",
-    "Boeing 787-8 of Air India",
-    "Air India Boeing 787"
-   ],
-   "search": [
-    "Air India Boeing 787",
-    "Air India Dreamliner",
-    "Air India 787-8"
-   ],
-   "must": "air india"
+   "file": "File:Boeing 787 Dreamliner - Air India - VT-ANP (49570132022).jpg"
   },
   {
    "id": "sc",
@@ -280,33 +245,11 @@
   },
   {
    "id": "gurez",
-   "categories": [
-    "Gurez Valley",
-    "Gurez",
-    "Bandipora district",
-    "Kupwara district"
-   ],
-   "search": [
-    "Gurez valley",
-    "Gurez snow",
-    "Kupwara"
-   ],
-   "must": "gurez|kupwara|bandipora|machil|tulail"
+   "file": "File:Gurez Valley 01.jpg"
   },
   {
    "id": "havana",
-   "categories": [
-    "El Capitolio (Havana)",
-    "El Capitolio",
-    "Malecón (Havana)",
-    "Malecón, Havana"
-   ],
-   "search": [
-    "Havana Capitolio",
-    "Havana Malecon",
-    "Havana skyline"
-   ],
-   "must": "havana|habana|capitolio|malec"
+   "file": "File:Havana Skyline (49020779491).jpg"
   },
   {
    "id": "kyiv",
@@ -325,29 +268,11 @@
   },
   {
    "id": "capitol",
-   "categories": [
-    "United States Capitol",
-    "East front of the United States Capitol",
-    "West front of the United States Capitol"
-   ],
-   "search": [
-    "United States Capitol building",
-    "US Capitol dome"
-   ],
-   "must": "capitol"
+   "file": "File:Capitol building (50264816218).jpg"
   },
   {
    "id": "port-la",
-   "categories": [
-    "Port of Los Angeles",
-    "Port of Long Beach",
-    "Container ships"
-   ],
-   "search": [
-    "container port cranes",
-    "container ship"
-   ],
-   "must": "container"
+   "file": "File:Container ship NYK Themis at the Port of Los Angeles.jpg"
   },
   {
    "id": "berlaymont",
@@ -359,28 +284,11 @@
   },
   {
    "id": "parliament-hill",
-   "categories": [
-    "Centre Block",
-    "Parliament Hill"
-   ],
-   "search": [
-    "Parliament Hill Ottawa",
-    "Centre Block Ottawa"
-   ],
-   "must": "parliament|centre block|ottawa"
+   "file": "File:Canadian Parliament hill June 28 2017.jpg"
   },
   {
    "id": "bse",
-   "categories": [
-    "Phiroze Jeejeebhoy Towers",
-    "Bombay Stock Exchange"
-   ],
-   "search": [
-    "Phiroze Jeejeebhoy Towers",
-    "Bombay Stock Exchange building",
-    "Dalal Street"
-   ],
-   "must": "jeejeebhoy|stock exchange|bse|dalal"
+   "file": "File:BSE building at Dalal Street.JPG"
   },
   {
    "id": "goyal",
@@ -428,15 +336,7 @@
   },
   {
    "id": "iitb",
-   "categories": [
-    "Indian Institute of Technology Bombay",
-    "IIT Bombay"
-   ],
-   "search": [
-    "IIT Bombay",
-    "IIT Powai"
-   ],
-   "must": "iit|powai|bombay"
+   "file": "File:Block C of IIT Bombay.jpg"
   },
   {
    "id": "techpark",
@@ -467,8 +367,8 @@
   },
   {
    "id": "shraddha",
-   "person": "Shraddha Kapoor",
-   "landscape": false
+   "landscape": false,
+   "file": "File:Shraddha Kapoor snapped at Shreya Ghoshal's Unstoppable India Tour kickoff concert in Bengaluru (cropped).jpg"
   },
   {
    "id": "q-yogi",
@@ -1054,7 +954,7 @@
    "section": "world",
    "kicker": "World · Bangladesh",
    "photo": "padma",
-   "caption": "The Padma Bridge, Bangladesh. File photo.",
+   "caption": "The Padma River, Bangladesh. File photo.",
    "headline": "Seven dead as Bangladesh clashes over Hasina’s return",
    "standfirst": "Supporters of the banned Awami League tried to enforce a ‘lockdown’; bus routes over the Padma Bridge were halted.",
    "body": [

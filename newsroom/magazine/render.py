@@ -65,13 +65,12 @@ html { font-family: 'Lora'; color: #1b2433; font-size: 9.6pt; line-height: 1.45;
 body { margin: 0; }
 .run { position: fixed; top: -9mm; left: 0; right: 0; height: 6mm; font: 600 6.6pt 'Open Sans'; letter-spacing: .14em;
        text-transform: uppercase; color: #6b7686; display: flex; justify-content: space-between; align-items: center; }
-.run .sec { color: #0b2a55; display: flex; align-items: center; gap: 2.2mm; }
-.run .sq { width: 2.6mm; height: 2.6mm; display: inline-block; }
+.run .sec { color: #0b2a55; white-space: nowrap; } .run > span { white-space: nowrap; }
+.run .sq { width: 2.6mm; height: 2.6mm; display: inline-block; margin-right: 2.2mm; vertical-align: -0.3mm; }
 .foot { position: fixed; bottom: -12mm; left: 0; right: 0; height: 8mm; display: flex; justify-content: space-between; align-items: center;
         font: 600 6.6pt 'Open Sans'; letter-spacing: .1em; color: #6b7686; border-top: 0.3pt solid #d5dae2; padding-top: 2mm; }
 .foot b { color: #0b2a55; letter-spacing: .14em; }
-.pn { width: 6.4mm; height: 6.4mm; border-radius: 50%; color: #fff; font: 700 7.4pt 'Open Sans'; display: flex;
-      align-items: center; justify-content: center; letter-spacing: 0; }
+.pn { width: 6.4mm; height: 6.4mm; border-radius: 50%; color: #fff; font: 700 7.4pt/6.4mm 'Open Sans'; text-align: center; letter-spacing: 0; }
 .kicker { font: 700 7.4pt 'Open Sans'; letter-spacing: .18em; text-transform: uppercase; margin: 0 0 1.6mm; }
 h1 { font: 700 24pt/1.12 'Lora'; color: #0b2a55; margin: 0 0 2.4mm; letter-spacing: -.005em; }
 .stand { font: italic 400 11.4pt/1.42 'Lora'; color: #34405a; margin: 0 0 3.6mm; padding-bottom: 3.4mm; border-bottom: 0.4pt solid #cfd6e0; }
@@ -85,7 +84,7 @@ h1 { font: 700 24pt/1.12 'Lora'; color: #0b2a55; margin: 0 0 2.4mm; letter-spaci
 .top2 h1 { font-size: 25pt; }
 .body { columns: 2; column-gap: 7mm; text-align: justify; hyphens: auto; }
 .body p { margin: 0 0 2.2mm; orphans: 2; widows: 2; }
-.body p.first::first-letter { float: left; font: 700 33pt/0.82 'Lora'; padding: 1.2mm 1.6mm 0 0; }
+.dc { float: left; display: block; font: 700 31pt/0.86 'Lora'; padding: 0.8mm 1.6mm 0 0; }
 .body h3 { font: 700 7pt 'Open Sans'; letter-spacing: .16em; text-transform: uppercase; margin: 3mm 0 1.4mm; break-after: avoid; }
 .body ul { margin: 0 0 2.2mm; padding-left: 4mm; } .body li { margin-bottom: 1mm; }
 .quote { break-inside: avoid; margin: 1mm 0 3mm; padding: 2.6mm 0 2.6mm 4mm; border-left: 1.2mm solid; font: italic 600 11pt/1.35 'Lora';
@@ -127,14 +126,15 @@ def para_html(body: list, colour: str) -> str:
         elif isinstance(b, dict) and 'ul' in b:
             out.append('<ul>' + ''.join(f'<li>{e(x)}</li>' for x in b['ul']) + '</ul>')
         else:
-            cls = ' class="first"' if first else ''
-            style = f' style="--c:{colour}"' if first else ''
-            out.append(f'<p{cls}{style}>{e(b)}</p>')
+            if first and b:
+                out.append(f'<p class="first"><span class="dc" style="color:{colour}">{e(b[0])}</span>{e(b[1:])}</p>')
+            else:
+                out.append(f'<p>{e(b)}</p>')
             first = False
     return ''.join(out)
 
 
-def story_html(s: dict, page: int, label: str, photos: dict, photo_dir: Path, body: list, size: float) -> str:
+def story_html(s: dict, page: int, label: str, photos: dict, photo_dir: Path, body: list, size: float, hero: float = 88) -> str:
     sec = s.get('section', 'india')
     colour = SECTIONS[sec][1]
     ph = photos.get(s.get('photo') or '')
@@ -163,7 +163,7 @@ def story_html(s: dict, page: int, label: str, photos: dict, photo_dir: Path, bo
         f = s['factbox']
         rows = ''.join(f'<tr><td>{e(a)}</td><td class="v">{e(b)}</td></tr>' for a, b in f['rows'])
         extras += f'<div class="fact"><div class="t" style="color:{colour}">{e(f["title"])}</div><table>{rows}</table></div>'
-    css = f'<style>.body{{font-size:{size}pt}} .body p.first::first-letter{{color:{colour}}}</style>'
+    css = f'<style>.body{{font-size:{size}pt}} .hero{{height:{hero}mm}} .top2 .por img{{height:{hero * 0.95:.0f}mm}}</style>'
     return f'{css}{frame(page, sec, label)}{top}<div class="body">{para_html(body, colour)}{extras}</div>'
 
 
@@ -172,11 +172,15 @@ def doc(body_html: str, fc: FontConfiguration):
     return HTML(string=page, base_url=str(HERE)).render(stylesheets=[CSS(string=fonts_css() + BASE_CSS, font_config=fc)], font_config=fc)
 
 
+# Picture height (mm) and body type size (pt), roomiest first: a short story gets a bigger picture and type, a long one smaller.
+FITS = ((104, 10.4), (100, 10.2), (96, 10.0), (92, 9.8), (88, 9.6), (84, 9.4), (80, 9.2), (76, 9.0), (72, 8.8), (68, 8.6))
+
+
 def fit_story(s: dict, page: int, label: str, photos: dict, photo_dir: Path, fc) -> tuple:
     body = list(s['body'])
     while True:
-        for size in (9.6, 9.3, 9.0, 8.7):
-            d = doc(story_html(s, page, label, photos, photo_dir, body, size), fc)
+        for hero, size in FITS:
+            d = doc(story_html(s, page, label, photos, photo_dir, body, size, hero), fc)
             if len(d.pages) == 1:
                 return d, size, len(s['body']) - len(body)
         # Drop the last paragraph (and a heading left dangling before it), then try again.
@@ -211,9 +215,9 @@ def contents_html(issue: dict, pages: dict, label: str) -> str:
     about_rows = ''.join(f'<tr><td>{e(a)}</td><td class="v">{e(b)}</td></tr>' for a, b in about)
     css = """<style>
     .cols { display: flex; gap: 9mm; } .cl { flex: 1.15; } .cr { flex: 1; }
-    .cg { margin-bottom: 3.2mm; } .ci { display: flex; gap: 3mm; font: 400 8.2pt/1.3 'Open Sans'; padding: .9mm 0; border-bottom: .3pt solid #e1e5ec; }
+    .cg { margin-bottom: 2.2mm; } .ci { display: flex; gap: 2.4mm; font: 400 7.3pt/1.25 'Open Sans'; padding: .55mm 0; border-bottom: .3pt solid #e1e5ec; }
     .cn { width: 7mm; font-weight: 700; color: #0b2a55; flex: none; }
-    .note { font: 400 10.4pt/1.5 'Lora'; } .note p { margin: 0 0 3mm; }
+    .note { font: 400 9.6pt/1.5 'Lora'; } .note p { margin: 0 0 3mm; }
     .sign { font: 700 7.4pt 'Open Sans'; letter-spacing: .16em; color: #0b2a55; margin-bottom: 6mm; }
     </style>"""
     return (f'{css}{frame(2, "issue", label)}<div class="sectitle" style="color:{RED}">News Edition · {e(label)}</div>'
@@ -374,9 +378,13 @@ def render(issue_path: Path, photo_dir: Path, out_dir: Path) -> Path:
         docs.append(d)
     docs += [doc(quotes_html(issue, label, photos, photo_dir), fc), doc(quiz_html(issue, label, pages), fc), doc(watch_html(issue, label, pages), fc),
              doc(credits_html(issue, label, photos, pages), fc), full_image(back, fc)]
+    import os
     for i, d in enumerate(docs, 1):
         if len(d.pages) != 1:
-            raise RuntimeError(f'page {i} ran to {len(d.pages)} pages')
+            if not os.environ.get('MAGAZINE_DRAFT'):
+                raise RuntimeError(f'page {i} ran to {len(d.pages)} pages')
+            print(f'[magazine] DRAFT: page {i} ran to {len(d.pages)} pages, keeping the first')
+            d.pages[:] = d.pages[:1]
     all_pages = [p for d in docs for p in d.pages]
     assert len(all_pages) == PAGES, len(all_pages)
     y, m = issue['month'].split('-')

@@ -1,12 +1,12 @@
 name: Magazine photos (test)
 
-# Test only, on the magazine-monthly branch: finds the licensed Commons photos for one issue file and pushes them to the
-# magazine-test-assets branch so the layout can be checked. Removed before the branch is merged.
+# Test only, on the magazine-monthly branch: finds the licensed Commons photos for one issue file (and contact sheets of
+# candidates) and pushes them to the magazine-test-assets branch so the layout can be checked. Removed before the merge.
 
 on:
   push:
     branches: [magazine-monthly]
-    paths: ['newsroom/magazine/issues/**', 'newsroom/magazine/photos.py', '.github/workflows/magazine-photos-test.yml']
+    paths: ['newsroom/magazine/issues/**', 'newsroom/magazine/photos.py', 'newsroom/magazine/explore.py', '.github/workflows/magazine-photos-test.yml']
 
 permissions:
   contents: write
@@ -14,13 +14,15 @@ permissions:
 jobs:
   photos:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pillow
+      - run: pip install pillow numpy
+      - name: Explore candidates
+        run: python newsroom/magazine/explore.py newsroom/magazine/issues/explore-2026-12.json out/explore
       - name: Resolve photos
         run: python newsroom/magazine/photos.py newsroom/magazine/issues/2026-12.json out/photos
       - name: Push to magazine-test-assets
