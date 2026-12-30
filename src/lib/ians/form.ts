@@ -28,10 +28,10 @@ export function iansSlug(now = new Date()): string {
 
 const clean = (s: string, max: number) => String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max)
 
-export type IansForm = { file: string; title: string; caption: string; test: boolean }
+export type IansForm = { file: string; title: string; caption: string }
 
 /** The form as reel-post.yml inputs, or the reason it cannot go. The headline must be in Hindi (the channel is Hindi only). */
-export function readIansForm(input: { drive: string; headline: string; caption?: string; test?: boolean }): { ok: true; form: IansForm } | { ok: false; error: string } {
+export function readIansForm(input: { drive: string; headline: string; caption?: string }): { ok: true; form: IansForm } | { ok: false; error: string } {
   const file = driveFileId(input.drive)
   if (!file) return { ok: false, error: 'Paste the Google Drive link of the MP4 (shared "Anyone with the link").' }
   const title = clean(input.headline, 100).replace(/\s+/g, ' ')
@@ -39,5 +39,5 @@ export function readIansForm(input: { drive: string; headline: string; caption?:
   if (!/[\u0900-\u097F]/.test(title)) return { ok: false, error: 'The headline has to be in Hindi.' }
   const own = clean(input.caption ?? '', 2000)
   const caption = own.length >= 20 ? own : `${title}\n\n#NewsEdition #HindiNews`
-  return { ok: true, form: { file, title, caption, test: !!input.test } }
+  return { ok: true, form: { file, title, caption } }
 }
