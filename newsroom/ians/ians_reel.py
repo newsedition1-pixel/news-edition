@@ -6,8 +6,8 @@ to tum news edition k youtube / Instagram / facebook / twitter k liye videos/ sh
   ians_reel.py clip.mp4 "Hindi headline" out.mp4 [--max 180]
 
 Writes a 1080x1920 H.264/AAC MP4: the clip's own picture fills the frame softly blurred and darkened, the clip itself sits
-in the middle (whole, never cropped), the headline in a band at the top with the NewsEdition wordmark, and the credit
-"Video: IANS" in a chip under the picture, on screen for the whole video (the credit promised to IANS in our 30 Dec mail).
+in the middle (whole, never cropped), the headline in a band at the top with the NewsEdition wordmark. No agency credit on screen (owner 30 Dec
+2026: "IANS ka credit mention mat kro", then "Phir bhi hata do" after hearing that the 30 Dec mail to IANS promised one).
 The clip's own sound is kept. Longer clips are cut at --max seconds (default 180, the Reel and Short limit).
 """
 import json
@@ -23,7 +23,6 @@ from render4 import F, tw, RED, GOLD, NAVY, WHITE  # noqa: E402
 
 W, H = 1080, 1920
 BOX_TOP, BOX_BOTTOM = 470, 1560  # where the clip itself is placed (fitted inside, centred)
-CREDIT = 'Video: IANS'
 
 
 def probe(path):
@@ -74,12 +73,6 @@ def overlay(title, clip_box, png):
     y = 165 + (255 - lh * len(lines)) // 2
     for i, ln in enumerate(lines):
         d.text((60, y + i * lh), ln, font=font, fill=GOLD if i == 0 else WHITE, stroke_width=2, stroke_fill=(0, 0, 0))
-    # credit chip under the picture, always on screen
-    fc = F('n7', 40)
-    cw = tw(CREDIT, fc) + 56
-    cy = min(clip_box[3] + 24, H - 140)
-    d.rounded_rectangle((W - 60 - cw, cy, W - 60, cy + 70), radius=35, fill=(0, 0, 0, 190), outline=WHITE + (200,), width=2)
-    d.text((W - 60 - cw / 2, cy + 35), CREDIT, font=fc, fill=WHITE, anchor='mm')
     # bottom strip
     d.rectangle((0, H - 90, W, H), fill=NAVY + (220,))
     d.text((W / 2, H - 45), 'newsedition.in', font=F('n7', 36), fill=WHITE, anchor='mm')

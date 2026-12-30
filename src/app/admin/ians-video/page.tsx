@@ -51,7 +51,7 @@ export default async function IansVideoPage({ searchParams }: { searchParams: Pr
       <div className={styles.header}>
         <h1 className={styles.title}>IANS Video</h1>
         <p className={styles.subtitle}>
-          One IANS clip as a NewsEdition Reel on YouTube Shorts, Instagram, Facebook and X (up to 140 s on X). Pick a clip shot by IANS itself on the IANS video wire (skip clips marked &quot;Source: …&quot; from another channel) and paste its RAW video link, or put the MP4 in Google Drive shared as &quot;Anyone with the link&quot; and paste that link. &quot;Video: IANS&quot; stays on screen for the whole video.
+          One IANS clip as a NewsEdition Reel on YouTube Shorts, Instagram, Facebook and X (up to 140 s on X). Pick a clip shot by IANS itself on the IANS video wire (skip clips marked &quot;Source: …&quot; from another channel) and paste its RAW video link, or put the MP4 in Google Drive shared as &quot;Anyone with the link&quot; and paste that link.
         </p>
       </div>
       {started && <p className={styles.ok}>Started. The Reel goes out in about 10 minutes; the run is in GitHub Actions under &quot;Reel post&quot;.</p>}

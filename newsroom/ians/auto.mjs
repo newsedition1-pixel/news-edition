@@ -6,7 +6,7 @@
  *   - has a Hindi title and its RAW file on the IANS video store,
  *   - is at most IANS_MAX_AGE_MIN minutes old (default 240) and at most 140 s long (so it also goes to X),
  *   - shows no sign of being another channel's footage ("Source: …", "…/YT", in its text or burned into its frames, read by OCR),
- *   - is not on the YouTube channel yet (each Short carries "IANS clip: <file name>" in its description).
+ *   - is not on the YouTube channel yet (each Short carries "Ref: <code from the file name>" in its description).
  * UP stories first, then the newest. At most IANS_DAILY_CAP a day (default 6), one per run.
  * IANS_AUTO=on posts; IANS_AUTO=dry only writes what it would post into the run summary. Secrets are never printed.
  */
