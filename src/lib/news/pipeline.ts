@@ -11,7 +11,7 @@ import { sanitizeFaqs } from '@/lib/utils'
 import { fetchText, fetchTrustedArticle, type TrustedArticle } from './feeds'
 import { extractArticle } from './articleText'
 import { documentCandidates, primaryAnchor, type PrimaryDocument, type PrimaryKind } from './primary'
-import { cleanCaption, draftIssues, filterFaqs, publishGate, staleCaptionYear } from './contentFix'
+import { honoursNotInSource, cleanCaption, draftIssues, filterFaqs, publishGate, staleCaptionYear } from './contentFix'
 import { isPrimarySourceUrl } from './publishers'
 import { unreadableDetail } from './readReasons'
 import { assessArticle, htmlToText, outletAttributions, sanitizeArticleHtml, type QualityReport } from './quality'
@@ -275,6 +275,9 @@ async function rewriteVerified(
     })
     // Talk about "the reports" and a generic "what it means" section send the draft back too (contentFix.ts).
     const extra = draftIssues(content, faqs, [article.title, article.seoTitle ?? '', article.excerpt ?? '', article.seoDescription ?? ''])
+    // 30 Dec 2026 watch: "Francis Halzen, a leading neutrino scientist and Nobel laureate", with no such honour in the material.
+    const honours = honoursNotInSource(`${article.title}\n${htmlToText(content)}\n${faqs.map((f) => f.answer).join('\n')}`, sourceText)
+    if (honours.length > 0) extra.push(`The article gives someone an honour the material never gives (${honours.join(', ')}). Describe people only with the posts and honours the material states.`)
     if (extra.length > 0) {
       report.blocking.push(...extra)
       report.ok = false

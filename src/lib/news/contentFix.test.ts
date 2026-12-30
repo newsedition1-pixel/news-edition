@@ -250,3 +250,15 @@ test('29 Dec 2026 watch: allegation headlines, Top N, unnamed sources, off-place
   assert.match(unlinkBroadAnchors('<p>The <a href="/article/aqua-line-extension-approved">Aqua Line extension</a> opens.</p>').html, /<a href/)
   assert.equal(storyFaults(`<p>${body}</p>`, ['Two Held for Murder Linked to ISI-Backed Terror Network']).length, 1)
 })
+
+test('30 Dec 2026 watch: "available material" filler, honours not in the source, counts over a state, quoted headline words', async () => {
+  const { metaSourceHits, honoursNotInSource, peopleCountOverPopulation, summaryQuotesNotInBody, storyFaults } = await import('./contentFix')
+  assert.equal(metaSourceHits('No reaction from the state government or police to these political statements was included in the available material.').length, 1)
+  assert.deepEqual(honoursNotInSource('Francis Halzen, a leading neutrino scientist and Nobel laureate, said so.', 'Francis Halzen, who leads IceCube, said so.'), ['Nobel laureate'])
+  assert.deepEqual(honoursNotInSource('Nobel laureate Amartya Sen spoke.', 'Nobel laureate Amartya Sen spoke at the event.'), [])
+  assert.ok(peopleCountOverPopulation('Telangana Water Crisis: Govt Shifts Focus', 'Rice stocks give a buffer for 42 crore beneficiaries until November 2027.'))
+  assert.equal(peopleCountOverPopulation('Uttar Pradesh ration drive', 'The scheme covers 15 crore beneficiaries.'), null)
+  assert.deepEqual(summaryQuotesNotInBody(["Rijiju Calls Congress 'Anarchic' After Walkout"], 'Rijiju said Congress wants every matter decided on the streets.'), ['Anarchic'])
+  assert.deepEqual(summaryQuotesNotInBody(["Trump warns Cuba of 'force like never seen'"], 'Trump said any retaliation will be met with force like they have never seen.'), [])
+  assert.equal(storyFaults('<p>Rijiju said Congress wants every matter decided on the streets.</p>', ["Rijiju Calls Congress 'Anarchic'"]).length, 1)
+})

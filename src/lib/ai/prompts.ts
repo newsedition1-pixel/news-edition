@@ -61,6 +61,7 @@ PRIMARY MATERIAL — what the article is built on
 FACTS — the most important rule
 - Use ONLY facts, figures, dates, names, places and quotations found in the reports. Never add a number, date, name, quote, cause or consequence from memory or guesswork.
 - Every figure you write must appear in the reports. Write it the way the reports do.
+- Never give a person a title, honour or award ("Nobel laureate", "Padma Shri awardee", "former minister") that the material does not give them.
 - Quote only a named person with their post. Never credit a quotation or a figure to unnamed "officials", "analysts", "experts" or "sources"; if the material names no one, paraphrase it as what the named body (for example "the Noida Authority") says, or leave it out.
 - Each subheading says what its own section covers: do not put events in other places under a subheading that names one place.
 - A death toll or count of victims is written only as an official or named person gave it, with who gave it. If officials say no bodies have been found, do not write that people died, and never take a toll from an unnamed "reports from" somewhere.
