@@ -43,20 +43,25 @@ async function signIn() {
   const username = env('IANS_USERNAME')
   const password = process.env.IANS_PASSWORD ?? ''
   if (!username || !password) throw new Error('IANS_USERNAME and IANS_PASSWORD secrets are not set')
-  for (const body of [{ username, password }, { email: username, password }]) {
-    const res = await fetch(`${API}/login/`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) })
-    const j = await res.json().catch(() => ({}))
-    const token = res.ok ? tokenFrom(j) : null
-    if (token) return token
-    log(`login with ${Object.keys(body)[0]}: ${res.status}${res.ok ? ' but no token in the answer' : ''}`)
-  }
+  // The portal's own login form posts multipart form data with "username" and "password" (seen in its public script,
+  // 30 Dec 2026); the answer carries the token under "token", sent back as "Authorization: Bearer <token>".
+  const form = new FormData()
+  form.append('username', username)
+  form.append('password', password)
+  const res = await fetch(`${API}/login/`, { method: 'POST', body: form, signal: AbortSignal.timeout(30_000) })
+  const j = await res.json().catch(() => ({}))
+  const token = res.ok ? tokenFrom(j) : null
+  if (token) { log('login: ok'); return token }
+  // Only the answer's keys and any short message, never the token or what was sent.
+  const msg = typeof j?.message === 'string' ? j.message : typeof j?.detail === 'string' ? j.detail : typeof j?.error === 'string' ? j.error : ''
+  log(`login: ${res.status}${res.ok ? ' but no token in the answer' : ''}; answer keys ${Object.keys(j ?? {}).slice(0, 8).join(', ') || 'none'}${msg ? `; message: ${msg.replaceAll(username, '<user>').slice(0, 120)}` : ''}`)
   throw new Error('IANS sign-in failed')
 }
 
 /** The newest Hindi short videos, trying the usual token header forms; returns the items and the header form that worked. */
 async function listShorts(token) {
   const url = `${API}/elastic/video/list/?language=hindi&tags=short_videos&page=1`
-  for (const scheme of ['Token', 'Bearer', 'JWT']) {
+  for (const scheme of ['Bearer', 'Token', 'JWT']) {
     const res = await fetch(url, { headers: { Authorization: `${scheme} ${token}` }, signal: AbortSignal.timeout(30_000) })
     if (res.status === 401 || res.status === 403) continue
     if (!res.ok) throw new Error(`IANS list answered ${res.status}`)
