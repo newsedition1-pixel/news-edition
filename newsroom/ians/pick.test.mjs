@@ -94,3 +94,60 @@ test('title, description and caption follow the statement Shorts that did best',
   assert.ok(!/IANS/i.test(d + ytTitle(t) + captionFor(t)))
   assert.match(captionFor(t), /सहमत हैं\? कमेंट में बताइए।/)
 })
+
+// ── breaking fast lane (30 Dec 2026) ──
+import { breakingScore, breakingSetting, breakingSlug, isBreaking, sameCore, slugCore, startedRuns } from './pick.mjs'
+
+const NOW = Date.parse('2026-12-30T10:00:00Z')
+const clip = (title, minOld = 10, text = '') => ({ title, text, name: 'x', files: [], at: NOW - minOld * 60_000 })
+
+test('breakingScore: accidents, deaths, attacks and arrests are breaking; a plain statement is not', () => {
+  assert.equal(isBreaking(clip('लखनऊ में बड़ा हादसा, बस पलटने से 7 लोगों की मौत'), NOW), true)
+  assert.equal(isBreaking(clip('जम्मू-कश्मीर में आतंकी हमला, दो जवान शहीद'), NOW), true)
+  assert.equal(isBreaking(clip('ब्रेकिंग: दिल्ली में भूकंप के तेज झटके'), NOW), true)
+  assert.equal(isBreaking(clip('आजम खान गिरफ्तार, रामपुर पुलिस ने हिरासत में लिया'), NOW), true)
+  assert.equal(isBreaking(clip('सपा-कांग्रेस गठबंधन पर अखिलेश यादव बोले, भाजपा डरी हुई है'), NOW), false)
+  assert.equal(isBreaking(clip('अखिलेश यादव का भाजपा पर हमला, कहा- जनता जवाब देगी'), NOW), false)
+  assert.equal(isBreaking(clip('यूपी चुनाव में कांटे की टक्कर, सर्वे में बड़ा खुलासा'), NOW), false)
+})
+
+test('breakingScore: only fresh clips, never communal ones, never a clip with no time', () => {
+  assert.equal(isBreaking(clip('लखनऊ में बड़ा हादसा, बस पलटने से 7 लोगों की मौत', 120), NOW), false)
+  assert.match(breakingScore(clip('लखनऊ में बड़ा हादसा, 7 की मौत', 120), NOW).reasons[0], /120 min old/)
+  assert.equal(isBreaking(clip('मस्जिद के पास पथराव के बाद हमला, कई घायल'), NOW), false)
+  assert.equal(isBreaking(clip('शहर में दंगा, कर्फ्यू लगा'), NOW), false)
+  assert.equal(breakingScore({ title: 'बड़ा हादसा, 9 की मौत', text: '', at: null }, NOW).score, 0)
+  // Fresher scores higher.
+  assert.ok(breakingScore(clip('दिल्ली में भीषण आग', 10), NOW).score > breakingScore(clip('दिल्ली में भीषण आग', 70), NOW).score)
+})
+
+test('breakingSetting reads a whole number in range, else the default', () => {
+  assert.equal(breakingSetting('', 50, 20, 100), 50)
+  assert.equal(breakingSetting('60', 50, 20, 100), 60)
+  assert.equal(breakingSetting('5', 50, 20, 100), 50)
+  assert.equal(breakingSetting('x', 4, 0, 8), 4)
+})
+
+test('breaking slug, slug core and the same clip in a run title', () => {
+  const name = '30122026_ed_shorts_lucknow_bus_accident'
+  assert.equal(breakingSlug(name), 'ians-brk-30122026-ed-shorts-lucknow-bus-accident')
+  assert.equal(slugCore(breakingSlug(name)), slugCore(clipSlug(name)))
+  const long = 'a'.repeat(80)
+  assert.ok(breakingSlug(long).length <= 70)
+  assert.ok(sameCore(slugCore(breakingSlug(long)), slugCore(clipSlug(long))))
+  assert.equal(sameCore('short', 'short'), false)
+})
+
+test('startedRuns reads recent IANS Reel runs from their titles', () => {
+  const runs = [
+    { display_title: 'Reel post ians-brk-30122026-ed-shorts-lucknow-bus-accident', created_at: '2026-12-30T09:50:00Z', status: 'in_progress', conclusion: null },
+    { display_title: 'Reel post ians-30122026-ed-shorts-akhilesh', created_at: '2026-12-30T05:00:00Z', status: 'completed', conclusion: 'success' },
+    { display_title: 'Reel post ians-29122026-old', created_at: '2026-12-29T18:00:00Z', status: 'completed', conclusion: 'success' },
+    { display_title: 'Reel post mumbai-rain-reel', created_at: '2026-12-30T09:00:00Z', status: 'completed', conclusion: 'success' },
+    { display_title: 'Reel post', created_at: '2026-12-30T09:00:00Z', status: 'completed', conclusion: 'success' },
+  ]
+  const r = startedRuns(runs, NOW, 24)
+  assert.equal(r.length, 3)
+  assert.deepEqual(r.map((x) => [x.breaking, x.today, x.done]), [[true, true, false], [false, true, true], [false, false, true]])
+  assert.equal(startedRuns(runs, NOW).length, 2) // 6 hours by default
+})

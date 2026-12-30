@@ -150,3 +150,92 @@ export function ytDescription(title, name) {
 
 /** The caption on Instagram, Facebook and X: the headline, a question for the comments and the channel's tags (no link, no outlet name). */
 export const captionFor = (title) => `${title}\n\n${splitQuote(title) ? 'आप इस बयान से सहमत हैं?' : 'आपकी क्या राय है?'} कमेंट में बताइए।\n\n#NewsEdition #HindiNews${UP_TAG.test(title) ? ' #UttarPradesh' : ''}`
+
+// ── Breaking fast lane (owner 30 Dec 2026: "Haan, plan banao", after the offer that a big breaking clip goes out at once,
+// without waiting for the hourly run, and that breaking days get a few more places) ─────────────────────────────────────
+
+/** Breaking score a clip needs for the fast lane (repository variable IANS_BREAKING_MIN_SCORE, default 50, range 20-100). */
+export const BREAKING_MIN_SCORE_DEFAULT = 50
+/** Clips older than this many minutes are never fast-laned (IANS_BREAKING_MAX_AGE_MIN, default 90, range 15-240). */
+export const BREAKING_MAX_AGE_MIN_DEFAULT = 90
+/** Places a day on top of IANS_DAILY_CAP that only breaking clips may use (IANS_BREAKING_EXTRA, default 4, range 0-8). */
+export const BREAKING_EXTRA_DEFAULT = 4
+
+export function breakingSetting(raw, def, min, max) {
+  const t = String(raw ?? '').trim()
+  if (t === '') return def
+  const n = Number(t)
+  return Number.isInteger(n) && n >= min && n <= max ? n : def
+}
+
+const B_MARK = /(ब्रेकिंग|बड़ी खबर|बड़ी ख़बर|बड़ी ख़बर|बड़ी खबर|\bbreaking\b|just in)/i
+const B_GRAVE = [
+  /मौत|मौतें|मारे गए|मारे गये|की जान गई|जान चली गई|शहीद|निधन|नहीं रहे/,
+  /हादसा|हादसे|दुर्घटना|भिड़ंत|पलटी|पटरी से उतर|क्रैश|दुर्घटनाग्रस्त/,
+  /धमाका|धमाके|विस्फोट|ब्लास्ट|आतंकी|आतंकवादी|आतंकवाद|फायरिंग|गोलीबारी|मुठभेड़|एनकाउंटर|जानलेवा हमला|हमले में|हमला हुआ|ड्रोन हमला|मिसाइल|एयरस्ट्राइक|चाकू से|गोली मार/,
+  /भूकंप|बाढ़|भूस्खलन|बादल फटा|सुनामी|चक्रवात|तूफान|तूफ़ान|आग लगी|भीषण आग|आग से|हिमस्खलन|भगदड़/,
+]
+const B_DECISION = /(सुप्रीम कोर्ट|हाईकोर्ट|हाई कोर्ट|अदालत का फैसला|फैसला सुनाया|गिरफ्तार|गिरफ्तारी|हिरासत|इस्तीफा|इस्तीफ़ा|बर्खास्त|निलंबित|छापा|छापेमारी|रेड|\bED\b|ईडी|सीबीआई|\bCBI\b|एनआईए|\bNIA\b|चुनाव नतीजे|नतीजे घोषित|मतगणना|हाई अलर्ट)/
+const B_DECISION_SOFT = /(बड़ा फैसला|अलर्ट जारी|बड़ा ऐलान)/
+const B_TOP = /(सुप्रीम कोर्ट|प्रधानमंत्री|पीएम मोदी|मोदी|राष्ट्रपति|गृह मंत्री|अमित शाह|रक्षा मंत्री|मुख्यमंत्री|सीएम योगी|योगी आदित्यनाथ|राहुल गांधी|अखिलेश|मायावती|सेना|वायुसेना|नौसेना)/
+const B_TOLL = /(\d{1,4})\s*(?:से ज्यादा |से अधिक |लोगों |लोग |यात्रियों |जवानों |बच्चों )*(?:की मौत|मरे|मारे गए|की जान|शहीद|घायल|लापता)/
+/** A clip about violence between religious groups never takes the fast lane (it still may go out in the normal hourly run). */
+const B_COMMUNAL = /(दंगा|दंगे|सांप्रदायिक|साम्प्रदायिक|धार्मिक तनाव|मॉब लिंचिंग|लिंचिंग)|((हिंदू|हिन्दू|मुस्लिम|मुसलमान|मस्जिद|मंदिर|मदरसा|चर्च|गुरुद्वारा)[^।]{0,40}(हमला|हमले|तोड़फोड़|पथराव|आगजनी|झड़प))/
+
+/**
+ * How strongly a clip reads as big breaking news, from its Hindi headline and text only (no AI call, no cost): an explicit
+ * BREAKING mark, deaths, accidents, attacks and disasters, arrests and court rulings, top leaders, a death toll, UP, and how
+ * fresh it is. A plain statement with nothing grave in it loses points (a war of words is the normal lane's work). Pure.
+ */
+export function breakingScore(clip, now = Date.now(), maxAgeMin = BREAKING_MAX_AGE_MIN_DEFAULT) {
+  const s = `${clip.title}\n${clip.text ?? ''}`
+  const head = String(clip.title ?? '')
+  const reasons = []
+  if (B_COMMUNAL.test(s)) return { score: 0, reasons: ['communal subject: normal lane only'] }
+  const ageMin = clip.at ? (now - clip.at) / 60_000 : null
+  if (ageMin == null) return { score: 0, reasons: ['no time on the clip'] }
+  if (ageMin > maxAgeMin) return { score: 0, reasons: [`${Math.round(ageMin)} min old (fast lane takes at most ${maxAgeMin})`] }
+  let score = 0
+  if (B_MARK.test(head)) { score += 40; reasons.push('breaking mark +40') }
+  const grave = B_GRAVE.filter((re) => re.test(head)).length
+  if (grave) { const p = 35 + (grave - 1) * 10; score += p; reasons.push(`grave event +${p}`) }
+  else if (B_GRAVE.some((re) => re.test(s))) { score += 15; reasons.push('grave event in text +15') }
+  if (B_DECISION.test(head)) { score += 25; reasons.push('arrest/ruling/raid/result +25') }
+  else if (B_DECISION_SOFT.test(head)) { score += 10; reasons.push('big decision +10') }
+  const toll = head.match(B_TOLL) ?? s.match(B_TOLL)
+  if (toll && Number(toll[1]) >= 5) { score += 15; reasons.push(`toll ${toll[1]} +15`) }
+  if (B_TOP.test(head)) { score += 10; reasons.push('top leader or forces +10') }
+  if (UP_WORDS.some((w) => s.includes(w))) { score += 10; reasons.push('UP +10') }
+  if (ageMin <= 30) { score += 15; reasons.push('under 30 min old +15') }
+  else if (ageMin <= 60) { score += 5; reasons.push('under 60 min old +5') }
+  if (splitQuote(head) && !grave && !B_DECISION.test(head) && !B_MARK.test(head)) { score -= 20; reasons.push('plain statement -20') }
+  return { score: Math.max(0, Math.min(100, score)), reasons }
+}
+
+export const isBreaking = (clip, now = Date.now(), minScore = BREAKING_MIN_SCORE_DEFAULT, maxAgeMin = BREAKING_MAX_AGE_MIN_DEFAULT) =>
+  breakingScore(clip, now, maxAgeMin).score >= minScore
+
+/** The slug of a breaking IANS Reel: ians-brk-<clip>, so the site lets it past the Facebook gap between IANS Reels. */
+export const breakingSlug = (name) => clipSlug(name).replace(/^ians-/, 'ians-brk-').slice(0, 70).replace(/-+$/, '')
+
+/** The clip part of an IANS Reel slug (ians-… or ians-brk-…), to match a clip with a Reel run that is still going. */
+export const slugCore = (slug) => String(slug ?? '').replace(/^ians-(brk-)?/, '')
+
+/** The same clip: one core is the start of the other (a breaking slug may be cut shorter to stay within 70 characters). */
+export const sameCore = (a, b) => a.length >= 12 && b.length >= 12 && (a.startsWith(b) || b.startsWith(a))
+
+/**
+ * Clips started on reel-post.yml in the last few hours, from the run titles ("Reel post <slug>"): a Short takes minutes to show
+ * on YouTube, so a run 15 minutes later must not start the same clip again, and the day's count includes Reels still on the way.
+ */
+export function startedRuns(runs, now = Date.now(), hours = 6) {
+  const istMidnight = Date.parse(new Date(now + 330 * 60_000).toISOString().slice(0, 10) + 'T00:00:00+05:30')
+  const out = []
+  for (const r of runs ?? []) {
+    const m = String(r?.display_title ?? r?.name ?? '').match(/^Reel post (ians-\S+)/)
+    const at = Date.parse(r?.created_at ?? '')
+    if (!m || !Number.isFinite(at) || now - at > hours * 3_600_000) continue
+    out.push({ core: slugCore(m[1]), breaking: m[1].startsWith('ians-brk-'), at, today: at >= istMidnight, done: r?.status === 'completed', ok: r?.conclusion === 'success' })
+  }
+  return out
+}

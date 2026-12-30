@@ -12,21 +12,38 @@
  * The Short is titled "<speaker>: “<words>”" when the headline is a statement (the form that did best on the channel), with a
  * question for the comments in the description and caption (pick.mjs).
  * IANS_AUTO=on posts; IANS_AUTO=dry only writes what it would post into the run summary. Secrets are never printed.
+ *
+ * Breaking fast lane (owner 30 Dec 2026: "Haan, plan banao", after the offer that a big breaking clip goes out at once and breaking
+ * days get a few more places): ians-auto.yml also runs every 15 minutes with IANS_LANE=breaking. Such a run posts only a clip whose
+ * breakingScore (pick.mjs: deaths, accidents, attacks, disasters, arrests, court rulings, a BREAKING mark, top leaders, UP,
+ * freshness; no AI call) is at least IANS_BREAKING_MIN_SCORE (default 50) and which is at most IANS_BREAKING_MAX_AGE_MIN old
+ * (default 90), at most one every IANS_BREAKING_GAP_MIN (default 30). Breaking clips also go first in the hourly run, and only they
+ * may use the IANS_BREAKING_EXTRA places (default 4) on top of IANS_DAILY_CAP. Their slug is ians-brk-…, so the site lets them past
+ * the Facebook gap between IANS Reels (Facebook's daily caps stay). IANS_BREAKING=off stops all of this: back to the hourly run only.
+ * A clip whose Reel run is still going (reel-post.yml run titles "Reel post <slug>") is never started twice.
  */
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { alreadyPosted, captionFor, clipSlug, listItems, looksThirdParty, postedToday, readClip, score, ytDescription, ytTitle } from './pick.mjs'
+import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, listItems, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, ytDescription, ytTitle } from './pick.mjs'
 
 const API = 'https://cms.iansnews.in/api'
 const env = (k) => (process.env[k] ?? '').trim()
 const MODE = env('IANS_AUTO')
 const CAP = Math.max(0, Math.min(20, Number(env('IANS_DAILY_CAP') || 12)))
 const MAX_AGE_MIN = Math.max(30, Math.min(1440, Number(env('IANS_MAX_AGE_MIN') || 240)))
+const LANE = env('IANS_LANE') === 'breaking' ? 'breaking' : 'hourly'
+const BREAKING = env('IANS_BREAKING') !== 'off'
+const B_MIN = breakingSetting(env('IANS_BREAKING_MIN_SCORE'), BREAKING_MIN_SCORE_DEFAULT, 20, 100)
+const B_AGE = breakingSetting(env('IANS_BREAKING_MAX_AGE_MIN'), BREAKING_MAX_AGE_MIN_DEFAULT, 15, 240)
+const B_EXTRA = breakingSetting(env('IANS_BREAKING_EXTRA'), BREAKING_EXTRA_DEFAULT, 0, 8)
+const B_GAP_MIN = breakingSetting(env('IANS_BREAKING_GAP_MIN'), 30, 0, 180)
+/** Find-only (breaking lane, before ffmpeg is installed): only says whether a breaking clip is waiting. */
+const FIND_ONLY = env('IANS_FIND_ONLY') === '1'
 const lines = []
 const log = (s) => { console.log(s); lines.push(s) }
-const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### IANS auto (${MODE || 'off'})\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`) }
+const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### IANS auto (${MODE || 'off'}, ${LANE}${FIND_ONLY ? ' check' : ''})\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`) }
 
 /** The sign-in token from the IANS login answer: the first long string under a token-like key. Never printed. */
 function tokenFrom(j) {
@@ -98,6 +115,20 @@ function inspect(path) {
   return { dur, ocr: ocr.replace(/\s+/g, ' ').trim() }
 }
 
+/** Recent reel-post.yml runs (titles "Reel post <slug>"), so a clip on its way is not started twice. Never fails the run. */
+async function recentRuns() {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/reel-post.yml/runs?per_page=50`, {
+      headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      signal: AbortSignal.timeout(20_000),
+    })
+    if (!res.ok) { log(`reel runs not read (${res.status})`); return [] }
+    return (await res.json()).workflow_runs ?? []
+  } catch (e) { log(`reel runs not read (${String(e.message ?? e).slice(0, 80)})`); return [] }
+}
+
+function found(v) { if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `found=${v ? '1' : '0'}\n`) }
+
 async function dispatch(inputs) {
   const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/reel-post.yml/dispatches`, {
     method: 'POST',
@@ -109,6 +140,7 @@ async function dispatch(inputs) {
 
 async function main() {
   if (MODE !== 'on' && MODE !== 'dry') return log('off (repository variable IANS_AUTO is not "on" or "dry")')
+  if (LANE === 'breaking' && !BREAKING) return log('breaking fast lane is off (repository variable IANS_BREAKING=off)')
   // The channel's recent uploads tell what is already posted and how many IANS clips went today. Like reel-post.mjs, use the
   // repository's YouTube secrets if set, else the site's one-hour token (the channel is connected in the site's Vercel env).
   let ytToken = null
@@ -119,11 +151,20 @@ async function main() {
     if (!ytToken) throw new Error(`YouTube is not reachable (${t.skip ?? 'no token'}), needed to know what is already posted`)
   }
   const uploads = await latestUploads(ytToken, 50)
-  const today = postedToday(uploads)
-  if (today >= CAP) return log(`daily limit reached: ${today} of ${CAP} IANS clips posted today`)
+  const now = Date.now()
+  const runs = startedRuns(await recentRuns(), now)
+  const live = runs.filter((r) => !r.done || r.ok)
+  const today = Math.max(postedToday(uploads), live.filter((r) => r.today).length)
+  const limit = BREAKING ? CAP + B_EXTRA : CAP
+  if (today >= limit) return log(`daily limit reached: ${today} of ${limit} IANS clips today`)
+  // Past IANS_DAILY_CAP, and always in the fast lane, only a breaking clip may go.
+  const breakingOnly = LANE === 'breaking' || today >= CAP
+  if (LANE === 'breaking') {
+    const last = Math.max(0, ...live.filter((r) => r.breaking).map((r) => r.at))
+    if (last && now - last < B_GAP_MIN * 60_000) return log(`last breaking clip ${Math.round((now - last) / 60_000)} min ago (gap ${B_GAP_MIN})`)
+  }
 
   const items = await listShorts(await signIn())
-  const now = Date.now()
   const clips = items.map(readClip).filter(Boolean)
   log(`readable clips: ${clips.length} of ${items.length}`)
   if (!clips.length && items[0]) {
@@ -138,9 +179,17 @@ async function main() {
   const fresh = clips
     .filter((c) => !c.at || now - c.at <= MAX_AGE_MIN * 60_000)
     .filter((c) => !alreadyPosted(uploads, c.name, c.title))
+    .filter((c) => !live.some((r) => sameCore(r.core, slugCore(clipSlug(c.name)))))
     .filter((c) => { const bad = looksThirdParty(`${c.title}\n${c.text}`); if (bad) log(`skip (other channel's footage, by its text): ${c.title}`); return !bad })
-    .sort((a, b) => score(b, now) - score(a, now))
-  if (!fresh.length) return log('nothing new to post')
+    .map((c) => {
+      const b = BREAKING ? breakingScore(c, now, B_AGE) : { score: 0, reasons: [] }
+      return { ...c, breaking: BREAKING && b.score >= B_MIN, b }
+    })
+    .sort((a, b) => (b.breaking - a.breaking) || (b.breaking ? b.b.score - a.b.score : 0) || (score(b, now) - score(a, now)))
+  if (BREAKING) for (const c of [...fresh].sort((a, b) => b.b.score - a.b.score).slice(0, 3)) log(`breaking score ${c.b.score}/${B_MIN} (${c.b.reasons.join(', ') || 'no signal'}): ${c.title}`)
+  if (breakingOnly) fresh.splice(0, fresh.length, ...fresh.filter((c) => c.breaking))
+  if (!fresh.length) { found(false); return log(breakingOnly ? `no breaking clip (score ${B_MIN}+, at most ${B_AGE} min old)` : 'nothing new to post') }
+  if (FIND_ONLY) { found(true); return log(`breaking clip waiting: ${fresh[0].title}`) }
 
   mkdirSync('out', { recursive: true })
   for (const c of fresh.slice(0, 5)) {
@@ -153,12 +202,12 @@ async function main() {
     if (!(dur >= 3 && dur <= 140)) { log(`skip (${dur.toFixed(0)} s long; X takes at most 140 s): ${c.title}`); continue }
     if (looksThirdParty(ocr)) { log(`skip (other channel's footage, "Source" on screen): ${c.title}`); continue }
     const inputs = {
-      slug: clipSlug(c.name), file, title: ytTitle(c.title), description: ytDescription(c.title, c.name), caption: captionFor(c.title),
+      slug: c.breaking ? breakingSlug(c.name) : clipSlug(c.name), file, title: ytTitle(c.title), description: ytDescription(c.title, c.name), caption: captionFor(c.title),
       publish_at: '', youtube: 'true', test: 'false', ians: 'true',
     }
-    if (MODE === 'dry') return log(`would post (dry run): ${c.title} | ${dur.toFixed(0)} s, ${statSync('out/candidate.mp4').size} bytes | ${file.split('/').pop()}`)
+    if (MODE === 'dry') return log(`would post (dry run${c.breaking ? ', breaking' : ''}): ${c.title} | ${dur.toFixed(0)} s, ${statSync('out/candidate.mp4').size} bytes | ${file.split('/').pop()}`)
     await dispatch(inputs)
-    return log(`started: ${c.title} | ${dur.toFixed(0)} s | ${file.split('/').pop()} (${today + 1} of ${CAP} today)`)
+    return log(`started${c.breaking ? ' (breaking)' : ''}: ${c.title} | ${dur.toFixed(0)} s | ${file.split('/').pop()} (${today + 1} today; limit ${CAP}${BREAKING ? ` + ${B_EXTRA} breaking` : ''})`)
   }
   log('no candidate passed the checks')
 }
