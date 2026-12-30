@@ -13,22 +13,21 @@
  * question for the comments in the description and caption (pick.mjs).
  * IANS_AUTO=on posts; IANS_AUTO=dry only writes what it would post into the run summary. Secrets are never printed.
  *
- * Breaking fast lane (owner 30 Dec 2026: "Haan, plan banao", after the offer that a big breaking clip goes out at once and breaking
- * days get a few more places): ians-auto.yml also runs every 15 minutes with IANS_LANE=breaking. Such a run posts only a clip whose
- * breakingScore (pick.mjs: deaths, accidents, attacks, disasters, arrests, court rulings, a BREAKING mark, top leaders, UP,
- * freshness; no AI call) is at least IANS_BREAKING_MIN_SCORE (default 50) and which is at most IANS_BREAKING_MAX_AGE_MIN old
- * (default 90), at most one every IANS_BREAKING_GAP_MIN (default 30). Breaking clips also go first in the hourly run, and only they
- * may use the IANS_BREAKING_EXTRA places (default 4) on top of IANS_DAILY_CAP. Their slug is ians-brk-…, so the site lets them past
- * the Facebook gap between IANS Reels (Facebook's daily caps stay). IANS_BREAKING=off stops all of this: back to the hourly run only.
- * A clip whose Reel run is still going (reel-post.yml run titles "Reel post <slug>") is never started twice.
+ * Breaking fast lane (owner 30 Dec 2026: "Haan, plan banao", then "Live karo"): ians-auto.yml also runs every 15 minutes with
+ * IANS_LANE=breaking. Such a run posts only a clip whose breakingScore (pick.mjs: deaths, accidents, attacks, disasters, arrests,
+ * court rulings, a BREAKING mark, top leaders, UP, freshness; no AI call) is at least IANS_BREAKING_MIN_SCORE (default 50) and
+ * which is at most IANS_BREAKING_MAX_AGE_MIN old (default 90), at most one every IANS_BREAKING_GAP_MIN (default 30). Breaking
+ * clips also go first in the hourly run, and only they may use the IANS_BREAKING_EXTRA places (default 4) on top of
+ * IANS_DAILY_CAP. Their slug is ians-brk-…, so the site lets them past the Facebook gap between IANS Reels (Facebook's daily caps
+ * stay). IANS_BREAKING=off stops all of this: back to the hourly run only. A clip whose Reel run is still going (reel-post.yml
+ * run titles "Reel post <slug>") is never started twice.
  */
-import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, listItems, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, ytDescription, ytTitle } from './pick.mjs'
+import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, ytDescription, ytTitle } from './pick.mjs'
+import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 
-const API = 'https://cms.iansnews.in/api'
 const env = (k) => (process.env[k] ?? '').trim()
 const MODE = env('IANS_AUTO')
 const CAP = Math.max(0, Math.min(20, Number(env('IANS_DAILY_CAP') || 12)))
@@ -43,77 +42,8 @@ const B_GAP_MIN = breakingSetting(env('IANS_BREAKING_GAP_MIN'), 30, 0, 180)
 const FIND_ONLY = env('IANS_FIND_ONLY') === '1'
 const lines = []
 const log = (s) => { console.log(s); lines.push(s) }
+setLog(log)
 const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### IANS auto (${MODE || 'off'}, ${LANE}${FIND_ONLY ? ' check' : ''})\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`) }
-
-/** The sign-in token from the IANS login answer: the first long string under a token-like key. Never printed. */
-function tokenFrom(j) {
-  const stack = [j]
-  while (stack.length) {
-    const v = stack.pop()
-    if (!v || typeof v !== 'object') continue
-    for (const [k, x] of Object.entries(v)) {
-      if (typeof x === 'string' && /^(token|key|access|access_token|auth_token|jwt)$/i.test(k) && x.length >= 20) return x
-      if (x && typeof x === 'object') stack.push(x)
-    }
-  }
-  return null
-}
-
-async function signIn() {
-  const username = env('IANS_USERNAME')
-  const password = process.env.IANS_PASSWORD ?? ''
-  if (!username || !password) throw new Error('IANS_USERNAME and IANS_PASSWORD secrets are not set')
-  // The portal's own login form posts multipart form data with "username" and "password" (seen in its public script,
-  // 30 Dec 2026); the answer carries the token under "token", sent back as "Authorization: Bearer <token>".
-  const form = new FormData()
-  form.append('username', username)
-  form.append('password', password)
-  const res = await fetch(`${API}/login/`, { method: 'POST', body: form, signal: AbortSignal.timeout(30_000) })
-  const j = await res.json().catch(() => ({}))
-  const token = res.ok ? tokenFrom(j) : null
-  if (token) { log('login: ok'); return token }
-  // Only the answer's keys and any short message, never the token or what was sent.
-  const msg = typeof j?.message === 'string' ? j.message : typeof j?.detail === 'string' ? j.detail : typeof j?.error === 'string' ? j.error : ''
-  log(`login: ${res.status}${res.ok ? ' but no token in the answer' : ''}; answer keys ${Object.keys(j ?? {}).slice(0, 8).join(', ') || 'none'}${msg ? `; message: ${msg.replaceAll(username, '<user>').slice(0, 120)}` : ''}`)
-  throw new Error('IANS sign-in failed')
-}
-
-/** The newest Hindi short videos, trying the usual token header forms; returns the items and the header form that worked. */
-async function listShorts(token) {
-  const url = `${API}/elastic/video/list/?language=hindi&tags=short_videos&page=1`
-  for (const scheme of ['Bearer', 'Token', 'JWT']) {
-    const res = await fetch(url, { headers: { Authorization: `${scheme} ${token}` }, signal: AbortSignal.timeout(30_000) })
-    if (res.status === 401 || res.status === 403) continue
-    if (!res.ok) throw new Error(`IANS list answered ${res.status}`)
-    const j = await res.json()
-    const items = listItems(j)
-    log(`list: ${items.length} items (header ${scheme}; answer keys ${Object.keys(j ?? {}).slice(0, 8).join(', ')}; item keys ${Object.keys(items[0] ?? {}).slice(0, 12).join(', ')})`)
-    return items
-  }
-  throw new Error('IANS list refused every token header form')
-}
-
-async function fileOk(url) {
-  const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(20_000) })
-  const len = Number(res.headers.get('content-length') || 0)
-  return res.ok && /video\/mp4/.test(res.headers.get('content-type') || '') && len > 50_000 && len <= 300 * 1024 * 1024
-}
-
-/** Duration, and whether any of four frames shows "Source"-like text in its top or bottom quarter (tesseract OCR). */
-function inspect(path) {
-  const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path]).toString().trim() || 0)
-  let ocr = ''
-  for (const f of [0.08, 0.3, 0.55, 0.8]) {
-    const at = Math.max(0.3, dur * f).toFixed(2)
-    for (const [name, crop] of [['top', 'iw:ih/4:0:0'], ['bottom', 'iw:ih/4:0:ih*3/4']]) {
-      try {
-        execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', at, '-i', path, '-frames:v', '1', '-vf', `crop=${crop},scale=iw*2:-1`, `out/ocr-${name}.png`])
-        ocr += ' ' + execFileSync('tesseract', [`out/ocr-${name}.png`, '-', '-l', 'eng+hin'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString()
-      } catch { /* a frame that cannot be read is skipped */ }
-    }
-  }
-  return { dur, ocr: ocr.replace(/\s+/g, ' ').trim() }
-}
 
 /** Recent reel-post.yml runs (titles "Reel post <slug>"), so a clip on its way is not started twice. Never fails the run. */
 async function recentRuns() {

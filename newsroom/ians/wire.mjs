@@ -1,0 +1,83 @@
+/**
+ * The IANS video wire, shared by the single statement Reels (auto.mjs) and the news packages (package.mjs): sign-in with the
+ * repository secrets IANS_USERNAME / IANS_PASSWORD, the newest Hindi short videos, a HEAD check of a clip file, and a look at a
+ * downloaded clip (length, and "Source"-like text burned into its frames, read by OCR). Secrets are never printed.
+ */
+import { execFileSync } from 'node:child_process'
+import { listItems } from './pick.mjs'
+
+const API = 'https://cms.iansnews.in/api'
+const env = (k) => (process.env[k] ?? '').trim()
+let log = (s) => console.log(s)
+export const setLog = (fn) => { log = fn }
+
+/** The sign-in token from the IANS login answer: the first long string under a token-like key. Never printed. */
+function tokenFrom(j) {
+  const stack = [j]
+  while (stack.length) {
+    const v = stack.pop()
+    if (!v || typeof v !== 'object') continue
+    for (const [k, x] of Object.entries(v)) {
+      if (typeof x === 'string' && /^(token|key|access|access_token|auth_token|jwt)$/i.test(k) && x.length >= 20) return x
+      if (x && typeof x === 'object') stack.push(x)
+    }
+  }
+  return null
+}
+
+export async function signIn() {
+  const username = env('IANS_USERNAME')
+  const password = process.env.IANS_PASSWORD ?? ''
+  if (!username || !password) throw new Error('IANS_USERNAME and IANS_PASSWORD secrets are not set')
+  // The portal's own login form posts multipart form data with "username" and "password" (seen in its public script,
+  // 30 Dec 2026); the answer carries the token under "token", sent back as "Authorization: Bearer <token>".
+  const form = new FormData()
+  form.append('username', username)
+  form.append('password', password)
+  const res = await fetch(`${API}/login/`, { method: 'POST', body: form, signal: AbortSignal.timeout(30_000) })
+  const j = await res.json().catch(() => ({}))
+  const token = res.ok ? tokenFrom(j) : null
+  if (token) { log('login: ok'); return token }
+  // Only the answer's keys and any short message, never the token or what was sent.
+  const msg = typeof j?.message === 'string' ? j.message : typeof j?.detail === 'string' ? j.detail : typeof j?.error === 'string' ? j.error : ''
+  log(`login: ${res.status}${res.ok ? ' but no token in the answer' : ''}; answer keys ${Object.keys(j ?? {}).slice(0, 8).join(', ') || 'none'}${msg ? `; message: ${msg.replaceAll(username, '<user>').slice(0, 120)}` : ''}`)
+  throw new Error('IANS sign-in failed')
+}
+
+/** The newest Hindi short videos, trying the usual token header forms; returns the items and the header form that worked. */
+export async function listShorts(token) {
+  const url = `${API}/elastic/video/list/?language=hindi&tags=short_videos&page=1`
+  for (const scheme of ['Bearer', 'Token', 'JWT']) {
+    const res = await fetch(url, { headers: { Authorization: `${scheme} ${token}` }, signal: AbortSignal.timeout(30_000) })
+    if (res.status === 401 || res.status === 403) continue
+    if (!res.ok) throw new Error(`IANS list answered ${res.status}`)
+    const j = await res.json()
+    const items = listItems(j)
+    log(`list: ${items.length} items (header ${scheme}; answer keys ${Object.keys(j ?? {}).slice(0, 8).join(', ')}; item keys ${Object.keys(items[0] ?? {}).slice(0, 12).join(', ')})`)
+    return items
+  }
+  throw new Error('IANS list refused every token header form')
+}
+
+export async function fileOk(url) {
+  const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(20_000) })
+  const len = Number(res.headers.get('content-length') || 0)
+  return res.ok && /video\/mp4/.test(res.headers.get('content-type') || '') && len > 50_000 && len <= 300 * 1024 * 1024
+}
+
+/** Duration, and whether any of four frames shows "Source"-like text in its top or bottom quarter (tesseract OCR). */
+export function inspect(path) {
+  const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path]).toString().trim() || 0)
+  let ocr = ''
+  for (const f of [0.08, 0.3, 0.55, 0.8]) {
+    const at = Math.max(0.3, dur * f).toFixed(2)
+    for (const [name, crop] of [['top', 'iw:ih/4:0:0'], ['bottom', 'iw:ih/4:0:ih*3/4']]) {
+      try {
+        execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', at, '-i', path, '-frames:v', '1', '-vf', `crop=${crop},scale=iw*2:-1`, `out/ocr-${name}.png`])
+        ocr += ' ' + execFileSync('tesseract', [`out/ocr-${name}.png`, '-', '-l', 'eng+hin'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString()
+      } catch { /* a frame that cannot be read is skipped */ }
+    }
+  }
+  return { dur, ocr: ocr.replace(/\s+/g, ' ').trim() }
+}
+

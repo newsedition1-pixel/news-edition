@@ -6,20 +6,33 @@ name: IANS auto clips
 # IANS's own footage (UP first), and starts reel-post.yml with "ians", which frames it as a NewsEdition Reel and posts it on
 # YouTube Shorts, Instagram, Facebook and X. At most IANS_DAILY_CAP a day (default 12), one per run.
 # Repository variable IANS_AUTO: "on" posts, "dry" only writes the pick into the run summary, anything else does nothing.
-# Breaking fast lane (owner 30 Dec 2026: "Haan, plan banao"): every 15 minutes a light check (no ffmpeg) looks for a big breaking
-# clip (pick.mjs breakingScore, no AI cost); only when one is waiting are the tools installed and the clip started at once.
-# Breaking clips may use IANS_BREAKING_EXTRA places a day (default 4) on top of IANS_DAILY_CAP. IANS_BREAKING=off stops the lane.
+#
+# IANS news packages (30 Dec 2026 growth plan, owner "haan krdo"; ians/package.mjs): at 11:30 AM and 5:30 PM IST an
+# "आमने-सामने" short (2-3 clips of one story, different speakers), at 9:30 PM IST "आज UP में क्या हुआ" (the day's 4 biggest UP
+# clips), each at most about 58 s, posted like a Reel. IANS_PACKAGES=off stops them; IANS_CAPTIONS=off stops the captions.
+#
+# Breaking fast lane (owner 30 Dec 2026: "Haan, plan banao", then "Live karo"): every 15 minutes a light check (no ffmpeg) looks for
+# a big breaking clip (pick.mjs breakingScore, no AI cost); only when one is waiting are the tools installed and the clip started at
+# once. Breaking clips may use IANS_BREAKING_EXTRA places a day (default 4) on top of IANS_DAILY_CAP. IANS_BREAKING=off stops the lane.
 
 on:
   schedule:
-    - cron: '30 1-17 * * *' # 7:00, 8:00 ... 23:00 IST (hourly run)
+    - cron: '30 1-17 * * *' # 7:00, 8:00 ... 23:00 IST: one statement Reel
+    - cron: '0 6 * * *' # 11:30 IST: package "pair"
+    - cron: '0 12 * * *' # 17:30 IST: package "pair"
+    - cron: '0 16 * * *' # 21:30 IST: package "roundup"
     - cron: '0,15,45 2-17 * * *' # breaking fast lane: 7:30, 7:45, 8:00, 8:15 ... 23:15 IST
   workflow_dispatch:
     inputs:
-      lane: { description: 'hourly (normal pick) or breaking (only a big breaking clip)', required: false, type: choice, options: [hourly, breaking], default: hourly }
+      mode:
+        description: 'clip: one statement Reel · pair / roundup: an IANS news package · breaking: only a big breaking clip'
+        type: choice
+        options: [clip, pair, roundup, breaking]
+        default: clip
 
 concurrency:
-  group: ians-auto
+  # The fast lane has its own queue, so its runs every 15 minutes never push an hourly run or a package out of the waiting slot.
+  group: ${{ (github.event.schedule == '0,15,45 2-17 * * *' || inputs.mode == 'breaking') && 'ians-breaking' || 'ians-auto' }}
   cancel-in-progress: false
 
 permissions:
@@ -30,11 +43,9 @@ permissions:
 jobs:
   pick:
     # The breaking lane does nothing at all when IANS_BREAKING is off.
-    if: ${{ vars.IANS_VIDEO == 'on' && (vars.IANS_AUTO == 'on' || vars.IANS_AUTO == 'dry') && !((github.event.schedule == '0,15,45 2-17 * * *' || inputs.lane == 'breaking') && vars.IANS_BREAKING == 'off') }}
+    if: ${{ vars.IANS_VIDEO == 'on' && (vars.IANS_AUTO == 'on' || vars.IANS_AUTO == 'dry') && !((github.event.schedule == '0,15,45 2-17 * * *' || inputs.mode == 'breaking') && vars.IANS_BREAKING == 'off') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      IANS_LANE: ${{ (github.event.schedule == '0,15,45 2-17 * * *' || inputs.lane == 'breaking') && 'breaking' || 'hourly' }}
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: newsroom
@@ -43,10 +54,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: What this run makes
+        id: mode
+        env:
+          SCHED: ${{ github.event.schedule }}
+          ASKED: ${{ inputs.mode }}
+        run: |
+          case "$SCHED" in
+            '0 6 * * *'|'0 12 * * *') m=pair ;;
+            '0 16 * * *') m=roundup ;;
+            '0,15,45 2-17 * * *') m=breaking ;;
+            '') m="${ASKED:-clip}" ;;
+            *) m=clip ;;
+          esac
+          echo "mode=$m" >> "$GITHUB_OUTPUT"; echo "mode: $m"
       - name: Look for a breaking clip (fast lane, before installing anything)
         id: find
-        if: ${{ env.IANS_LANE == 'breaking' }}
+        if: ${{ steps.mode.outputs.mode == 'breaking' }}
         env:
+          IANS_LANE: breaking
           IANS_FIND_ONLY: '1'
           IANS_AUTO: ${{ vars.IANS_AUTO }}
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
@@ -64,11 +90,19 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node ians/auto.mjs
       - name: Install
-        if: ${{ env.IANS_LANE != 'breaking' || steps.find.outputs.found == '1' }}
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-hin >/dev/null
-      - name: Pick and start one IANS clip
-        if: ${{ env.IANS_LANE != 'breaking' || steps.find.outputs.found == '1' }}
+        if: ${{ steps.mode.outputs.mode != 'breaking' || steps.find.outputs.found == '1' }}
         env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-hin libraqm0 libfribidi0 libharfbuzz0b >/dev/null
+          npm ci --no-audit --no-fund
+          # The package renderer (ians_reel.py, ians_package.py) and the Reel cover: Pillow with raqm for Hindi text.
+          if [ "$MODE" = pair ] || [ "$MODE" = roundup ]; then python3 -m pip install --quiet pillow numpy; fi
+      - name: Pick and start one IANS clip, or make a package
+        if: ${{ steps.mode.outputs.mode != 'breaking' || steps.find.outputs.found == '1' }}
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+          IANS_LANE: ${{ steps.mode.outputs.mode == 'breaking' && 'breaking' || 'hourly' }}
           IANS_BREAKING: ${{ vars.IANS_BREAKING }}
           IANS_BREAKING_MIN_SCORE: ${{ vars.IANS_BREAKING_MIN_SCORE }}
           IANS_BREAKING_MAX_AGE_MIN: ${{ vars.IANS_BREAKING_MAX_AGE_MIN }}
@@ -77,10 +111,13 @@ jobs:
           IANS_AUTO: ${{ vars.IANS_AUTO }}
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
+          IANS_PACKAGES: ${{ vars.IANS_PACKAGES }}
+          IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
           IANS_USERNAME: ${{ secrets.IANS_USERNAME }}
           IANS_PASSWORD: ${{ secrets.IANS_PASSWORD }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: node ians/auto.mjs
+        run: |
+          if [ "$MODE" = clip ] || [ "$MODE" = breaking ]; then node ians/auto.mjs; else node ians/package.mjs "$MODE"; fi
