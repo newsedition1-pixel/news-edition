@@ -48,3 +48,14 @@ export async function authoriseCron(headers: Headers, workflow: CronWorkflow): P
   if (kid && !jwks.keys.some((k) => k.kid === kid)) jwks = (await loadJwks(true)) ?? jwks
   return verifyGithubOidc(token, jwks, policyFor(workflow))
 }
+
+/** The first of these workflows that the token proves, else the last refusal. */
+export async function authoriseAnyCron(headers: Headers, workflows: CronWorkflow[]): Promise<{ ok: true } | { ok: false; reason: string }> {
+  let last: { ok: false; reason: string } = { ok: false, reason: 'no workflow allowed' }
+  for (const wf of workflows) {
+    const r = await authoriseCron(headers, wf)
+    if (r.ok) return r
+    last = r
+  }
+  return last
+}

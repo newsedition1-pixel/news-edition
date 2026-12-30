@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+/**
+ * IANS news packages (ians-auto.yml; 30 Dec 2026 growth plan, owner "haan krdo"): one vertical short of at most about 58 s made
+ * only of IANS's own clips and NewsEdition graphics, posted like a Reel (YouTube Short, Instagram, Facebook, X).
+ *
+ *   node ians/package.mjs pair      late morning and early evening: 2-3 clips of one story with different speakers ("आमने-सामने")
+ *   node ians/package.mjs roundup   9:30 PM IST: the day's 4 biggest UP clips ("आज UP में क्या हुआ")
+ *
+ * The site's /api/reel-post/ians-plan chooses the clips from the list and writes the hook and the closing question (checked:
+ * no claims of our own, no agency name). Every clip passes the same checks as a single Reel: IANS's own footage only (no
+ * "Source: …", by text and by OCR of its frames), at most 140 s. A pair prefers clips not posted yet; its YouTube description
+ * carries each clip's Ref line, so a clip used in a pair is not posted again on its own (one statement, one format).
+ * IANS_AUTO=on posts; dry only writes the plan into the run summary. IANS_PACKAGES=off stops packages.
+ */
+import { execFileSync, spawnSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
+import { site } from '../pipeline/site.mjs'
+import { alreadyPosted, looksThirdParty, marker, readClip, score, splitQuote } from './pick.mjs'
+import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
+
+const env = (k) => (process.env[k] ?? '').trim()
+const KIND = process.argv[2] === 'roundup' ? 'roundup' : 'pair'
+const MODE = env('IANS_AUTO')
+const lines = []
+const log = (s) => { console.log(s); lines.push(s) }
+setLog(log)
+const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### IANS package: ${KIND} (${MODE || 'off'})\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`) }
+const istDay = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
+const pkgLine = () => `Pkg: ${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60_000).getUTCHours()}`
+
+const UP = /(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा|मायावती|बसपा|आजम|केशव|राजभर|वाराणसी|प्रयागराज|कानपुर|मेरठ|गोरखपुर)/
+
+async function main() {
+  if (MODE !== 'on' && MODE !== 'dry') return log('off (repository variable IANS_AUTO is not "on" or "dry")')
+  if (env('IANS_PACKAGES') === 'off') return log('off (repository variable IANS_PACKAGES is "off")')
+  let ytToken = null
+  if (youtubeConfigured()) ytToken = await accessToken()
+  else ytToken = (await site('/api/newsroom/youtube-token')).token ?? null
+  if (!ytToken) throw new Error('YouTube is not reachable, needed to know what is already posted')
+  const uploads = await latestUploads(ytToken, 50)
+  if (uploads.some((u) => String(u?.snippet?.description ?? '').includes(pkgLine()))) return log('this slot\'s package is already posted')
+
+  const items = await listShorts(await signIn())
+  const now = Date.now()
+  const maxAge = (KIND === 'pair' ? 6 : 16) * 3_600_000
+  let clips = items.map(readClip).filter(Boolean)
+    .filter((c) => !c.at || now - c.at <= maxAge)
+    .filter((c) => !looksThirdParty(`${c.title}\n${c.text}`))
+  if (KIND === 'pair') clips = clips.filter((c) => !alreadyPosted(uploads, c.name, c.title))
+  else clips = clips.filter((c) => UP.test(`${c.title}\n${c.text}`))
+  clips = clips.sort((a, b) => score(b, now) - score(a, now)).slice(0, 20)
+  log(`candidate clips: ${clips.length}`)
+  if (clips.length < (KIND === 'pair' ? 2 : 3)) return log('too few fresh clips for a package')
+
+  const r = await site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind: KIND, clips: clips.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 300) })) }) })
+  if (!r.plan) return log(`no package: ${r.skip ?? 'no plan'}`)
+  const chosen = r.plan.ids.map((id) => clips[Number(id)]).filter(Boolean)
+  log(`plan: "${r.plan.hook}" | ${chosen.map((c) => c.title).join(' || ')} | "${r.plan.outro}"`)
+
+  mkdirSync('out', { recursive: true })
+  const parts = []
+  for (const [i, c] of chosen.entries()) {
+    let file = null
+    for (const u of c.files) if (await fileOk(u).catch(() => false)) { file = u; break }
+    if (!file) { log(`skip (no RAW file): ${c.title}`); continue }
+    const path = `out/pkg-clip${i}.mp4`
+    const res = await fetch(file, { signal: AbortSignal.timeout(180_000) })
+    writeFileSync(path, Buffer.from(await res.arrayBuffer()))
+    const { dur, ocr } = inspect(path)
+    if (!(dur >= 3 && dur <= 140)) { log(`skip (${dur.toFixed(0)} s): ${c.title}`); continue }
+    if (looksThirdParty(ocr)) { log(`skip (other channel's footage, "Source" on screen): ${c.title}`); continue }
+    const q = splitQuote(c.title)
+    const caps = `out/pkg-clip${i}-captions.json`
+    if (env('IANS_CAPTIONS') !== 'off') spawnSync('node', ['ians/captions.mjs', path, caps], { stdio: 'inherit' })
+    else writeFileSync(caps, '[]')
+    parts.push({ file: path, headline: q ? `${q.speaker}: “${q.words}”` : c.title, captions: caps, name: c.name, title: c.title })
+  }
+  if (parts.length < 2) return log('fewer than 2 clips passed the checks: no package')
+  if (MODE === 'dry') return log(`would post (dry run): ${parts.length} clips`)
+
+  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: KIND, hook: r.plan.hook, outro: r.plan.outro, clips: parts }))
+  execFileSync('python3', ['ians/ians_package.py', 'out/pkg-plan.json', 'out/reel.mp4'], { stdio: 'inherit' })
+
+  const hook = r.plan.hook.replace(/[?？]\s*$/, '')
+  const title = `${KIND === 'roundup' ? 'आज UP में क्या हुआ: ' : ''}${hook}? #Shorts`.slice(0, 100)
+  const said = parts.map((p) => `• ${p.headline}`).join('\n')
+  const description = `${r.plan.hook}\n\n${said}\n\n${r.plan.outro} कमेंट में बताइए और रोज़ की ताज़ा खबरों के लिए News Edition को सब्सक्राइब करें।\n\nताज़ा खबरें: newsedition.in\n\n#NewsEdition #HindiNews #UttarPradesh #UPPolitics #Shorts\n\n${pkgLine()}\n${parts.map((p) => marker(p.name)).join('\n')}`
+  const caption = `${r.plan.hook}\n\n${said}\n\n${r.plan.outro} कमेंट में बताइए।\n\n#NewsEdition #HindiNews #UttarPradesh`
+  const slug = `ians-pkg-${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60_000).getUTCHours()}`
+  const post = spawnSync('node', ['pipeline/reel-post.mjs'], {
+    stdio: 'inherit',
+    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: 'out/reel.mp4', REEL_TITLE: title, REEL_DESCRIPTION: description.slice(0, 4900), REEL_CAPTION: caption.slice(0, 2000), REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '' },
+  })
+  log(post.status === 0 ? `posted: ${title}` : 'posting failed (see the log above)')
+  if (post.status !== 0) process.exitCode = 1
+}
+
+main().then(summary).catch((e) => { log(`IANS package failed: ${e.message}`); summary(); process.exit(1) })

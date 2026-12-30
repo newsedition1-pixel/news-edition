@@ -6,11 +6,24 @@ name: IANS auto clips
 # IANS's own footage (UP first), and starts reel-post.yml with "ians", which frames it as a NewsEdition Reel and posts it on
 # YouTube Shorts, Instagram, Facebook and X. At most IANS_DAILY_CAP a day (default 12), one per run.
 # Repository variable IANS_AUTO: "on" posts, "dry" only writes the pick into the run summary, anything else does nothing.
+#
+# IANS news packages (30 Dec 2026 growth plan, owner "haan krdo"; ians/package.mjs): at 11:30 AM and 5:30 PM IST an
+# "आमने-सामने" short (2-3 clips of one story, different speakers), at 9:30 PM IST "आज UP में क्या हुआ" (the day's 4 biggest UP
+# clips), each at most about 58 s, posted like a Reel. IANS_PACKAGES=off stops them; IANS_CAPTIONS=off stops the captions.
 
 on:
   schedule:
-    - cron: '30 1-17 * * *' # 7:00, 8:00 ... 23:00 IST
-  workflow_dispatch: {}
+    - cron: '30 1-17 * * *' # 7:00, 8:00 ... 23:00 IST: one statement Reel
+    - cron: '0 6 * * *' # 11:30 IST: package "pair"
+    - cron: '0 12 * * *' # 17:30 IST: package "pair"
+    - cron: '0 16 * * *' # 21:30 IST: package "roundup"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'clip: one statement Reel · pair / roundup: an IANS news package'
+        type: choice
+        options: [clip, pair, roundup]
+        default: clip
 
 concurrency:
   group: ians-auto
@@ -25,7 +38,7 @@ jobs:
   pick:
     if: ${{ vars.IANS_VIDEO == 'on' && (vars.IANS_AUTO == 'on' || vars.IANS_AUTO == 'dry') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: newsroom
@@ -34,17 +47,40 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-hin >/dev/null
-      - name: Pick and start one IANS clip
+      - name: What this run makes
+        id: mode
         env:
+          SCHED: ${{ github.event.schedule }}
+          ASKED: ${{ inputs.mode }}
+        run: |
+          case "$SCHED" in
+            '0 6 * * *'|'0 12 * * *') m=pair ;;
+            '0 16 * * *') m=roundup ;;
+            '') m="${ASKED:-clip}" ;;
+            *) m=clip ;;
+          esac
+          echo "mode=$m" >> "$GITHUB_OUTPUT"; echo "mode: $m"
+      - name: Install
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-hin libraqm0 libfribidi0 libharfbuzz0b >/dev/null
+          npm ci --no-audit --no-fund
+          # The package renderer (ians_reel.py, ians_package.py) and the Reel cover: Pillow with raqm for Hindi text.
+          if [ "$MODE" != clip ]; then python3 -m pip install --quiet pillow numpy; fi
+      - name: Pick and start one IANS clip, or make a package
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
           IANS_AUTO: ${{ vars.IANS_AUTO }}
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
+          IANS_PACKAGES: ${{ vars.IANS_PACKAGES }}
+          IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
           IANS_USERNAME: ${{ secrets.IANS_USERNAME }}
           IANS_PASSWORD: ${{ secrets.IANS_PASSWORD }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: node ians/auto.mjs
+        run: |
+          if [ "$MODE" = clip ]; then node ians/auto.mjs; else node ians/package.mjs "$MODE"; fi

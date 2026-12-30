@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { authoriseCron } from '@/lib/news/cronGate'
+import { authoriseAnyCron } from '@/lib/news/cronGate'
 import { captionSegments, MAX_AUDIO_BYTES } from '@/lib/reel/transcribePure'
 
 export const runtime = 'nodejs'
@@ -7,16 +7,12 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
 /**
- * POST from `reel-post.yml` (IANS statement Reels) and `newsroom.yml` (IANS footage in news packages): { audio: base64 MP3 } →
+ * POST from `reel-post.yml` (IANS statement Reels) and `ians-auto.yml` (IANS news packages): { audio: base64 MP3 } →
  * { segments: [{ start, end, text }] }, the Hindi words spoken in the clip with their times, for on-screen captions
  * (30 Dec 2026 growth plan, owner "haan krdo"). OpenAI whisper-1, about $0.006 a minute of audio. REEL_CAPTIONS=off stops it.
  */
 export async function POST(request: NextRequest) {
-  let auth = await authoriseCron(request.headers, 'reel-post.yml')
-  if (!auth.ok) {
-    const pkg = await authoriseCron(request.headers, 'newsroom.yml')
-    if (pkg.ok) auth = pkg
-  }
+  const auth = await authoriseAnyCron(request.headers, ['reel-post.yml', 'ians-auto.yml'])
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
   if ((process.env.REEL_CAPTIONS ?? '').trim().toLowerCase() === 'off') return NextResponse.json({ skip: 'captions are off (REEL_CAPTIONS=off)' })
   const key = process.env.OPENAI_API_KEY

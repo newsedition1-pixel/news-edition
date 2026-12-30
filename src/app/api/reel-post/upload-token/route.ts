@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { authoriseCron } from '@/lib/news/cronGate'
+import { authoriseAnyCron } from '@/lib/news/cronGate'
 import { reelUploadToken } from '@/lib/reel/post'
 import { isReelBlobPath } from '@/lib/reel/postPure'
 
@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic'
 
 /** POST { pathname: "reels/YYYY-MM-DD/<slug>.mp4" } -> { token } for the `reel-post.yml` workflow. */
 export async function POST(request: NextRequest) {
-  const auth = await authoriseCron(request.headers, 'reel-post.yml')
+  // IANS packages (ians-auto.yml, 30 Dec 2026) are posted by the same steps as a Reel.
+  const auth = await authoriseAnyCron(request.headers, ['reel-post.yml', 'ians-auto.yml'])
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
   let pathname: unknown
   try {
