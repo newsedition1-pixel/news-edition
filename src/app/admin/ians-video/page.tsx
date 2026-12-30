@@ -51,13 +51,13 @@ export default async function IansVideoPage({ searchParams }: { searchParams: Pr
       <div className={styles.header}>
         <h1 className={styles.title}>IANS Video</h1>
         <p className={styles.subtitle}>
-          One IANS clip as a NewsEdition Reel on YouTube Shorts, Instagram, Facebook and X (up to 140 s on X). Download the RAW video of a clip shot by IANS itself from the IANS video wire (skip clips marked &quot;Source: …&quot; from another channel), put it in Google Drive shared as &quot;Anyone with the link&quot;, and paste the link here. &quot;Video: IANS&quot; stays on screen for the whole video.
+          One IANS clip as a NewsEdition Reel on YouTube Shorts, Instagram, Facebook and X (up to 140 s on X). Pick a clip shot by IANS itself on the IANS video wire (skip clips marked &quot;Source: …&quot; from another channel) and paste its RAW video link, or put the MP4 in Google Drive shared as &quot;Anyone with the link&quot; and paste that link. &quot;Video: IANS&quot; stays on screen for the whole video.
         </p>
       </div>
       {started && <p className={styles.ok}>Started. The Reel goes out in about 10 minutes; the run is in GitHub Actions under &quot;Reel post&quot;.</p>}
       {error && <p className={styles.error}>{error}</p>}
       <form action={postClip} className={styles.form}>
-        <label className={styles.label}>Google Drive link of the MP4<input name="drive" required className={styles.input} placeholder="https://drive.google.com/file/d/…/view" /></label>
+        <label className={styles.label}>IANS clip link or Google Drive link of the MP4<input name="drive" required className={styles.input} placeholder="https://d2lnbwhcsmj8tp.cloudfront.net/videos/….mp4 or https://drive.google.com/file/d/…/view" /></label>
         <label className={styles.label}>Hindi headline (on screen and the YouTube title)<input name="headline" required maxLength={100} className={styles.input} /></label>
         <label className={styles.label}>Caption for Instagram, Facebook and X (optional; the headline is used when empty)<textarea name="caption" rows={4} maxLength={2000} className={styles.input} /></label>
         <button type="submit" className={styles.button}>Make the Reel and post</button>
