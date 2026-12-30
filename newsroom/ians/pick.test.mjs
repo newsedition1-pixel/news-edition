@@ -21,7 +21,7 @@ test('readClip takes the Hindi title, the time and the RAW file (guessed from th
   const c = readClip(item)
   assert.equal(c.title, 'कांग्रेस से गठबंधन पर अखिलेश यादव का बड़ा बयान!')
   assert.equal(c.name, '30122026_ed_shorts_parliament_akhilesh_yadav')
-  assert.deepEqual(c.files, ['https://d2lnbwhcsmj8tp.cloudfront.net/videos/30122026_ed_shorts_parliament_akhilesh_yadav-raw.mp4'])
+  assert.deepEqual(c.files, ['https://d2lnbwhcsmj8tp.cloudfront.net/videos/30122026_ed_shorts_parliament_akhilesh_yadav-raw.mp4', 'https://d2lnbwhcsmj8tp.cloudfront.net/videos/30122026_ed_shorts_parliament_akhilesh_yadav.mp4'])
   assert.equal(c.at, Date.parse('2026-12-30T07:17:00Z'))
   assert.equal(readClip({ title: 'English only title here', video: item.video }), null)
   assert.equal(readClip({ title: item.title, video: 'https://evil.example/x.mp4' }), null)
@@ -53,4 +53,11 @@ test('slug, marker, dedupe and daily count', () => {
   assert.equal(alreadyPosted(uploads, 'n2'), true)
   assert.equal(alreadyPosted(uploads, 'n3'), false)
   assert.match(captionFor('लखनऊ में बड़ा फैसला'), /#UttarPradesh$/)
+})
+
+test('readClip reads the list answer as IANS sends it (paths in thumbnail and video_preview)', () => {
+  const c = readClip({ id: 7, title: 'सीट बंटवारे पर अखिलेश यादव का बड़ा बयान, कांग्रेस से बातचीत जारी', description: 'x', thumbnail: 'videos_thumbnails/301226_ed_abt_akhilesh_on_seat_sharing_delhi.jpg', video_preview: 'https://d2lnbwhcsmj8tp.cloudfront.net/videos_watermark/301226_ed_abt_akhilesh_on_seat_sharing_delhi.mp4?x=1' })
+  assert.equal(c.name, '301226_ed_abt_akhilesh_on_seat_sharing_delhi')
+  assert.equal(c.files[0], 'https://d2lnbwhcsmj8tp.cloudfront.net/videos/301226_ed_abt_akhilesh_on_seat_sharing_delhi-raw.mp4')
+  assert.equal(readClip({ title: 'सीट बंटवारे पर अखिलेश यादव का बड़ा बयान', thumbnail: 'videos_thumbnails/abc_name_here.jpg' }).name, 'abc_name_here')
 })
