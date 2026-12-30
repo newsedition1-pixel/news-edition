@@ -123,13 +123,18 @@ test('Organization JSON-LD: founder, names, office, languages and topics are the
   assert.equal(org.address['@type'], 'PostalAddress')
   assert.equal(org.address.addressLocality, 'New Delhi')
   assert.equal(org.address.postalCode, '110001')
-  assert.equal(org.contactPoint.telephone, '+91 74177 94904')
+  assert.equal(org.contactPoint.telephone, '+91 92206 36200')
   // The structured office and phone must be the ones the Contact page prints.
   const contact = readFileSync(join(process.cwd(), 'src/app/(public)/contact/page.tsx'), 'utf8')
   assert.match(contact, /C-43, Regal Building/)
   assert.match(contact, /Connaught Place/)
   assert.match(contact, /110001/)
-  assert.match(contact, /\+91 74177 94904/)
+  assert.match(contact, /\+91 92206 36200/)
+  // One contact email and one WhatsApp number everywhere (30 Dec 2026).
+  assert.equal(org.contactPoint.email, 'editor@newsedition.in')
+  assert.match(contact, /mailto:editor@newsedition\.in/)
+  assert.match(contact, /wa\.me\/919220636200/)
+  assert.doesNotMatch(contact, /newsedition1@gmail\.com|74177/)
   // The founder is the Editor-in-Chief the About page names, and the site names no one else as owner in JSON-LD.
   assert.equal(org.founder.name, EDITOR_IN_CHIEF)
 })
