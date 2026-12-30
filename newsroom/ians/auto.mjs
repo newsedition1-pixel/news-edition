@@ -128,6 +128,10 @@ async function main() {
     const sample = Object.entries(items[0]).slice(0, 20).map(([k, v]) => `${k}=${typeof v === 'string' ? v.split('?')[0].slice(0, 70) : Array.isArray(v) ? `[${v.length}]` : typeof v}`)
     log(`first item: ${sample.join(' | ')}`)
   }
+  const ages = clips.filter((c) => c.at).map((c) => Math.round((now - c.at) / 60_000))
+  const old = clips.filter((c) => c.at && now - c.at > MAX_AGE_MIN * 60_000).length
+  const posted = clips.filter((c) => alreadyPosted(uploads, c.name)).length
+  log(`clip ages in minutes: ${ages.length ? `newest ${Math.min(...ages)}, oldest ${Math.max(...ages)}` : 'no time in the list'}; older than ${MAX_AGE_MIN} min: ${old}; already on YouTube: ${posted}`)
   const fresh = clips
     .filter((c) => !c.at || now - c.at <= MAX_AGE_MIN * 60_000)
     .filter((c) => !alreadyPosted(uploads, c.name))
