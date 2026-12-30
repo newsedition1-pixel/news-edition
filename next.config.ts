@@ -33,6 +33,8 @@ const nextConfig: NextConfig = {
       { protocol: 'https', hostname: '*.public.blob.vercel-storage.com' },
       { hostname: 'lh3.googleusercontent.com' },
       { hostname: 'avatars.githubusercontent.com' },
+      // YouTube thumbnails of the channel's Shorts on the Videos page (30 Dec 2026)
+      { protocol: 'https', hostname: 'i.ytimg.com' },
     ],
   },
 
