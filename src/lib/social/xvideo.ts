@@ -44,11 +44,12 @@ export interface VideoCandidate {
   photoUrl: string
   photoCredit: string
   /**
-   * The narration as an MP3 (base64) with the text it reads; absent when no voice could be made (the video then has music only).
+   * The narration (base64; `format` wav from a realtime voice, mp3 from the old speech endpoint) with the text it reads; absent
+   * when no voice could be made (the video then has music only).
    * `words` (Hindi narration only): the number of spoken words per frame text (headline, then the three points), so that
    * the workflow shows each text when it is spoken; without it the English word counts of the frame text are used.
    */
-  voice?: { mp3Base64: string; text: string; lang?: 'hi' | 'en'; words?: number[] }
+  voice?: { audioBase64: string; format: 'wav' | 'mp3'; text: string; lang?: 'hi' | 'en'; words?: number[] }
 }
 
 export interface VideoRow {
