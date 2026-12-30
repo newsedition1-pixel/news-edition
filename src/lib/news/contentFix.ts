@@ -36,6 +36,8 @@ const META_SOURCE_RES: RegExp[] = [
   /\bit\s+(?:is|was|remains)\s+(?:not|un)\s*(?:yet\s+)?(?:clear|known|specified|mentioned|disclosed)\s+(?:from|in)\s+(?:the\s+)?(?:reports?|accounts?|available)/i,
   /\b(?:no|further|more|exact|specific|additional)\s+details?\s+(?:on|about|of|regarding)?[^.]{0,60}?\s+(?:were|was|is|are|have been|has been)\s+(?:not\s+)?(?:mentioned|specified|disclosed|given|provided|available)\s+in\s+the\s+(?:reports?|accounts?)/i,
   /\b(?:were|was|is|are)\s+not\s+(?:mentioned|specified|stated|detailed)\b/i,
+  // 30 Dec 2026 watch: "No reaction from the state government ... was included in the available material."
+  /\b(?:in|from)\s+the\s+(?:available|provided|supplied|source)\s+(?:material|materials|text|information|documents?)\b/i,
   // 28 Dec 2026 watch: "Reports from Assam indicate ... the total casualties could be as high as 18".
   /\b(?:reports|unconfirmed reports)\s+from\s+[a-z][\w-]+(?:\s+[a-z][\w-]+)?\s+(?:indicate|indicated|suggest|suggested|say|said|show|showed|claim|claimed|state|stated)\b/i,
 ]
@@ -706,7 +708,72 @@ export function storyFaults(contentHtml: string, summaries: string[]): { short: 
   if (topN) out.push({ short: topN, long: `The headline promises a list the article does not deliver (${topN}). Either cover every item the headline counts or drop the number from the headline.` })
   const unnamed = unnamedSourceLines(body)
   if (unnamed.length > 0) out.push({ short: `quote or figure from unnamed officials or analysts ("${unnamed[0].slice(0, 60)}")`, long: `A quotation or figure is credited only to unnamed officials, analysts or sources ("${unnamed[0]}"). Name who said it, with their post, or leave it out.` })
+  const quoted = summaryQuotesNotInBody(summaries.filter(Boolean), body)
+  if (quoted.length > 0) out.push({ short: `headline or description quotes words the body never gives ("${quoted[0]}")`, long: `The headline, excerpt or description quotes words that appear nowhere in the article ("${quoted.join('", "')}"). Quote only words the body gives, or drop the quotation marks and say it plainly.` })
+  const crowd = title ? peopleCountOverPopulation(title, body) : null
+  if (crowd) out.push({ short: `count of people larger than the population (${crowd})`, long: `A count of people is larger than the population it could cover (${crowd}). Give the figure exactly as an official gave it, with who gave it, or leave it out.` })
   const heading = title ? headingPlaceMismatch(html, title) : null
   if (heading) out.push({ short: `subheading names a place its section never covers (${heading.slice(0, 70)})`, long: `A subheading promises one place and its section is about others (${heading}). Make each subheading say what its own section covers.` })
   return out
+}
+
+// ---- 30 Dec 2026 watch: honours the material never gives, counts larger than a state, quoted headline words ----
+
+const HONOUR_RE = /\b(?:Nobel (?:laureate|Prize[- ]winn(?:er|ing))|Nobel-winning|Bharat Ratna|Padma (?:Shri|Shree|Bhushan|Vibhushan)(?: awardee| recipient)?|Magsaysay (?:Award )?(?:winner|awardee)|Pulitzer(?: Prize)?[- ]winn(?:er|ing)|Oscar[- ]winn(?:er|ing)|Booker[- ]winn(?:er|ing)|Fields Medal(?:ist|list)?|Param Vir Chakra)\b/gi
+
+/**
+ * Honours and titles the writer gave someone although the material never does (30 Dec 2026: "Francis Halzen, a leading
+ * neutrino scientist and Nobel laureate"). Checked against the reports and documents the article was built on.
+ */
+export function honoursNotInSource(articleText: string, sourceText: string): string[] {
+  const src = sourceText.toLowerCase()
+  const out = new Set<string>()
+  for (const m of articleText.matchAll(HONOUR_RE)) {
+    const key = m[0].toLowerCase().split(/[\s-]/)[0]
+    if (!src.includes(key)) out.add(m[0])
+  }
+  return [...out]
+}
+
+// Rough populations in crore (2026 projections, rounded up): an upper bound only, so "42 crore beneficiaries" in a
+// Telangana story (about 4 crore people) is caught.
+const STATE_CRORE: Record<string, number> = {
+  'Uttar Pradesh': 25, Bihar: 14, Maharashtra: 13.5, 'West Bengal': 10.5, 'Madhya Pradesh': 9, Rajasthan: 8.5, 'Tamil Nadu': 8, Gujarat: 7.5,
+  Karnataka: 7, 'Andhra Pradesh': 5.5, Odisha: 5, Telangana: 4, Kerala: 3.7, Jharkhand: 4.2, Assam: 3.7, Punjab: 3.2, Chhattisgarh: 3.1,
+  Haryana: 3.1, Delhi: 2.3, 'Jammu and Kashmir': 1.4, Uttarakhand: 1.2, 'Himachal Pradesh': 0.8, Tripura: 0.45, Meghalaya: 0.35,
+  Manipur: 0.35, Nagaland: 0.25, Goa: 0.17, 'Arunachal Pradesh': 0.17, Mizoram: 0.13, Sikkim: 0.07,
+}
+
+/**
+ * A count of people ("42 crore beneficiaries") larger than the population of the only state the headline names, or larger
+ * than India's for a national story. The figure is plainly wrong, so it goes back to the writer (or is flagged at night).
+ */
+export function peopleCountOverPopulation(title: string, bodyText: string): string | null {
+  const states = Object.keys(STATE_CRORE).filter((st) => title.includes(st))
+  const limit = states.length === 1 ? STATE_CRORE[states[0]] * 1.2 : 150
+  for (const m of bodyText.matchAll(/\b(\d+(?:\.\d+)?)\s*crore\s+(?:people|persons|residents|beneficiaries|citizens|voters|farmers|households|families|consumers|users|children|women)\b/gi)) {
+    if (Number(m[1]) > limit) return `${m[0]}${states.length === 1 ? ` in a ${states[0]} story` : ''}`
+  }
+  return null
+}
+
+/**
+ * Words the headline, excerpt or description quote ("Rijiju Calls Congress 'Anarchic'") that the body never gives
+ * (30 Dec 2026). A quotation in a summary line must come from the article.
+ */
+export function summaryQuotesNotInBody(summaries: string[], bodyText: string): string[] {
+  const body = bodyText.toLowerCase().replace(/[‘’]/g, "'")
+  const out: string[] = []
+  for (const t of summaries) {
+    for (const m of t.matchAll(/(?:^|[\s(])['‘"“]([^'’"”]{3,60})['’"”](?=[\s,.:;!?)]|$)/g)) {
+      const q = m[1].trim().toLowerCase()
+      if (!q || body.includes(q)) continue
+      // A headline may shorten a quote ("force like never seen" for "force like they've never seen"): it passes when one
+      // sentence of the body has all its words.
+      const words = q.split(/[^a-z0-9']+/).filter(Boolean)
+      if (sentencesOf(body).some((x) => words.every((w) => x.includes(w)))) continue
+      out.push(m[1].trim())
+    }
+  }
+  return [...new Set(out)]
 }
