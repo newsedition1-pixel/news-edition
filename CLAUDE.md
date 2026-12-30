@@ -77,7 +77,8 @@ UP_DAILY_CAP=6              # Uttar Pradesh articles a day, on top of NEWS_DAILY
 UP_MAX_AGE_MIN=40           # every report of a UP article is at most this many minutes old (default 40, 20-90)
 NEWS_MAX_AGE_MIN=90         # only the latest news becomes an article: every report used must be at most this many minutes old by the publisher's own time (default 90, range 30-360; reports with no time are left out; since 21 Dec 2026, lib/news/maxAge.ts)
 FB_BUDGET=                  # Facebook Page budget (25 Dec 2026, lib/social/fbBudget.ts): off = every item to Facebook again (old behaviour)
-FB_DAILY_CAPS=              # Facebook posts a day per kind, default "article=4,quote=5,breaking=5"
+FB_DAILY_CAPS=              # Facebook posts a day per kind, default "article=1,quote=2,breaking=2,reel=4,video=1" (29 Dec 2026)
+FB_DAILY_TOTAL=10           # Facebook items a day, all kinds together (0-50)
 FB_MIN_GAP_MIN=40           # minutes between two Facebook posts (breaking ignores it), 0-240
 FB_QUIET=0-7                # no Facebook posts in these IST hours; off = none
 FB_QUESTIONS=               # off = no "aapki kya raay hai" question under statement cards and breaking posts on Facebook

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FB_QUESTION, fbCaps, fbDecide, fbGapMs, fbQuiet, parseFbBudget, withFbQuestion } from './fbBudget'
+import { FB_QUESTION, fbCaps, fbDecide, fbGapMs, fbQuiet, fbTotal, parseFbBudget, withFbQuestion } from './fbBudget'
 
 // 25 Dec 2026, 11:00 IST
 const NOON = new Date('2026-12-25T05:30:00Z')
@@ -8,17 +8,34 @@ const NOON = new Date('2026-12-25T05:30:00Z')
 test('caps per kind, counted per IST day', () => {
   let state = null
   for (let i = 0; i < 4; i++) {
-    const d = fbDecide(state, 'article', new Date(NOON.getTime() + i * 60 * 60_000))
-    assert.equal(d.ok, true, `article ${i + 1}`)
+    const d = fbDecide(state, 'reel', new Date(NOON.getTime() + i * 60 * 60_000))
+    assert.equal(d.ok, true, `reel ${i + 1}`)
     state = d.next
   }
-  const fifth = fbDecide(state, 'article', new Date(NOON.getTime() + 5 * 60 * 60_000))
+  const fifth = fbDecide(state, 'reel', new Date(NOON.getTime() + 5 * 60 * 60_000))
   assert.equal(fifth.ok, false)
-  assert.match(fifth.reason, /4 article posts today/)
+  assert.match(fifth.reason, /4 reel posts today/)
   // Another kind has its own count.
   assert.equal(fbDecide(state, 'quote', new Date(NOON.getTime() + 5 * 60 * 60_000)).ok, true)
   // The next IST day starts again (26 Dec 10:00 IST).
-  assert.equal(fbDecide(state, 'article', new Date('2026-12-26T04:30:00Z')).ok, true)
+  assert.equal(fbDecide(state, 'reel', new Date('2026-12-26T04:30:00Z')).ok, true)
+})
+
+test('ten items a day in all, whatever the kinds', () => {
+  let state = null
+  const caps = { article: 5, quote: 5, breaking: 5, reel: 5, video: 5 }
+  const kinds = ['reel', 'quote', 'article', 'video', 'breaking'] as const
+  for (let i = 0; i < 10; i++) {
+    const d = fbDecide(state, kinds[i % 5], new Date(NOON.getTime() + i * 45 * 60_000), { caps })
+    assert.equal(d.ok, true, `item ${i + 1}`)
+    state = d.next
+  }
+  const eleventh = fbDecide(state, 'breaking', new Date(NOON.getTime() + 10 * 45 * 60_000), { caps })
+  assert.equal(eleventh.ok, false)
+  assert.match(eleventh.reason, /10 posts today already/)
+  assert.equal(fbDecide(state, 'breaking', new Date(NOON.getTime() + 10 * 45 * 60_000), { caps, total: 12 }).ok, true)
+  // Default caps add up to the total.
+  assert.equal(Object.values(fbCaps(undefined)).reduce((a, b) => a + b, 0), 10)
 })
 
 test('quiet hours and the gap; breaking ignores the gap only', () => {
@@ -27,14 +44,19 @@ test('quiet hours and the gap; breaking ignores the gap only', () => {
   const first = fbDecide(null, 'quote', NOON)
   const soon = new Date(NOON.getTime() + 10 * 60_000)
   assert.equal(fbDecide(first.next, 'article', soon).ok, false)
+  assert.equal(fbDecide(first.next, 'video', soon).ok, false)
   assert.equal(fbDecide(first.next, 'breaking', soon).ok, true)
+  assert.equal(fbDecide(first.next, 'reel', soon).ok, true)
   assert.equal(fbDecide(first.next, 'article', new Date(NOON.getTime() + 41 * 60_000)).ok, true)
   assert.equal(fbDecide(null, 'article', new Date('2026-12-24T22:00:00Z'), { quiet: null }).ok, true)
 })
 
 test('settings parse safely', () => {
-  assert.deepEqual(fbCaps('article=2, quote=8,bad=3,breaking=x'), { article: 2, quote: 8, breaking: 5 })
-  assert.deepEqual(fbCaps(undefined), { article: 4, quote: 5, breaking: 5 })
+  assert.deepEqual(fbCaps('article=2, quote=8,bad=3,breaking=x,reel=6'), { article: 2, quote: 8, breaking: 2, reel: 6, video: 1 })
+  assert.deepEqual(fbCaps(undefined), { article: 1, quote: 2, breaking: 2, reel: 4, video: 1 })
+  assert.equal(fbTotal(undefined), 10)
+  assert.equal(fbTotal('8'), 8)
+  assert.equal(fbTotal('99'), 50)
   assert.equal(fbGapMs(undefined), 40 * 60_000)
   assert.equal(fbGapMs('15'), 15 * 60_000)
   assert.deepEqual(fbQuiet('23-6'), [23, 6])
