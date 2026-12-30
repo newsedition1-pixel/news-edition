@@ -1,10 +1,10 @@
 import 'server-only'
 import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
-import { loadChannelConfig } from '@/lib/social/channels'
+import { loadChannelConfig, sendXVideo } from '@/lib/social/channels'
 import { igCaption } from '@/lib/social/igPlan'
 import { checkInstagramContainer, finishInstagramReel, instagramPublishingUsage, sendFacebookReel, startInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
-import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isOwnReelCover, isReelBlobPath, parsePostState, REEL_POST_PREFIX, type ReelPostState, type ReelPostTarget } from './postPure'
+import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isOwnReelCover, isReelBlobPath, parsePostState, REEL_POST_PREFIX, xReelText, type ReelPostState, type ReelPostTarget } from './postPure'
 import { reelKey } from './youtubeQueue'
 import { fbReserve } from '@/lib/social/fbBudget'
 
@@ -82,6 +82,19 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
     }
     const r = input.test ? toResult(await checkInstagramContainer(cfg, started.ref, { ...deps, waitMs: 200_000 })) : toResult(await finishInstagramReel(cfg, started.ref, { ...deps, waitMs: 200_000 }))
     await save('instagram-reel', r)
+    return { result: r, state }
+  }
+
+  if (input.target === 'x-reel') {
+    // An IANS clip's Reel as an X video post (30 Dec 2026). Words from the caption, no link; X charges about $0.015 a post.
+    if (!cfg.x) return { result: { ok: false, skipped: 'X is not set up' }, state }
+    if (input.test) return { result: { ok: true, skipped: 'test run: X not posted' }, state }
+    if (alreadyPosted(state, 'x-reel')) return { result: { ok: false, skipped: 'already on X' }, state }
+    const text = xReelText(caption)
+    if (!text) return { result: { ok: false, skipped: 'no words for X' }, state }
+    const x = await sendXVideo(cfg.x, { text, videoUrl: input.url }, deps)
+    const r: Result = x.ok ? { ok: true, ref: x.ref } : { ok: false, error: x.error }
+    await save('x-reel', r)
     return { result: r, state }
   }
 

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isOwnReelCover, isReelBlobPath, parsePostState, reelBlobPath, waitForSlotMs } from './postPure'
+import { alreadyPosted, cleanCaption, xReelText, igHasRoom, isOwnReelBlob, isOwnReelCover, isReelBlobPath, parsePostState, reelBlobPath, waitForSlotMs } from './postPure'
 
 test('reelBlobPath and isReelBlobPath agree, and refuse odd slugs', () => {
   const p = reelBlobPath('gold-hits-a-record', '2026-12-26')
@@ -49,4 +49,15 @@ test('a Reel cover picture is allowed next to its MP4, nothing else', () => {
   assert.equal(isOwnReelCover('https://abc.public.blob.vercel-storage.com/reels/2026-12-26/x-cover.jpg'), true)
   assert.equal(isOwnReelCover('https://abc.public.blob.vercel-storage.com/reels/2026-12-26/x.mp4'), false)
   assert.equal(isOwnReelCover('https://evil.example.com/reels/2026-12-26/x-cover.jpg'), false)
+})
+
+test('xReelText: caption lines without links or hashtag lines, at most 270 characters', () => {
+  assert.equal(xReelText('अखिलेश यादव का बड़ा बयान\nपूरी खबर https://newsedition.in/x\n#UP #News'), 'अखिलेश यादव का बड़ा बयान\nपूरी खबर')
+  assert.ok(xReelText('क '.repeat(400)).length <= 270)
+  assert.equal(xReelText(''), '')
+})
+
+test('alreadyPosted knows the X post of a Reel', () => {
+  assert.equal(alreadyPosted({ 'x-reel': { ok: true, ref: '1', at: 'x' } }, 'x-reel'), true)
+  assert.equal(alreadyPosted({}, 'x-reel'), false)
 })

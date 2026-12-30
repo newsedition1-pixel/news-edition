@@ -26,11 +26,16 @@ const env = (k) => (process.env[k] ?? '').trim()
 const slug = env('REEL_SLUG')
 const file = env('REEL_FILE')
 const title = env('REEL_TITLE')
-const description = process.env.REEL_DESCRIPTION ?? ''
 const caption = process.env.REEL_CAPTION ?? ''
 const publishAt = env('REEL_PUBLISH_AT')
 const wantYoutube = env('REEL_YOUTUBE') !== 'false'
 const TEST = env('REEL_TEST') === '1'
+// An IANS clip (owner 30 Dec 2026, IANS gave NewsEdition video access and permission to post): the workflow has already framed
+// it as a NewsEdition Reel with the on-screen "Video: IANS" credit (ians/ians_reel.py) and hands the file over as REEL_LOCAL.
+// Such a Reel also goes to X as a video post (REEL_X=1).
+const LOCAL = env('REEL_LOCAL')
+const WANT_X = env('REEL_X') === '1'
+const description = `${process.env.REEL_DESCRIPTION ?? ''}${LOCAL && !/Video: IANS/.test(process.env.REEL_DESCRIPTION ?? '') ? '\n\nVideo: IANS' : ''}`.trim()
 
 const lines = []
 const log = (s) => { console.log(s); lines.push(s) }
@@ -93,14 +98,18 @@ async function main() {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !/^[A-Za-z0-9_-]{20,100}$/.test(file) || !title || caption.trim().length < 20) throw new Error('missing or bad inputs')
   if (publishAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(publishAt)) throw new Error(`bad publish_at: ${publishAt}`)
 
-  const res = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(file)}&export=download&confirm=t`, { redirect: 'follow', signal: AbortSignal.timeout(120_000) })
-  if (!res.ok) throw new Error(`download failed (${res.status})`)
-  const buf = Buffer.from(await res.arrayBuffer())
+  let buf
+  if (LOCAL) buf = readFileSync(LOCAL)
+  else {
+    const res = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(file)}&export=download&confirm=t`, { redirect: 'follow', signal: AbortSignal.timeout(120_000) })
+    if (!res.ok) throw new Error(`download failed (${res.status})`)
+    buf = Buffer.from(await res.arrayBuffer())
+  }
   if (buf.length > MAX_BYTES) throw new Error(`file too large (${buf.length} bytes)`)
   if (buf.subarray(4, 8).toString('latin1') !== 'ftyp') throw new Error('the Drive file is not an MP4 (is it shared "anyone with the link"?)')
   mkdirSync('out', { recursive: true })
   const path = 'out/reel.mp4'
-  writeFileSync(path, buf)
+  if (LOCAL !== path) writeFileSync(path, buf)
   const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height:format=duration', '-of', 'json', path]).toString())
   const v = (probe.streams ?? []).find((s) => s.codec_type === 'video')
   const dur = Number(probe.format?.duration ?? 0)
@@ -141,6 +150,11 @@ async function main() {
   log(`instagram${TEST ? ' (container only, not published)' : ''}: ${line(ig)}`)
   const fb = (await publish({ target: 'facebook-reel', url: blob.url, ...(cover ? { cover } : {}) })).result
   log(`facebook: ${line(fb)}`)
+  if (WANT_X) {
+    // X takes at most 140 s, and the site passes on at most 25 MB.
+    if (dur > 140 || statSync(path).size > 25 * 1024 * 1024) log(`x: skipped (X takes at most 140 s and 25 MB; this one is ${dur.toFixed(0)} s, ${statSync(path).size} bytes)`)
+    else log(`x: ${line((await publish({ target: 'x-reel', url: blob.url })).result)}`)
+  }
 }
 
 main()
