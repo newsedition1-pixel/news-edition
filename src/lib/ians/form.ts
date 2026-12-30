@@ -20,6 +20,17 @@ export function driveFileId(input: string): string | null {
   return /^[A-Za-z0-9_-]{20,100}$/.test(id) ? id : null
 }
 
+/**
+ * A clip's own address on the IANS video wire's file store, as the portal's RAW or Edited download uses it
+ * (https://d2lnbwhcsmj8tp.cloudfront.net/videos/<name>.mp4, 30 Dec 2026): one clip picked by hand, fetched by the Reel run.
+ */
+export const IANS_CLIP_RX = /^https:\/\/d2lnbwhcsmj8tp\.cloudfront\.net\/videos(?:_watermark)?\/[A-Za-z0-9_.-]{5,150}\.mp4$/
+
+export function iansClipUrl(input: string): string | null {
+  const s = String(input ?? '').trim()
+  return IANS_CLIP_RX.test(s) && !s.includes('..') ? s : null
+}
+
 /** A slug of its own for every IANS Reel: ians-YYYYMMDD-HHMMSS in IST. */
 export function iansSlug(now = new Date()): string {
   const ist = new Date(now.getTime() + 330 * 60_000).toISOString()
@@ -32,8 +43,8 @@ export type IansForm = { file: string; title: string; caption: string }
 
 /** The form as reel-post.yml inputs, or the reason it cannot go. The headline must be in Hindi (the channel is Hindi only). */
 export function readIansForm(input: { drive: string; headline: string; caption?: string }): { ok: true; form: IansForm } | { ok: false; error: string } {
-  const file = driveFileId(input.drive)
-  if (!file) return { ok: false, error: 'Paste the Google Drive link of the MP4 (shared "Anyone with the link").' }
+  const file = iansClipUrl(input.drive) ?? driveFileId(input.drive)
+  if (!file) return { ok: false, error: 'Paste the IANS clip link or the Google Drive link of the MP4 (shared "Anyone with the link").' }
   const title = clean(input.headline, 100).replace(/\s+/g, ' ')
   if (title.length < 10) return { ok: false, error: 'Write the Hindi headline (at least 10 characters).' }
   if (!/[\u0900-\u097F]/.test(title)) return { ok: false, error: 'The headline has to be in Hindi.' }

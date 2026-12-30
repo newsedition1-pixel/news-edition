@@ -95,7 +95,7 @@ function makeCover(path) {
 const line = (r) => (r?.ok ? `posted (${r.ref ?? ''})${r.thumb ? `, thumbnail: ${r.thumb}` : ''}${r.skipped ? `: ${r.skipped}` : ''}` : r?.skipped ? `skipped: ${r.skipped}` : `failed: ${r?.error ?? 'no answer'}`)
 
 async function main() {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !/^[A-Za-z0-9_-]{20,100}$/.test(file) || !title || caption.trim().length < 20) throw new Error('missing or bad inputs')
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !(LOCAL || /^[A-Za-z0-9_-]{20,100}$/.test(file)) || !title || caption.trim().length < 20) throw new Error('missing or bad inputs')
   if (publishAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(publishAt)) throw new Error(`bad publish_at: ${publishAt}`)
 
   let buf
