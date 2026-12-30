@@ -7,6 +7,7 @@ import { checkInstagramContainer, finishInstagramReel, instagramPublishingUsage,
 import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isOwnReelCover, isReelBlobPath, parsePostState, REEL_POST_PREFIX, xReelText, type ReelPostState, type ReelPostTarget } from './postPure'
 import { reelKey } from './youtubeQueue'
 import { fbReserve } from '@/lib/social/fbBudget'
+import { addIansEntry, IANS_LOG_KEY, parseIansLog } from './iansLog'
 
 /** A one-hour token that lets reel-post.yml put one Reel MP4 (reels/YYYY-MM-DD/<slug>.mp4) in the site's Blob store. */
 export async function reelUploadToken(pathname: string): Promise<string | null> {
@@ -57,6 +58,18 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
   const mode = await getSocialMode()
   if (!input.test && mode !== 'on') return { result: { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }, state }
 
+  // IANS statement Reels are logged once, so the still statement cards step aside (iansLog.ts). A failure here never stops a post.
+  if (!input.test && input.slug.startsWith('ians-') && caption) {
+    try {
+      const title = caption.split('\n').find((l) => l.trim())?.trim().slice(0, 200) ?? ''
+      const log = parseIansLog(await getSetting(IANS_LOG_KEY))
+      const next = addIansEntry(log, { slug: input.slug, title, at: new Date().toISOString() })
+      if (next !== log) await setSetting(IANS_LOG_KEY, JSON.stringify(next))
+    } catch (e) {
+      console.warn('IANS Reel log not written:', e instanceof Error ? e.message : e)
+    }
+  }
+
   if (input.target === 'finish') {
     if (!input.container) return { result: { ok: false, error: 'no container' }, state }
     const r = input.test ? toResult(await checkInstagramContainer(cfg, input.container, { ...deps, waitMs: 200_000 })) : toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 }))
@@ -102,8 +115,9 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
   if (!cfg.facebook) return { result: { ok: false, skipped: 'Facebook is not set up' }, state }
   if (input.test) return { result: { ok: true, skipped: 'test run: Facebook not posted (the Reel API has no unpublished upload)' }, state }
   if (alreadyPosted(state, 'facebook-reel')) return { result: { ok: false, skipped: 'already on Facebook' }, state }
-  // Facebook budget (fbBudget.ts, 29 Dec 2026): 4 text-card Reels a day by default, within 10 Facebook items a day in all.
-  const slot = await fbReserve('reel')
+  // Facebook budget (fbBudget.ts): IANS statement Reels (slug ians-…) have their own 3 places a day, ahead of the text-card Reels
+  // (2 a day since 30 Dec 2026), within 10 Facebook items a day in all.
+  const slot = await fbReserve(input.slug.startsWith('ians-') ? 'ians' : 'reel')
   if (!slot.ok) {
     const r = { ok: false, skipped: slot.reason }
     await save('facebook-reel', r)

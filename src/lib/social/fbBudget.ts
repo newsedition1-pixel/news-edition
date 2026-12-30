@@ -8,23 +8,29 @@
  * audience is asleep), and a gap between two posts. Breaking news ignores the gap but not the cap.
  *
  * Telegram, X, Instagram and LinkedIn are not touched. FB_BUDGET=off brings back the old behaviour (every item to Facebook).
- * FB_DAILY_CAPS="article=1,quote=2,breaking=2,reel=4,video=1" changes the caps, FB_DAILY_TOTAL the total (default 10), FB_MIN_GAP_MIN the gap, FB_QUIET="0-7" the quiet hours.
+ * FB_DAILY_CAPS="article=1,quote=1,breaking=2,reel=2,video=1,ians=3" changes the caps, FB_IANS_GAP_MIN the IANS Reels' spacing, FB_DAILY_TOTAL the total (default 10), FB_MIN_GAP_MIN the gap, FB_QUIET="0-7" the quiet hours.
  * The decision itself is pure and unit-tested; fbReserve keeps the day's count in the settings table.
  */
 import { istDay, istHours } from './policy'
 
-export type FbKind = 'article' | 'quote' | 'breaking' | 'reel' | 'video'
+export type FbKind = 'article' | 'quote' | 'breaking' | 'reel' | 'video' | 'ians'
 
 export const FB_BUDGET_KEY = 'fbBudget'
 /**
  * 29 Dec 2026: 8-10 of the best items a day in all (the Page still sent 19-28 a day: the daily text-card Reels, newsroom and package
  * videos had no cap). Text-card Reels get the most room, since they had the most views of any kind on the Page.
  */
-export const FB_DEFAULT_CAPS: Record<FbKind, number> = { article: 1, quote: 2, breaking: 2, reel: 4, video: 1 }
+/**
+ * 30 Dec 2026 (growth plan, owner "haan krdo"): IANS statement Reels, the speaker's own face and voice, take 3 of the 10 places, ahead
+ * of the text-card Reels (their views on the Page fell to 0-6 after 26 Dec) and the still statement cards, so reel 4→2 and quote 2→1.
+ * Three IANS Reels a day at most, at least FB_IANS_GAP_MIN minutes apart (default 150), so they spread over the day.
+ */
+export const FB_DEFAULT_CAPS: Record<FbKind, number> = { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 3 }
+export const FB_DEFAULT_IANS_GAP_MIN = 150
 /** All kinds together, a day (FB_DAILY_TOTAL, 0-50). */
 export const FB_DEFAULT_TOTAL = 10
 /** Kinds that keep their own timing (breaking news, Reels on their slots) and skip the gap, never the caps. */
-const NO_GAP: FbKind[] = ['breaking', 'reel']
+const NO_GAP: FbKind[] = ['breaking', 'reel', 'ians']
 export const FB_DEFAULT_GAP_MIN = 40
 export const FB_DEFAULT_QUIET: [number, number] = [0, 7]
 
@@ -32,6 +38,8 @@ export interface FbBudgetState {
   day: string
   counts: Partial<Record<FbKind, number>>
   lastAt: string | null
+  /** When the last IANS Reel went to the Page (its own spacing, since IANS Reels skip the shared gap). */
+  lastIansAt?: string | null
 }
 
 export function fbBudgetOn(raw: string | undefined): boolean {
@@ -42,7 +50,7 @@ export function fbBudgetOn(raw: string | undefined): boolean {
 export function fbCaps(raw: string | undefined): Record<FbKind, number> {
   const caps = { ...FB_DEFAULT_CAPS }
   for (const part of (raw ?? '').split(',')) {
-    const m = part.trim().match(/^(article|quote|breaking|reel|video)\s*=\s*(\d{1,2})$/)
+    const m = part.trim().match(/^(article|quote|breaking|reel|video|ians)\s*=\s*(\d{1,2})$/)
     if (m) caps[m[1] as FbKind] = Math.min(50, Number(m[2]))
   }
   return caps
@@ -56,6 +64,11 @@ export function fbTotal(raw: string | undefined): number {
 export function fbGapMs(raw: string | undefined): number {
   const n = Number(raw)
   return (Number.isFinite(n) && raw !== undefined && raw.trim() !== '' ? Math.min(Math.max(Math.round(n), 0), 240) : FB_DEFAULT_GAP_MIN) * 60_000
+}
+
+export function fbIansGapMs(raw: string | undefined): number {
+  const n = Number(raw)
+  return (Number.isFinite(n) && raw !== undefined && raw.trim() !== '' ? Math.min(Math.max(Math.round(n), 0), 600) : FB_DEFAULT_IANS_GAP_MIN) * 60_000
 }
 
 /** "0-7" = no Facebook posts from midnight to 7 AM IST; "off" = none. */
@@ -95,14 +108,14 @@ export function fbDecide(
   state: FbBudgetState | null,
   kind: FbKind,
   now: Date,
-  opts: { caps?: Record<FbKind, number>; total?: number; gapMs?: number; quiet?: [number, number] | null } = {},
+  opts: { caps?: Record<FbKind, number>; total?: number; gapMs?: number; quiet?: [number, number] | null; iansGapMs?: number } = {},
 ): FbDecision {
   const caps = opts.caps ?? FB_DEFAULT_CAPS
   const total = opts.total ?? FB_DEFAULT_TOTAL
   const gapMs = opts.gapMs ?? FB_DEFAULT_GAP_MIN * 60_000
   const quiet = opts.quiet === undefined ? FB_DEFAULT_QUIET : opts.quiet
   const day = istDay(now)
-  const cur: FbBudgetState = state && state.day === day ? state : { day, counts: {}, lastAt: state?.lastAt ?? null }
+  const cur: FbBudgetState = state && state.day === day ? state : { day, counts: {}, lastAt: state?.lastAt ?? null, lastIansAt: state?.lastIansAt ?? null }
   const used = cur.counts[kind] ?? 0
   if (quiet && inQuiet(istHours(now), quiet)) return { ok: false, reason: `Facebook: quiet hours ${quiet[0]}:00-${quiet[1]}:00 IST`, next: cur }
   if (used >= caps[kind]) return { ok: false, reason: `Facebook: ${caps[kind]} ${kind} posts today already`, next: cur }
@@ -112,7 +125,13 @@ export function fbDecide(
   if (!NO_GAP.includes(kind) && Number.isFinite(last) && now.getTime() - last < gapMs) {
     return { ok: false, reason: `Facebook: last post ${Math.round((now.getTime() - last) / 60000)} min ago (gap ${Math.round(gapMs / 60000)})`, next: cur }
   }
-  return { ok: true, reason: 'within the Facebook budget', next: { day, counts: { ...cur.counts, [kind]: used + 1 }, lastAt: now.toISOString() } }
+  const iansGapMs = opts.iansGapMs ?? FB_DEFAULT_IANS_GAP_MIN * 60_000
+  const lastIans = cur.lastIansAt ? Date.parse(cur.lastIansAt) : NaN
+  if (kind === 'ians' && Number.isFinite(lastIans) && now.getTime() - lastIans < iansGapMs) {
+    return { ok: false, reason: `Facebook: last IANS Reel ${Math.round((now.getTime() - lastIans) / 60000)} min ago (gap ${Math.round(iansGapMs / 60000)})`, next: cur }
+  }
+  const lastIansAt = kind === 'ians' ? now.toISOString() : cur.lastIansAt ?? null
+  return { ok: true, reason: 'within the Facebook budget', next: { day, counts: { ...cur.counts, [kind]: used + 1 }, lastAt: now.toISOString(), lastIansAt } }
 }
 
 /** A Facebook-only question under the post, so people answer in the comments (an open question, never "like/comment if"). */
@@ -148,6 +167,7 @@ export async function fbReserve(kind: FbKind, now = new Date()): Promise<{ ok: b
       total: fbTotal(process.env.FB_DAILY_TOTAL),
       gapMs: fbGapMs(process.env.FB_MIN_GAP_MIN),
       quiet: fbQuiet(process.env.FB_QUIET),
+      iansGapMs: fbIansGapMs(process.env.FB_IANS_GAP_MIN),
     })
     if (d.ok) await setSetting(FB_BUDGET_KEY, JSON.stringify(d.next))
     return { ok: d.ok, reason: d.reason }

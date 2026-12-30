@@ -99,5 +99,54 @@ const norm = (t) => String(t ?? '').replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 30)
 /** Already on the channel: its marker is in a description, or (for Shorts posted by hand before markers) the same title. */
 export const alreadyPosted = (uploads, name, title = '') => uploads.some((it) => String(it?.snippet?.description ?? '').includes(marker(name)) || (norm(title).length >= 12 && norm(it?.snippet?.title) === norm(title)))
 
-/** The caption on Instagram, Facebook and X: the headline and the channel's tags (no link, no outlet name). */
-export const captionFor = (title) => `${title}\n\n#NewsEdition #HindiNews${/(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा)/.test(title) ? ' #UttarPradesh' : ''}`
+const UP_TAG = /(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा|मायावती|बसपा|आजम)/
+
+/**
+ * The speaker and the words of a statement clip's headline, or null. IANS writes statement headlines as "<context> पर <speaker>
+ * बोले, <words>", "<speaker> ने कहा, <words>", "<speaker>: <words>" or "<speaker> का बयान, <words>" (seen 30 Dec 2026). The words
+ * become the hook in the Reel's first 1.5 seconds and the title takes the form that did best on the channel (16-29 Dec 2026: the
+ * 7-second statement Shorts "<speaker>: “<words>”" had 500-1,050 views each): owner 30 Dec 2026, "konsa topic, content stragegy /
+ * kaise hooks se ... vo tum dekho".
+ */
+export function splitQuote(title) {
+  const t = String(title ?? '').replace(/\s+/g, ' ').replace(/[“”"]/g, '').trim()
+  const patterns = [
+    /^(?:(.{2,60}?) पर )?(.{2,40}?) (?:बोले|बोलीं|ने कहा|ने बोला|का बयान|का दावा|का पलटवार|का तंज|का हमला)[,:]\s*(.{8,140})$/,
+    /^(.{2,40}?)\s*:\s*(.{8,140})$/,
+  ]
+  for (const re of patterns) {
+    const m = t.match(re)
+    if (!m) continue
+    const [speaker, words] = m.length === 4 ? [m[2], m[3]] : [m[1], m[2]]
+    let s = speaker.trim()
+    // "सपा-कांग्रेस गठबंधन पर अखिलेश यादव" keeps only the name after the last " पर ".
+    if (s.includes(' पर ')) s = s.split(' पर ').pop().trim()
+    const w = words.trim().replace(/[।.]+$/, '')
+    if (s.split(' ').length > 5 || w.length < 8) continue
+    return { speaker: s, words: w }
+  }
+  return null
+}
+
+/** The YouTube title: "<speaker>: “<words>” #Shorts" for a statement, else the IANS headline, at most 100 characters. */
+export function ytTitle(title) {
+  const q = splitQuote(title)
+  const base = q ? `${q.speaker}: “${q.words}”` : String(title).replace(/\s+/g, ' ').trim()
+  const room = 100 - ' #Shorts'.length
+  const cut = base.length > room ? `${base.slice(0, room - 2).replace(/\s+\S*$/, '')}…${q ? '”' : ''}` : base
+  return `${cut} #Shorts`
+}
+
+/** The hook shown big for the Reel's first 1.5 seconds: the statement's words, else the headline. */
+export const hookFor = (title) => splitQuote(title)?.words ?? String(title).replace(/\s+/g, ' ').trim()
+
+/** The YouTube description: the words, who said them, a question to answer in the comments, the site, tags and the Ref line. */
+export function ytDescription(title, name) {
+  const q = splitQuote(title)
+  const head = q ? `“${q.words}”\n— ${q.speaker}` : String(title).trim()
+  const tags = `#NewsEdition #HindiNews${UP_TAG.test(title) ? ' #UttarPradesh #UPPolitics' : ''} #Shorts`
+  return `${head}\n\n${q ? 'इस बयान पर आपकी क्या राय है?' : 'आपकी क्या राय है?'} कमेंट में बताइए और रोज़ की ताज़ा खबरों के लिए News Edition को सब्सक्राइब करें।\n\nताज़ा खबरें: newsedition.in\n\n${tags}\n\n${marker(name)}`
+}
+
+/** The caption on Instagram, Facebook and X: the headline, a question for the comments and the channel's tags (no link, no outlet name). */
+export const captionFor = (title) => `${title}\n\n${splitQuote(title) ? 'आप इस बयान से सहमत हैं?' : 'आपकी क्या राय है?'} कमेंट में बताइए।\n\n#NewsEdition #HindiNews${UP_TAG.test(title) ? ' #UttarPradesh' : ''}`

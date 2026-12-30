@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { istTime, alreadyPosted, captionFor, clipSlug, listItems, looksThirdParty, marker, postedToday, readClip, score } from './pick.mjs'
+import { istTime, alreadyPosted, captionFor, clipSlug, hookFor, listItems, looksThirdParty, marker, postedToday, readClip, score, splitQuote, ytDescription, ytTitle } from './pick.mjs'
 
 const item = {
   id: 7,
@@ -73,4 +73,24 @@ test('alreadyPosted also matches a Short with the same title', () => {
   const uploads = [{ snippet: { title: 'सपा-कांग्रेस गठबंधन पर अखिलेश यादव बोले, बिना क्लाइमेक्स के ऐंड नहीं होता', description: 'x' } }]
   assert.equal(alreadyPosted(uploads, 'n9', 'सपा-कांग्रेस गठबंधन पर अखिलेश यादव बोले, बिना क्लाइमेक्स के ऐंड नहीं होता'), true)
   assert.equal(alreadyPosted(uploads, 'n9', 'योगी सरकार का नया फैसला, लखनऊ में बड़ी बैठक'), false)
+})
+
+test('statement headlines split into speaker and words', () => {
+  assert.deepEqual(splitQuote('सपा-कांग्रेस गठबंधन पर अखिलेश यादव बोले, बिना क्लाइमेक्स के ऐंड नहीं होता'), { speaker: 'अखिलेश यादव', words: 'बिना क्लाइमेक्स के ऐंड नहीं होता' })
+  assert.deepEqual(splitQuote('मायावती: जनता बदलाव चाहती है'), { speaker: 'मायावती', words: 'जनता बदलाव चाहती है' })
+  assert.deepEqual(splitQuote('केशव मौर्य ने कहा, सपा का सफाया तय है।'), { speaker: 'केशव मौर्य', words: 'सपा का सफाया तय है' })
+  assert.equal(splitQuote('लखनऊ में घने कोहरे से कई उड़ानें रद्द'), null)
+  assert.equal(hookFor('लखनऊ में घने कोहरे से कई उड़ानें रद्द'), 'लखनऊ में घने कोहरे से कई उड़ानें रद्द')
+})
+
+test('title, description and caption follow the statement Shorts that did best', () => {
+  const t = 'सपा-कांग्रेस गठबंधन पर अखिलेश यादव बोले, बिना क्लाइमेक्स के ऐंड नहीं होता'
+  assert.equal(ytTitle(t), 'अखिलेश यादव: “बिना क्लाइमेक्स के ऐंड नहीं होता” #Shorts')
+  assert.ok(ytTitle(`${'क'.repeat(30)} बोले, ${'ख '.repeat(80)}`).length <= 100)
+  const d = ytDescription(t, 'clip1')
+  assert.match(d, /^“बिना क्लाइमेक्स के ऐंड नहीं होता”\n— अखिलेश यादव/)
+  assert.match(d, /सब्सक्राइब/)
+  assert.match(d, /\n\nRef: [0-9a-f]{10}$/)
+  assert.ok(!/IANS/i.test(d + ytTitle(t) + captionFor(t)))
+  assert.match(captionFor(t), /सहमत हैं\? कमेंट में बताइए।/)
 })

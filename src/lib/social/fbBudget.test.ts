@@ -7,14 +7,14 @@ const NOON = new Date('2026-12-25T05:30:00Z')
 
 test('caps per kind, counted per IST day', () => {
   let state = null
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     const d = fbDecide(state, 'reel', new Date(NOON.getTime() + i * 60 * 60_000))
     assert.equal(d.ok, true, `reel ${i + 1}`)
     state = d.next
   }
-  const fifth = fbDecide(state, 'reel', new Date(NOON.getTime() + 5 * 60 * 60_000))
-  assert.equal(fifth.ok, false)
-  assert.match(fifth.reason, /4 reel posts today/)
+  const third = fbDecide(state, 'reel', new Date(NOON.getTime() + 5 * 60 * 60_000))
+  assert.equal(third.ok, false)
+  assert.match(third.reason, /2 reel posts today/)
   // Another kind has its own count.
   assert.equal(fbDecide(state, 'quote', new Date(NOON.getTime() + 5 * 60 * 60_000)).ok, true)
   // The next IST day starts again (26 Dec 10:00 IST).
@@ -23,7 +23,7 @@ test('caps per kind, counted per IST day', () => {
 
 test('ten items a day in all, whatever the kinds', () => {
   let state = null
-  const caps = { article: 5, quote: 5, breaking: 5, reel: 5, video: 5 }
+  const caps = { article: 5, quote: 5, breaking: 5, reel: 5, video: 5, ians: 5 }
   const kinds = ['reel', 'quote', 'article', 'video', 'breaking'] as const
   for (let i = 0; i < 10; i++) {
     const d = fbDecide(state, kinds[i % 5], new Date(NOON.getTime() + i * 45 * 60_000), { caps })
@@ -52,8 +52,8 @@ test('quiet hours and the gap; breaking ignores the gap only', () => {
 })
 
 test('settings parse safely', () => {
-  assert.deepEqual(fbCaps('article=2, quote=8,bad=3,breaking=x,reel=6'), { article: 2, quote: 8, breaking: 2, reel: 6, video: 1 })
-  assert.deepEqual(fbCaps(undefined), { article: 1, quote: 2, breaking: 2, reel: 4, video: 1 })
+  assert.deepEqual(fbCaps('article=2, quote=8,bad=3,breaking=x,reel=6'), { article: 2, quote: 8, breaking: 2, reel: 6, video: 1, ians: 3 })
+  assert.deepEqual(fbCaps(undefined), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 3 })
   assert.equal(fbTotal(undefined), 10)
   assert.equal(fbTotal('8'), 8)
   assert.equal(fbTotal('99'), 50)
@@ -73,4 +73,18 @@ test('the question goes before the hashtags, once', () => {
   assert.ok(out.endsWith('Wikimedia Commons'))
   assert.equal(withFbQuestion(out, FB_QUESTION.quote), out)
   assert.equal(withFbQuestion('खबर', FB_QUESTION.breaking), `खबर\n\n${FB_QUESTION.breaking}`)
+})
+
+test('IANS Reels: 3 a day, at least 150 minutes apart, outside the shared gap', () => {
+  const t0 = new Date('2026-12-31T04:30:00Z') // 10:00 IST
+  let d = fbDecide(null, 'ians', t0)
+  assert.equal(d.ok, true)
+  // An article 5 minutes later is held by the shared gap, but another IANS Reel an hour later by its own spacing.
+  assert.equal(fbDecide(d.next, 'ians', new Date(t0.getTime() + 60 * 60_000)).ok, false)
+  d = fbDecide(d.next, 'ians', new Date(t0.getTime() + 151 * 60_000))
+  assert.equal(d.ok, true)
+  d = fbDecide(d.next, 'ians', new Date(t0.getTime() + 302 * 60_000))
+  assert.equal(d.ok, true)
+  assert.match(fbDecide(d.next, 'ians', new Date(t0.getTime() + 460 * 60_000)).reason, /3 ians posts today/)
+  assert.deepEqual(fbCaps('ians=5'), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 5 })
 })
