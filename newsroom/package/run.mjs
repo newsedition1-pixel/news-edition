@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { put } from '@vercel/blob/client'
 import { site } from '../pipeline/site.mjs'
 import { downloadPhoto, findPhoto } from '../pipeline/quotephoto.mjs'
-import { accessToken, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
+import { accessToken, latestUploads, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { setYouTubeThumbnail } from '../pipeline/thumbnail.mjs'
 import { buildSpec, wordsFrom } from './spec.mjs'
 import { govPhotos } from './govsource.mjs'
@@ -48,6 +48,25 @@ const seconds = (f) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_ent
 
 // ── 1. the story and its package ──
 log(`mode: ${MODE}${TEST ? ' (test)' : ''}`)
+// While IANS is running, its packages and statement Reels take the place of the 3D packages (owner 30 Dec 2026: "3d wala band
+// krna accha hai to krdo kyuki me continue krunga ians k saath"). A real slot is skipped when the channel had an IANS upload
+// (a "Ref: …" or "Pkg: …" line in its description) in the last 12 hours; with none (IANS login or footage stopped) the 3D
+// package comes back by itself. PACKAGE_WITH_IANS=on keeps the 3D packages anyway. A test run always renders.
+if (!TEST && process.env.PACKAGE_WITH_IANS !== 'on') {
+  try {
+    const token = youtubeConfigured() ? await accessToken() : (await site('/api/newsroom/youtube-token')).token
+    const since = Date.now() - 12 * 3_600_000
+    const ians = token ? (await latestUploads(token, 50)).filter((u) => Date.parse(u?.snippet?.publishedAt ?? '') >= since && /(^|\n)(Ref: [0-9a-f]{10}|Pkg: [\w-]+)($|\n)/.test(String(u?.snippet?.description ?? ''))) : []
+    if (ians.length) {
+      log(`no 3D package this slot: ${ians.length} IANS uploads in the last 12 hours`)
+      summary(`No 3D package: IANS is running (${ians.length} IANS uploads in the last 12 hours)`)
+      process.exit(0)
+    }
+    log('no IANS upload in the last 12 hours: the 3D package goes ahead')
+  } catch (e) {
+    log(`IANS check failed (${e.message}): the 3D package goes ahead`)
+  }
+}
 const answer = await site(`/api/newsroom/package${TEST ? '?test=1' : ''}`)
 if (answer.skip) {
   log(`no package this slot: ${answer.skip}`)

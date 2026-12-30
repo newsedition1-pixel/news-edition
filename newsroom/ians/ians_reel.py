@@ -4,6 +4,8 @@ to tum news edition k youtube / Instagram / facebook / twitter k liye videos/ sh
 "Unhone post ki bhi permission de di hai").
 
   ians_reel.py clip.mp4 "Hindi headline" out.mp4 [--max 180] [--captions captions.json] [--no-hook] [--no-cta]
+              [--hook "words" --label "tag"] [--cta "question"] [--no-bar]
+(--hook/--label/--cta/--no-bar are for the parts of an IANS news package, ians_package.py.)
 
 Writes a 1080x1920 H.264/AAC MP4: the clip's own picture fills the frame softly blurred and darkened, the clip itself sits
 in the middle (whole, never cropped), the headline in a band at the top with the NewsEdition wordmark. No agency credit on screen (owner 30 Dec
@@ -110,20 +112,24 @@ def fit(text, size_list, maxw, max_lines, kind='h'):
     return font, lines, int(size_list[-1] * 1.28)
 
 
-def hook_png(title, png):
-    """The first 1.6 s: the words big and gold on a dark veil, the speaker under them."""
+def hook_png(title, png, words=None, label=None):
+    """The first 1.6 s: the words big and gold on a dark veil, the speaker (or a package's label) under them."""
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rectangle((0, 440, W, H - 90), fill=(4, 8, 18, 200))
-    words = hook_words(title)
     speaker = ''
-    m = re.match(r'^(.{2,40}?):\s*“', title or '')
-    if m:
-        speaker = m.group(1).strip()
+    quoted = not words and '“' in (title or '')
+    if words:
+        speaker = label or ''
+    else:
+        words = hook_words(title)
+        m = re.match(r'^(.{2,40}?):\s*“', title or '')
+        if m:
+            speaker = m.group(1).strip()
     font, lines, lh = fit(words, (104, 96, 88, 80, 72, 64), W - 140, 6)
     total = lh * len(lines) + (110 if speaker else 0)
     y = 470 + (H - 90 - 470 - total) // 2
-    if '“' in (title or ''):
+    if quoted:
         d.text((62, y - 150), '“', font=F('h', 150), fill=RED)
     for i, ln in enumerate(lines):
         d.text((70, y + i * lh), ln, font=font, fill=GOLD, stroke_width=3, stroke_fill=(0, 0, 0))
@@ -135,12 +141,14 @@ def hook_png(title, png):
     img.save(png)
 
 
-def cta_png(png):
+def cta_png(png, ask=None):
     """The ask at the end, under the clip."""
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle((60, 1590, W - 60, 1810), radius=28, fill=RED + (245,))
-    d.text((W / 2, 1655), 'आप सहमत हैं? कमेंट में बताइए', font=F('n9', 56), fill=WHITE, anchor='mm')
+    ask = ask or 'आप सहमत हैं? कमेंट में बताइए'
+    font, lines, _ = fit(ask, (56, 50, 44), W - 180, 1, 'n9')
+    d.text((W / 2, 1655), lines[0], font=font, fill=WHITE, anchor='mm')
     f = F('n7', 44)
     d.text((W / 2, 1750), 'फॉलो करें News Edition', font=f, fill=GOLD, anchor='mm')
     img.save(png)
@@ -200,7 +208,14 @@ def main():
     caps_path = None
     hook = '--no-hook' not in args
     cta = '--no-cta' not in args
-    args = [a for a in args if a not in ('--no-hook', '--no-cta')]
+    bar = '--no-bar' not in args
+    args = [a for a in args if a not in ('--no-hook', '--no-cta', '--no-bar')]
+    opts = {}
+    for k in ('--hook', '--label', '--cta'):
+        if k in args:
+            i = args.index(k)
+            opts[k] = args[i + 1]
+            del args[i:i + 2]
     if '--max' in args:
         i = args.index('--max')
         most = float(args[i + 1])
@@ -250,19 +265,22 @@ def main():
         chain += f';[{last}][{n}:v]overlay=0:{CAP_TOP}:enable=\'between(t,{a},{b})\'[c{i}]'
         last, n = f'c{i}', n + 1
     if hook and t > HOOK_S + 3:
-        hook_png(title, png('hook'))
+        hook_png(title, png('hook'), opts.get('--hook'), opts.get('--label'))
         inputs += ['-i', pngs[-1]]
         chain += f";[{last}][{n}:v]overlay=0:0:enable='lt(t,{HOOK_S})'[hk]"
         last, n = 'hk', n + 1
     if cta and t > CTA_S + 4:
-        cta_png(png('cta'))
+        cta_png(png('cta'), opts.get('--cta'))
         inputs += ['-i', pngs[-1]]
         chain += f";[{last}][{n}:v]overlay=0:0:enable='gte(t,{t - CTA_S:.2f})'[ct]"
         last, n = 'ct', n + 1
-    bar_png(png('bar'))
-    inputs += ['-loop', '1', '-t', f'{t:.2f}', '-i', pngs[-1]]
-    chain += f";[{last}][{n}:v]overlay=x='-W+W*t/{t:.2f}':y={H - 100}:eval=frame,format=yuv420p[v]"
-    n += 1
+    if bar:
+        bar_png(png('bar'))
+        inputs += ['-loop', '1', '-t', f'{t:.2f}', '-i', pngs[-1]]
+        chain += f";[{last}][{n}:v]overlay=x='-W+W*t/{t:.2f}':y={H - 100}:eval=frame,format=yuv420p[v]"
+        n += 1
+    else:
+        chain += f';[{last}]format=yuv420p[v]'
     cmd = ['ffmpeg', '-y', '-v', 'error'] + inputs
     if not has_audio:  # Instagram and Facebook want a sound track: add silence
         cmd += ['-f', 'lavfi', '-t', f'{t:.2f}', '-i', 'anullsrc=r=44100:cl=stereo']
