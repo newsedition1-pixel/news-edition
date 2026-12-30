@@ -125,10 +125,18 @@ def main():
     spec["photo_credit"] = cand["photoCredit"]
     voice = None
     v = cand.get("voice") or {}
-    if v.get("mp3Base64"):
+    audio = v.get("audioBase64") or v.get("mp3Base64")
+    if audio:
         raw = os.path.join(work, "voice.mp3")
-        open(raw, "wb").write(base64.b64decode(v["mp3Base64"]))
-        voice = fit_voice(raw, work)
+        if v.get("format") == "wav":
+            # A realtime voice comes as 24 kHz WAV: turned into the MP3 the rest of the run expects.
+            wav = os.path.join(work, "voice.wav")
+            open(wav, "wb").write(base64.b64decode(audio))
+            if subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-codec:a", "libmp3lame", "-b:a", "128k", raw]).returncode != 0:
+                raw = None
+        else:
+            open(raw, "wb").write(base64.b64decode(audio))
+        voice = fit_voice(raw, work) if raw else None
         print("Narration:", v.get("text", ""))
     else:
         print("No voice from the site; music only.")

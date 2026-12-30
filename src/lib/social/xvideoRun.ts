@@ -59,9 +59,11 @@ export async function videoCandidate(now = new Date(), opts: { test?: boolean } 
     const hindi = HINDI_VOICE ? await writeHindi((m) => askJson(m, 900), words) : { lines: null, issues: [] as string[] }
     if (HINDI_VOICE && !hindi.lines) console.log(`X video Hindi narration rejected, reading the English text: ${hindi.issues.join(' ')}`)
     const text = hindi.lines ? hindiScript(hindi.lines) : voiceScript(words)
-    const audio = await speak(text, hindi.lines ? TTS_STYLE_HINDI : undefined)
-    const voice = audio ? { mp3Base64: Buffer.from(audio).toString('base64'), text, ...(hindi.lines ? { lang: 'hi' as const, words: hindiWordCounts(hindi.lines) } : { lang: 'en' as const }) } : undefined
-    console.log(`X video voice: ${voice ? `${audio!.byteLength} bytes, ${voice.lang}` : 'none (music only)'}`)
+    const speech = await speak(text, hindi.lines ? TTS_STYLE_HINDI : undefined)
+    const voice = speech
+      ? { audioBase64: Buffer.from(speech.audio).toString('base64'), format: speech.format, text, ...(hindi.lines ? { lang: 'hi' as const, words: hindiWordCounts(hindi.lines) } : { lang: 'en' as const }) }
+      : undefined
+    console.log(`X video voice: ${voice ? `${speech!.audio.byteLength} bytes ${speech!.format}, ${voice.lang}` : 'none (music only)'}`)
     return { candidate: { id: pick.row.id, slug: pick.row.slug, title: pick.row.title, spec: buildSpec(pick.row, words, now), photoUrl: pick.photoUrl, photoCredit: pick.credit, ...(voice ? { voice } : {}) } }
   }
   return { skip: failed.slice(0, 400) }
