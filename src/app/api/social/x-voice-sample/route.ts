@@ -10,7 +10,9 @@ export const maxDuration = 120
 // TEMPORARY (30 Dec 2026): a test clip of the new X video voice on the preview deployment only. Removed before merge.
 const SAMPLE =
   'उत्तर प्रदेश में घने कोहरे के कारण कई ट्रेनें देरी से चल रही हैं। मौसम विभाग ने अगले दो दिन के लिए चेतावनी जारी की है। ' +
-  'लखनऊ और कानपुर में दृश्यता पचास मीटर से कम रही। यात्रियों से सफ़र से पहले ट्रेन की स्थिति जाasync function store(name: string, body: Buffer, contentType: string): Promise<string> {
+  'लखनऊ और कानपुर में दृश्यता पचास मीटर से कम रही। यात्रियों से सफ़र से पहले ट्रेन की स्थिति जांचने को कहा गया है।'
+
+async function store(name: string, body: Buffer, contentType: string): Promise<string> {
   const blob = await put(`x-voice-test/${name}`, body, { access: 'public', addRandomSuffix: true, contentType })
   return blob.url
 }
