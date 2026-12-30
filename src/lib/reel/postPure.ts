@@ -7,7 +7,7 @@
  */
 
 export const REEL_POST_PREFIX = 'reelPost:'
-export const REEL_POST_TARGETS = ['instagram-reel', 'facebook-reel', 'finish'] as const
+export const REEL_POST_TARGETS = ['instagram-reel', 'facebook-reel', 'x-reel', 'finish'] as const
 export type ReelPostTarget = (typeof REEL_POST_TARGETS)[number]
 
 /** Instagram allows 50 API posts in 24 hours, shared with every other post of the site; a Reel leaves two for the rest. */
@@ -68,7 +68,7 @@ export function parsePostState(value: string | null | undefined): ReelPostState 
 }
 
 /** A network that already has this Reel (posted, or an Instagram container still processing) is not posted again. */
-export function alreadyPosted(state: ReelPostState, target: 'instagram-reel' | 'facebook-reel'): boolean {
+export function alreadyPosted(state: ReelPostState, target: 'instagram-reel' | 'facebook-reel' | 'x-reel'): boolean {
   const r = state[target]
   return !!r && (r.ok || !!r.pending)
 }
@@ -76,4 +76,22 @@ export function alreadyPosted(state: ReelPostState, target: 'instagram-reel' | '
 /** Instagram's 24-hour count leaves room for this Reel (unknown count: try, Instagram itself refuses past its limit). */
 export function igHasRoom(usage: number | null): boolean {
   return usage === null || usage < IG_REEL_HEADROOM
+}
+
+/**
+ * The words of an X video post made from a Reel's caption (IANS clips, 30 Dec 2026): the caption's first lines up to 270
+ * characters, with no web address (the owner's rule: no site link in these X posts) and no hashtag pile.
+ */
+export function xReelText(caption: string): string {
+  const lines = cleanCaption(caption)
+    .split('\n')
+    .map((l) => l.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim())
+    .filter((l) => l && !/^(#\S+\s*)+$/.test(l))
+  let out = ''
+  for (const l of lines) {
+    const next = out ? `${out}\n${l}` : l
+    if (next.length > 270) break
+    out = next
+  }
+  return out || (lines[0] ?? '').slice(0, 269).trimEnd() + (lines[0] && lines[0].length > 269 ? '…' : '')
 }

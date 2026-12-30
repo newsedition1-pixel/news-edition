@@ -6,6 +6,10 @@ name: Reel post (site, no Metricool)
 # MP4 in the site's Blob store, waits for the slot and posts it as an Instagram Reel and a Facebook Reel through the site.
 # One run per story (its own concurrency group), so Reels for different slots wait side by side.
 # Repository variable REEL_POST=off stops the runs. A run started by hand with "test" ticked posts nothing anywhere.
+# IANS clips (30 Dec 2026: IANS gave NewsEdition video access and, the owner says, permission to post): with "ians" ticked the
+# Drive file is a clip downloaded from the IANS video wire; ians/ians_reel.py frames it as a 1080x1920 NewsEdition Reel with
+# the on-screen credit "Video: IANS" for the whole video, the YouTube description says "Video: IANS", and the Reel goes to X
+# as a video post as well (up to 140 s). Off until the repository variable IANS_VIDEO is set to "on".
 
 on:
   workflow_dispatch:
@@ -18,6 +22,7 @@ on:
       publish_at: { description: 'Slot as ISO UTC time (empty = at once)', required: false, type: string, default: '' }
       youtube: { description: 'false = no YouTube upload (no checked Hindi title)', required: false, type: string, default: 'true' }
       test: { description: 'Test: download, check, Blob and an Instagram container that is never published; nothing posted', required: false, type: boolean, default: false }
+      ians: { description: 'IANS clip: frame the Drive MP4 as a NewsEdition Reel with the on-screen "Video: IANS" credit, and post it on X too (needs repository variable IANS_VIDEO=on)', required: false, type: boolean, default: false }
 
 concurrency:
   group: reel-post-${{ inputs.slug }}
@@ -46,6 +51,22 @@ jobs:
           npm ci --no-audit --no-fund
           # The cover (package/cover.py): Pillow with raqm for Hindi text.
           python3 -m pip install --quiet pillow numpy || echo "cover tools not installed: the Reel goes out without a cover"
+      - name: Frame the IANS clip
+        if: ${{ inputs.ians }}
+        env:
+          IANS_ON: ${{ vars.IANS_VIDEO }}
+          REEL_FILE: ${{ inputs.file }}
+          REEL_TITLE: ${{ inputs.title }}
+        run: |
+          set -eu
+          if [ "${IANS_ON:-}" != "on" ]; then echo "IANS clips are off (repository variable IANS_VIDEO is not \"on\")"; exit 1; fi
+          case "$REEL_FILE" in *[!A-Za-z0-9_-]*|'') echo 'bad Drive file id'; exit 1;; esac
+          mkdir -p out
+          curl -fsSL --max-time 300 -o out/ians-clip.mp4 "https://drive.usercontent.google.com/download?id=${REEL_FILE}&export=download&confirm=t"
+          headline=$(printf '%s' "$REEL_TITLE" | sed -E 's/#[^ ]+//g; s/ +/ /g; s/^ //; s/ $//')
+          python3 ians/ians_reel.py out/ians-clip.mp4 "$headline" out/reel.mp4
+          echo "REEL_LOCAL=out/reel.mp4" >> "$GITHUB_ENV"
+          echo "REEL_X=1" >> "$GITHUB_ENV"
       - name: Post the Reel
         env:
           REEL_SLUG: ${{ inputs.slug }}
