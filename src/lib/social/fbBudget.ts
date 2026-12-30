@@ -108,7 +108,7 @@ export function fbDecide(
   state: FbBudgetState | null,
   kind: FbKind,
   now: Date,
-  opts: { caps?: Record<FbKind, number>; total?: number; gapMs?: number; quiet?: [number, number] | null; iansGapMs?: number } = {},
+  opts: { caps?: Record<FbKind, number>; total?: number; gapMs?: number; quiet?: [number, number] | null; iansGapMs?: number; skipIansGap?: boolean } = {},
 ): FbDecision {
   const caps = opts.caps ?? FB_DEFAULT_CAPS
   const total = opts.total ?? FB_DEFAULT_TOTAL
@@ -127,7 +127,9 @@ export function fbDecide(
   }
   const iansGapMs = opts.iansGapMs ?? FB_DEFAULT_IANS_GAP_MIN * 60_000
   const lastIans = cur.lastIansAt ? Date.parse(cur.lastIansAt) : NaN
-  if (kind === 'ians' && Number.isFinite(lastIans) && now.getTime() - lastIans < iansGapMs) {
+  // A breaking IANS Reel (slug ians-brk-…, ians/auto.mjs fast lane, owner 30 Dec 2026 "Haan, plan banao") goes at once: it skips this gap
+  // only; the IANS cap, the day's total and the quiet hours still hold.
+  if (kind === 'ians' && !opts.skipIansGap && Number.isFinite(lastIans) && now.getTime() - lastIans < iansGapMs) {
     return { ok: false, reason: `Facebook: last IANS Reel ${Math.round((now.getTime() - lastIans) / 60000)} min ago (gap ${Math.round(iansGapMs / 60000)})`, next: cur }
   }
   const lastIansAt = kind === 'ians' ? now.toISOString() : cur.lastIansAt ?? null
@@ -158,7 +160,7 @@ export function fbQuestionsOn(raw: string | undefined): boolean {
  * Reserves one Facebook post of this kind if the budget allows. Never throws: if the count cannot be read or saved, the post goes
  * (the old behaviour), so a database hiccup never silences the Page.
  */
-export async function fbReserve(kind: FbKind, now = new Date()): Promise<{ ok: boolean; reason: string }> {
+export async function fbReserve(kind: FbKind, now = new Date(), extra: { skipIansGap?: boolean } = {}): Promise<{ ok: boolean; reason: string }> {
   if (!fbBudgetOn(process.env.FB_BUDGET)) return { ok: true, reason: 'Facebook budget is off' }
   try {
     const { getSetting, setSetting } = await import('@/lib/settings')
@@ -168,6 +170,7 @@ export async function fbReserve(kind: FbKind, now = new Date()): Promise<{ ok: b
       gapMs: fbGapMs(process.env.FB_MIN_GAP_MIN),
       quiet: fbQuiet(process.env.FB_QUIET),
       iansGapMs: fbIansGapMs(process.env.FB_IANS_GAP_MIN),
+      skipIansGap: extra.skipIansGap,
     })
     if (d.ok) await setSetting(FB_BUDGET_KEY, JSON.stringify(d.next))
     return { ok: d.ok, reason: d.reason }

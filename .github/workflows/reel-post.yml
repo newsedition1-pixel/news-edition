@@ -11,6 +11,9 @@ name: Reel post (site, no Metricool)
 # no agency credit on screen or in the text (owner 30 Dec 2026: "Phir bhi hata do"), and the Reel goes to X
 # as a video post as well (up to 140 s). Off until the repository variable IANS_VIDEO is set to "on".
 
+# The run's title carries the slug, so ians/auto.mjs can see which IANS clips are still on their way (30 Dec 2026).
+run-name: Reel post ${{ inputs.slug }}
+
 on:
   workflow_dispatch:
     inputs:

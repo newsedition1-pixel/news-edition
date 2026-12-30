@@ -88,3 +88,19 @@ test('IANS Reels: 3 a day, at least 150 minutes apart, outside the shared gap', 
   assert.match(fbDecide(d.next, 'ians', new Date(t0.getTime() + 460 * 60_000)).reason, /3 ians posts today/)
   assert.deepEqual(fbCaps('ians=5'), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 5 })
 })
+
+test('a breaking IANS Reel skips only the gap between IANS Reels (30 Dec 2026 fast lane)', () => {
+  const t0 = new Date('2026-12-30T08:00:00Z')
+  const d = fbDecide(null, 'ians', t0)
+  assert.equal(d.ok, true)
+  const soon = new Date(t0.getTime() + 20 * 60_000)
+  assert.equal(fbDecide(d.next, 'ians', soon).ok, false)
+  const b = fbDecide(d.next, 'ians', soon, { skipIansGap: true })
+  assert.equal(b.ok, true)
+  // The IANS cap still holds.
+  const c = fbDecide(b.next, 'ians', new Date(soon.getTime() + 60_000), { skipIansGap: true })
+  assert.equal(c.ok, true)
+  assert.match(fbDecide(c.next, 'ians', new Date(soon.getTime() + 120_000), { skipIansGap: true }).reason, /3 ians posts today/)
+  // And the quiet hours too (1 AM IST).
+  assert.equal(fbDecide(null, 'ians', new Date('2026-12-30T19:30:00Z'), { skipIansGap: true }).ok, false)
+})
