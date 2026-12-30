@@ -16,6 +16,7 @@ import {
 } from './quotes'
 import { QUOTE_X_DAILY_CAP_DEFAULT, growthCap, growthOn, quoteXGate } from '@/lib/social/xgrowth'
 import { FB_QUESTION, fbQuestionsOn, fbReserve, withFbQuestion } from '@/lib/social/fbBudget'
+import { IANS_LOG_KEY, iansHadSpeaker, parseIansLog, quoteCapWithIans } from '@/lib/reel/iansLog'
 
 /**
  * Statement cards for the social handles (see quotes.ts for the rules). Called by the `quote-cards.yml` workflow, which renders the
@@ -80,7 +81,11 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
   const now = opts.now ?? Date.now()
   if (!process.env.OPENAI_API_KEY) return { skip: 'OPENAI_API_KEY is not set' }
   const log = await loadLog()
-  const budget = opts.test ? null : quietReason(now, quoteQuiet(process.env.QUOTE_CARDS_QUIET)) ?? budgetReason(log, now, quoteDailyCap(process.env.QUOTE_CARDS_DAILY_CAP), quoteMinGapMs(process.env.QUOTE_CARDS_MIN_GAP_MIN))
+  // While IANS statement Reels go out (the speaker's own face and voice), the still cards step down to 8 a day and skip a leader
+  // who just had one (30 Dec 2026 growth plan, iansLog.ts); with no IANS Reel in 24 hours the full cap is back.
+  const iansLog = parseIansLog(await getSetting(IANS_LOG_KEY).catch(() => null))
+  const cap = quoteCapWithIans(iansLog, now, quoteDailyCap(process.env.QUOTE_CARDS_DAILY_CAP), process.env.QUOTE_CARDS_CAP_WITH_IANS)
+  const budget = opts.test ? null : quietReason(now, quoteQuiet(process.env.QUOTE_CARDS_QUIET)) ?? budgetReason(log, now, cap, quoteMinGapMs(process.env.QUOTE_CARDS_MIN_GAP_MIN))
   if (budget) return { skip: budget }
   const rejected = parseRejected(await getSetting(QUOTE_REJECTED_KEY), now)
   // yt-tuner (owner 24 Dec 2026): leaders whose statement Shorts do well on YouTube come first among equally fresh reports.
@@ -131,6 +136,10 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
       continue
     }
     const quote = cardQuote(x.quote)
+    if (iansHadSpeaker(iansLog, now, x.speakerHi)) {
+      tried.push(`${e.feed}: ${x.speakerHi} had an IANS Reel in the last 6 hours`)
+      continue
+    }
     if (alreadyCarded(log, x.speakerHi, quote, now)) {
       tried.push(`${e.feed}: carded recently`)
       await reject(e.link)

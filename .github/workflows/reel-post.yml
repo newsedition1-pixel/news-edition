@@ -55,6 +55,7 @@ jobs:
         if: ${{ inputs.ians }}
         env:
           IANS_ON: ${{ vars.IANS_VIDEO }}
+          IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
           REEL_FILE: ${{ inputs.file }}
           REEL_TITLE: ${{ inputs.title }}
         run: |
@@ -69,7 +70,9 @@ jobs:
             curl -fsSL --max-time 300 -o out/ians-clip.mp4 "https://drive.usercontent.google.com/download?id=${REEL_FILE}&export=download&confirm=t"
           fi
           headline=$(printf '%s' "$REEL_TITLE" | sed -E 's/#[^ ]+//g; s/ +/ /g; s/^ //; s/ $//')
-          python3 ians/ians_reel.py out/ians-clip.mp4 "$headline" out/reel.mp4
+          # Hindi captions of what is said (30 Dec 2026 growth plan; repository variable IANS_CAPTIONS=off stops them).
+          if [ "${IANS_CAPTIONS:-}" != "off" ]; then node ians/captions.mjs out/ians-clip.mp4 out/captions.json; else echo '[]' > out/captions.json; fi
+          python3 ians/ians_reel.py out/ians-clip.mp4 "$headline" out/reel.mp4 --captions out/captions.json
           echo "REEL_LOCAL=out/reel.mp4" >> "$GITHUB_ENV"
           echo "REEL_X=1" >> "$GITHUB_ENV"
       - name: Post the Reel

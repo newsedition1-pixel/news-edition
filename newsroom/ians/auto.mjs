@@ -7,19 +7,22 @@
  *   - is at most IANS_MAX_AGE_MIN minutes old (default 240) and at most 140 s long (so it also goes to X),
  *   - shows no sign of being another channel's footage ("Source: …", "…/YT", in its text or burned into its frames, read by OCR),
  *   - is not on the YouTube channel yet (each Short carries "Ref: <code from the file name>" in its description).
- * UP stories first, then the newest. At most IANS_DAILY_CAP a day (default 6), one per run.
+ * UP stories first, then the newest. At most IANS_DAILY_CAP a day (default 12 since the growth plan the owner approved on 30 Dec 2026,
+ * "haan krdo"; was 6), one per run, every hour from 7 AM to 11 PM IST.
+ * The Short is titled "<speaker>: “<words>”" when the headline is a statement (the form that did best on the channel), with a
+ * question for the comments in the description and caption (pick.mjs).
  * IANS_AUTO=on posts; IANS_AUTO=dry only writes what it would post into the run summary. Secrets are never printed.
  */
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { alreadyPosted, captionFor, clipSlug, listItems, looksThirdParty, marker, postedToday, readClip, score } from './pick.mjs'
+import { alreadyPosted, captionFor, clipSlug, listItems, looksThirdParty, postedToday, readClip, score, ytDescription, ytTitle } from './pick.mjs'
 
 const API = 'https://cms.iansnews.in/api'
 const env = (k) => (process.env[k] ?? '').trim()
 const MODE = env('IANS_AUTO')
-const CAP = Math.max(0, Math.min(20, Number(env('IANS_DAILY_CAP') || 6)))
+const CAP = Math.max(0, Math.min(20, Number(env('IANS_DAILY_CAP') || 12)))
 const MAX_AGE_MIN = Math.max(30, Math.min(1440, Number(env('IANS_MAX_AGE_MIN') || 240)))
 const lines = []
 const log = (s) => { console.log(s); lines.push(s) }
@@ -150,7 +153,7 @@ async function main() {
     if (!(dur >= 3 && dur <= 140)) { log(`skip (${dur.toFixed(0)} s long; X takes at most 140 s): ${c.title}`); continue }
     if (looksThirdParty(ocr)) { log(`skip (other channel's footage, "Source" on screen): ${c.title}`); continue }
     const inputs = {
-      slug: clipSlug(c.name), file, title: c.title.slice(0, 100), description: marker(c.name), caption: captionFor(c.title),
+      slug: clipSlug(c.name), file, title: ytTitle(c.title), description: ytDescription(c.title, c.name), caption: captionFor(c.title),
       publish_at: '', youtube: 'true', test: 'false', ians: 'true',
     }
     if (MODE === 'dry') return log(`would post (dry run): ${c.title} | ${dur.toFixed(0)} s, ${statSync('out/candidate.mp4').size} bytes | ${file.split('/').pop()}`)
