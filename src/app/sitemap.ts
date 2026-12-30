@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic'
 
 // Static, evergreen pages. Dates are intentionally omitted: a fake "modified now"
 // teaches Google to ignore lastmod for the whole sitemap.
-const STATIC_PAGES = ['about', 'team', 'editorial-policy', 'corrections', 'grievance', 'contact', 'advertise', 'careers', 'privacy', 'terms', 'cookies']
+const STATIC_PAGES = ['about', 'team', 'editorial-policy', 'corrections', 'grievance', 'contact', 'advertise', 'careers', 'privacy', 'terms', 'cookies', 'videos']
 
 function latest(a: Date | undefined, b: Date | null | undefined): Date | undefined {
   if (!b) return a
