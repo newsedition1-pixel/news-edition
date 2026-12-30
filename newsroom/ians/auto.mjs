@@ -123,6 +123,11 @@ async function main() {
   const now = Date.now()
   const clips = items.map(readClip).filter(Boolean)
   log(`readable clips: ${clips.length} of ${items.length}`)
+  if (!clips.length && items[0]) {
+    // What the first item holds (short samples, no query strings), so the reader can be fixed if IANS changes its answer.
+    const sample = Object.entries(items[0]).slice(0, 20).map(([k, v]) => `${k}=${typeof v === 'string' ? v.split('?')[0].slice(0, 70) : Array.isArray(v) ? `[${v.length}]` : typeof v}`)
+    log(`first item: ${sample.join(' | ')}`)
+  }
   const fresh = clips
     .filter((c) => !c.at || now - c.at <= MAX_AGE_MIN * 60_000)
     .filter((c) => !alreadyPosted(uploads, c.name))

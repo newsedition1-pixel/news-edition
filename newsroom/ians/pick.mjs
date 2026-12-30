@@ -6,7 +6,6 @@
 import { createHash } from 'node:crypto'
 
 export const CLIP_HOST = 'https://d2lnbwhcsmj8tp.cloudfront.net/'
-const MP4_RX = /^https:\/\/d2lnbwhcsmj8tp\.cloudfront\.net\/videos(?:_watermark)?\/[A-Za-z0-9_.%-]{5,150}\.mp4$/
 
 /** Every string leaf of a JSON value, with the key it sits under. */
 export function leaves(value, key = '', out = []) {
@@ -38,18 +37,22 @@ export function readClip(item) {
   const byKey = (keys) => all.filter(([k]) => keys.includes(k.toLowerCase())).map(([, v]) => v.trim())
   const title = [...byKey(TITLE_KEYS), ...all.map(([, v]) => v.trim())].find((v) => DEV.test(v) && v.length >= 10 && v.length <= 160 && !/^https?:/.test(v)) ?? ''
   const text = byKey(TEXT_KEYS).join('\n').slice(0, 4000)
-  const mp4s = [...new Set(all.map(([, v]) => v.trim()).filter((v) => MP4_RX.test(v)))]
-  const raw = mp4s.find((u) => u.includes('/videos/') && /-raw\.mp4$/.test(u)) ?? null
-  const plain = mp4s.find((u) => u.includes('/videos/')) ?? null
-  const marked = mp4s.find((u) => u.includes('/videos_watermark/')) ?? null
-  const guess = marked ? marked.replace('/videos_watermark/', '/videos/').replace(/\.mp4$/, '-raw.mp4') : null
+  // The list gives the clip's files as full addresses or as paths on the IANS video store (thumbnail, video_preview), e.g.
+  // videos_thumbnails/<name>.jpg or videos_watermark/<name>.mp4 (seen 30 Dec 2026); the RAW file is videos/<name>-raw.mp4.
+  const names = []
+  for (const [, v] of all) {
+    const m = v.trim().split('?')[0].match(/(?:^|\/)(videos(?:_watermark|_thumbnails)?)\/([A-Za-z0-9_.%-]{5,150}?)(-raw)?\.(mp4|jpe?g|png|webp)$/i)
+    if (m) names.push({ kind: m[1].toLowerCase(), name: m[2], raw: !!m[3], mp4: m[4].toLowerCase() === 'mp4' })
+  }
+  const pick = names.find((n) => n.kind === 'videos' && n.mp4) ?? names.find((n) => n.kind === 'videos_watermark') ?? names.find((n) => n.kind === 'videos_thumbnails')
+  const name = pick?.name ?? ''
+  const files = name ? [`${CLIP_HOST}videos/${name}-raw.mp4`, `${CLIP_HOST}videos/${name}.mp4`] : []
   const times = all
     .filter(([k, v]) => /(date|time|created|published|updated|modified)/i.test(k) && !Number.isNaN(Date.parse(v)))
     .map(([, v]) => Date.parse(v))
   const at = times.length ? Math.max(...times) : null
-  const name = (raw ?? plain ?? marked ?? '').split('/').pop()?.replace(/(-raw)?\.mp4$/, '') ?? ''
   if (!title || !name) return null
-  return { title: title.replace(/\s+/g, ' '), text, name, files: [raw, plain, guess].filter((u, i, a) => u && a.indexOf(u) === i), at }
+  return { title: title.replace(/\s+/g, ' '), text, name, files, at }
 }
 
 /** Footage that another channel shot: IANS marks it "Source: …" (often "…/YT"). Such clips are never used. */
