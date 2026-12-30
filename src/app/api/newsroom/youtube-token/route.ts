@@ -26,6 +26,11 @@ export async function GET(request: NextRequest) {
     const posts = await authoriseCron(request.headers, 'reel-post.yml')
     if (posts.ok) auth = posts
   }
+  if (!auth.ok) {
+    // Automatic IANS clips (ians-auto.yml, 30 Dec 2026) only read the channel's recent uploads, to skip clips already posted.
+    const ians = await authoriseCron(request.headers, 'ians-auto.yml')
+    if (ians.ok) auth = ians
+  }
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
   try {
     const t = await youtubeAccessToken()
