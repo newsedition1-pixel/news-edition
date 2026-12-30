@@ -13,6 +13,7 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
+import { site } from '../pipeline/site.mjs'
 import { alreadyPosted, captionFor, clipSlug, listItems, looksThirdParty, marker, postedToday, readClip, score } from './pick.mjs'
 
 const API = 'https://cms.iansnews.in/api'
@@ -100,8 +101,16 @@ async function dispatch(inputs) {
 
 async function main() {
   if (MODE !== 'on' && MODE !== 'dry') return log('off (repository variable IANS_AUTO is not "on" or "dry")')
-  if (!youtubeConfigured()) throw new Error('YouTube secrets are missing (needed to know what is already posted)')
-  const uploads = await latestUploads(await accessToken(), 50)
+  // The channel's recent uploads tell what is already posted and how many IANS clips went today. Like reel-post.mjs, use the
+  // repository's YouTube secrets if set, else the site's one-hour token (the channel is connected in the site's Vercel env).
+  let ytToken = null
+  if (youtubeConfigured()) ytToken = await accessToken()
+  else {
+    const t = await site('/api/newsroom/youtube-token')
+    ytToken = t.token ?? null
+    if (!ytToken) throw new Error(`YouTube is not reachable (${t.skip ?? 'no token'}), needed to know what is already posted`)
+  }
+  const uploads = await latestUploads(ytToken, 50)
   const today = postedToday(uploads)
   if (today >= CAP) return log(`daily limit reached: ${today} of ${CAP} IANS clips posted today`)
 
