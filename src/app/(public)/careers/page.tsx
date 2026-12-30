@@ -50,7 +50,7 @@ export default function CareersPage() {
                 </div>
               </div>
               <a
-                href={`mailto:newsedition1@gmail.com?subject=Application: ${encodeURIComponent(job.title)}`}
+                href={`mailto:editor@newsedition.in?subject=Application: ${encodeURIComponent(job.title)}`}
                 className={styles.applyBtn}
               >
                 Apply Now
@@ -66,7 +66,7 @@ export default function CareersPage() {
           <p>
             Send your CV along with a brief note about yourself and why you want to work with
             NewsEdition to{' '}
-            <a href="mailto:newsedition1@gmail.com">newsedition1@gmail.com</a>.
+            <a href="mailto:editor@newsedition.in">editor@newsedition.in</a>.
             Use the subject line: <strong>Application: [Role Name]</strong>.
           </p>
           <p>

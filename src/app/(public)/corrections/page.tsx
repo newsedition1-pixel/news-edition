@@ -22,7 +22,7 @@ export default function CorrectionsPage() {
         <h2 className={styles.sectionTitle}>How to report an error</h2>
         <div className={styles.body}>
           <p>
-            Email <a href="mailto:newsedition1@gmail.com">newsedition1@gmail.com</a> with the link to the
+            Email <a href="mailto:editor@newsedition.in">editor@newsedition.in</a> with the link to the
             article and the correction you suggest. Please say what is wrong and, if you can, include a
             source that shows the correct information. You can also use the details on our{' '}
             <Link href="/contact">Contact page</Link>.

@@ -91,7 +91,7 @@ export default function EditorialPolicyPage() {
         <h2 className={styles.sectionTitle}>News tips and sources</h2>
         <div className={styles.body}>
           <p>
-            Readers can send news tips to <a href="mailto:newsedition1@gmail.com">newsedition1@gmail.com</a> with
+            Readers can send news tips to <a href="mailto:editor@newsedition.in">editor@newsedition.in</a> with
             as much detail as possible. Sources are treated with confidentiality unless explicitly agreed
             otherwise.
           </p>

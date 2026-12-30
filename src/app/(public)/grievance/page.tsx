@@ -15,7 +15,7 @@ export default function GrievancePage() {
           If you have a complaint about content published on NewsEdition, you can write to our Grievance
           Officer. This page says who that is, how to reach them and what to expect.
         </p>
-        <p className={styles.updated}>Last updated: November 20, 2026</p>
+        <p className={styles.updated}>Last updated: December 30, 2026</p>
       </div>
 
       <div className={styles.section}>
@@ -23,8 +23,9 @@ export default function GrievancePage() {
         <div className={styles.body}>
           <p>
             <strong>Name:</strong> Amit Gautam, Founder and Editor-in-Chief<br />
-            <strong>Email:</strong> <a href="mailto:newsedition1@gmail.com">newsedition1@gmail.com</a><br />
-            <strong>Phone:</strong> <a href="tel:+917417794904">+91 74177 94904</a><br />
+            <strong>Email:</strong> <a href="mailto:editor@newsedition.in">editor@newsedition.in</a><br />
+            <strong>Phone:</strong> <a href="tel:+919220636200">+91 92206 36200</a><br />
+            <strong>WhatsApp:</strong> <a href="https://wa.me/919220636200" target="_blank" rel="noopener noreferrer">+91 92206 36200</a><br />
             <strong>Address:</strong> C-43, Regal Building, Connaught Place, New Delhi — 110001, India
           </p>
           <p>

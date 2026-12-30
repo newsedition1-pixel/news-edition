@@ -390,7 +390,10 @@ export const PUBLISHER_ADDRESS = {
   postalCode: '110001',
   addressCountry: 'IN',
 }
-export const PUBLISHER_PHONE = '+91 74177 94904'
+export const PUBLISHER_PHONE = '+91 92206 36200'
+export const PUBLISHER_EMAIL = 'editor@newsedition.in'
+// Same number on WhatsApp (click-to-chat; the reader starts the chat).
+export const PUBLISHER_WHATSAPP_URL = 'https://wa.me/919220636200'
 
 // What the site reports on: its sections (SECTION_TOPICS above), written as topics for entity data.
 export const PUBLISHER_KNOWS_ABOUT = [
@@ -433,6 +436,7 @@ export function organizationJsonLd() {
       contactType: 'editorial',
       url: `${siteUrl}/contact`,
       telephone: PUBLISHER_PHONE,
+      email: PUBLISHER_EMAIL,
       areaServed: 'IN',
       availableLanguage: 'English',
     },

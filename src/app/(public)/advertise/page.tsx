@@ -68,12 +68,12 @@ export default function AdvertisePage() {
         <p className={styles.ctaDesc}>
           Drop us an email and we&apos;ll respond within 24 hours with available options and rates.
         </p>
-        <a href="mailto:newsedition1@gmail.com" className={styles.ctaBtn}>
+        <a href="mailto:editor@newsedition.in" className={styles.ctaBtn}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <rect x="2" y="4" width="20" height="16" rx="2"/>
             <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
           </svg>
-          newsedition1@gmail.com
+          editor@newsedition.in
         </a>
       </div>
     </div>

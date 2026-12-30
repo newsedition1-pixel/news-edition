@@ -165,7 +165,7 @@ export default function TermsPage() {
         <div className={styles.body}>
           <p>
             If you have questions about these Terms, please contact us at{' '}
-            <a href="mailto:newsedition1@gmail.com">newsedition1@gmail.com</a>.
+            <a href="mailto:editor@newsedition.in">editor@newsedition.in</a>.
           </p>
         </div>
       </div>

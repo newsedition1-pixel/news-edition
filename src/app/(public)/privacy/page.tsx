@@ -25,7 +25,7 @@ export default function PrivacyPage() {
             operated from New Delhi, India. Our website is{' '}
             <a href="https://newsedition.in" target="_blank" rel="noopener noreferrer">newsedition.in</a>.
             For privacy-related queries, contact us at{' '}
-            <a href="mailto:newsedition1@gmail.com">newsedition1@gmail.com</a>.
+            <a href="mailto:editor@newsedition.in">editor@newsedition.in</a>.
           </p>
         </div>
       </div>
@@ -177,7 +177,7 @@ export default function PrivacyPage() {
           </ul>
           <p>
             To exercise any of these rights, email us at{' '}
-            <a href="mailto:newsedition1@gmail.com">newsedition1@gmail.com</a>.
+            <a href="mailto:editor@newsedition.in">editor@newsedition.in</a>.
           </p>
         </div>
       </div>
@@ -221,7 +221,7 @@ export default function PrivacyPage() {
           <p>
             For any questions, requests, or concerns about this Privacy Policy or your personal
             data, please contact us at:{' '}
-            <a href="mailto:newsedition1@gmail.com">newsedition1@gmail.com</a>
+            <a href="mailto:editor@newsedition.in">editor@newsedition.in</a>
             <br />
             C-43, Regal Building, Connaught Place, New Delhi — 110001, India.
           </p>
