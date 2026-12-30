@@ -3,6 +3,7 @@
  * gave NewsEdition video access and permission to post). Pure helpers for ians/auto.mjs, unit-tested in pick.test.mjs.
  * The list answer's exact shape is not documented, so items are read loosely: every string inside an item is looked at.
  */
+import { createHash } from 'node:crypto'
 
 export const CLIP_HOST = 'https://d2lnbwhcsmj8tp.cloudfront.net/'
 const MP4_RX = /^https:\/\/d2lnbwhcsmj8tp\.cloudfront\.net\/videos(?:_watermark)?\/[A-Za-z0-9_.%-]{5,150}\.mp4$/
@@ -72,13 +73,14 @@ export function clipSlug(name) {
   return `ians-${s || 'clip'}`
 }
 
-/** The line in the YouTube description that marks which IANS clip a Short came from (so a clip is never posted twice). */
-export const marker = (name) => `IANS clip: ${name}`
+/** The line in the YouTube description that marks which clip a Short came from (so a clip is never posted twice). A short
+ * code made from the clip's file name, with no agency name in it (owner 30 Dec 2026: "IANS ka credit mention mat kro"). */
+export const marker = (name) => `Ref: ${createHash('sha1').update(String(name)).digest('hex').slice(0, 10)}`
 
 /** How many IANS Shorts went up since midnight IST, from the channel's latest uploads. */
 export function postedToday(uploads, now = Date.now()) {
   const istMidnight = Date.parse(new Date(now + 330 * 60_000).toISOString().slice(0, 10) + 'T00:00:00+05:30')
-  return uploads.filter((it) => /IANS clip: /.test(String(it?.snippet?.description ?? '')) && Date.parse(it?.snippet?.publishedAt ?? '') >= istMidnight).length
+  return uploads.filter((it) => /(^|\n)Ref: [0-9a-f]{10}($|\n)/.test(String(it?.snippet?.description ?? '')) && Date.parse(it?.snippet?.publishedAt ?? '') >= istMidnight).length
 }
 
 export const alreadyPosted = (uploads, name) => uploads.some((it) => String(it?.snippet?.description ?? '').includes(marker(name)))

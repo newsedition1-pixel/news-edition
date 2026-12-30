@@ -2,7 +2,7 @@ name: IANS auto clips
 
 # Automatic IANS clips (owner 30 Dec 2026: "unhone haan kr diya hai .. tum kro automatic"). Every 2 hours from 8 AM to 10 PM IST,
 # ians/auto.mjs signs in to the IANS video wire (secrets IANS_USERNAME, IANS_PASSWORD), picks the best fresh Hindi short that is
-# IANS's own footage (UP first), and starts reel-post.yml with "ians", which frames it with "Video: IANS" on screen and posts it on
+# IANS's own footage (UP first), and starts reel-post.yml with "ians", which frames it as a NewsEdition Reel and posts it on
 # YouTube Shorts, Instagram, Facebook and X. At most IANS_DAILY_CAP a day (default 6), one per run.
 # Repository variable IANS_AUTO: "on" posts, "dry" only writes the pick into the run summary, anything else does nothing.
 

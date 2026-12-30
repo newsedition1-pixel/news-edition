@@ -31,11 +31,11 @@ const publishAt = env('REEL_PUBLISH_AT')
 const wantYoutube = env('REEL_YOUTUBE') !== 'false'
 const TEST = env('REEL_TEST') === '1'
 // An IANS clip (owner 30 Dec 2026, IANS gave NewsEdition video access and permission to post): the workflow has already framed
-// it as a NewsEdition Reel with the on-screen "Video: IANS" credit (ians/ians_reel.py) and hands the file over as REEL_LOCAL.
+// it as a NewsEdition Reel (ians/ians_reel.py; no agency credit, owner 30 Dec 2026) and hands the file over as REEL_LOCAL.
 // Such a Reel also goes to X as a video post (REEL_X=1).
 const LOCAL = env('REEL_LOCAL')
 const WANT_X = env('REEL_X') === '1'
-const description = `${process.env.REEL_DESCRIPTION ?? ''}${LOCAL && !/Video: IANS/.test(process.env.REEL_DESCRIPTION ?? '') ? '\n\nVideo: IANS' : ''}`.trim()
+const description = (process.env.REEL_DESCRIPTION ?? '').trim()
 
 const lines = []
 const log = (s) => { console.log(s); lines.push(s) }
