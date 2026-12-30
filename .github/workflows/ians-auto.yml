@@ -1,0 +1,48 @@
+name: IANS auto clips
+
+# Automatic IANS clips (owner 30 Dec 2026: "unhone haan kr diya hai .. tum kro automatic"). Every 2 hours from 8 AM to 10 PM IST,
+# ians/auto.mjs signs in to the IANS video wire (secrets IANS_USERNAME, IANS_PASSWORD), picks the best fresh Hindi short that is
+# IANS's own footage (UP first), and starts reel-post.yml with "ians", which frames it with "Video: IANS" on screen and posts it on
+# YouTube Shorts, Instagram, Facebook and X. At most IANS_DAILY_CAP a day (default 6), one per run.
+# Repository variable IANS_AUTO: "on" posts, "dry" only writes the pick into the run summary, anything else does nothing.
+
+on:
+  schedule:
+    - cron: '30 2-16/2 * * *' # 8:00, 10:00 ... 22:00 IST
+  workflow_dispatch: {}
+
+concurrency:
+  group: ians-auto
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  pick:
+    if: ${{ vars.IANS_VIDEO == 'on' && (vars.IANS_AUTO == 'on' || vars.IANS_AUTO == 'dry') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: newsroom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-hin >/dev/null
+      - name: Pick and start one IANS clip
+        env:
+          IANS_AUTO: ${{ vars.IANS_AUTO }}
+          IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
+          IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
+          IANS_USERNAME: ${{ secrets.IANS_USERNAME }}
+          IANS_PASSWORD: ${{ secrets.IANS_PASSWORD }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node ians/auto.mjs

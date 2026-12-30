@@ -1,0 +1,87 @@
+/**
+ * Picking IANS video wire clips automatically (owner 30 Dec 2026: "unhone haan kr diya hai .. tum kro automatic", after IANS
+ * gave NewsEdition video access and permission to post). Pure helpers for ians/auto.mjs, unit-tested in pick.test.mjs.
+ * The list answer's exact shape is not documented, so items are read loosely: every string inside an item is looked at.
+ */
+
+export const CLIP_HOST = 'https://d2lnbwhcsmj8tp.cloudfront.net/'
+const MP4_RX = /^https:\/\/d2lnbwhcsmj8tp\.cloudfront\.net\/videos(?:_watermark)?\/[A-Za-z0-9_.%-]{5,150}\.mp4$/
+
+/** Every string leaf of a JSON value, with the key it sits under. */
+export function leaves(value, key = '', out = []) {
+  if (typeof value === 'string') out.push([key, value])
+  else if (Array.isArray(value)) value.forEach((v) => leaves(v, key, out))
+  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) leaves(v, k, out)
+  return out
+}
+
+/** The items of a list answer: results, data, items, hits (also hits.hits with _source), or the answer itself if it is a list. */
+export function listItems(j) {
+  if (Array.isArray(j)) return j
+  if (!j || typeof j !== 'object') return []
+  for (const k of ['results', 'data', 'items', 'videos', 'list']) {
+    if (Array.isArray(j[k])) return j[k]
+    if (j[k] && typeof j[k] === 'object') { const inner = listItems(j[k]); if (inner.length) return inner }
+  }
+  if (j.hits) return (Array.isArray(j.hits) ? j.hits : j.hits.hits ?? []).map((h) => h?._source ?? h)
+  return []
+}
+
+const DEV = /[\u0900-\u097F]/
+const TITLE_KEYS = ['title', 'headline', 'name', 'heading', 'video_title', 'title_hindi', 'hindi_title']
+const TEXT_KEYS = ['description', 'content', 'body', 'summary', 'caption', 'text', 'story', 'short_description']
+
+/** A clip read from one list item, or null when it has no Hindi title or no clip file. */
+export function readClip(item) {
+  const all = leaves(item)
+  const byKey = (keys) => all.filter(([k]) => keys.includes(k.toLowerCase())).map(([, v]) => v.trim())
+  const title = [...byKey(TITLE_KEYS), ...all.map(([, v]) => v.trim())].find((v) => DEV.test(v) && v.length >= 10 && v.length <= 160 && !/^https?:/.test(v)) ?? ''
+  const text = byKey(TEXT_KEYS).join('\n').slice(0, 4000)
+  const mp4s = [...new Set(all.map(([, v]) => v.trim()).filter((v) => MP4_RX.test(v)))]
+  const raw = mp4s.find((u) => u.includes('/videos/') && /-raw\.mp4$/.test(u)) ?? null
+  const plain = mp4s.find((u) => u.includes('/videos/')) ?? null
+  const marked = mp4s.find((u) => u.includes('/videos_watermark/')) ?? null
+  const guess = marked ? marked.replace('/videos_watermark/', '/videos/').replace(/\.mp4$/, '-raw.mp4') : null
+  const times = all
+    .filter(([k, v]) => /(date|time|created|published|updated|modified)/i.test(k) && !Number.isNaN(Date.parse(v)))
+    .map(([, v]) => Date.parse(v))
+  const at = times.length ? Math.max(...times) : null
+  const name = (raw ?? plain ?? marked ?? '').split('/').pop()?.replace(/(-raw)?\.mp4$/, '') ?? ''
+  if (!title || !name) return null
+  return { title: title.replace(/\s+/g, ' '), text, name, files: [raw, plain, guess].filter((u, i, a) => u && a.indexOf(u) === i), at }
+}
+
+/** Footage that another channel shot: IANS marks it "Source: …" (often "…/YT"). Such clips are never used. */
+export function looksThirdParty(s) {
+  return /\bsource\s*[:\-]/i.test(s) || /\/\s*YT\b/i.test(s) || /सोर्स\s*[:\-]/.test(s) || /साभार/.test(s) || /courtesy/i.test(s)
+}
+
+const UP_WORDS = ['उत्तर प्रदेश', 'यूपी', 'लखनऊ', 'अयोध्या', 'वाराणसी', 'काशी', 'प्रयागराज', 'कानपुर', 'आगरा', 'मथुरा', 'मेरठ', 'गोरखपुर', 'गोंडा', 'मैनपुरी', 'रामपुर', 'बरेली', 'नोएडा', 'गाजियाबाद', 'योगी', 'अखिलेश', 'सपा', 'मायावती', 'बसपा', 'आजम', 'केशव मौर्य', 'Lucknow', 'Ayodhya', 'UP ']
+
+/** Higher first: UP stories, then newer. */
+export function score(clip, now = Date.now()) {
+  const s = `${clip.title}\n${clip.text}`
+  const up = UP_WORDS.some((w) => s.includes(w)) ? 1000 : 0
+  const ageMin = clip.at ? (now - clip.at) / 60_000 : 600
+  return up - ageMin
+}
+
+/** The slug of an IANS Reel: ians-<clip name>, a plain slug of at most 70 characters. */
+export function clipSlug(name) {
+  const s = String(name).toLowerCase().replace(/%20/g, '-').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/, '')
+  return `ians-${s || 'clip'}`
+}
+
+/** The line in the YouTube description that marks which IANS clip a Short came from (so a clip is never posted twice). */
+export const marker = (name) => `IANS clip: ${name}`
+
+/** How many IANS Shorts went up since midnight IST, from the channel's latest uploads. */
+export function postedToday(uploads, now = Date.now()) {
+  const istMidnight = Date.parse(new Date(now + 330 * 60_000).toISOString().slice(0, 10) + 'T00:00:00+05:30')
+  return uploads.filter((it) => /IANS clip: /.test(String(it?.snippet?.description ?? '')) && Date.parse(it?.snippet?.publishedAt ?? '') >= istMidnight).length
+}
+
+export const alreadyPosted = (uploads, name) => uploads.some((it) => String(it?.snippet?.description ?? '').includes(marker(name)))
+
+/** The caption on Instagram, Facebook and X: the headline and the channel's tags (no link, no outlet name). */
+export const captionFor = (title) => `${title}\n\n#NewsEdition #HindiNews${/(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा)/.test(title) ? ' #UttarPradesh' : ''}`
