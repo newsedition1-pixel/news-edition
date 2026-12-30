@@ -1,0 +1,11 @@
+.page { display: flex; flex-direction: column; gap: $space-6; max-width: 760px; }
+.header { display: flex; flex-direction: column; gap: $space-1; }
+.title { font-size: $text-3xl; font-weight: $font-extrabold; color: var(--text-primary); }
+.subtitle { font-size: $text-sm; color: var(--text-muted); max-width: 70ch; }
+.form { display: flex; flex-direction: column; gap: $space-4; }
+.label { display: flex; flex-direction: column; gap: $space-1; font-size: $text-sm; font-weight: $font-bold; color: var(--text-primary); }
+.input { padding: $space-2 $space-3; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-card, transparent); color: var(--text-primary); font: inherit; font-weight: normal; }
+.check { display: flex; align-items: center; gap: $space-2; font-size: $text-sm; color: var(--text-primary); }
+.button { align-self: flex-start; padding: $space-2 $space-4; border: 0; border-radius: 8px; background: #d71f2b; color: #fff; font-weight: $font-bold; cursor: pointer; }
+.ok { padding: $space-3; border-radius: 8px; background: rgba(16, 160, 80, 0.12); color: var(--text-primary); font-size: $text-sm; }
+.error { padding: $space-3; border-radius: 8px; background: rgba(215, 31, 43, 0.12); color: var(--text-primary); font-size: $text-sm; }
