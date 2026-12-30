@@ -130,11 +130,11 @@ async function main() {
   }
   const ages = clips.filter((c) => c.at).map((c) => Math.round((now - c.at) / 60_000))
   const old = clips.filter((c) => c.at && now - c.at > MAX_AGE_MIN * 60_000).length
-  const posted = clips.filter((c) => alreadyPosted(uploads, c.name)).length
+  const posted = clips.filter((c) => alreadyPosted(uploads, c.name, c.title)).length
   log(`clip ages in minutes: ${ages.length ? `newest ${Math.min(...ages)}, oldest ${Math.max(...ages)}` : 'no time in the list'}; older than ${MAX_AGE_MIN} min: ${old}; already on YouTube: ${posted}`)
   const fresh = clips
     .filter((c) => !c.at || now - c.at <= MAX_AGE_MIN * 60_000)
-    .filter((c) => !alreadyPosted(uploads, c.name))
+    .filter((c) => !alreadyPosted(uploads, c.name, c.title))
     .filter((c) => { const bad = looksThirdParty(`${c.title}\n${c.text}`); if (bad) log(`skip (other channel's footage, by its text): ${c.title}`); return !bad })
     .sort((a, b) => score(b, now) - score(a, now))
   if (!fresh.length) return log('nothing new to post')

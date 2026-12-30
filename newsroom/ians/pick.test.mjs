@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { alreadyPosted, captionFor, clipSlug, listItems, looksThirdParty, marker, postedToday, readClip, score } from './pick.mjs'
+import { istTime, alreadyPosted, captionFor, clipSlug, listItems, looksThirdParty, marker, postedToday, readClip, score } from './pick.mjs'
 
 const item = {
   id: 7,
@@ -60,4 +60,17 @@ test('readClip reads the list answer as IANS sends it (paths in thumbnail and vi
   assert.equal(c.name, '301226_ed_abt_akhilesh_on_seat_sharing_delhi')
   assert.equal(c.files[0], 'https://d2lnbwhcsmj8tp.cloudfront.net/videos/301226_ed_abt_akhilesh_on_seat_sharing_delhi-raw.mp4')
   assert.equal(readClip({ title: 'सीट बंटवारे पर अखिलेश यादव का बड़ा बयान', thumbnail: 'videos_thumbnails/abc_name_here.jpg' }).name, 'abc_name_here')
+})
+
+test('istTime reads a zone-less IANS time as IST', () => {
+  assert.equal(istTime('2026-12-30T18:00:00'), Date.parse('2026-12-30T12:30:00Z'))
+  assert.equal(istTime('2026-12-30 18:00'), Date.parse('2026-12-30T12:30:00Z'))
+  assert.equal(istTime('2026-12-30T18:00:00Z'), Date.parse('2026-12-30T18:00:00Z'))
+  assert.equal(istTime('2026-12-30T18:00:00+05:30'), Date.parse('2026-12-30T12:30:00Z'))
+})
+
+test('alreadyPosted also matches a Short with the same title', () => {
+  const uploads = [{ snippet: { title: 'सपा-कांग्रेस गठबंधन पर अखिलेश यादव बोले, बिना क्लाइमेक्स के ऐंड नहीं होता', description: 'x' } }]
+  assert.equal(alreadyPosted(uploads, 'n9', 'सपा-कांग्रेस गठबंधन पर अखिलेश यादव बोले, बिना क्लाइमेक्स के ऐंड नहीं होता'), true)
+  assert.equal(alreadyPosted(uploads, 'n9', 'योगी सरकार का नया फैसला, लखनऊ में बड़ी बैठक'), false)
 })

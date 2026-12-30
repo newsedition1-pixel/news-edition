@@ -31,6 +31,14 @@ const DEV = /[\u0900-\u097F]/
 const TITLE_KEYS = ['title', 'headline', 'name', 'heading', 'video_title', 'title_hindi', 'hindi_title']
 const TEXT_KEYS = ['description', 'content', 'body', 'summary', 'caption', 'text', 'story', 'short_description']
 
+/** A time from the IANS list. IANS writes Indian times without a zone (30 Dec 2026: the newest clip read as 7 hours old,
+ * exactly 5 h 30 min too old), so a date-time with no zone is read as IST, not as the runner's UTC. */
+export function istTime(v) {
+  const t = String(v).trim()
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(t)) return Date.parse(`${t.replace(' ', 'T')}+05:30`)
+  return Date.parse(t)
+}
+
 /** A clip read from one list item, or null when it has no Hindi title or no clip file. */
 export function readClip(item) {
   const all = leaves(item)
@@ -48,8 +56,9 @@ export function readClip(item) {
   const name = pick?.name ?? ''
   const files = name ? [`${CLIP_HOST}videos/${name}-raw.mp4`, `${CLIP_HOST}videos/${name}.mp4`] : []
   const times = all
-    .filter(([k, v]) => /(date|time|created|published|updated|modified)/i.test(k) && !Number.isNaN(Date.parse(v)))
-    .map(([, v]) => Date.parse(v))
+    .filter(([k]) => /(date|time|created|published|updated|modified)/i.test(k))
+    .map(([, v]) => istTime(v))
+    .filter((t) => !Number.isNaN(t))
   const at = times.length ? Math.max(...times) : null
   if (!title || !name) return null
   return { title: title.replace(/\s+/g, ' '), text, name, files, at }
@@ -86,7 +95,9 @@ export function postedToday(uploads, now = Date.now()) {
   return uploads.filter((it) => /(^|\n)Ref: [0-9a-f]{10}($|\n)/.test(String(it?.snippet?.description ?? '')) && Date.parse(it?.snippet?.publishedAt ?? '') >= istMidnight).length
 }
 
-export const alreadyPosted = (uploads, name) => uploads.some((it) => String(it?.snippet?.description ?? '').includes(marker(name)))
+const norm = (t) => String(t ?? '').replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 30)
+/** Already on the channel: its marker is in a description, or (for Shorts posted by hand before markers) the same title. */
+export const alreadyPosted = (uploads, name, title = '') => uploads.some((it) => String(it?.snippet?.description ?? '').includes(marker(name)) || (norm(title).length >= 12 && norm(it?.snippet?.title) === norm(title)))
 
 /** The caption on Instagram, Facebook and X: the headline and the channel's tags (no link, no outlet name). */
 export const captionFor = (title) => `${title}\n\n#NewsEdition #HindiNews${/(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा)/.test(title) ? ' #UttarPradesh' : ''}`
