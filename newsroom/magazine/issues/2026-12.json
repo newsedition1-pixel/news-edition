@@ -1,0 +1,1637 @@
+{
+ "month": "2026-12",
+ "label": "December 2026",
+ "volume": "Vol. 01",
+ "issue_no": 2,
+ "period": "1–31 December 2026",
+ "next_label": "January",
+ "editors_note": [
+  "December closed a long year with Uttar Pradesh already in campaign mode. The Samajwadi Party and the Congress haggled in public over seats and candidates, the Nishad Party pressed the BJP for its share, and Chief Minister Yogi Adityanath set out his record in jobs and recruitment.",
+  "Beyond the state, the month brought grief and big deals in equal measure: a mine blast in West Bengal that took dozens of lives, avalanches in Kashmir, and a free trade agreement with the European Union that both sides called the “mother of all trade deals”.",
+  "Abroad, US airstrikes on Havana, a Christmas truce in Ukraine that did not hold and a law forcing the release of the Epstein files kept the world on edge. This edition follows the stories that mattered between 1 and 31 December — with context, numbers and a short look ahead."
+ ],
+ "glance": [
+  {
+   "day": 1,
+   "beat": "technology",
+   "date": "1 Dec",
+   "text": "Critical Technology Atlas released in Bengaluru: India leads in AI research volume."
+  },
+  {
+   "day": 8,
+   "beat": "sport",
+   "date": "8 Dec",
+   "text": "Chess: Sindarov beats Gukesh in Game 12 to lead 7–5."
+  },
+  {
+   "day": 10,
+   "beat": "sport",
+   "date": "10 Dec",
+   "text": "FIFA pauses its Peace Prize after Trump becomes its first recipient."
+  },
+  {
+   "day": 13,
+   "beat": "india",
+   "date": "13 Dec",
+   "text": "Explosion at the Chinakuri coal mine in Paschim Bardhaman, West Bengal."
+  },
+  {
+   "day": 16,
+   "beat": "economy",
+   "date": "16 Dec",
+   "text": "India and the EU sign a free trade agreement in Brussels. Punjab Congress leader shot dead in Chandigarh."
+  },
+  {
+   "day": 17,
+   "beat": "world",
+   "date": "17 Dec",
+   "text": "US Congress overrides a veto to make the Epstein files bill law. Third Vande Bharat on the Jammu–Srinagar line."
+  },
+  {
+   "day": 18,
+   "beat": "economy",
+   "date": "18 Dec",
+   "text": "Canada to invest $250 billion in India over 15 years under CEPA."
+  },
+  {
+   "day": 19,
+   "beat": "world",
+   "date": "19 Dec",
+   "text": "Bangladesh: seven killed in clashes over Sheikh Hasina’s return."
+  },
+  {
+   "day": 20,
+   "beat": "sport",
+   "date": "20 Dec",
+   "text": "India win the U-19 women’s Asia Cup and skip the trophy handover."
+  },
+  {
+   "day": 21,
+   "beat": "india",
+   "date": "21 Dec",
+   "text": "Centre says the AI-171 crash report will be made public."
+  },
+  {
+   "day": 23,
+   "beat": "up",
+   "date": "23–24 Dec",
+   "text": "UP STF busts a Bluetooth cheating racket during the TGT exam."
+  },
+  {
+   "day": 24,
+   "beat": "up",
+   "date": "24 Dec",
+   "text": "Akhilesh Yadav warns Congress against calling allies “gaddars”. US–China trade truce extended to July 2027."
+  },
+  {
+   "day": 26,
+   "beat": "world",
+   "date": "26 Dec",
+   "text": "Missiles hit Kyiv as the 48-hour Christmas truce ends."
+  },
+  {
+   "day": 27,
+   "beat": "india",
+   "date": "27–28 Dec",
+   "text": "Avalanches in Kupwara and Bandipora; four soldiers feared dead."
+  },
+  {
+   "day": 28,
+   "beat": "world",
+   "date": "28 Dec",
+   "text": "Trump warns Cuba after US strikes on Havana. Congress, GFP and RGP ally for Goa."
+  },
+  {
+   "day": 29,
+   "beat": "up",
+   "date": "29 Dec",
+   "text": "UP launches Bio Energy Policy 2.0. Record ₹1.84 lakh crore IPO year."
+  }
+ ],
+ "numbers": [
+  {
+   "value": "76",
+   "label": "Seats the Congress wants from the SP for the UP polls, down from 120",
+   "beat": "up"
+  },
+  {
+   "value": "26",
+   "label": "Seats the SP first offered the Congress, out of 403",
+   "beat": "up"
+  },
+  {
+   "value": "10.25 lakh",
+   "label": "Public-sector jobs given in nearly a decade, says Yogi Adityanath",
+   "beat": "up"
+  },
+  {
+   "value": "50–60",
+   "label": "UP constituencies the Nishad Party can sway",
+   "beat": "up"
+  },
+  {
+   "value": "36",
+   "label": "Bodies recovered from the Chinakuri mine by 21 December",
+   "beat": "india"
+  },
+  {
+   "value": "96%",
+   "label": "Share of India–EU exports on which tariffs fall or go",
+   "beat": "economy"
+  },
+  {
+   "value": "$250 bn",
+   "label": "Canada’s investment pledge for India over 15 years",
+   "beat": "economy"
+  },
+  {
+   "value": "₹1.84 lakh cr",
+   "label": "Raised by mainboard IPOs in 2026, a record",
+   "beat": "economy"
+  },
+  {
+   "value": "415–5",
+   "label": "House vote to override the veto on the Epstein files bill",
+   "beat": "world"
+  },
+  {
+   "value": "700",
+   "label": "Prisoners each side in the Russia–Ukraine exchange",
+   "beat": "world"
+  },
+  {
+   "value": "1,409",
+   "label": "Indian AI and LLM papers, the most of any country",
+   "beat": "technology"
+  },
+  {
+   "value": "65",
+   "label": "Runs by which India’s U-19 women beat Sri Lanka",
+   "beat": "sport"
+  }
+ ],
+ "photos": [
+  {
+   "id": "up-assembly",
+   "file": "File:Vidhan Bhawan Lucknow.jpg"
+  },
+  {
+   "id": "akhilesh",
+   "landscape": true,
+   "file": "File:Akhilesh Yadav.JPG"
+  },
+  {
+   "id": "yogi",
+   "min_width": 700,
+   "file": "File:Prime Minister of Bharat Shri Narendra Damodardas Modi with Chief Minster of Uttar Pradesh Mahant Shri Yogi Adityanath.jpg",
+   "landscape": true
+  },
+  {
+   "id": "sangam",
+   "file": "File:Boats and visitors along Triveni Sangam riverbank, Prayagraj (2026-12-24).jpg",
+   "landscape": true
+  },
+  {
+   "id": "exam",
+   "file": "File:Curzon Exam Hall 2.jpg",
+   "landscape": true
+  },
+  {
+   "id": "straw",
+   "file": "File:Paddy Straw Rick Small Balamuri Coorg Feb24 A7C 09405.jpg"
+  },
+  {
+   "id": "harkipauri",
+   "file": "File:Blessings at Har-Ki-Pauri (Haridwar).jpg"
+  },
+  {
+   "id": "goa-assembly",
+   "file": "File:Goa Legislative Assembly Complex, one view.jpg"
+  },
+  {
+   "id": "coal",
+   "file": "File:Coal mine in West bengal.jpg"
+  },
+  {
+   "id": "dreamliner",
+   "file": "File:Boeing 787 Dreamliner - Air India - VT-ANP (49570132022).jpg"
+  },
+  {
+   "id": "sc",
+   "file": "File:Hon'ble Apex Court.jpg"
+  },
+  {
+   "id": "chenab",
+   "file": "File:Aerial view of Chenab Bridge in 2017 2.jpg"
+  },
+  {
+   "id": "gurez",
+   "file": "File:Gurez Valley 01.jpg"
+  },
+  {
+   "id": "havana",
+   "file": "File:Havana Skyline (49020779491).jpg"
+  },
+  {
+   "id": "kyiv",
+   "file": "File:Independence Square, Maidan Nezalezhnosti, Kiev (41888389110).jpg"
+  },
+  {
+   "id": "padma",
+   "file": "File:The padma bridge 02.jpg",
+   "landscape": true
+  },
+  {
+   "id": "capitol",
+   "file": "File:Capitol building (50264816218).jpg"
+  },
+  {
+   "id": "port-la",
+   "file": "File:Container ship NYK Themis at the Port of Los Angeles.jpg"
+  },
+  {
+   "id": "berlaymont",
+   "file": "File:Belgique - Bruxelles - Schuman - Berlaymont - 01.jpg"
+  },
+  {
+   "id": "jnpt",
+   "file": "File:JNPT Port container handling.jpg"
+  },
+  {
+   "id": "parliament-hill",
+   "file": "File:Canadian Parliament hill June 28 2017.jpg"
+  },
+  {
+   "id": "bse",
+   "file": "File:BSE building at Dalal Street.JPG"
+  },
+  {
+   "id": "goyal",
+   "person": "Piyush Goyal",
+   "categories": [
+    "Piyush Goyal"
+   ],
+   "must": "goyal",
+   "landscape": false
+  },
+  {
+   "id": "cricket",
+   "file": "File:2017 Women's Cricket World Cup IMG 2716 (36007539511).jpg",
+   "landscape": true
+  },
+  {
+   "id": "gukesh",
+   "file": "File:Gukesh in 2024.jpg",
+   "landscape": true
+  },
+  {
+   "id": "maradona",
+   "file": "File:Diego Maradona holding the FIFA World Cup trophy after beating West Germany in the final.jpg",
+   "landscape": true
+  },
+  {
+   "id": "iitb",
+   "file": "File:Block C of IIT Bombay.jpg"
+  },
+  {
+   "id": "techpark",
+   "file": "File:Electronic City Phase 2.jpg"
+  },
+  {
+   "id": "gpu",
+   "file": "File:Turing Chips TU104 TU106 TU116 DSC08849-DSC08940 - ZS-retouched (50914922912).jpg",
+   "landscape": true
+  },
+  {
+   "id": "fifa",
+   "file": "File:Germany champions 2014 FIFA World Cup.jpg",
+   "landscape": true
+  },
+  {
+   "id": "shraddha",
+   "landscape": false,
+   "file": "File:Shraddha Kapoor snapped at Shreya Ghoshal's Unstoppable India Tour kickoff concert in Bengaluru (cropped).jpg"
+  },
+  {
+   "id": "q-yogi",
+   "person": "Yogi Adityanath",
+   "landscape": false,
+   "min_width": 400
+  },
+  {
+   "id": "q-shivakumar",
+   "person": "D. K. Shivakumar",
+   "landscape": false,
+   "min_width": 400
+  },
+  {
+   "id": "q-modi",
+   "min_width": 400,
+   "file": "File:Official portrait of the Prime Minister Narendra Modi, 2020.jpg",
+   "landscape": false
+  },
+  {
+   "id": "q-trump",
+   "person": "Donald Trump",
+   "landscape": false,
+   "min_width": 400
+  },
+  {
+   "id": "q-zelensky",
+   "person": "Volodymyr Zelenskyy",
+   "landscape": false,
+   "min_width": 400
+  },
+  {
+   "id": "messi",
+   "person": "Lionel Messi",
+   "landscape": false
+  }
+ ],
+ "stories": [
+  {
+   "id": "cover",
+   "section": "up",
+   "kicker": "Cover story · Uttar Pradesh 2027",
+   "photo": "up-assembly",
+   "caption": "The Uttar Pradesh Vidhan Bhavan in Lucknow. File photo.",
+   "headline": "The battle for Uttar Pradesh begins at the seat table",
+   "standfirst": "With the 2027 Assembly election in sight, December turned seat-sharing into the state’s biggest political story — inside the opposition and inside the NDA.",
+   "body": [
+    "Uttar Pradesh sends more members to the Lok Sabha than any other state, and its 403-seat Assembly is the prize every national party wants in 2027. In December the contest moved from rallies to the negotiating table, and the arguments spilled into public view.",
+    {
+     "h": "The opposition’s arithmetic"
+    },
+    "The Samajwadi Party and the Congress want to take on the ruling BJP together, but they have not yet agreed on how. The SP first offered the Congress 26 of the 403 seats. The Congress turned that down. Its UP co-in-charge, Sanjiv Arya, said the party now seeks 76 seats, cut from an initial demand of 120 after internal surveys.",
+    "On 29 December SP MP Ram Gopal Yadav asked the Congress to name its candidates before seats are finalised. “There is no lack of seriousness on our part,” he said, adding: “I know that some candidates wouldn’t even be able to save their security deposits.” SP negotiator Rajeev Rai said the Congress had shared a sealed list of constituencies, but no names.",
+    {
+     "h": "Words that wound"
+    },
+    "The talks were strained by a row over language. At a seat-sharing meeting, Akhilesh Yadav told Mallikarjun Kharge and Priyanka Gandhi Vadra that calling allies “gaddars” was wrong and could isolate the Congress in the INDIA bloc, after Congress workers targeted partners over the delimitation vote.",
+    {
+     "h": "Pressure inside the NDA"
+    },
+    "The ruling side has its own bargaining. Nishad Party chief Sanjay Nishad gave BJP national president Nitin Nabin a list of 37 constituencies and hopes for at least 16. His community, about 5% of the state, can sway 50 to 60 seats — a weight the BJP has moved quickly to keep on its side."
+   ],
+   "factbox": {
+    "title": "The numbers on the table",
+    "rows": [
+     [
+      "Assembly seats",
+      "403"
+     ],
+     [
+      "SP’s first offer to Congress",
+      "26"
+     ],
+     [
+      "Congress’s demand now",
+      "76"
+     ],
+     [
+      "Congress’s first demand",
+      "120"
+     ],
+     [
+      "Nishad Party’s list",
+      "37 seats"
+     ]
+    ]
+   },
+   "focus": "50% 30%"
+  },
+  {
+   "id": "akhilesh",
+   "section": "up",
+   "kicker": "Cover story · The opposition",
+   "photo": "akhilesh",
+   "caption": "Samajwadi Party president Akhilesh Yadav. File photo.",
+   "headline": "Akhilesh to Congress: calling allies “gaddars” will isolate you",
+   "standfirst": "A quarrel over one word laid bare the strains in the INDIA bloc as it prepares for Uttar Pradesh.",
+   "body": [
+    "Samajwadi Party president Akhilesh Yadav told Congress leaders Mallikarjun Kharge and Priyanka Gandhi Vadra that branding political allies as “gaddars” (traitors) was wrong — whether or not those allies had formally left the INDIA bloc. He made the point at a seat-sharing meeting for the Uttar Pradesh Assembly elections.",
+    "The anger followed the vote on the delimitation Bills. Indian Youth Congress workers reportedly spray-painted “gaddar” on homes and offices of DMK, NCP-SP and RJD leaders. Yadav warned that attacks on RJD leaders Lalu Prasad and Misa Bharti could anger the Yadav community across north India.",
+    "The SP was also upset by Rahul Gandhi’s Mathura remark that only Congress MPs had resisted the BJP’s “money and threats” during the delimitation vote — a line that implied other parties had given in.",
+    {
+     "h": "Allies speak up"
+    },
+    "Other partners joined in. A Trinamool Congress MP asked why the Congress would ally with the SP in Uttar Pradesh if it claimed to be the only party able to fight the BJP. A Left MP said defeating the BJP needed a “rainbow alliance”. Even inside the Congress there was unease: one senior Working Committee member said, “We don’t agree with it. This is not how Congress has worked in the past.”",
+    {
+     "h": "What it means for UP"
+    },
+    "For the SP, the episode is a reminder that its alliance with the Congress depends on both sides treating the other as an equal. Seat talks are due to continue, and Akhilesh Yadav has said there is no deadline."
+   ],
+   "quote": {
+    "text": "We don’t agree with it. This is not how Congress has worked in the past.",
+    "by": "A senior Congress Working Committee member"
+   }
+  },
+  {
+   "id": "yogi",
+   "section": "up",
+   "kicker": "Uttar Pradesh · Governance",
+   "photo": "yogi",
+   "caption": "Prime Minister Narendra Modi with Chief Minister Yogi Adityanath. File photo.",
+   "headline": "Yogi Adityanath: UP is now known for jobs, not extortion",
+   "standfirst": "Handing appointment letters to new lekhpals in Lucknow, the Chief Minister set out his government’s record on recruitment and raised allowances frozen for decades.",
+   "body": [
+    "Chief Minister Yogi Adityanath used a ceremony for newly appointed lekhpals in Lucknow to argue that Uttar Pradesh had changed its reputation — from extortion and lawlessness to employment and growth. He called the state a “breakthrough for India’s economy” that was no longer labelled BIMARU or riot-prone.",
+    "He said the state’s economy had grown to three times its earlier size in about ten years, crediting policy changes since 2017, and criticised what he called the “Saifai syndicate” for holding back progress before his tenure.",
+    {
+     "h": "The recruitment record"
+    },
+    "By his account, 10.25 lakh young people have received public-sector jobs in nearly a decade, more than 1.5 lakh teaching posts have been filled, and 75,000 appointment letters were issued in the last four months alone, including 42,000 to Home Guards. Women have been allotted 20% of police recruitment posts.",
+    "He contrasted this with the years before 2017, when, he alleged, jobs needed recommendations or payments and exams were hit by cheating rackets he called the “Munna Bhai gang”.",
+    {
+     "h": "Allowances revised"
+    },
+    "The ceremony also brought higher allowances for revenue staff, some unchanged for decades. The new lekhpals begin work under the revised figures; the Chief Minister urged them to learn from senior colleagues and settle revenue cases quickly."
+   ],
+   "factbox": {
+    "title": "Allowances: old → new (per month)",
+    "rows": [
+     [
+      "Revenue inspectors (since 1986)",
+      "₹25 → ₹500"
+     ],
+     [
+      "Lekhpal special allowance (since 2011)",
+      "₹100 → ₹200"
+     ],
+     [
+      "Stationery (since 2010)",
+      "₹100 → ₹500"
+     ],
+     [
+      "Fixed travel allowance",
+      "₹200 → ₹500"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "nishad",
+   "section": "up",
+   "kicker": "Uttar Pradesh · Caste and coalitions",
+   "photo": "sangam",
+   "caption": "Boats along the Triveni Sangam riverbank in Prayagraj, part of the Nishad community’s heartland. File photo.",
+   "headline": "Why the Nishad Party matters to the BJP",
+   "standfirst": "A party built on a community of about 5% can tilt 50 to 60 seats — and its leader wants seats and a reservation promise in return.",
+   "body": [
+    "Sanjay Nishad, who leads the Nishad Party and is a minister in the Uttar Pradesh government, is pressing the BJP on two fronts ahead of 2027: more seats, and clarity on reservation for his community. Friction began when he led a demonstration outside the Assembly; the BJP responded quickly.",
+    {
+     "h": "Where the votes are"
+    },
+    "The party’s base runs through Gorakhpur, eastern and central UP — including Prayagraj and Mirzapur — and Bundelkhand, with related Kashyap groups in Saharanpur, Muzaffarnagar and Shamli in the west. Nishad has handed the BJP leadership a list of 37 constituencies and hopes to secure at least 16.",
+    "Some of those seats are contested within the NDA itself. In Ataraulia in Azamgarh, the Nishad Party lost to the SP by 17,247 votes last time, and Om Prakash Rajbhar’s SBSP also wants seats there and in Akbarpur.",
+    {
+     "h": "The reservation question"
+    },
+    "Nishad argues that the existing Scheduled Caste entries Majhwar and Tureha already cover his community, and that Kewat, Mallah and Manjhi were wrongly moved to the OBC list. BJP leaders say the matter is before the courts and that only the Centre can change the SC list under Article 341. The state has agreed to set up a committee, with no deadline.",
+    "The BJP is also promoting other Nishad leaders, such as Tindwari MLA and minister of state Ramkesh Nishad, though none has matched Sanjay Nishad’s reach."
+   ],
+   "factbox": {
+    "title": "At a glance",
+    "rows": [
+     [
+      "Share of population",
+      "about 5%"
+     ],
+     [
+      "Seats it can sway",
+      "50–60 of 403"
+     ],
+     [
+      "Seats on its list",
+      "37"
+     ],
+     [
+      "Hoped-for share",
+      "at least 16"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "tgt",
+   "section": "up",
+   "kicker": "Uttar Pradesh · Crime",
+   "photo": "exam",
+   "caption": "Candidates in an examination hall. File photo.",
+   "headline": "Bluetooth, SIM cards and hired solvers: inside the TGT exam racket",
+   "standfirst": "The STF arrested four men during the Trained Graduate Teacher examination held across 36 districts on 23 and 24 December.",
+   "body": [
+    "The Uttar Pradesh Special Task Force uncovered a cheating racket during the Trained Graduate Teacher (TGT) Examination 2026, held at hundreds of centres in 36 districts on 23 and 24 December. Four men were arrested on 23 December.",
+    "Those held were Sarvesh Singh Yadav of Ghazipur, picked up in Mirzapur; Kapildev of Varanasi, caught in Prayagraj; and Anand Patel and Jaishankar Patel, both of Jaunpur, apprehended in Pratapgarh. Police believe Jaishankar Patel organised the operation.",
+    {
+     "h": "How it allegedly worked"
+    },
+    "According to the STF, the gang arranged imposters to sit the exam and used electronic devices to pass answers. Candidates were told to buy two new SIM cards — one for the Bluetooth device they carried, one for the solver’s device. Some allegedly used hidden cameras to photograph questions; solvers sent back answers in real time. Candidates paid substantial fees.",
+    "Jaishankar Patel allegedly sourced the equipment from Delhi and arranged the solvers. A man from Patna, Sankesh Gaud, is suspected of passing question papers to solvers with help from centre staff or candidates.",
+    {
+     "h": "What was seized"
+    },
+    "Officers recovered Bluetooth gadgets, SIM cards, more than a dozen earpieces and batteries, government and exam ID cards, OMR sheets, question papers and mobile phones. Cases have been registered in Mirzapur, Prayagraj and Pratapgarh, and the investigation into the wider network continues."
+   ],
+   "factbox": {
+    "title": "The exam",
+    "rows": [
+     [
+      "Dates",
+      "23–24 Dec"
+     ],
+     [
+      "Districts",
+      "36"
+     ],
+     [
+      "Arrested",
+      "4"
+     ],
+     [
+      "Cases registered",
+      "3 districts"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "bioenergy",
+   "section": "up",
+   "kicker": "Uttar Pradesh · Energy",
+   "photo": "straw",
+   "caption": "Paddy straw after the harvest. File photo.",
+   "headline": "From stubble to fuel: UP launches Bio Energy Policy 2.0",
+   "standfirst": "A new policy and portal aim to turn farm waste into biofuel, cut stubble burning and put money in farmers’ pockets.",
+   "body": [
+    "The Uttar Pradesh government launched Bio Energy Policy 2.0 and an online portal in Lucknow on 29 December. Urban development and energy minister AK Sharma and energy minister of state Kailash Singh Rajput introduced the policy before officials, industry and farm representatives.",
+    {
+     "h": "What changes"
+    },
+    "The policy brings a scientific method to assess agricultural waste — paddy straw, sugarcane leaves and sugar mill residue — at district and tehsil level, so investors can choose where to build. Projects using sugar mill waste get targeted support, and the portal is meant to speed up applications and approvals.",
+    "Farmers can now sell crop residue and organic waste that had little commercial value. The government says the policy should also reduce stubble burning by giving residue a price.",
+    {
+     "h": "The state’s pitch"
+    },
+    "“Investors should take one step forward, and the state government is ready to walk three steps with them,” Sharma said. He said Uttar Pradesh has about 450 tonnes a day of installed compressed biogas capacity, among the highest in the country, and the most rooftop solar installations under the PM Surya Ghar scheme, at about 10.67 lakh.",
+    "Principal Secretary (Energy) Ranveer Prasad said the digital system would help ensure projects are viable by showing where raw material is available. The revision followed a consultation with investors and specialists on 13 May 2026."
+   ],
+   "quote": {
+    "text": "Investors should take one step forward, and the state government is ready to walk three steps with them.",
+    "by": "AK Sharma, UP energy minister"
+   }
+  },
+  {
+   "id": "kumbh",
+   "section": "india",
+   "kicker": "Uttarakhand · Kumbh 2027",
+   "photo": "harkipauri",
+   "caption": "Har Ki Pauri on the Ganga in Haridwar. File photo.",
+   "headline": "Dhami walks the route, orders a faster Kumbh build-up",
+   "standfirst": "With Kumbh 2027 approaching, the Chief Minister toured Haridwar and warned that delays would be taken seriously.",
+   "body": [
+    "Uttarakhand Chief Minister Pushkar Singh Dhami toured Haridwar on 23 December to review preparations for Kumbh 2027, walking the stretch from Singhdwar Chowk to the Ganga Canal and stopping to speak with residents.",
+    "One of them, Mamta Verma, described the difficulty of commuting on uneven roads lined with piles of construction earth. Dhami ordered officials to prioritise road repairs and paving, clear debris and build footpaths to set standards — work, he said, that must serve residents as well as the millions of visitors expected.",
+    {
+     "h": "Crowds and traffic"
+    },
+    "At the Kumbh 2027 Traffic Police Lines at Hariram Inter College, he reviewed crowd and traffic plans with officers and directed the use of up-to-date technology and advance drills, with special attention to busy intersections and the city’s entry and exit points.",
+    "Police were told to act firmly against antisocial activity and suspicious behaviour, and to treat pilgrims from India and abroad with respect.",
+    {
+     "h": "On-site, not on paper"
+    },
+    "Departments were told to inspect projects on site rather than rely on paperwork. Infrastructure must meet its deadlines, the Chief Minister said, and negligence will face strict accountability."
+   ]
+  },
+  {
+   "id": "goa",
+   "section": "india",
+   "kicker": "Goa · Elections 2027",
+   "photo": "goa-assembly",
+   "caption": "Panaji, Goa. File photo.",
+   "headline": "“This is the era of coalition”: Congress, GFP and RGP join hands in Goa",
+   "standfirst": "After talks led by DK Shivakumar in Panaji, three parties agreed to fight the February 2027 polls together against a BJP in power for over a decade.",
+   "body": [
+    "The Congress, the Goa Forward Party (GFP) and the Revolutionary Goans Party (RGP) agreed on 27 December to contest the February 2027 Goa Assembly election jointly. The deal followed talks in Panaji led by Karnataka Chief Minister DK Shivakumar, after weeks of uncertainty.",
+    "Congress state president Girish Chodankar and MLA Yuri Alemao attended. “This is the era of coalition,” Shivakumar said. GFP president Vijai Sardesai said: “The popular public sentiment is for change in Goa.”",
+    {
+     "h": "Seats still to be shared"
+    },
+    "How the 40 Assembly seats will be divided has not been disclosed; leaders say it will be announced before the election process begins. The Congress has already named 11 candidates, including its three sitting MLAs — Yuri Alemao, Altone D’Costa and Carlos Alvares Ferreira — as well as Vikas Prabhudesai and Rajesh Verenkar.",
+    "The BJP has governed Goa for more than ten years. The new alliance is the opposition’s bid to consolidate votes that have often been split among several parties."
+   ],
+   "factbox": {
+    "title": "Goa at a glance",
+    "rows": [
+     [
+      "Assembly seats",
+      "40"
+     ],
+     [
+      "Poll month",
+      "February 2027"
+     ],
+     [
+      "Congress names so far",
+      "11"
+     ],
+     [
+      "BJP in power",
+      "10+ years"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "chinakuri",
+   "section": "india",
+   "kicker": "India · Tragedy",
+   "photo": "coal",
+   "caption": "Coal mining in West Bengal. File photo.",
+   "headline": "Chinakuri: the long descent to reach trapped miners",
+   "standfirst": "Nine days after a blast at a West Bengal coal mine, 36 bodies had been recovered and 20 workers were still missing.",
+   "body": [
+    "An explosion tore through the Chinakuri coal mine in Paschim Bardhaman district, West Bengal, on 13 December. By the morning of 21 December, the ninth day of the rescue, 36 bodies had been brought to the surface. Officials had located 42 bodies underground in total, and 20 workers were still unaccounted for.",
+    "The Army, specialised mine rescue teams and the National Disaster Response Force have been working together. Teams made 156 descents; on 20 December rescuers reached the mine’s lowest levels, raising hopes of reaching the missing.",
+    {
+     "h": "Water and gas"
+    },
+    "Progress has been slowed by water collecting in the deeper sections and by harmful gases. Seven rescue teams were working underground at a time, with another on standby.",
+    {
+     "h": "A new way in"
+    },
+    "Because existing shafts and tunnels are unsafe, officials plan to drill a 350-metre borehole from the surface, about 6 km from the main entrance and near the estimated blast site. A pipeline lowered through it would let teams check conditions, remove gas and pump out water.",
+    "The tragedy cast a shadow over the season: Christmas celebrations in nearby Kolkata were muted."
+   ],
+   "factbox": {
+    "title": "The rescue on day nine",
+    "rows": [
+     [
+      "Bodies recovered",
+      "36"
+     ],
+     [
+      "Bodies located",
+      "42"
+     ],
+     [
+      "Still missing",
+      "20"
+     ],
+     [
+      "Descents made",
+      "156"
+     ],
+     [
+      "Planned borehole",
+      "350 m"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "ai171",
+   "section": "india",
+   "kicker": "India · Aviation",
+   "photo": "dreamliner",
+   "caption": "An Air India Boeing 787-8 Dreamliner. File photo.",
+   "headline": "AI-171: the crash report will be public, says the Centre",
+   "standfirst": "Eighteen months after the Ahmedabad disaster that killed 260 people, families are still waiting for answers — and some for compensation.",
+   "body": [
+    "Air India flight AI-171, a Boeing 787-8 Dreamliner bound for London Gatwick, crashed shortly after take-off from Ahmedabad on 12 June 2025. In all, 260 people died: 241 on board and 19 on the ground.",
+    "On 21 December, Minister of State for Civil Aviation Murlidhar Mohol told the Rajya Sabha that the Aircraft Accident Investigation Bureau was investigating under international rules and that the report on the accident would be made public. The Supreme Court has asked for a sealed copy of the final report and set January 2027 as the deadline for completing the investigation.",
+    {
+     "h": "Compensation so far"
+    },
+    "Interim compensation of ₹25 lakh has been paid to 233 families of those on board; eight families have not received it. All 19 families of ground victims have received interim payments, and Air India’s interim payouts reached ₹63 crore by 10 December.",
+    "Final settlements began in October 2025, but the government has not said how many families have been paid. The AI-171 Memorial and Welfare Trust, set up by Tata Sons and Tata Trusts, has paid ₹1 crore each to 247 families.",
+    {
+     "h": "Still unanswered"
+    },
+    "The government has not explained the investigation’s progress or the reasons for its length, and there is no timeline for final claims."
+   ],
+   "factbox": {
+    "title": "AI-171 in numbers",
+    "rows": [
+     [
+      "Deaths",
+      "260"
+     ],
+     [
+      "On board / on ground",
+      "241 / 19"
+     ],
+     [
+      "Interim payouts by Air India",
+      "₹63 crore"
+     ],
+     [
+      "Trust payouts",
+      "₹247 crore"
+     ],
+     [
+      "Probe deadline",
+      "January 2027"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "defection",
+   "section": "india",
+   "kicker": "India · Law",
+   "photo": "sc",
+   "caption": "The Supreme Court of India, New Delhi. File photo.",
+   "headline": "Can MLAs resign their way out of the anti-defection law?",
+   "standfirst": "The Supreme Court agreed to examine a Tamil Nadu case that tests the Tenth Schedule.",
+   "body": [
+    "The Supreme Court has agreed to hear a challenge on whether legislators can escape disqualification under the anti-defection law by resigning before proceedings against them are completed.",
+    "The case comes from Tamil Nadu. Several MLAs elected on AIADMK tickets defied their party in a May confidence vote; their votes helped form a government led by Chief Minister C. Joseph Vijay of the Tamilaga Vettri Kazhagam (TVK). The MLAs then gave up their seats, joined the TVK, and two later won by-elections.",
+    {
+     "h": "The argument"
+    },
+    "AIADMK leader SS Krishnamurthy argues that the sequence — cross-voting, resignation and re-election — undermines the Tenth Schedule of the Constitution. The court has issued notices to the Tamil Nadu Speaker, the Election Commission and several former AIADMK legislators now with the TVK.",
+    "The Madras High Court had held that the resignations were genuine and voluntary, that the Speaker need not probe motives in detail, and that accepting a resignation does not automatically end disqualification proceedings. Senior advocate Menaka Guruswamy, for some former MLAs, objected to reopening settled law.",
+    {
+     "h": "Why it matters"
+    },
+    "Chief Justice Surya Kant reportedly indicated that the court broadly agreed with the High Court but wants to clarify the law for future cases — a ruling that could shape how governments are made and unmade in every state."
+   ]
+  },
+  {
+   "id": "vandebharat",
+   "section": "india",
+   "kicker": "India · Railways",
+   "photo": "chenab",
+   "caption": "The Chenab Rail Bridge on the line to the Kashmir Valley. File photo.",
+   "headline": "A third Vande Bharat for the line that changed Kashmir travel",
+   "standfirst": "Demand from pilgrims and tourists has filled the first two trains on the Jammu–Srinagar route.",
+   "body": [
+    "Indian Railways began a third Vande Bharat Express on the Jammu–Srinagar corridor on 17 December, promising more seats and faster year-round travel for pilgrims and tourists.",
+    "Union Minister Dr Jitendra Singh has said the first two Vande Bharat services have carried more than 17 lakh people. The first began in June 2025 on the Katra–Srinagar route; by April 2026 it ran from Jammu Tawi, and its length grew from 8 to 20 coaches.",
+    {
+     "h": "Under five hours"
+    },
+    "Trips between Jammu Tawi and Srinagar take under five hours. Railway officials say the trains are built to run in extreme winter conditions, when road links are often cut.",
+    {
+     "h": "An engineering feat"
+    },
+    "The Udhampur–Srinagar–Baramulla Rail Link cost ₹43,780 crore and includes 36 tunnels totalling 119 km and 943 bridges. The Udhampur–Katra section opened in 2014, electric trains reached the Valley in February 2024, and the Jammu Railway Division was created a year later.",
+    "Timings and halts for the third train had not been released when it was announced."
+   ],
+   "factbox": {
+    "title": "The line",
+    "rows": [
+     [
+      "Cost",
+      "₹43,780 crore"
+     ],
+     [
+      "Tunnels",
+      "36 (119 km)"
+     ],
+     [
+      "Bridges",
+      "943"
+     ],
+     [
+      "Passengers so far",
+      "17 lakh+"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "avalanche",
+   "section": "india",
+   "kicker": "Jammu & Kashmir · Weather",
+   "photo": "gurez",
+   "caption": "Snow in the Gurez valley. File photo.",
+   "headline": "Avalanches in Kupwara and Bandipora; four soldiers feared dead",
+   "standfirst": "Heavy snow closed roads and grounded flights for three days as rescuers searched Army posts in the north.",
+   "body": [
+    "Four soldiers are believed to have died after avalanches struck two northern districts of Jammu and Kashmir at the end of December, officials said.",
+    "In Kupwara’s Machil sector, rescuers recovered the bodies of three soldiers who had been unaccounted for since an avalanche hit their Army post on 27 December. In Bandipora’s Gurez area, which saw three avalanches in three days, one soldier went missing on 27 December and his body was found the next day. The Army has not released names or confirmed how many are missing.",
+    {
+     "h": "Tourists stranded"
+    },
+    "Separately, a large avalanche at Minamarg on 26 December killed two people and led to 14 rescues. Flights were grounded for three days in a row, and tourists were sheltered in hotels at Sonamarg.",
+    "“My deepest condolences to the bereaved families,” Lieutenant Governor Manoj Sinha said. Chief Minister Omar Abdullah said the first priority was reopening main roads, then interior routes, and restoring electricity, and urged residents to stay indoors unless necessary."
+   ],
+   "quote": {
+    "text": "My deepest condolences to the bereaved families.",
+    "by": "Manoj Sinha, Lieutenant Governor"
+   }
+  },
+  {
+   "id": "cuba",
+   "section": "world",
+   "kicker": "World · United States and Cuba",
+   "photo": "havana",
+   "caption": "Havana, Cuba. File photo.",
+   "headline": "After strikes on Havana, Trump warns of “force like they’ve never seen”",
+   "standfirst": "The US says it hit drone projects at a military site and a naval shipyard. Cuba denies building offensive weapons.",
+   "body": [
+    "US President Donald Trump warned Cuba that any retaliation would be met with “force like they’ve never seen”, after US airstrikes on a military facility and a naval shipyard in Havana.",
+    "Defence Secretary Pete Hegseth said US Southern Command led the strikes with F-35 jets, targeting air and sea attack drones he said Cuba was developing. Speaking at Mar-a-Lago, Trump said Cuba had been “covertly building, developing and testing a weapons programme that involved aerial drones”, and that the aim was “to eliminate the weapons initiative”. He called the operation “a complete success in every facet”.",
+    {
+     "h": "Havana’s answer"
+    },
+    "President Miguel Díaz-Canel said Cuba “has not acquired or developed any offensive weapons”. He called the strikes “treacherous attacks” and “a limited blow that left one person injured”, and said Havana did not plan to retaliate but would “respond forcefully” if attacked again. Firefighters put out a small fire caused by the strikes.",
+    {
+     "h": "What next"
+    },
+    "Trump said Secretary of State Marco Rubio was in direct contact with Cuba’s government. As of 28 December no further strikes or retaliation had been announced. The US demands an end to the alleged weapons programme; Cuba calls for de-escalation."
+   ],
+   "quote": {
+    "text": "Cuba has not acquired or developed any offensive weapons.",
+    "by": "Miguel Díaz-Canel, President of Cuba"
+   }
+  },
+  {
+   "id": "ukraine",
+   "section": "world",
+   "kicker": "World · Russia and Ukraine",
+   "photo": "kyiv",
+   "caption": "Independence Square, Kyiv. File photo.",
+   "headline": "A Christmas truce that did not hold — and a 700-for-700 swap",
+   "standfirst": "Missiles hit Kyiv an hour after a 48-hour pause ended; days later, both sides confirmed a large prisoner exchange.",
+   "body": [
+    "Russian missiles struck Kyiv late on 25 December, about an hour after a 48-hour Christmas truce ended. The pause, arranged with US involvement, was the first of three short holiday halts. Both sides accused each other of breaches; Ukrainian officials said two people were killed in Donetsk during the truce, while Russia said Ukraine broke it thousands of times, mostly with drones.",
+    "Leaders of Britain, France, Germany, Italy, Poland and the EU had called the truce “a unique opportunity to move towards a more permanent peace”. The Kremlin said Vladimir Putin had not seen any plan to extend it.",
+    {
+     "h": "The exchange"
+    },
+    "On 29 December, Ukrainian negotiator David Arakhamia and Kremlin aide Vladimir Medinsky confirmed a 700-for-700 prisoner exchange under agreements reached in Abu Dhabi. The same day, Russian strikes killed three people in Zaporizhzhia. Ukraine’s air force said Russia launched 169 drones overnight, 130 of which were stopped.",
+    "President Volodymyr Zelenskyy warned: “Russia is once again planning a massive attack.” Foreign Minister Sergey Lavrov said Russia’s demand that NATO return to its 1997 boundaries was unchanged. Further short ceasefires are planned for New Year’s Eve and Orthodox Christmas."
+   ],
+   "factbox": {
+    "title": "Late December",
+    "rows": [
+     [
+      "Christmas truce",
+      "48 hours"
+     ],
+     [
+      "Prisoners exchanged",
+      "700 each side"
+     ],
+     [
+      "Drones in one night",
+      "169 (130 stopped)"
+     ],
+     [
+      "Territory Russia holds",
+      "about one-fifth"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "bangladesh",
+   "section": "world",
+   "kicker": "World · Bangladesh",
+   "photo": "padma",
+   "caption": "The Padma Bridge, Bangladesh. File photo.",
+   "headline": "Seven dead as Bangladesh clashes over Hasina’s return",
+   "standfirst": "Supporters of the banned Awami League tried to enforce a ‘lockdown’; bus routes over the Padma Bridge were halted.",
+   "body": [
+    "Seven people died and more than 80 were injured across central Bangladesh on 19 December as supporters of the banned Awami League clashed with security forces.",
+    "Party members tried to enforce a “lockdown” by blocking roads and highways. Border Guard Bangladesh and the police used batons and blank fire. In Gopalganj, three people died in Muksudpur, and 33 were injured, most with gunshot wounds. Four died in Rajoir in Madaripur. In Shariatpur, protesters used felled trees and burning tyres to block roads.",
+    "Bus routes linking eleven districts over the Padma Bridge were suspended from the morning, the bus owners’ association said.",
+    {
+     "h": "The question of Hasina"
+    },
+    "Sheikh Hasina has lived in India since August 2024, when student protests forced her from office. She first suggested returning on 16 December, Victory Day, then said any date until 31 December. Bangladesh has formally asked India to extradite her under a bilateral treaty; India says the request is under legal review.",
+    "Authorities tightened security, especially along the border with India, and made arrests."
+   ],
+   "factbox": {
+    "title": "19 December",
+    "rows": [
+     [
+      "Killed",
+      "7"
+     ],
+     [
+      "Injured",
+      "80+"
+     ],
+     [
+      "Districts cut off by bus",
+      "11"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "epstein",
+   "section": "world",
+   "kicker": "World · United States",
+   "photo": "capitol",
+   "caption": "The United States Capitol, Washington. File photo.",
+   "headline": "Congress overrides Trump to force out the Epstein files",
+   "standfirst": "Lawmakers from both parties overturned a presidential veto in less than a day, by margins of 415–5 and 98–1.",
+   "body": [
+    "The US Congress overrode President Donald Trump’s veto and made the Epstein files bill law. The House voted 415–5, all five dissenters Republicans; the Senate voted 98–1, with Senator Tommy Tuberville the only one siding with the President. The override came less than a day after the veto, issued just before the 16 December deadline.",
+    "The law requires the Justice Department to release more records linked to Jeffrey Epstein. Victims, state governments and members of Congress can sue if files are withheld or over-redacted, and officials who fail to comply face criminal penalties. Millions of pages had already been released under a 2025 law.",
+    {
+     "h": "The objections"
+    },
+    "Trump said the bill could expose victims’ personal details and endanger people who helped law enforcement: “I will not sign legislation that punishes witnesses who did the right thing by assisting Law Enforcement.” Attorney General Todd Blanche said the department would “have to fight in court” over parts of the law.",
+    "Robert Garcia, the Democrat expected to chair the House Oversight Committee, has asked for documents that refer to Trump, witness interview summaries and charging papers. One Epstein victim has already sued the Justice Department."
+   ],
+   "factbox": {
+    "title": "The override",
+    "rows": [
+     [
+      "House",
+      "415–5"
+     ],
+     [
+      "Senate",
+      "98–1"
+     ],
+     [
+      "Veto deadline",
+      "16 December"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "uschina",
+   "section": "world",
+   "kicker": "World · Trade",
+   "photo": "port-la",
+   "caption": "Containers at the Port of Los Angeles. File photo.",
+   "headline": "The US and China buy six more months of trade peace",
+   "standfirst": "The truce now runs to 10 July 2027, keeping tariffs low and easing curbs on rare earths.",
+   "body": [
+    "The United States and China agreed to extend their trade truce by six months, to 10 July 2027. Tariffs stay low and export restrictions, including on rare earth elements, are eased. China’s Commerce Ministry announced the extension a day after Washington did, following a meeting between Presidents Donald Trump and Xi Jinping the week before.",
+    "US Treasury Secretary Scott Bessent and Trade Representative Jamieson Greer said the extension “avoids unnecessary disruption to the economy, while we intensify our efforts to restore critical industries”.",
+    {
+     "h": "Chips remain a fault line"
+    },
+    "Beijing was not entirely satisfied. Foreign Ministry spokesperson Guo Jiakun urged Washington to “stop pursuing erroneous measures that seriously harm China’s interests”, and warned that a bill passed by Congress limiting China’s access to high-powered chips — which Trump has not signed — would “severely disrupt” trade.",
+    "Trump said the US would keep selling chips worldwide “at a little bit lower level”. At the peak of the 2025 trade war, US tariffs on Chinese goods reached 145%."
+   ],
+   "factbox": {
+    "title": "Trade truce",
+    "rows": [
+     [
+      "Extended to",
+      "10 July 2027"
+     ],
+     [
+      "Extension",
+      "6 months"
+     ],
+     [
+      "Peak tariff in 2025",
+      "145%"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "fta",
+   "section": "economy",
+   "kicker": "Economy · Trade deal",
+   "photo": "berlaymont",
+   "caption": "The Berlaymont building, European Commission headquarters, Brussels. File photo.",
+   "headline": "India and the EU sign the “mother of all trade deals”",
+   "standfirst": "Signed in Brussels on 16 December, the agreement cuts or removes tariffs on 96% of trade between the two sides.",
+   "body": [
+    "India and the European Union signed a free trade agreement in Brussels that lowers or removes tariffs on 96% of exports between them. Prime Minister Narendra Modi attended the signing and said the deal would help double trade within five years and would “create new markets for our farmers and artisans, and generate millions of new jobs for our skilled professionals”.",
+    {
+     "h": "What gets cheaper"
+    },
+    "Indian buyers should see prices fall in phases for high-end cars above ₹25 lakh, some chocolates, olives, wine, vodka and beer. Import duty on such cars drops from 110% to 10% over time, but only for a set number of vehicles each year.",
+    {
+     "h": "What Indian exporters gain"
+    },
+    "Duties of up to 17% on leather go at once, tariffs of up to 26% on marine products end, and jewellery gets preferential treatment. Textiles, apparel, gems and engineering goods also face fewer barriers.",
+    "In services, the EU opens 144 sub-sectors, including IT, education and professional services; India opens 102, including finance, shipping and telecom. Indian professionals get clearer rules in 17 areas.",
+    {
+     "h": "The fine print"
+    },
+    "Ratification may take three to four months. About 30% of trade becomes tariff-free at once and 93% by year ten. Exporters must still meet EU standards, and steel and aluminium are not spared the EU’s carbon-based fee."
+   ],
+   "factbox": {
+    "title": "Duty cuts",
+    "rows": [
+     [
+      "Cars above ₹25 lakh",
+      "110% → 10% (quota)"
+     ],
+     [
+      "Leather (EU duty)",
+      "up to 17% → 0"
+     ],
+     [
+      "Marine products",
+      "up to 26% → 0"
+     ],
+     [
+      "Tariff-free at once",
+      "about 30% of trade"
+     ],
+     [
+      "Fully liberalised",
+      "93% by year 10"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "fta2027",
+   "section": "economy",
+   "kicker": "Economy · Looking ahead",
+   "photo": "jnpt",
+   "caption": "Containers at Jawaharlal Nehru Port, Navi Mumbai. File photo.",
+   "headline": "8–9 more trade deals in 2027: the push to an $85 trillion market",
+   "standfirst": "After a year of signings, the Commerce Ministry says the priority now is making exporters use them.",
+   "body": [
+    "India expects to conclude eight or nine more free trade agreements in 2027, the Commerce and Industry Ministry says. Commerce Secretary Rajesh Agrawal said India’s FTA partners now have a combined GDP of about $70 trillion, which could rise to about $85 trillion.",
+    "“In 2027, the priority will be effective implementation and greater utilisation,” Agrawal said. The ministry plans to train about 1,000 people in regional languages to reach exporters, industry bodies and trade associations.",
+    {
+     "h": "Who stands to gain"
+    },
+    "Labour-intensive sectors — textiles, gems and jewellery, leather and footwear, marine products — are expected to benefit most from duties being removed in developed markets. The US and EU together take about 36% of India’s merchandise exports. Formal signing and entry into force of the EU, US and Canada agreements are scheduled for 2027.",
+    "“The key priority will be to translate these negotiated opportunities into tangible trade gains,” said FICCI Secretary General Anant Swarup. FIEO Director General Ajay Sahai called for sector-specific outreach, MSME support and affordable testing and certification. Commerce Minister Piyush Goyal’s message to business was blunt: “Ab watan tumhare hawale.”"
+   ],
+   "factbox": {
+    "title": "Investment pledged with FTAs",
+    "rows": [
+     [
+      "Canada",
+      "$250 billion"
+     ],
+     [
+      "EFTA",
+      "$100 billion"
+     ],
+     [
+      "New Zealand",
+      "$20 billion"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "canada",
+   "section": "economy",
+   "kicker": "Economy · Investment",
+   "photo": "parliament-hill",
+   "caption": "Parliament Hill, Ottawa. File photo.",
+   "headline": "Canada pledges $250 billion for India over 15 years",
+   "standfirst": "The investment promise in the CEPA is larger than any India has secured in a trade pact — and it comes with a penalty clause.",
+   "body": [
+    "Commerce and Industry Minister Piyush Goyal announced that Canada will invest $250 billion in India over 15 years under the Comprehensive Economic Partnership Agreement (CEPA). Earlier pacts with the EFTA bloc ($100 billion) and New Zealand ($20 billion) carried smaller pledges.",
+    "The money is aimed at infrastructure and manufacturing and counts only foreign direct investment, not portfolio flows. Negotiations concluded around Prime Minister Narendra Modi’s recent visit to Canada, led on the Canadian side by Prime Minister Mark Carney.",
+    {
+     "h": "If the money doesn’t come"
+    },
+    "If the target is missed after 15 years, India may withdraw some tariff benefits given to Canada, after a three-year extension.",
+    {
+     "h": "Beyond investment"
+    },
+    "India’s UPI will be linked with Canadian payment networks, and the two sides will cooperate on potash, critical minerals, nuclear and clean energy, and Canadian manufacturing in India. They aim for $50 billion in bilateral trade by 2030.",
+    "More than 600 Canadian companies already operate in India and over 1,000 are exploring entry. Canadian FDI into India totalled $9 billion between April 2000 and September 2026. Signing is expected in 2027."
+   ],
+   "factbox": {
+    "title": "The CEPA",
+    "rows": [
+     [
+      "Investment pledge",
+      "$250 bn / 15 yrs"
+     ],
+     [
+      "Trade target",
+      "$50 bn by 2030"
+     ],
+     [
+      "Canadian firms in India",
+      "600+"
+     ],
+     [
+      "FDI so far (2000–26)",
+      "$9 bn"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "ipo",
+   "section": "economy",
+   "kicker": "Economy · Markets",
+   "photo": "bse",
+   "caption": "The Bombay Stock Exchange building, Mumbai. File photo.",
+   "headline": "A record year on Dalal Street: IPOs raise ₹1.84 lakh crore",
+   "standfirst": "128 mainboard issues, a stock-exchange listing of its own, and a warning that listing day is not the verdict.",
+   "body": [
+    "Indian mainboard IPOs raised about ₹1.84 lakh crore across 128 issues up to 21 December 2026 — a record. The ten largest alone raised nearly ₹1 lakh crore.",
+    "The year ended busy. Carlsberg India listed on 24 December and closed its first session 18.5% above its issue price. Sagar Defence Engineering’s ₹3,409.5 crore IPO was set to list on 30 December. The National Stock Exchange itself opened just under 1% higher on listing; by 24 December its shares were 43.8% above the issue price. Clean Max opened 8.8% lower but later traded 19.4% above.",
+    "By 24 December, eight of the ten largest IPOs of the year were trading above their offer prices.",
+    {
+     "h": "What the experts say"
+    },
+    "Nirav Karkera of W by Groww said the year showed how developed India’s capital markets have become, and that steady household investment in equities should keep IPOs flowing in 2027.",
+    "Hemant Sood, founder of Findoc Group, sounded a note of caution, pointing to the NSE’s quiet debut and later rise: “Listing day is rarely the verdict.” Listing gains, he warned, could shrink if domestic inflows slow."
+   ],
+   "factbox": {
+    "title": "2026 IPO market",
+    "rows": [
+     [
+      "Raised (to 21 Dec)",
+      "₹1.84 lakh crore"
+     ],
+     [
+      "Mainboard issues",
+      "128"
+     ],
+     [
+      "Top 10 raised",
+      "≈ ₹1 lakh crore"
+     ],
+     [
+      "NSE vs issue price (24 Dec)",
+      "+43.8%"
+     ],
+     [
+      "Carlsberg India debut",
+      "+18.5%"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u19",
+   "section": "sport",
+   "kicker": "Sport · Cricket",
+   "photo": "cricket",
+   "caption": "India’s women at the 2017 Women’s Cricket World Cup in England. File photo.",
+   "headline": "Asia Cup champions — but no trophy from Naqvi",
+   "standfirst": "India’s U-19 women beat Sri Lanka by 65 runs in Dubai, then declined to take the trophy from the ACC president.",
+   "body": [
+    "India’s under-19 women won the Asia Cup on 20 December, beating Sri Lanka by 65 runs in the final at the ICC Academy Ground in Dubai.",
+    "Openers Deeya Yadav and Ira Jadhav put on 88. Jadhav made a half-century and Yadav 40, and Nidhi Mahto finished unbeaten on 34 off 17 balls as India reached 172 for 4 in 20 overs. Sri Lanka managed 107 for 9; no batter passed 18. Uma Kashvi and Maitri Maniar took two wickets each.",
+    {
+     "h": "The photo without the cup"
+    },
+    "Captain Bhavika Ahire’s team declined to receive the trophy from Asian Cricket Council president Mohsin Naqvi, who is also Pakistan’s interior minister, and posed for photos without it. “India U-19 women’s team didn’t want to receive the trophy from Naqvi,” a BCCI official said. Naqvi reportedly said India could collect it from him directly.",
+    "The stance follows Indian teams’ refusal to take trophies from Naqvi since the April 2025 Pahalgam attack; trophies from earlier tournaments reportedly remain with him."
+   ],
+   "factbox": {
+    "title": "Final scorecard",
+    "rows": [
+     [
+      "India",
+      "172/4 (20 ov)"
+     ],
+     [
+      "Sri Lanka",
+      "107/9"
+     ],
+     [
+      "Margin",
+      "65 runs"
+     ],
+     [
+      "Opening stand",
+      "88"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "chess",
+   "section": "sport",
+   "kicker": "Sport · Chess",
+   "photo": "gukesh",
+   "caption": "D Gukesh at the board. File photo.",
+   "headline": "“I completely lost my sense of danger”: Gukesh falls behind",
+   "standfirst": "Javokhir Sindarov’s queen sacrifice in Game 12 put him one draw from the world title, on his 21st birthday.",
+   "body": [
+    "Javokhir Sindarov beat defending world champion D Gukesh in Game 12 of the World Chess Championship on 8 December to lead 7–5, leaving him needing only a draw from the remaining games to take the title.",
+    "Gukesh opened 1.e4 and Sindarov replied with the Petroff Defence. From an equal position, Gukesh pressed for a win and erred; Sindarov finished with the queen sacrifice 33…Qe2!.",
+    "Sindarov, who turned 21 that day, called it “the best day in my life”. Gukesh was candid: “I completely lost my sense of danger,” he said, adding that he should have accepted the draw. Viswanathan Anand suggested Sindarov’s loss in Game 11 may have played on his opponent’s mind.",
+    "The official broadcast used eye-tracking technology during the game, giving viewers a glimpse of where each player was looking on the board."
+   ],
+   "quote": {
+    "text": "I completely lost my sense of danger.",
+    "by": "D Gukesh"
+   }
+  },
+  {
+   "id": "messi",
+   "section": "sport",
+   "kicker": "Sport · Football",
+   "photo": "messi",
+   "caption": "Lionel Messi. File photo.",
+   "headline": "Messi on grief, a “very average” season and taking it one year at a time",
+   "standfirst": "The death of his father, Jorge, made football hard to enjoy, the Inter Miami captain said, and left his future in the game unclear.",
+   "body": [
+    "Lionel Messi has spoken openly about the hardest stretch of his career — not a lost final or an injury, but the death of his father, Jorge, who guided him from his first days in football.",
+    "“The second half of the year was really hard for me because of the personal situation I had to go through,” Messi said. He travelled to Argentina several times to be with his family, which broke up his training and match routine, and he said he never regained the form he expects of himself.",
+    "“I was never able to be 100 per cent focused on playing football,” he said.",
+    {
+     "h": "A season that fell short"
+    },
+    "On the pitch, Inter Miami won the Campeones Cup and finished high in the regular MLS standings. Messi still called the season “very average”. The club went out early from a competition it had hoped to win, and he named Nashville as the only side he saw as consistently strong.",
+    "He admitted that adapting to the new coach, Kily Gonzalez, had been difficult, but placed the blame on the players rather than the coaching: the problems, he said, were largely the players’ own mistakes.",
+    {
+     "h": "One year at a time"
+    },
+    "The bigger question is what comes next. Messi said he now plans one year at a time rather than looking far ahead, and he has not confirmed his decision about his next step.",
+    "For a player who has won almost everything the game has to offer, it was an unusually personal account — and a reminder that even the greatest careers are lived one season, and one loss, at a time."
+   ],
+   "quote": {
+    "text": "I was never able to be 100 per cent focused on playing football",
+    "by": "Lionel Messi"
+   },
+   "factbox": {
+    "title": "Inter Miami’s season",
+    "rows": [
+     [
+      "Trophy won",
+      "Campeones Cup"
+     ],
+     [
+      "MLS regular season",
+      "finished high"
+     ],
+     [
+      "New coach",
+      "Kily Gonzalez"
+     ],
+     [
+      "Messi’s verdict",
+      "“very average”"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "maradona",
+   "section": "sport",
+   "kicker": "Sport · Football",
+   "photo": "maradona",
+   "caption": "Diego Maradona with the World Cup in 1986. File photo.",
+   "headline": "Six of Maradona’s medical team convicted over his death",
+   "standfirst": "An Argentine court found that their care during his recovery from brain surgery contributed to his death in 2020.",
+   "body": [
+    "An Argentine court unanimously convicted six members of Diego Maradona’s medical team for failing to provide proper care while he recovered at home from brain surgery. The court found their treatment contributed to his death on 25 November 2020, at a rented house in Tigre, from acute pulmonary oedema caused by heart failure.",
+    "Neurosurgeon Leopoldo Luque, psychiatrist Agustina Cosachov and medical coordinator Nancy Forlini were convicted of homicide with indirect intent. Psychologist Carlos Díaz, nursing coordinator Mariano Perroni and night nurse Ricardo Almirón were convicted of involuntary manslaughter.",
+    "The eight-month trial heard more than 70 witnesses. All six remain free pending appeal; a lawyer for Luque called the verdict “absurd”. Pedro Di Spagna was acquitted in October, and Dahiana Gisela Madrid faces a separate trial.",
+    "For his family, the verdict brings an ending of sorts. “He is no longer here,” said his daughter Dalma Maradona."
+   ],
+   "factbox": {
+    "title": "Sentences",
+    "rows": [
+     [
+      "Leopoldo Luque",
+      "10 years"
+     ],
+     [
+      "Agustina Cosachov",
+      "9 years"
+     ],
+     [
+      "Nancy Forlini",
+      "8 years"
+     ],
+     [
+      "Carlos Díaz",
+      "4 years"
+     ],
+     [
+      "Mariano Perroni",
+      "3 years"
+     ],
+     [
+      "Ricardo Almirón",
+      "3 years"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "fifa",
+   "section": "sport",
+   "kicker": "Sport · Football",
+   "photo": "fifa",
+   "caption": "Germany’s players celebrate the 2014 FIFA World Cup. File photo.",
+   "headline": "FIFA’s Peace Prize goes quiet after one winner",
+   "standfirst": "The award first given to Donald Trump will skip 2026, and its future will not be decided before 2027.",
+   "body": [
+    "FIFA will not award its Peace Prize in 2026, and a decision on whether to keep, shelve or redefine it has been pushed to 2027 at the earliest.",
+    "FIFA introduced the prize in November 2025, saying it would “reward individuals who have taken exceptional and extraordinary actions for peace”. It was presented for the first time in Washington before the World Cup draw, where Donald Trump received a golden trophy, a medal and a certificate. He may turn out to be its only recipient.",
+    {
+     "h": "Questions from the start"
+    },
+    "Critics questioned Trump’s peace record, and some saw the choice as an effort to stay on good terms with the president of a World Cup co-host. FIFA never publicly explained its selection. Its own statutes bar political or governmental interference in football, which fuelled debate.",
+    "One proposal now under consideration would limit the prize to members of the football community and exclude politicians."
+   ]
+  },
+  {
+   "id": "atlas",
+   "section": "technology",
+   "kicker": "Technology · Research",
+   "photo": "iitb",
+   "caption": "IIT Bombay, among the leading Indian contributors to language-model research. File photo.",
+   "headline": "India writes the most AI papers — but trails on impact and inventions",
+   "standfirst": "The government’s first Critical Technology Atlas maps India’s strengths and gaps across 31 technology fields.",
+   "body": [
+    "India publishes more research on AI and large language models than any other country, but lags China and the United States in research impact and generative AI inventions, according to the Critical Technology Atlas released on 1 December in Bengaluru by the Office of the Principal Scientific Adviser, Ajay Sood.",
+    "The Atlas reviewed about 500,000 papers from 2003 to 2024 across 31 sub-fields in 12 areas. India produced 1,409 of 2,908 tracked AI and LLM publications — far ahead of China (276) and the US (210).",
+    {
+     "h": "The invention gap"
+    },
+    "Generative AI inventions tell a different story: from 2014 to 2023 China logged 38,210, the US 6,276, South Korea 4,155, Japan 3,409 and India 1,350. Of India’s 1,858 domestic AI patent filings and grants, only 157 are international. No company selected under the ₹10,300 crore IndiaAI Mission appears as a research author.",
+    "Much Indian work adapts speech and translation methods to individual languages; Hindi leads, followed by Tamil, Telugu, Marathi, Kannada and Malayalam. Leading contributors include Punjab University, IIT Patna, IIT Bombay and NIT Kurukshetra, and TCS filed 88 AI inventions between 2011 and 2024.",
+    "In cybersecurity, India ranks third in research volume but sixth in citation impact."
+   ],
+   "factbox": {
+    "title": "AI and LLM papers (2004–24)",
+    "rows": [
+     [
+      "India",
+      "1,409"
+     ],
+     [
+      "China",
+      "276"
+     ],
+     [
+      "United States",
+      "210"
+     ]
+    ]
+   },
+   "chart": {
+    "title": "Generative AI inventions, 2014–23",
+    "bars": [
+     [
+      "China",
+      38210
+     ],
+     [
+      "US",
+      6276
+     ],
+     [
+      "S. Korea",
+      4155
+     ],
+     [
+      "Japan",
+      3409
+     ],
+     [
+      "India",
+      1350
+     ]
+    ]
+   }
+  },
+  {
+   "id": "jobs",
+   "section": "technology",
+   "kicker": "Technology · Work",
+   "photo": "techpark",
+   "caption": "An IT park in Bengaluru. File photo.",
+   "headline": "AI and the ‘silent layoff’: how 2026 reshaped tech jobs",
+   "standfirst": "The sector added jobs overall, but entry-level roles shrank and mid-level staff felt freezes rather than announcements.",
+   "body": [
+    "India’s technology sector added 3.5 million net jobs in FY26, a year-end hiring review found, but the shape of the work changed. Overall IT and software hiring was roughly flat while AI and machine-learning roles rose sharply.",
+    "Entry-level roles in manual testing, scripted first-line support and basic code maintenance came under pressure, and firms swapped bulk fresher hiring for smaller, specialised intakes. Rather than announce mass cuts, many companies used role redesigns and hiring freezes, mostly affecting mid-level staff — the “silent layoff”.",
+    "“As AI takes on routine tasks that once served as training grounds, employers need to build that learning into the job,” said Achal Khanna, CEO of SHRM APAC & MENA.",
+    {
+     "h": "Hiring still strong elsewhere"
+    },
+    "A survey of more than 3,000 employers found 77% expanded their workforce in 2026 and 71% plan to hire in January–March 2027, with growth strongest outside IT, in Tier-II cities, manufacturing, hospitality and utilities. In-demand new roles include agentic AI integration, AI security and governance, and decision intelligence."
+   ],
+   "factbox": {
+    "title": "2026 jobs picture",
+    "rows": [
+     [
+      "Net tech jobs added (FY26)",
+      "3.5 million"
+     ],
+     [
+      "Employers who expanded",
+      "77%"
+     ],
+     [
+      "Plan to hire in Q1 2027",
+      "71%"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "chips",
+   "section": "technology",
+   "kicker": "Technology · Chips",
+   "photo": "gpu",
+   "caption": "Nvidia graphics chips, photographed close up. File photo.",
+   "headline": "The scramble for AI chips: controls, smuggling and record profits",
+   "standfirst": "From export rules to a $200 million bust, the race for computing power is redrawing the technology map.",
+   "body": [
+    "The demand for AI chips keeps climbing. Nvidia’s data-centre division earned $107.6 billion in the quarter to October 2026, up from $51.2 billion a year earlier. Training Meta’s largest Llama 3.1 model in 2024 involved more than 16,000 of its chips.",
+    {
+     "h": "Controls tighten"
+    },
+    "Since October 2022, the US has restricted advanced chips and chip-making equipment to China, which accuses Washington of using national security as a pretext. A new US rule from 19 November 2026 adds conditions on shipping advanced chips to foreign data centres serving customers in China and some other countries. In November 2025, the US approved sales to firms in Saudi Arabia and the UAE under strict security obligations.",
+    {
+     "h": "Smuggling cases"
+    },
+    "US officials are investigating cases involving Alice Huang and Kang Wei; Commerce Secretary Howard Lutnick reportedly said they would be prosecuted. A December raid in California recovered about $200 million in stolen Nvidia hardware, and a Houston business admitted exporting at least $160 million in restricted processors. Nvidia reportedly told Chinese buyers it would halt deliveries of several AI chips amid the investigation."
+   ],
+   "factbox": {
+    "title": "Nvidia data-centre revenue",
+    "rows": [
+     [
+      "Quarter to Oct 2025",
+      "$51.2 billion"
+     ],
+     [
+      "Quarter to Oct 2026",
+      "$107.6 billion"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "screen",
+   "section": "culture",
+   "kicker": "Screen · Box office and TV",
+   "photo": "shraddha",
+   "caption": "Shraddha Kapoor. File photo.",
+   "headline": "“People want to see a good film. Full stop.”",
+   "standfirst": "Shraddha Kapoor’s Eetha neared ₹100 crore, and a 22-year-old became Bigg Boss’s youngest winner.",
+   "body": [
+    "Eetha, directed by Laxman Utekar and produced by Dinesh Vijan, closed in on ₹100 crore at the box office in December despite opening in the same week as Salman Khan’s Maathrubhumi. Shraddha Kapoor plays Vithabai Narayangaonkar, a figure of the Lavani and Tamasha folk traditions, with Randeep Hooda and Mohammed Zeeshan Ayyub in support.",
+    "“People want to see a good film. Full stop,” Kapoor said at a press event, adding that actors rarely control release dates and that clashes are inevitable with only so many release Fridays a year.",
+    {
+     "h": "Bigg Boss 20"
+    },
+    "On television, Yung DSA — Harsh Machare, 22 — won Bigg Boss 20 on 20 December, the show’s youngest winner, taking home ₹50 lakh and the trophy. Qazi Touqeer was runner-up, followed by ScoutOP, Gullu and Arishfa Khan. Salman Khan hosted the finale and said the next season is expected in about nine months.",
+    "“At just 22, winning Bigg Boss 20 feels absolutely unreal!” the winner said."
+   ],
+   "factbox": {
+    "title": "Bigg Boss 20",
+    "rows": [
+     [
+      "Winner",
+      "Yung DSA (22)"
+     ],
+     [
+      "Prize",
+      "₹50 lakh"
+     ],
+     [
+      "Runner-up",
+      "Qazi Touqeer"
+     ]
+    ]
+   }
+  }
+ ],
+ "quotes": [
+  {
+   "text": "Investors should take one step forward, and the state government is ready to walk three steps with them.",
+   "by": "AK Sharma",
+   "role": "UP energy minister"
+  },
+  {
+   "text": "There is no lack of seriousness on our part.",
+   "by": "Ram Gopal Yadav",
+   "role": "SP MP, on seat talks with the Congress"
+  },
+  {
+   "text": "This is the era of coalition.",
+   "by": "DK Shivakumar",
+   "role": "Karnataka Chief Minister, in Goa",
+   "photo": "q-shivakumar"
+  },
+  {
+   "text": "Create new markets for our farmers and artisans, and generate millions of new jobs for our skilled professionals.",
+   "by": "Narendra Modi",
+   "role": "Prime Minister, on the India–EU deal",
+   "photo": "q-modi"
+  },
+  {
+   "text": "Force like they’ve never seen.",
+   "by": "Donald Trump",
+   "role": "US President, warning Cuba",
+   "photo": "q-trump"
+  },
+  {
+   "text": "Russia is once again planning a massive attack.",
+   "by": "Volodymyr Zelenskyy",
+   "role": "President of Ukraine",
+   "photo": "q-zelensky"
+  },
+  {
+   "text": "Ab watan tumhare hawale.",
+   "by": "Piyush Goyal",
+   "role": "Commerce Minister, to exporters",
+   "photo": "goyal"
+  },
+  {
+   "text": "Listing day is rarely the verdict.",
+   "by": "Hemant Sood",
+   "role": "Founder, Findoc Group"
+  }
+ ],
+ "quiz": [
+  {
+   "q": "How many seats does the Congress now seek from the SP for the UP polls?",
+   "a": "76",
+   "ref": "cover"
+  },
+  {
+   "q": "Which Karnataka leader brokered the Goa opposition alliance?",
+   "a": "DK Shivakumar",
+   "ref": "goa"
+  },
+  {
+   "q": "How deep is the borehole planned at the Chinakuri mine?",
+   "a": "350 metres",
+   "ref": "chinakuri"
+  },
+  {
+   "q": "What share of India–EU trade sees tariffs cut or removed?",
+   "a": "96%",
+   "ref": "fta"
+  },
+  {
+   "q": "Over how many years will Canada invest $250 billion?",
+   "a": "15",
+   "ref": "canada"
+  },
+  {
+   "q": "By how many runs did India’s U-19 women win the Asia Cup final?",
+   "a": "65",
+   "ref": "u19"
+  },
+  {
+   "q": "What was the House vote to override the Epstein files veto?",
+   "a": "415–5",
+   "ref": "epstein"
+  },
+  {
+   "q": "How many AI and LLM papers did India produce, per the Atlas?",
+   "a": "1,409",
+   "ref": "atlas"
+  },
+  {
+   "q": "Who became Bigg Boss’s youngest winner?",
+   "a": "Yung DSA",
+   "ref": "screen"
+  },
+  {
+   "q": "Until when has the US–China trade truce been extended?",
+   "a": "10 July 2027",
+   "ref": "uschina"
+  }
+ ],
+ "watch": [
+  {
+   "date": "January 2027",
+   "text": "Supreme Court deadline for completing the AI-171 crash investigation."
+  },
+  {
+   "date": "Early Jan",
+   "text": "Short ceasefire planned between Russia and Ukraine for Orthodox Christmas."
+  },
+  {
+   "date": "Jan–Mar",
+   "text": "Employers finalise 2027 hiring plans; 71% plan to hire in the first quarter."
+  },
+  {
+   "date": "2027",
+   "text": "Signing of the India–Canada CEPA; EU deal ratification expected in three to four months."
+  },
+  {
+   "date": "Feb 2027",
+   "text": "Goa Assembly election; Congress–GFP–RGP seat split to be announced."
+  },
+  {
+   "date": "2027",
+   "text": "Uttar Pradesh Assembly election: SP–Congress seat talks to continue."
+  },
+  {
+   "date": "10 Jul 2027",
+   "text": "US–China trade truce runs out unless extended again."
+  },
+  {
+   "date": "2027",
+   "text": "Kumbh in Haridwar; ISSF World Cup in Delhi with Olympic quota places."
+  }
+ ],
+ "stop_press": "As this edition closed, the 700-for-700 prisoner exchange between Russia and Ukraine was set to take place over 30 and 31 December under agreements reached in Abu Dhabi (see {page:ukraine}).",
+ "notes": "Photographs in this issue are real file photographs used under free licences; they are not pictures of the events described unless stated. Figures reflect information available at the time of writing; claims made by politicians and officials are reported as their claims."
+}
