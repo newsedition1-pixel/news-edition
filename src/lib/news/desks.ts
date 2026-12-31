@@ -256,8 +256,25 @@ const FOREIGN_KEEPS_OWN_DESK = new Set(['entertainment', 'sports', 'technology']
  * Which category a story belongs to, by keywords in its headline (counted double) and summary.
  * Stories with no keyword hit go to India, except that BBC / Al Jazeera-only stories go to World.
  */
+/** Home sections a story about an Indian place can go to instead of World. */
+const HOME_SECTIONS = new Set([...DOMESTIC_DESKS, 'haryana-news', UP_SLUG, ...NEW_STATE_SLUGS])
+
+/**
+ * 31 Dec 2026 (night quality watch): "Jaipur Police Call American Accused 'Extremely Cunning', Extend Custody" tied World (on
+ * "American") with State (on "Jaipur") and went to World, which comes first on a tie. When the headline names an Indian place,
+ * a home section that scores as high as World takes the story. Only a place counts: "Indian" alone does not, so a
+ * diaspora story abroad stays in World.
+ */
+function homeOverWorld(story: StoryText, scores: { slug: string; score: number }[]): string | null {
+  const title = story.title ?? ''
+  const namesPlace = [RULES.state[0], RULES['haryana-news'][0], ...RULES[UP_SLUG], ...NEW_STATE_SLUGS.map((slug) => RULES[slug][0])].some((rx) => rx.test(title))
+  if (scores[0]?.slug !== 'world' || !namesPlace) return null
+  return scores.find((x) => HOME_SECTIONS.has(x.slug) && x.score >= scores[0].score)?.slug ?? null
+}
+
 export function classifyStory(story: StoryText): string {
-  const best = categoryScores(story)[0]?.slug ?? null
+  const ranked = categoryScores(story)
+  const best = homeOverWorld(story, ranked) ?? ranked[0]?.slug ?? null
   const keys = story.publisherKeys ?? []
   const foreignOnly = keys.length > 0 && keys.every((k) => WORLD_ONLY_PUBLISHERS.has(k))
   if (!best) return foreignOnly ? 'world' : 'india'
