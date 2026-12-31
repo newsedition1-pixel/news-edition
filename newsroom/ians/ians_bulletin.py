@@ -16,7 +16,7 @@ Running order, like a TV bulletin:
   2. the narrator's welcome over a title card, then the headlines rundown: each headline read over that story's own pictures;
   3. every story: a numbered story card (2.6 s), the narrator's script over the clip's own pictures (several cuts, the clip's
      sound low, the headline in a strap), then the speaker's byte trimmed at a pause (8 to 25 s) with a lower third giving
-     the speaker's name and post;
+     the speaker's name and post (a story with no speaker gets 7 s of the place's own sound instead);
   4. a closing card with the question and "सब्सक्राइब करें", over music only (no clip sound, so no line plays twice).
 Every part's sound is brought to the same loudness (-16 LUFS), so nothing jumps. A story with no narration is left out:
 there is never a stretch with nobody explaining it. No agency credit, no flag colours, no logos of others on screen.
@@ -188,6 +188,13 @@ def name_png(png, label, name, post):
     if post:
         d.rectangle((104, top + 92, 90 + width, top + 156), fill=(205, 18, 38, 235))
         d.text((134, top + 124), post, font=fp, fill=WHITE, anchor='lm')
+    img.save(png)
+
+
+def bug_png(png, label):
+    """Only the corner marks, for natural sound with no speaker."""
+    img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    bug(ImageDraw.Draw(img), label)
     img.save(png)
 
 
@@ -459,7 +466,13 @@ def main():
         sp = png(f'strap{i}')
         strap_png(sp, label, s['headline'])
         add(part_pictures(clip, pick_cuts(dur, need, avoid=(b0, b1)), sp, s['voice'], f'{base}-p1{i:02d}b-vo.mp4'))
-        if b1 - b0 >= 4.0:
+        if not (s.get('speaker') or '').strip():
+            # No one speaks (pictures only): a few seconds of the place's own sound, no name strap.
+            n0 = max(0.0, min(dur * 0.6, dur - 7.0))
+            bp = png(f'bug{i}')
+            bug_png(bp, label)
+            add(part_byte(clip, n0, min(dur, n0 + 7.0), bp, f'{base}-p1{i:02d}c-nat.mp4'))
+        elif b1 - b0 >= 4.0:
             npng = png(f'name{i}')
             name_png(npng, label, s.get('speaker', ''), s.get('post', ''))
             add(part_byte(clip, b0, b1, npng, f'{base}-p1{i:02d}c-byte.mp4'))
