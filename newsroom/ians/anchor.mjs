@@ -20,7 +20,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from '
 import { join } from 'node:path'
 
 const CACHE = 'anchor-cache'
-const VERSION = 'v1'
+const SHOTS = 'v1' // the walking shots (made once)
+const VERSION = 'v2' // the lip-synced lines: v2 starts on the talking part of the shot (31 Dec 2026 test)
+// Hold (31 Dec 2026): packages use the anchor only after the owner has seen a passing test of v2. `prepare` ignores the hold.
+const READY = false
+const TALK_FROM = 4.0 // seconds into a walking shot where she is already speaking; the first seconds are the still photo coming to life
+const TALK_MIN = 3.0 // a line must start at least this far in, so the longest line is about 6.6 s
 const VOICE = process.env.NEWSROOM_VOICE_HI || 'onQAwbsky3pmzMu2uapN' // Mitali, live news bulletin (Hindi)
 export const INTRO = 'नमस्कार, न्यूज़ एडिशन में आपका स्वागत है।'
 export const OUTRO = 'ऐसी ही ख़बरों के लिए न्यूज़ एडिशन को फॉलो करें। नमस्कार।'
@@ -35,8 +40,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const secs = (f) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim())
 const ff = (args) => execFileSync('ffmpeg', ['-y', '-v', 'error', ...args], { stdio: 'inherit' })
 
-export function anchorOn(env = process.env) {
-  return env.IANS_ANCHOR !== 'off' && !!env.HEYGEN_API_KEY && !!env.ELEVENLABS_API_KEY
+export function anchorOn(env = process.env, prepare = false) {
+  return (READY || prepare) && env.IANS_ANCHOR !== 'off' && !!env.HEYGEN_API_KEY && !!env.ELEVENLABS_API_KEY
 }
 
 async function heygen(path, init = {}) {
@@ -93,12 +98,12 @@ function startFrame() {
 }
 
 async function libraryShot(i) {
-  const file = join(CACHE, `walk-${VERSION}-${i}.mp4`)
+  const file = join(CACHE, `walk-${SHOTS}-${i}.mp4`)
   if (existsSync(file)) return file
   const img = await upload(startFrame(), 'image/jpeg')
   const v = await heygen('/v3/models/videos', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `ne-anchor-walk-${VERSION}-${i}-${process.env.GITHUB_RUN_ID ?? Date.now()}` },
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `ne-anchor-walk-${SHOTS}-${i}-${process.env.GITHUB_RUN_ID ?? Date.now()}` },
     body: JSON.stringify({ mode: 'image_to_video', model: 'heygen-video-1', prompt: `${LOOK} ${WALKS[i]} Studio ambience only, no music.`, image: { type: 'asset_id', asset_id: img }, resolution: '1080p', duration: 10 }),
   })
   log(`library shot ${i}: made (paid, about $0.75), HeyGen video ${v.data.video_id}`)
@@ -114,11 +119,13 @@ async function line(text, shot, out, label, tag) {
   const voice = `out/anchor-${tag}.mp3`
   const L = await speak(text, voice)
   const room = secs(shot)
-  if (L > room - 0.4) throw new Error(`line too long for the shot (${L.toFixed(1)} s): ${text}`)
+  if (L > room - TALK_MIN - 0.4) throw new Error(`line too long for the shot (${L.toFixed(1)} s): ${text}`)
   const len = (L + 0.3).toFixed(2)
-  // The shot cut to the line's length, with the line on it: the lip sync finds the speaker and has no silent tail.
+  // Start where she is already speaking (the 31 Dec test: from 0 s the mouth stayed shut for the first 4 s), as late as the
+  // line allows. The shot cut to the line's length, with the line on it: the lip sync finds the speaker and has no silent tail.
+  const from = Math.max(0, Math.min(TALK_FROM, room - L - 0.4)).toFixed(2)
   const src = `out/anchor-${tag}-src.mp4`
-  ff(['-i', shot, '-i', voice, '-filter_complex', `[1:a]apad=whole_dur=${len}[a]`, '-map', '0:v', '-map', '[a]', '-t', len, '-c:v', 'libx264', '-crf', '16', '-preset', 'fast', '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', src])
+  ff(['-ss', from, '-i', shot, '-i', voice, '-filter_complex', `[1:a]apad=whole_dur=${len}[a]`, '-map', '0:v', '-map', '[a]', '-t', len, '-c:v', 'libx264', '-crf', '16', '-preset', 'fast', '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', src])
   const asset = await upload(src, 'video/mp4')
   const audio = await upload(voice, 'audio/mpeg')
   const l = await heygen('/v3/lipsyncs', {
@@ -169,8 +176,8 @@ export function headlineText(hook) {
  * The anchor parts of one package: { before: [intro, headline], after: [] } as 1080x1920 MP4 files, or null when the anchor
  * is off or anything failed (the package then goes out without it).
  */
-export async function anchorParts(hook, kind) {
-  if (!anchorOn()) { log('off (IANS_ANCHOR is "off" or a key is missing)'); return null }
+export async function anchorParts(hook, kind, prepare = false) {
+  if (!anchorOn(process.env, prepare)) { log('off (held until the owner approves the v2 test, IANS_ANCHOR is "off", or a key is missing)'); return null }
   try {
     mkdirSync(CACHE, { recursive: true })
     const day = Math.floor(Date.now() / 86_400_000)
@@ -203,7 +210,7 @@ export async function anchorParts(hook, kind) {
 /** node ians/anchor.mjs prepare: makes the library and the fixed lines ahead of the first package. */
 if (process.argv[1]?.endsWith('anchor.mjs') && process.argv[2] === 'prepare') {
   // A test headline as well, so the first look shows all three kinds of anchor part. Posts nothing.
-  const r = await anchorParts(process.argv[3] || 'क्या 2027 के चुनाव से पहले यूपी की राजनीति में बड़ा बदलाव होगा?', 'pair')
+  const r = await anchorParts(process.argv[3] || 'क्या 2027 के चुनाव से पहले यूपी की राजनीति में बड़ा बदलाव होगा?', 'pair', true)
   if (!r) process.exit(1)
   log(`prepared: ${[...r.before, ...r.after].join(', ')}; sign-off voice: ${await signoffVoice()}`)
 }
