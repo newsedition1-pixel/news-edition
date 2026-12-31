@@ -21,7 +21,7 @@ const parse = (raw: string | null): unknown => {
  * POST from `ians-auto.yml` (ians/haryana-package.mjs, owner 31 Dec 2026, 2 Haryana packages a day):
  *   { done: [slug] } → { done: [slug] }: which of these stories already went out on Instagram or X (a clip YouTube's filter kept
  *     off the channel leaves no mark there, so the site's own record is asked too);
- *   { title, text, place, segments } → { plan } or { skip }: the checked script (lib/reel/haryanaPlan.ts), at most two tries,
+ *   { title, text, place, politics, voice, second, segments } → { plan } or { skip }: the checked script (lib/reel/haryanaPlan.ts), at most two tries,
  *     two short model calls each.
  */
 export async function POST(request: NextRequest) {
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     let plan: StoryPlan | null = checked.plan
     if (plan) {
       const f = storyFactPrompt(plan, src)
-      const verdict = applyStoryFacts(plan, parse(await askJson([{ role: 'system', content: f.system }, { role: 'user', content: f.user }], 250, 30_000)))
+      const verdict = applyStoryFacts(plan, parse(await askJson([{ role: 'system', content: f.system }, { role: 'user', content: f.user }], 250, 30_000)), src.voice)
       plan = verdict.plan
       issues = verdict.issues
       if (plan) return NextResponse.json({ plan }, { headers: { 'Cache-Control': 'no-store' } })

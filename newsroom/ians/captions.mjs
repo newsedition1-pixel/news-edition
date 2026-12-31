@@ -4,17 +4,18 @@
  * site's /api/reel-post/transcribe (OpenAI speech-to-text, about $0.006 a minute), and the timed words are written as JSON
  * for ians_reel.py --captions. Never fails the run: with no captions the Reel simply goes out without them.
  *
- *   node ians/captions.mjs clip.mp4 out/captions.json
+ *   node ians/captions.mjs clip.mp4 out/captions.json [seconds]   (seconds: only the clip's first part, 180 at most)
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { site } from '../pipeline/site.mjs'
 
-const [clip, out] = process.argv.slice(2)
+const [clip, out, most] = process.argv.slice(2)
+const SECONDS = String(Math.min(180, Math.max(5, Math.round(Number(most)) || 180)))
 writeFileSync(out, '[]')
 try {
   // Mono 48 kbit/s, first 180 s: about 1 MB at most, well inside the site's limit.
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-t', '180', '-i', clip, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', 'out/captions-audio.mp3'])
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-t', SECONDS, '-i', clip, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', 'out/captions-audio.mp3'])
   const audio = readFileSync('out/captions-audio.mp3').toString('base64')
   const r = await site('/api/reel-post/transcribe', { method: 'POST', body: JSON.stringify({ audio }) })
   const segments = Array.isArray(r.segments) ? r.segments : []

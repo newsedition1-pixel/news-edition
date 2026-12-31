@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { haryanaPlace, haryanaScore, haryanaStories, haryanaTexts, neverTell, privateText, sameStory, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
+import { haryanaPlace, haryanaScore, haryanaStories, haryanaTexts, isPolitics, neverTell, otherSide, privateText, sameStory, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
 import { storyFile } from './haryana-package.mjs'
 
 const now = Date.parse('2026-12-31T02:00:00Z')
@@ -76,4 +76,31 @@ test('texts: Haryana tags, the Ref line, no agency name', () => {
   assert.match(t.description, /#HaryanaNews #Sonipat/)
   assert.match(t.description, /\nRef: 8ea99d3d70$/)
   assert.doesNotMatch(`${t.title}${t.description}${t.caption}`, /IANS|AI\b/)
+})
+
+test('Haryana politics: the state and its leaders, wherever they speak, never a crime', () => {
+  const said = clip('“आदिवासी विरोधी है मोदी सरकार”', 'दिल्ली: कांग्रेस सांसद रणदीप सिंह सुरजेवाला ने आदिवासी मुद्दे पर निशाना साधा। (बाइट - रणदीप सिंह सुरजेवाला, सांसद)')
+  assert.equal(haryanaPlace(said), 'हरियाणा')
+  assert.equal(isPolitics(said), true)
+  assert.equal(isPolitics(clip('CM नायब सिंह सैनी ने किया मेले का शुभारंभ')), true)
+  assert.equal(isPolitics(clip('हरियाणा के झज्जर में कांग्रेस नेता की गोली मारकर हत्या')), false)
+  assert.equal(isPolitics(clip('रोहतक में बोले रणदीप हुड्डा, युवा बजा रहे डंका')), false)
+  // Another state's leader who only mentions Haryana stays out.
+  assert.equal(haryanaPlace(clip('‘अब यूपी में जीत की हैट्रिक लगने वाली है’', 'आगरा, उत्तर प्रदेश: अमित शाह ने कहा')), '')
+})
+
+test('the afternoon takes a political story first, the morning the best of any kind', () => {
+  const crime = clip('करनाल में ठेके के बाहर फायरिंग, बदमाश फरार', 'Byte : एसपी')
+  const pol = clip('हरियाणा विधानसभा में बिल पर हंगामा')
+  assert.equal(haryanaStories([pol, crime], [], now)[0].title, crime.title)
+  assert.equal(haryanaStories([pol, crime], [], now, 40, true)[0].title, pol.title)
+  assert.equal(haryanaStories([crime], [], now, 40, true)[0].title, crime.title)
+})
+
+test('the other side: another leader on the same matter, or nobody', () => {
+  const a = clip('गन्ना भाव पर दीपेंद्र हुड्डा का हमला', 'दीपेंद्र हुड्डा ने गन्ना किसानों के बकाया भुगतान पर सरकार को घेरा')
+  const b = clip('कृषि मंत्री का जवाब', 'गन्ना किसानों को बकाया भुगतान जल्द, मंत्री बोले। बाइट - कृषि मंत्री')
+  const c = clip('सड़क योजना पर मंत्री', 'सड़क योजना का ऐलान। बाइट - मंत्री')
+  assert.equal(otherSide(a, [a, c, b], now), b)
+  assert.equal(otherSide(a, [a, c], now), null)
 })

@@ -21,7 +21,9 @@ const PLACES = [
 ].map(([re, name]) => ({ re: new RegExp(re, 'i'), name }))
 const STATE = /हरियाणा|haryana/i
 /** People whose news is Haryana news. Surnames alone are not enough (रणदीप हुड्डा the actor, "विज" inside विजिबिलिटी). */
-const PEOPLE = /नायब (?:सिंह )?सैनी|भूपेंद्र (?:सिंह )?हुड्डा|दीपेंद्र (?:सिंह )?हुड्डा|अनिल विज(?![\p{L}\p{M}])|कुमारी शैलजा|कुमारी सैलजा|दुष्यंत चौटाला|अभय चौटाला|विनेश फोगाट|बजरंग पूनिया|nayab saini/iu
+const LEADERS = /नायब (?:सिंह )?सैनी|सीएम सैनी|CM सैनी|भूपेंद्र (?:सिंह )?हुड्डा|दीपेंद्र (?:सिंह )?हुड्डा|सुरजेवाला|मनोहर लाल(?! शर्मा)|राव इंद्रजीत|कृष्ण ?पाल गुर्जर|अनिल विज(?![\p{L}\p{M}])|कुमारी (?:शैलजा|सैलजा|सेलजा)|(?:दुष्यंत|अभय|अजय|दिग्विजय) (?:सिंह )?चौटाला|मोहन ?लाल बड़ौली|किरण चौधरी|श्रुति चौधरी|नवीन जिंदल|गौरव गौतम|राव नरेंद्र|nayab (?:singh )?saini|surjewala/iu
+const PLAYERS = /विनेश फोगाट|बजरंग पूनिया|नीरज चोपड़ा|मनु भाकर/
+const PEOPLE = { test: (s) => LEADERS.test(s) || PLAYERS.test(s) }
 /** Another state named in the headline: then a mention of Haryana further down is only background. */
 const ELSEWHERE = /पंजाब|दिल्ली|उत्तर प्रदेश|यूपी|मुजफ्फरनगर|मुजफ्फरपुर|सहारनपुर|राजस्थान|हिमाचल|कुल्लू|बिहार|उत्तराखंड|जम्मू|कश्मीर|मोहाली|लुधियाना|अमृतसर|संभल|मध्य प्रदेश|महाराष्ट्र|गुजरात|चंडीगढ़/
 
@@ -36,8 +38,14 @@ export function haryanaPlace(clip) {
   if (STATE.test(title) || PEOPLE.test(title)) return name(head) || 'हरियाणा'
   if (ELSEWHERE.test(title)) return ''
   if (name(head)) return name(head)
-  return STATE.test(head) ? 'हरियाणा' : ''
+  if (STATE.test(head)) return 'हरियाणा'
+  // A leader of the state speaking anywhere, named as the one who speaks ("आदिवासी विरोधी है मोदी सरकार", सुरजेवाला in the text).
+  return LEADERS.test(head) && hasByte(clip) ? 'हरियाणा' : ''
 }
+
+const POLITICS = /(मुख्यमंत्री|सीएम|\bCM\b|मंत्री|सांसद|विधायक|विधानसभा|कांग्रेस|भाजपा|बीजेपी|\bBJP\b|इनेलो|जजपा|आप पार्टी|चुनाव|राज्यपाल|परिसीमन|विपक्ष|नेता प्रतिपक्ष|सियासत|सियासी)/
+/** Haryana politics (owner 1 Jan 2027: "political news package bhi rakhna hai"): a leader of the state, or its politics in the headline. A crime is police news even when the victim is a politician. */
+export const isPolitics = (clip) => (LEADERS.test(`${clip.title}\n${String(clip.text ?? '').slice(0, 300)}`) || POLITICS.test(clip.title)) && !/हत्या|मर्डर|फायरिंग|गोली मार|गिरफ्तार/.test(clip.title)
 
 /** Stories an automatic package never tells: children, sexual violence, suicide, religious violence, gore, the film world. */
 const NEVER = /(दुष्कर्म|बलात्कार|रेप(?![\p{L}\p{M}])|छेड़छाड़|यौन|पॉक्सो|pocso|नाबालिग|मासूम|किशोरी|बच्ची|आत्महत्या|खुदकुशी|सुसाइड|फांसी लगा|दंगा|दंगे|सांप्रदायिक|साम्प्रदायिक|मॉब लिंचिंग|गला रेत|सिर काट|टुकड़े-टुकड़े|शव के टुकड़े|अश्लील)/iu
@@ -53,8 +61,8 @@ export function neverTell(clip) {
 const POINTS = [
   [/पुलिस|गिरफ्तार|फायरिंग|गोलियां|गोली|बदमाश|गैंग|लूट|चोरी|ठगी|साइबर|तस्कर|एनकाउंटर|मुठभेड़|थार|फरार|ASI|एसपी/, 40, 'police story'],
   [/नौकरी|भर्ती|योजना|पेंशन|किसान|फसल|गन्न|मुआवजा|बिजली|पानी|सड़क|स्कूल|छात्र|परीक्षा|टोल|महंगा|सस्ता/, 30, 'touches daily life'],
+  [/निपाह|वायरस|डेंगू|स्वास्थ्य विभाग|अस्पताल|बीमारी/, 30, 'health'],
   [/पदक|गोल्ड|मेडल|पहलवान|कुश्ती|खिलाड़ी|चैंपियन|विनेश|नीरज चोपड़ा/, 25, 'Haryana sport'],
-  [/मुख्यमंत्री|सीएम|विधानसभा|सरकार|कांग्रेस|भाजपा|बीजेपी|इनेलो|जजपा|चुनाव|राज्यपाल/, 20, 'state politics'],
   [/अनोखी|अनोखा|मिसाल|कमाल|हैरान|वायरल|जुगाड़/, 20, 'surprising'],
   [/आग|अग्निकांड|हादसा|टक्कर|दुर्घटना/, 15, 'fire or accident'],
   [/कोहरा|कोहरे|बारिश|ठंड|मौसम|ओले/, 10, 'weather'],
@@ -69,6 +77,7 @@ export function haryanaScore(clip, now = Date.now()) {
   let score = 0
   for (const [re, p, why] of POINTS) if (re.test(clip.title)) { score += p; reasons.push(`${why} +${p}`) }
     else if (re.test(clip.text ?? '')) { const half = Math.round(p / 3); score += half; reasons.push(`${why} in text +${half}`) }
+  if (isPolitics(clip)) { score += 35; reasons.push('Haryana politics +35') }
   if (hasByte(clip)) { score += 15; reasons.push('someone speaks +15') }
   if (DEATHS.test(clip.title)) { score -= 25; reasons.push('death in the headline -25') }
   const ageH = clip.at ? Math.max(0, (now - clip.at) / 3_600_000) : 24
@@ -89,6 +98,23 @@ export function sameStory(title, other) {
   return n >= 3 && n >= a.size * 0.34
 }
 
+const PARTY_WORDS = new Set(['कांग्रेस', 'भाजपा', 'बीजेपी', 'सांसद', 'मंत्री', 'केंद्र', 'केंद्रीय', 'सरकार', 'मोदी', 'निशाना', 'साधा', 'हमला', 'नेता', 'बयान', 'बोले', 'बाइट', 'byte', 'सिंह', 'मुख्यमंत्री', 'दिल्ली', 'उन्होंने', 'लगाया', 'दौरान', 'मुद्दे'])
+/**
+ * The other side of a political story: a fresh clip in which another leader speaks on the same matter (three words of the matter
+ * in common, no name shared), or null. The script and its check decide whether it truly answers.
+ */
+export function otherSide(story, pool, now = Date.now()) {
+  const matter = [...words(`${story.title} ${String(story.text ?? '').slice(0, 500)}`)].filter((w) => !PARTY_WORDS.has(w))
+  const who = `${story.title} ${story.text ?? ''}`.match(LEADERS)?.[0]
+  return pool.find((c) => {
+    if (c.name === story.name || !c.at || now - c.at > 40 * 3_600_000 || !hasByte(c) || neverTell(c)) return false
+    const s = `${c.title} ${String(c.text ?? '').slice(0, 500)}`
+    if (who && s.includes(who)) return false
+    const w = words(s)
+    return matter.filter((x) => w.has(x)).length >= 3 && POLITICS.test(s) && !sameStory(story.title, c.title)
+  }) ?? null
+}
+
 /** A mark of its own for each story's post, so one clip can never be posted twice, whatever slot asks. */
 export const storySlug = (name) => `ians-pkg-haryana-${createHash('sha1').update(String(name)).digest('hex').slice(0, 10)}`
 
@@ -96,14 +122,14 @@ export const storySlug = (name) => `ians-pkg-haryana-${createHash('sha1').update
 export const MIN_SCORE = -30
 
 /** Stories still worth telling, best first: Haryana, fresh, our own footage, tellable, not told yet (by clip or by event). */
-export function haryanaStories(clips, told, now = Date.now(), maxAgeH = 40) {
+export function haryanaStories(clips, told, now = Date.now(), maxAgeH = 40, politicsFirst = false) {
   const seen = []
   return clips
     .map((c) => ({ ...c, place: haryanaPlace(c) }))
     .filter((c) => c.place && c.at && now - c.at <= maxAgeH * 3_600_000 && !neverTell(c) && !told.some((t) => sameStory(c.title, t)))
-    .map((c) => ({ ...c, ...haryanaScore(c, now) }))
+    .map((c) => ({ ...c, politics: isPolitics(c), ...haryanaScore(c, now) }))
     .filter((c) => c.score >= MIN_SCORE)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => (politicsFirst ? Number(b.politics) - Number(a.politics) : 0) || b.score - a.score)
     .filter((c) => { const dup = seen.some((s) => sameStory(c.title, `${s.title} ${s.text}`)); seen.push(c); return !dup })
 }
 

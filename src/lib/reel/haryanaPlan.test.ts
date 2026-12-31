@@ -64,3 +64,36 @@ test('prompts carry the source, and the request is read safely', () => {
   const r = readSource({ title: 'ख़बर', text: 'पूरी बात', segments: [{ start: 0, end: 2, text: 'हां' }, { start: 3, end: 1, text: 'नहीं' }, { start: 4, end: 6, text: 'दूसरा', clip: 1 }] })!
   assert.deepEqual(r.segments.map((s) => [s.i, s.clip]), [[0, 0], [2, 1]])
 })
+
+const pol: StorySource = {
+  title: '“आदिवासी विरोधी है मोदी सरकार”',
+  text: 'दिल्ली: कांग्रेस सांसद रणदीप सिंह सुरजेवाला ने आदिवासी मुद्दे पर केंद्र पर निशाना साधा।',
+  second: 'भाजपा सांसद ने आरोपों को गलत बताया',
+  place: 'हरियाणा', politics: true, voice: true,
+  segments: [seg(0, 0, 8, 'इस सरकार की सोच आदिवासियों के खिलाफ है'), seg(1, 0, 7, 'ये आरोप पूरी तरह गलत हैं', 2)],
+}
+const polGood = {
+  hook: 'सुरजेवाला ने सरकार पर क्या आरोप लगाया?', headline: 'आदिवासी मुद्दे पर सुरजेवाला का आरोप',
+  lines: ['कांग्रेस सांसद रणदीप सुरजेवाला ने आदिवासी मुद्दे पर केंद्र पर आरोप लगाए।', 'भाजपा सांसद ने इन आरोपों को गलत बताया।', 'आप दोनों पक्ष सुन चुके हैं।'],
+  bytes: [{ after: 1, from: 0, to: 0, speaker: 'रणदीप सुरजेवाला, कांग्रेस सांसद', role: 'official', headline: '' }, { after: 2, from: 1, to: 1, speaker: 'भाजपा सांसद', role: 'official', headline: '' }],
+  outro: 'आप किसकी बात से सहमत हैं?',
+}
+
+test('politics: both sides speak, every claim has its owner, the leader must be heard', () => {
+  const { plan, issues } = checkStory(polGood, pol)
+  assert.deepEqual(issues, [])
+  assert.deepEqual(plan!.bytes.map((b) => b?.clip ?? null), [0, 2, null])
+  assert.match(storyPrompt(pol).system, /POLITICAL story/)
+  assert.doesNotMatch(storyPrompt(src).system, /POLITICAL story/)
+  assert.match(checkStory({ ...polGood, lines: ['सरकार आदिवासियों के खिलाफ है।', 'यह बड़ा मुद्दा है।'] }, pol).issues.join(), /who claims what/)
+  assert.match(checkStory({ ...polGood, bytes: [] }, pol).issues.join(), /own words/)
+  assert.equal(applyStoryFacts(plan!, { lines: [true, true, true, true, true], bytes: [false, false] }, true).plan, null)
+  assert.ok(applyStoryFacts(plan!, { lines: [true, true, true, true, true], bytes: [true, false] }, true).plan)
+})
+
+test('the statement rules: no religious group or caste in any story, no call to violence from a leader', () => {
+  assert.match(checkStory({ ...polGood, lines: [...polGood.lines.slice(0, 2), 'नेता ने कहा कि मुस्लिम वोट बंटे।'] }, pol).issues.join(), /religious group/)
+  assert.match(checkStory({ ...polGood, lines: [...polGood.lines.slice(0, 2), 'नेता ने कहा गोली मार दो।'] }, pol).issues.join(), /violence/)
+  // A police story may say that someone was shot.
+  assert.deepEqual(checkStory({ ...good, lines: [...good.lines.slice(0, 2), 'पुलिस के मुताबिक हमलावर गोली मारकर भागे।'] }, src).issues, [])
+})

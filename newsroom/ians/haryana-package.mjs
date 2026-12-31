@@ -7,6 +7,9 @@
  *
  *   node ians/haryana-package.mjs
  *
+ * Politics is part of them (owner 1 Jan 2027: "political news package bhi rakhna hai"): the afternoon package takes a political story of
+ * the state first, with the leader's own voice, the other side's answer when IANS filmed one, every claim given to who made it.
+ *
  * One story from one clip (haryana.mjs picks, no AI): our own licensed footage only, no "Source" text on it, not told yet by
  * clip or by event. The transcript and IANS's text go to the site, which writes the script and checks every line against them
  * (/api/reel-post/haryana-plan, src/lib/reel/haryanaPlan.ts). Public reaction (owner: "news package me public reaction bhi mil
@@ -24,15 +27,18 @@ import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtu
 import { site } from '../pipeline/site.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip } from './pick.mjs'
-import { fileOk, inspect, listHaryana, setLog, signIn } from './wire.mjs'
+import { fileOk, inspect, listHaryana, listShorts, setLog, signIn } from './wire.mjs'
 import { pickReaction } from './reaction.mjs'
 import { signoffVoice, speak } from './anchor.mjs'
-import { haryanaStories, haryanaTexts, privateText, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
+import { hasByte, haryanaStories, haryanaTexts, otherSide, privateText, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const MODE = env('IANS_AUTO')
 const MAX_CLIP_S = 240 // these packages run 1 to 3 minutes; the 140 s limit of the statement Reels would lose half of them
 const TRIES = 3
+/** Seconds of speech turned into text in one run, all clips together: with the script, the picture check and the X post a package stays near ₹3.5, so two a day stay within the ₹7 the owner agreed to on 1 Jan 2027. */
+const LISTEN_S = 150
+let listened = 0
 const lines = []
 const log = (s) => { console.log(s); lines.push(s) }
 setLog(log)
@@ -88,8 +94,12 @@ async function fetchClip(c, path) {
   const { dur, ocr } = inspect(path)
   if (!(dur >= 12 && dur <= MAX_CLIP_S)) { log(`skip (${dur.toFixed(0)} s): ${c.title}`); return null }
   if (looksThirdParty(ocr)) { log(`skip (another channel's footage, "Source" on screen): ${c.title}`); return null }
+  const left = LISTEN_S - listened
+  if (left < 15) { log(`skip (this run's ${LISTEN_S} s of listening are used up): ${c.title}`); return null }
+  const part = Math.min(dur, left)
+  listened += part
   const caps = `${path}.json`
-  spawnSync('node', ['ians/captions.mjs', path, caps], { stdio: 'inherit' })
+  spawnSync('node', ['ians/captions.mjs', path, caps, String(Math.ceil(part))], { stdio: 'inherit' })
   return { path, dur, segments: JSON.parse(readFileSync(caps, 'utf8')) }
 }
 
@@ -101,7 +111,7 @@ export function storyFile(plan, voices, shots, clips, place, signoff = '') {
   plan.lines.forEach((text, i) => {
     parts.push({ kind: 'vo', voice: voices[i].file, text, pictures: pictures[i] })
     const b = plan.bytes[i]
-    if (b) parts.push({ kind: 'byte', clip: clips[b.clip], start: b.start, end: b.end, headline: b.headline, captions: b.captions, ...(b.crop ? { crop: b.crop } : {}) })
+    if (b) parts.push({ kind: 'byte', clip: clips[b.clip ? 1 : 0], start: b.start, end: b.end, headline: b.headline, captions: b.captions, ...(b.crop ? { crop: b.crop } : {}) })
   })
   return { hook: plan.hook, label: place === 'हरियाणा' ? place : `${place}, हरियाणा`, headline: plan.headline, outro: plan.outro, clip: clips[0], parts, signoff_voice: signoff }
 }
@@ -126,9 +136,14 @@ async function main() {
   if (!token) throw new Error('YouTube is not reachable, needed to know what is already posted')
   const uploads = await latestUploads(token, 50)
 
-  const clips = (await listHaryana(await signIn())).map(readClip).filter(Boolean).filter((c) => !looksThirdParty(`${c.title}\n${c.text}`))
+  const wire = await signIn()
+  const read = (items) => items.map(readClip).filter(Boolean).filter((c) => !looksThirdParty(`${c.title}\n${c.text}`))
+  const clips = read(await listHaryana(wire))
+  // Politics too (owner 1 Jan 2027: "political news package bhi rakhna hai"): the afternoon package is a political one whenever the state's
+  // politics has a fresh story; the morning one is the best story of any kind.
+  const politicsFirst = new Date(Date.now() + 330 * 60_000).getUTCHours() >= 12
   const told = uploads.map((u) => `${u?.snippet?.title ?? ''} ${u?.snippet?.description ?? ''}`)
-  let stories = haryanaStories(clips.filter((c) => !alreadyPosted(uploads, c.name, c.title)), told)
+  let stories = haryanaStories(clips.filter((c) => !alreadyPosted(uploads, c.name, c.title)), told, Date.now(), 40, politicsFirst)
   if (stories.length) {
     const { done = [] } = await site('/api/reel-post/haryana-plan', { method: 'POST', body: JSON.stringify({ done: stories.map((c) => storySlug(c.name)) }) })
     stories = stories.filter((c) => !done.includes(storySlug(c.name)))
@@ -141,10 +156,15 @@ async function main() {
   for (const [n, c] of stories.slice(0, TRIES).entries()) {
     const main = await fetchClip(c, `out/hr${n}-story.mp4`)
     if (!main) continue
+    // A second voice: ordinary people on the story, or in politics the other side's own answer.
     const vox = pickReaction(clips, [c])
-    const extra = vox ? await fetchClip(vox, `out/hr${n}-public.mp4`) : null
-    const segments = [...main.segments.map((s) => ({ ...s, clip: 0 })), ...(extra?.segments ?? []).slice(0, 25).map((s) => ({ ...s, clip: 1 }))]
-    const r = await site('/api/reel-post/haryana-plan', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text, place: c.place, segments }) })
+    const reply = !vox && c.politics ? otherSide(c, [...clips, ...read(await listShorts(wire))]) : null
+    const second = vox ?? reply
+    const kind = vox ? 1 : 2
+    const extra = second ? await fetchClip(second, `out/hr${n}-second.mp4`) : null
+    if (second) log(`${vox ? 'public reaction' : 'other side'}: ${second.title}`)
+    const segments = [...main.segments.map((s) => ({ ...s, clip: 0 })), ...(extra?.segments ?? []).slice(0, 25).map((s) => ({ ...s, clip: kind }))]
+    const r = await site('/api/reel-post/haryana-plan', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text, place: c.place, politics: c.politics, voice: c.politics && hasByte(c), second: extra && kind === 2 ? `${second.title}\n${second.text}`.slice(0, 1500) : '', segments }) })
     if (!r.plan) {
       if (r.retry) throw new Error(r.skip)
       log(`skip (${r.skip}): ${c.title}`)
@@ -154,9 +174,13 @@ async function main() {
     const spoken = plan.bytes.filter(Boolean)
     log(`script: "${plan.hook}" | ${plan.lines.join(' | ')} | "${plan.outro}"`)
     log(`own voices: ${spoken.map((b) => `${b.headline} (${b.role}, ${(b.end - b.start).toFixed(0)} s)`).join('; ') || 'none'}${spoken.some((b) => b.role === 'public') ? '' : '; public reaction: none in our footage'}`)
-    const shots = withoutHeads(main.path, cleanShots(main.path, shotsFrom(cutsOf(main.path), main.dur, spoken.filter((b) => b.clip === 0).map((b) => [b.start, b.end]))))
-    for (const b of spoken) b.crop = speakerCrop(b.clip === 1 ? extra.path : main.path, b)
-    const have = shots.reduce((s, [a, b]) => s + b - a, 0)
+    const cuts = cutsOf(main.path)
+    let shots = withoutHeads(main.path, cleanShots(main.path, shotsFrom(cuts, main.dur, spoken.filter((b) => b.clip === 0).map((b) => [b.start, b.end]))))
+    const seconds = () => shots.reduce((s, [a, b]) => s + b - a, 0)
+    // A leader's statement is often one short shot: then the narrator introduces them over it, as in the other packages.
+    if (seconds() < 8 && c.politics) shots = cleanShots(main.path, shotsFrom(cuts, main.dur))
+    for (const b of spoken) b.crop = speakerCrop(b.clip ? extra.path : main.path, b)
+    const have = seconds()
     if (have < 8) { log(`skip (only ${have.toFixed(0)} s of usable pictures): ${c.title}`); continue }
     if (MODE === 'dry') return log('would post (dry run)')
 
@@ -173,7 +197,7 @@ async function main() {
     writeFileSync('out/hr-story.json', JSON.stringify(storyFile(plan, voices, shots, [main.path, extra?.path ?? ''], c.place, existsSync(signoff) ? signoff : '')))
     execFileSync('python3', ['ians/ians_story.py', 'out/hr-story.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
-    const refs = [marker(c.name), ...(spoken.some((b) => b.clip === 1) ? [marker(vox.name)] : [])]
+    const refs = [marker(c.name), ...(spoken.some((b) => b.clip) ? [marker(second.name)] : [])]
     const t = haryanaTexts(plan, c.place, refs)
     return postReel({ slug: storySlug(c.name), file: 'out/reel.mp4', ...t })
   }

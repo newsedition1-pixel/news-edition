@@ -8,10 +8,12 @@
  * An IANS package already carries the agency's own narrator, so a "byte" must be a person of the story (police officer, victim,
  * witness, resident), never that narrator. A line on a crime says what the police say, and nobody accused is named.
  */
+import { blockedReason } from '../quotes/quotes'
+
 export interface StorySegment {
   /** Position in the list sent to the model. */
   i: number
-  /** Which clip: 0 the story, 1 the public-reaction clip when there is one. */
+  /** Which clip: 0 the story, 1 a public-reaction clip, 2 the other side's answer in a political story. */
   clip: number
   start: number
   end: number
@@ -22,6 +24,12 @@ export interface StorySource {
   title: string
   text: string
   place: string
+  /** Haryana politics (owner 1 Jan 2027: "political news package bhi rakhna hai"). */
+  politics?: boolean
+  /** A leader speaks in the clip, so the package must carry their own voice. */
+  voice?: boolean
+  /** Headline and text of the other side's clip. */
+  second?: string
   segments: StorySegment[]
 }
 
@@ -48,6 +56,7 @@ export interface StoryPlan {
 const DEV = /[\u0900-\u097F]/
 const BAD = /(साबित हो|गद्दार|देशद्रोही|दरिंदा|हैवान|राक्षस|IANS|आईएएनएस|\bAI\b|एजेंसी|https?:|www\.)/i
 const CRIME = /(पुलिस|गिरफ्तार|आरोपी|आरोप|फायरिंग|गोली|हत्या|लूट|चोरी|ठगी|तस्कर|बदमाश|हमला|मारपीट|फरार|मुकदमा|केस दर्ज)/
+const CLAIMED = /(कहा|कहना|बोले|बोलीं|आरोप|दावा|बताया|के मुताबिक|के अनुसार|पलटवार|निशाना)/
 const SAID = /(आरोप|पुलिस|के मुताबिक|के अनुसार|बताया|संदिग्ध|आरोपी)/
 
 export const LINES_MIN = 2
@@ -64,6 +73,12 @@ export function storyPrompt(src: StorySource): { system: string; user: string } 
       'You write the script of a 45 to 70 second Hindi news short for viewers in Haryana. A narrator tells one story over its own pictures; the people concerned speak in between in their own recorded voice.',
       'Use ONLY facts stated in the source below (headline, text, transcript). No opinion, no guess, no advice, no number, name, place or date that is not there. Simple spoken Hindi in Devanagari, short sentences.',
       'Crime: write what the police or the complainant say ("पुलिस के मुताबिक", "आरोप है कि"). Never name an accused or a suspect, never call anyone guilty. Never name a child. No insult, no gory detail.',
+      ...(src.politics
+        ? [
+            'This is a POLITICAL story. Give every claim, charge and promise to the leader who made it ("सुरजेवाला ने आरोप लगाया कि", "मुख्यमंत्री ने कहा कि"); a claim is never told as a fact, in the hook and headline too (use a question or "का आरोप", "का दावा"). Take no side, praise nobody, mock nobody. Name each leader with their post or party as the source gives it. No religious group, no caste, no insult.',
+            'Use the leader\'s own recorded words as a byte. When the transcript also has the other side\'s clip, give both sides one byte each and introduce both evenly; when it has not, never say or suggest that the other side is silent.',
+          ]
+        : []),
       '"hook": the question or line shown big in the first two seconds, at most 9 words, that makes a Haryana viewer stop; true to the source, no exaggeration.',
       '"headline": what happened, at most 10 words, for the top of the screen, starting with the place.',
       `"lines": ${LINES_MIN} to ${LINES_MAX} narrator lines, each one to three sentences and at most 190 characters, at most ${NARRATION_MAX} characters in all. The first says what happened and where. The last says where the matter stands now. A line just before a person speaks ends by introducing that person ("एसपी करण गोयल ने बताया।"), using the name only if the source gives it.`,
@@ -71,7 +86,7 @@ export function storyPrompt(src: StorySource): { system: string; user: string } 
       '"outro": a short open Hindi question to the viewer about this story, at most 8 words.',
       'Answer JSON only: {"hook":"","headline":"","lines":[""],"bytes":[],"outro":""}.',
     ].join('\n'),
-    user: `Place: ${src.place}\nHeadline: ${src.title}\nText: ${src.text.replace(/\s+/g, ' ').slice(0, 2500)}\n\nTranscript (number [clip, seconds]: words):\n${src.segments.map((s) => `${s.i} [${s.clip === 1 ? 'public-reaction clip' : 'story clip'}, ${s.start.toFixed(1)}-${s.end.toFixed(1)}]: ${s.text}`).join('\n') || '(none)'}`,
+    user: `Place: ${src.place}\nHeadline: ${src.title}\nText: ${src.text.replace(/\s+/g, ' ').slice(0, 2500)}${src.second ? `\nThe other side\'s clip: ${src.second.replace(/\s+/g, ' ')}` : ''}\n\nTranscript (number [clip, seconds]: words):\n${src.segments.map((s) => `${s.i} [${s.clip === 1 ? 'public-reaction clip' : s.clip === 2 ? 'the other side\'s clip' : 'story clip'}, ${s.start.toFixed(1)}-${s.end.toFixed(1)}]: ${s.text}`).join('\n') || '(none)'}`,
   }
 }
 
@@ -84,7 +99,13 @@ export function strayNumbers(ours: string, source: string): string[] {
   return [...new Set((latin(ours).match(/\d+/g) ?? []).filter((n) => !known.has(n)))]
 }
 
-const sourceText = (src: StorySource) => `${src.title}\n${src.text}\n${src.segments.map((s) => s.text).join('\n')}`
+const sourceText = (src: StorySource) => `${src.title}\n${src.text}\n${src.second ?? ''}\n${src.segments.map((s) => s.text).join('\n')}`
+
+/** The site's own rule for statements (lib/quotes, `blockedReason`): no religious group, no caste, no call to violence. A police story may say that shots were fired. */
+function blockedFor(src: StorySource, text: string): string | null {
+  const why = blockedReason(text)
+  return why && (src.politics || !/violence/.test(why)) ? why : null
+}
 
 /** The model's script, checked. `plan` is null when it cannot be used; `issues` say why, for one more try. */
 export function checkStory(raw: unknown, src: StorySource): { plan: StoryPlan | null; issues: string[] } {
@@ -102,6 +123,9 @@ export function checkStory(raw: unknown, src: StorySource): { plan: StoryPlan | 
   if (lines.join('').length > NARRATION_MAX) issues.push(`lines: at most ${NARRATION_MAX} characters in all`)
   const all = [hook, headline, outro, ...lines].join('\n')
   if (BAD.test(all)) issues.push('no insult, no agency name, no link, no claim that something is proved')
+  const blocked = blockedFor(src, all)
+  if (blocked) issues.push(`the script ${blocked}: leave that out`)
+  if (src.politics && lines.length && !CLAIMED.test(lines.join('\n'))) issues.push('a political story must say who claims what (ने कहा, का आरोप, का दावा)')
   const stray = strayNumbers(all, sourceText(src))
   if (stray.length) issues.push(`numbers that are not in the source: ${stray.slice(0, 5).join(', ')}`)
   if (CRIME.test(src.title) && lines.length && !SAID.test(lines.join('\n'))) issues.push('a crime story must say who says so (पुलिस के मुताबिक, आरोप है कि)')
@@ -126,7 +150,7 @@ export function checkStory(raw: unknown, src: StorySource): { plan: StoryPlan | 
     const end = segs[segs.length - 1].end
     const speaker = clean(r.speaker).slice(0, 60)
     const say = clean(r.headline)
-    if (end - start < BYTE_MIN_S || end - start > BYTE_MAX_S || total + end - start > BYTES_MAX_S || !speaker || BAD.test(`${speaker} ${say}`)) continue
+    if (end - start < BYTE_MIN_S || end - start > BYTE_MAX_S || total + end - start > BYTES_MAX_S || !speaker || BAD.test(`${speaker} ${say}`) || blockedFor(src, `${speaker} ${say} ${segs.map((s) => s.text).join(' ')}`)) continue
     const role = r.role === 'public' || segs[0].clip === 1 ? 'public' : 'official'
     const words = say && DEV.test(say) && say.length <= 80 && !strayNumbers(say, sourceText(src)).length ? say : ''
     const who = role === 'public' && segs[0].clip === 1 ? 'जनता की राय' : speaker
@@ -134,6 +158,7 @@ export function checkStory(raw: unknown, src: StorySource): { plan: StoryPlan | 
     used.push([from, to])
     total += end - start
   }
+  if (src.voice && !bytes.some(Boolean)) return { plan: null, issues: ['bytes: the leader speaks in this clip, so give their own words as a byte'] }
   return { plan: { hook, headline, lines, bytes, outro }, issues: [] }
 }
 
@@ -142,8 +167,8 @@ export function storyFactPrompt(plan: StoryPlan, src: StorySource): { system: st
   const lines = [plan.hook, plan.headline, ...plan.lines]
   const bytes = plan.bytes.filter((b): b is StoryByte => !!b)
   return {
-    system: 'You check a Hindi news script against its source. "lines": for each numbered line, true only if every fact in it (who, what, where, when, any number, and who is said to have done it) is stated in the source, and no accused person is named or called guilty; a question is true when what it assumes is in the source. "bytes": for each numbered quote, true only if the words are a person of the story speaking for themselves or in their official role, and false if they read like a news narrator describing events or if the named speaker does not fit the source. Answer JSON only: {"lines":[true],"bytes":[true]}.',
-    user: `Source\nHeadline: ${src.title}\nText: ${src.text.replace(/\s+/g, ' ').slice(0, 2500)}\nTranscript: ${src.segments.map((s) => s.text).join(' ').slice(0, 5000)}\n\nLines:\n${lines.map((l, i) => `${i}: ${l}`).join('\n')}\n\nQuotes:\n${bytes.map((b, i) => `${i}: ${b.speaker}: ${b.captions.map((c) => c.text).join(' ')}`).join('\n') || '(none)'}`,
+    system: 'You check a Hindi news script against its source. "lines": for each numbered line, true only if every fact in it (who, what, where, when, any number, and who is said to have done it) is stated in the source, and no accused person is named or called guilty; a question is true when what it assumes is in the source; a politician\'s claim or charge told as a fact, without saying who claims it, is false. "bytes": for each numbered quote, true only if the words are a person of the story speaking for themselves or in their official role, and false if they read like a news narrator describing events or if the named speaker does not fit the source. Answer JSON only: {"lines":[true],"bytes":[true]}.',
+    user: `Source\nHeadline: ${src.title}\nText: ${src.text.replace(/\s+/g, ' ').slice(0, 2500)}${src.second ? `\nThe other side: ${src.second.replace(/\s+/g, ' ')}` : ''}\nTranscript: ${src.segments.map((s) => s.text).join(' ').slice(0, 5000)}\n\nLines:\n${lines.map((l, i) => `${i}: ${l}`).join('\n')}\n\nQuotes:\n${bytes.map((b, i) => `${i}: ${b.speaker}: ${b.captions.map((c) => c.text).join(' ')}`).join('\n') || '(none)'}`,
   }
 }
 
@@ -151,7 +176,7 @@ export function storyFactPrompt(plan: StoryPlan, src: StorySource): { system: st
  * The script after the check. The hook, the headline and the first line must hold, or there is no package; another line that
  * does not hold is dropped with the byte it introduced, and at least two lines must be left. No answer = no package.
  */
-export function applyStoryFacts(plan: StoryPlan, raw: unknown): { plan: StoryPlan | null; issues: string[] } {
+export function applyStoryFacts(plan: StoryPlan, raw: unknown, voice = false): { plan: StoryPlan | null; issues: string[] } {
   const v = (raw && typeof raw === 'object' ? raw : {}) as { lines?: unknown; bytes?: unknown }
   if (!Array.isArray(v.lines)) return { plan: null, issues: ['the fact check did not answer'] }
   const ok = (i: number) => (v.lines as unknown[])[i] === true
@@ -166,6 +191,7 @@ export function applyStoryFacts(plan: StoryPlan, raw: unknown): { plan: StoryPla
   if (lines.length < LINES_MIN) return { plan: null, issues: ['too few lines the source supports'] }
   const kept = bytes.filter((_, i) => keep[i])
   kept[kept.length - 1] = null // the narrator always closes
+  if (voice && !kept.some(Boolean)) return { plan: null, issues: ['the leader\'s own words did not pass: choose lines where they clearly speak themselves'] }
   return { plan: { ...plan, lines, bytes: kept }, issues: [] }
 }
 
@@ -180,7 +206,7 @@ export function readSource(body: unknown): StorySource | null {
     const start = Number(r.start)
     const end = Number(r.end)
     const t = clean(r.text).slice(0, 300)
-    return Number.isFinite(start) && Number.isFinite(end) && end > start && t ? [{ i, clip: r.clip === 1 ? 1 : 0, start, end, text: t }] : []
+    return Number.isFinite(start) && Number.isFinite(end) && end > start && t ? [{ i, clip: r.clip === 1 ? 1 : r.clip === 2 ? 2 : 0, start, end, text: t }] : []
   })
-  return { title, text, place: clean(b.place).slice(0, 40) || 'हरियाणा', segments }
+  return { title, text, place: clean(b.place).slice(0, 40) || 'हरियाणा', politics: b.politics === true, voice: b.voice === true, second: typeof b.second === 'string' ? b.second.slice(0, 1500) : '', segments }
 }
