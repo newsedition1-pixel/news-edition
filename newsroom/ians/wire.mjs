@@ -5,6 +5,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { listItems } from './pick.mjs'
+import { fetchRetry } from '../pipeline/netretry.mjs'
 
 const API = 'https://cms.iansnews.in/api'
 const env = (k) => (process.env[k] ?? '').trim()
@@ -34,7 +35,7 @@ export async function signIn() {
   const form = new FormData()
   form.append('username', username)
   form.append('password', password)
-  const res = await fetch(`${API}/login/`, { method: 'POST', body: form, signal: AbortSignal.timeout(30_000) })
+  const res = await fetchRetry(`${API}/login/`, { method: 'POST', body: form, timeoutMs: 30_000 })
   const j = await res.json().catch(() => ({}))
   const token = res.ok ? tokenFrom(j) : null
   if (token) { log('login: ok'); return token }
@@ -48,7 +49,7 @@ export async function signIn() {
 export async function listShorts(token) {
   const url = `${API}/elastic/video/list/?language=hindi&tags=short_videos&page=1`
   for (const scheme of ['Bearer', 'Token', 'JWT']) {
-    const res = await fetch(url, { headers: { Authorization: `${scheme} ${token}` }, signal: AbortSignal.timeout(30_000) })
+    const res = await fetchRetry(url, { headers: { Authorization: `${scheme} ${token}` }, timeoutMs: 30_000 })
     if (res.status === 401 || res.status === 403) continue
     if (!res.ok) throw new Error(`IANS list answered ${res.status}`)
     const j = await res.json()
@@ -60,7 +61,7 @@ export async function listShorts(token) {
 }
 
 export async function fileOk(url) {
-  const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(20_000) })
+  const res = await fetchRetry(url, { method: 'HEAD', timeoutMs: 20_000 })
   const len = Number(res.headers.get('content-length') || 0)
   return res.ok && /video\/mp4/.test(res.headers.get('content-type') || '') && len > 50_000 && len <= 300 * 1024 * 1024
 }

@@ -18,6 +18,13 @@ test('packages at 11:30 AM, 5:30 PM and 9:30 PM IST', () => {
   assert.equal(at('16:00'), 'roundup')
 })
 
+test('each package slot gets a catch-up run 15 minutes later', () => {
+  assert.equal(at('06:15'), 'pair')
+  assert.equal(at('12:15'), 'pair')
+  assert.equal(at('16:15'), 'roundup')
+  assert.equal(at('07:15'), 'breaking')
+})
+
 test('the breaking lane fills the other quarters from 7:30 AM to 11:15 PM IST, and nothing runs at night', () => {
   assert.equal(at('02:00'), 'breaking')
   assert.equal(at('02:15'), 'breaking')

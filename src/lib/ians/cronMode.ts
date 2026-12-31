@@ -5,6 +5,9 @@
  *   06:00 and 12:00 (11:30 AM and 5:30 PM IST)      pair      news package "आमने-सामने"
  *   16:00 (9:30 PM IST)                             roundup   news package "आज UP में क्या हुआ"
  *   :00, :15, :45 of hours 2-17 (7:30 AM-11:15 PM)  breaking  fast lane (a light check; most runs find nothing)
+ *   06:15, 12:15 and 16:15                          the package again, as a catch-up: it does nothing when the :00 run of that
+ *                                                   package ended well (ians/package.mjs), and makes it when that run failed
+ *                                                   (31 Dec 2026: the 11:30 AM package was lost to one failed connection)
  * The time is rounded to the nearest quarter hour, because the timer can fire a minute or two late. Pure and unit-tested.
  */
 export type IansCronMode = 'clip' | 'pair' | 'roundup' | 'breaking'
@@ -14,8 +17,8 @@ export function iansCronMode(now: Date): IansCronMode | null {
   const h = Math.floor(total / 60) % 24
   const m = total % 60
   if (m === 30) return h >= 1 && h <= 17 ? 'clip' : null
-  if (m === 0 && (h === 6 || h === 12)) return 'pair'
-  if (m === 0 && h === 16) return 'roundup'
+  if ((m === 0 || m === 15) && (h === 6 || h === 12)) return 'pair'
+  if ((m === 0 || m === 15) && h === 16) return 'roundup'
   if (h >= 2 && h <= 17) return 'breaking'
   return null
 }

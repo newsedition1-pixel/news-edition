@@ -151,3 +151,15 @@ test('startedRuns reads recent IANS Reel runs from their titles', () => {
   assert.deepEqual(r.map((x) => [x.breaking, x.today, x.done]), [[true, true, false], [false, true, true], [false, false, true]])
   assert.equal(startedRuns(runs, NOW).length, 2) // 6 hours by default
 })
+
+test('a catch-up package run leaves the slot alone only when the slot run ended well or is still going', async () => {
+  const { packageSlotTaken } = await import('./pick.mjs')
+  const now = Date.parse('2026-12-31T06:15:30Z')
+  const run = (id, title, min, status, conclusion) => ({ id, display_title: title, created_at: new Date(now - min * 60_000).toISOString(), status, conclusion })
+  assert.equal(packageSlotTaken([run(1, 'IANS pair', 15, 'completed', 'success')], 'pair', now, '9'), true)
+  assert.equal(packageSlotTaken([run(1, 'IANS pair', 15, 'completed', 'failure')], 'pair', now, '9'), false)
+  assert.equal(packageSlotTaken([run(1, 'IANS pair', 15, 'in_progress', null)], 'pair', now, '9'), true)
+  assert.equal(packageSlotTaken([run(1, 'IANS breaking', 15, 'completed', 'success')], 'pair', now, '9'), false)
+  assert.equal(packageSlotTaken([run(1, 'IANS pair', 360, 'completed', 'success')], 'pair', now, '9'), false)
+  assert.equal(packageSlotTaken([run(9, 'IANS pair', 0, 'in_progress', null)], 'pair', now, '9'), false)
+})

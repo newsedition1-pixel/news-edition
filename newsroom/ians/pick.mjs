@@ -239,3 +239,17 @@ export function startedRuns(runs, now = Date.now(), hours = 6) {
   }
   return out
 }
+
+/**
+ * True when another ians-auto.yml run of this package kind (run titles "IANS pair" / "IANS roundup") started in the last 30
+ * minutes and ended well or is still going, so a catch-up run (15 minutes after the slot, 31 Dec 2026) leaves the slot alone.
+ * A failed earlier run does not count: then the catch-up makes the package.
+ */
+export function packageSlotTaken(runs, kind, now = Date.now(), selfId = '') {
+  return (runs ?? []).some((r) => {
+    if (String(r?.id ?? '') === String(selfId) || String(r?.display_title ?? '') !== `IANS ${kind}`) return false
+    const at = Date.parse(r?.created_at ?? '')
+    if (!Number.isFinite(at) || now - at > 30 * 60_000 || at > now) return false
+    return r?.status !== 'completed' || r?.conclusion === 'success'
+  })
+}
