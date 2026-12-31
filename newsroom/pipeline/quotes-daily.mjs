@@ -9,12 +9,15 @@
  * quota day; uploads (videos.insert) have their own API bucket of 100 a day, so the newsroom videos are not squeezed. 0 turns it off.
  * Pacing (owner 25 Dec 2026, "bus growth do"): the daily tuner learns how many statement Shorts a day YouTube still shows and how
  * far apart they go (card.youtube); a card past that, or too soon after the last one, skips YouTube and still goes everywhere else.
+ * Narrator (owner 31 Dec 2026, YouTube monetization plan): the YouTube copy carries a Hindi narrator reading the words
+ * (quotevoice.mjs); QUOTE_CARDS_YT_VOICE=off sends the plain card.
  */
 import { appendFileSync, readFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { renderCard } from './quotecard.mjs'
 import { accessToken, lastQuoteShortAt, latestUploads, quoteShortDescription, quoteShortTags, quoteShortTitle, quoteShortWait, quoteShortsToday, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { site } from './site.mjs'
+import { voicedShort } from './quotevoice.mjs'
 
 const TEST = process.env.QUOTE_CARDS_TEST === '1'
 // An unset or empty QUOTE_CARDS_YT_PER_DAY (GitHub passes an unset variable as '') means 20 a day; 0 turns YouTube off.
@@ -98,7 +101,10 @@ else if (!made.reel) report('youtube-short', { skipped: 'no vertical card was re
 else {
   try {
     const title = quoteShortTitle(card.name, card.quote)
-    const r = await uploadToYouTube(made.reel, { title, description: quoteShortDescription(caption), tags: quoteShortTags(card), lang: 'hi', privacy: 'public', synthetic: false, token: ytToken, graphicCheck: false })
+    // YouTube copy with the Hindi narrator (owner 31 Dec 2026, monetization plan): the card held while she reads the words; an AI
+    // voice, so then declared synthetic. With no narration the plain card goes, as before (quotevoice.mjs).
+    const voiced = await voicedShort(made.reel, card, card.id, log)
+    const r = await uploadToYouTube(voiced ?? made.reel, { title, description: quoteShortDescription(caption), tags: quoteShortTags(card), lang: 'hi', privacy: 'public', synthetic: !!voiced, token: ytToken, graphicCheck: false })
     await publish({ target: 'record', key: 'youtube', youtube: { youtube: { id: r.id, privacy: r.privacy } } })
     report('youtube-short', { ok: true, ref: `${r.id} (${r.privacy})` })
   } catch (err) {

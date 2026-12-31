@@ -12,8 +12,16 @@
  * clip (what happened, who said it), and "links", one short line before each later clip ("वहीं भाजपा के ... ने कहा"). They may
  * only restate what the clips' headlines and texts say; a second call checks every line against them, and an unsupported line
  * is dropped (the package then goes without it).
+ *
+ * Daily UP bulletin (owner 31 Dec 2026, YouTube monetization plan, "Taiyaar karo"): kind "bulletin" picks 5 to 10 of the day's
+ * clips for one long 16:9 Hindi video (about 8 to 15 minutes, ians/bulletin.mjs), each a different story, UP first. The same
+ * hook, intro, links and outro, so a narrator introduces every clip (YouTube does not pay for clips strung together with no
+ * narrative of our own).
  */
-export type IansPlanKind = 'pair' | 'roundup'
+export type IansPlanKind = 'pair' | 'roundup' | 'bulletin'
+
+/** How many clips a plan of each kind takes. */
+export const PLAN_CLIPS: Record<IansPlanKind, [number, number]> = { pair: [2, 3], roundup: [3, 4], bulletin: [5, 10] }
 
 export interface IansPlanClip {
   id: string
@@ -39,15 +47,19 @@ export function planPrompt(kind: IansPlanKind, clips: IansPlanClip[]): { system:
   const list = clips.map((c) => `${c.id}: ${c.title}${c.text ? ` | ${c.text.replace(/\s+/g, ' ').slice(0, 220)}` : ''}`).join('\n')
   const want = kind === 'pair'
     ? 'Pick 2 or 3 clips that are about the SAME story or dispute and have DIFFERENT speakers (ideally opposite sides, e.g. SP and BJP). Prefer Uttar Pradesh politics. If no such group exists, answer {"ids":[]}.'
-    : 'Pick the 4 biggest clips of the day for a viewer in Uttar Pradesh (UP politics first, then big national news), most important first, each a different story.'
+    : kind === 'bulletin'
+      ? 'This is the evening UP news bulletin, a long video. Pick 5 to 10 clips, each a DIFFERENT story, for a viewer in Uttar Pradesh: UP politics and the assembly elections first, then other big UP news, then at most 2 big national stories; most important first. Leave out near-duplicates of the same statement.'
+      : 'Pick the 4 biggest clips of the day for a viewer in Uttar Pradesh (UP politics first, then big national news), most important first, each a different story.'
   return {
     system: [
       'You plan a short Hindi news video for NewsEdition made only of video clips of people speaking. You do not add facts.',
       want,
       'Write "hook": a Hindi question of at most 9 words that makes a viewer stop scrolling, built only from what the chosen clips say (for example "सपा-कांग्रेस गठबंधन पर किसने क्या कहा?"). No claim of your own, no insult, no exaggeration, no name of a news agency.',
       `Write "outro": ${kind === 'pair' ? 'a short Hindi question asking whose side the viewer is on (for example "आप किसकी बात से सहमत हैं?")' : 'a short Hindi question asking which story the viewer cares about most (for example "आपके लिए आज की सबसे बड़ी खबर कौन सी है?")'}, at most 9 words.`,
-      'Write "intro": what a TV news narrator says over the pictures before the first clip: one or two short Hindi sentences, at most 30 words, saying what happened and who spoke, using ONLY facts in the chosen clips\' headlines and texts (names, places, what was said). No opinion, no number or date that is not in them, no agency name, no "AI".',
-      `Write "links": a list with one short Hindi line (at most 12 words) for each chosen clip after the first, in the same order, that introduces that clip's speaker the way a narrator does (${kind === 'pair' ? 'for example "वहीं भाजपा के केशव मौर्य ने इस पर पलटवार किया।"' : 'for example "दूसरी बड़ी ख़बर लखनऊ से।"'}), again only from facts in that clip.`,
+      kind === 'bulletin'
+        ? 'Write "intro": what a TV news narrator says at the start of the bulletin: two or three short Hindi sentences, at most 40 words, naming the two or three biggest stories ahead, using ONLY facts in the chosen clips\' headlines and texts. No opinion, no number or date that is not in them, no agency name, no "AI".'
+        : 'Write "intro": what a TV news narrator says over the pictures before the first clip: one or two short Hindi sentences, at most 30 words, saying what happened and who spoke, using ONLY facts in the chosen clips\' headlines and texts (names, places, what was said). No opinion, no number or date that is not in them, no agency name, no "AI".',
+      `Write "links": a list with one short Hindi line (at most ${kind === 'bulletin' ? 16 : 12} words) for each chosen clip after the first, in the same order, that introduces that clip's story and speaker the way a narrator does (${kind === 'pair' ? 'for example "वहीं भाजपा के केशव मौर्य ने इस पर पलटवार किया।"' : kind === 'bulletin' ? 'for example "अब बात लखनऊ की, जहां अखिलेश यादव ने गठबंधन पर बयान दिया।"' : 'for example "दूसरी बड़ी ख़बर लखनऊ से।"'}), again only from facts in that clip.`,
       'Answer JSON only: {"ids": ["..."], "hook": "...", "outro": "...", "intro": "...", "links": ["..."]}.',
     ].join('\n'),
     user: `Clips (id: headline | text):\n${list}`,
@@ -61,16 +73,16 @@ export function checkPlan(kind: IansPlanKind, raw: unknown, clips: IansPlanClip[
   const v = raw as { ids?: unknown; hook?: unknown; outro?: unknown }
   const known = new Set(clips.map((c) => c.id))
   const ids = Array.isArray(v?.ids) ? [...new Set(v.ids.map(String).filter((id) => known.has(id)))] : []
-  const [min, max] = kind === 'pair' ? [2, 3] : [3, 4]
+  const [min, max] = PLAN_CLIPS[kind]
   if (ids.length < min) return null
   const hook = clean(v?.hook)
   const outro = clean(v?.outro)
   for (const s of [hook, outro]) if (!s || s.length > 70 || !DEV.test(s) || BAD.test(s)) return null
   const kept = ids.slice(0, max)
   const line = (s: unknown, most: number) => { const t = clean(s); return t && t.length <= most && DEV.test(t) && !BAD.test(t) && !/https?:/i.test(t) ? t : '' }
-  const intro = line(v && (v as { intro?: unknown }).intro, 220)
+  const intro = line(v && (v as { intro?: unknown }).intro, kind === 'bulletin' ? 300 : 220)
   const rawLinks = Array.isArray((v as { links?: unknown })?.links) ? ((v as { links: unknown[] }).links) : []
-  const links = kept.slice(1).map((_, i) => line(rawLinks[i], 90))
+  const links = kept.slice(1).map((_, i) => line(rawLinks[i], kind === 'bulletin' ? 120 : 90))
   return { ids: kept, hook, outro, intro, links }
 }
 
