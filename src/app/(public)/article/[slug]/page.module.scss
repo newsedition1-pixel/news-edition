@@ -120,6 +120,35 @@
   margin-top: 2px;
 }
 
+.clipVideo {
+  margin-bottom: $space-8;
+  border-radius: $radius-2xl;
+  overflow: hidden;
+  background: #000;
+
+  .clipVideoPlayer {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 72vh;
+    margin: 0 auto;
+    object-fit: contain;
+    background: #000;
+  }
+
+  figcaption {
+    padding: $space-2 $space-3;
+    font-size: $text-xs;
+    color: var(--text-muted);
+    background: var(--bg-surface);
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+    }
+  }
+}
+
 .coverImage {
   margin-bottom: $space-8;
   border-radius: $radius-2xl;

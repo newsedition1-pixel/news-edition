@@ -24,6 +24,7 @@ import { xBreakingMinPublishers } from '@/lib/social/xplan'
 import { flashMaxAgeMin, isFlashStory } from '@/lib/social/xflash'
 import { orgOfPublisher } from '@/lib/social/xposts'
 import { freshStories, parseMaxAgeMin, stillFresh } from './maxAge'
+import { runClipLane } from '@/lib/ians/clipLane'
 import { BREAKING_LANE_MAX_ATTEMPTS, BREAKING_LANE_MAX_TRIES, BREAKING_MIN_GAP_MS, breakingCandidates, parseBreakingExtra } from './breaking'
 
 /** Two runs closer together than this are treated as one (GitHub can fire a late run right behind the next). */
@@ -436,9 +437,22 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
     if (draft) return draft
   }
 
+  const upTarget = usable.get(UP_SLUG)
+
+  // IANS clips as articles (owner 31 Dec 2026, "iska to article hona chahiye ... vo clip/bytes website me add kr sakte ho";
+  // lib/ians/clipLane.ts): the newest clip the workflows sent becomes an article on the statement, with the video on the page,
+  // ahead of the UP lane and the normal flow but inside their budgets (a UP clip takes a UP slot, any other clip a normal one).
+  if (!opts.force && Date.now() - startedAt < START_BUDGET_MS) {
+    const upBlocked = upTarget && upToday ? upLaneBlocked({ now: new Date(), cap: upCap, publishedToday: upToday.today, lastUpAt: upToday.lastAt }) : 'the UP section is not available'
+    const clipOut = await runClipLane({ usable, normalBlocked: blocked, upBlocked, stories: notCovered, wordLength, autoPublish, faqCount: SCHEDULE_FAQS }).catch((err) => {
+      console.error('IANS clip lane error:', err)
+      return null
+    })
+    if (clipOut) return clipOut
+  }
+
   // Uttar Pradesh lane (owner 23 Dec 2026, lib/news/upDesk.ts): the freshest (at most 40 minutes) and most read UP story, under
   // Amit Gautam, on its own daily budget. Runs in the 30-minute call and in the 10-minute breaking watch.
-  const upTarget = usable.get(UP_SLUG)
   if (upTarget && upToday) {
     const why = upLaneBlocked({ now: new Date(), cap: upCap, publishedToday: upToday.today, lastUpAt: upToday.lastAt })
     if (why) console.log(`UP lane: ${why}`)

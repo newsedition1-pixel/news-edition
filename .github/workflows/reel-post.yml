@@ -93,3 +93,13 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YT_GRAPHIC_FILTER: ${{ vars.YT_GRAPHIC_FILTER }} # off = no graphic-visuals check before YouTube uploads (31 Dec 2026)
         run: node pipeline/reel-post.mjs
+      # IANS clips as website articles (owner 31 Dec 2026: "clip ki file website me daal sakte ho"; src/lib/ians/clipQueue.ts):
+      # a small web copy of the Reel, its poster and a clean frame go to the site's Blob store, and the site queues the clip for
+      # an English article (or adds the video to our article on the same event). Clips kept off YouTube by the graphic-visuals
+      # filter are never sent. Repository variable IANS_SITE_ARTICLES=off stops it; the Reel itself is never affected.
+      - name: Put the clip on the website
+        if: ${{ inputs.ians && !inputs.test && !startsWith(inputs.slug, 'ians-pkg-') && format('{0}', vars.IANS_SITE_ARTICLES) != 'off' }}
+        continue-on-error: true
+        env:
+          YT_GRAPHIC_FILTER: ${{ vars.YT_GRAPHIC_FILTER }}
+        run: node ians/site-clip.mjs
