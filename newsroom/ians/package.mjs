@@ -19,6 +19,8 @@ import { site } from '../pipeline/site.mjs'
 import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip, score, splitQuote } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
+import { pickReaction } from './reaction.mjs'
+import { anchorParts } from './anchor.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const KIND = process.argv[2] === 'roundup' ? 'roundup' : 'pair'
@@ -72,6 +74,13 @@ async function main() {
   if (!r.plan) return log(`no package: ${r.skip ?? 'no plan'}`)
   const chosen = r.plan.ids.map((id) => clips[Number(id)]).filter(Boolean)
   log(`plan: "${r.plan.hook}" | ${chosen.map((c) => c.title).join(' || ')} | "${r.plan.outro}"`)
+  // Public reaction (owner 31 Dec 2026): ordinary people's views on the same story, before the last clip, when IANS has one.
+  if (chosen.length < 4) {
+    const pool = items.map(readClip).filter(Boolean).filter((c) => !c.at || now - c.at <= maxAge).filter((c) => !looksThirdParty(`${c.title}\n${c.text}`)).filter((c) => !alreadyPosted(uploads, c.name, c.title))
+    const voxpop = pickReaction(pool, chosen)
+    if (voxpop) { voxpop.reaction = true; chosen.splice(Math.max(1, chosen.length - 1), 0, voxpop); log(`public reaction: ${voxpop.title}`) }
+    else log('public reaction: none on this story')
+  }
 
   mkdirSync('out', { recursive: true })
   const parts = []
@@ -89,12 +98,15 @@ async function main() {
     const caps = `out/pkg-clip${i}-captions.json`
     if (env('IANS_CAPTIONS') !== 'off') spawnSync('node', ['ians/captions.mjs', path, caps], { stdio: 'inherit' })
     else writeFileSync(caps, '[]')
-    parts.push({ file: path, headline: q ? `${q.speaker}: “${q.words}”` : c.title, captions: caps, name: c.name, title: c.title })
+    const headline = c.reaction ? `जनता की राय: ${q ? q.words : c.title}` : q ? `${q.speaker}: “${q.words}”` : c.title
+    parts.push({ file: path, headline, captions: caps, name: c.name, title: c.title })
   }
   if (parts.length < 2) return log('fewer than 2 clips passed the checks: no package')
   if (MODE === 'dry') return log(`would post (dry run): ${parts.length} clips`)
 
-  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: KIND, hook: r.plan.hook, outro: r.plan.outro, clips: parts }))
+  // The walking anchor (owner 31 Dec 2026): intro and the hook before the clips, the sign-off after; none if it fails.
+  const anchor = await anchorParts(r.plan.hook, KIND)
+  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: KIND, hook: r.plan.hook, outro: r.plan.outro, clips: parts, anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [] }))
   execFileSync('python3', ['ians/ians_package.py', 'out/pkg-plan.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
   const hook = r.plan.hook.replace(/[?？]\s*$/, '')

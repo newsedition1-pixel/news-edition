@@ -1,0 +1,57 @@
+name: Walking anchor prepare
+
+# Makes the walking anchor's shots and fixed lines ahead of the first IANS package (ians/anchor.mjs) and keeps them in the
+# same cache the package runs use. Posts nothing; prints small frames into the log for a look.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: newsroom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libraqm0 libfribidi0 libharfbuzz0b >/dev/null
+          python3 -m pip install --quiet pillow numpy
+      - uses: actions/cache@v4
+        with:
+          path: newsroom/anchor-cache
+          key: ians-anchor-v1-${{ github.run_id }}
+          restore-keys: ians-anchor-v1-
+      - name: Make the anchor parts (posts nothing)
+        env:
+          HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: node ians/anchor.mjs prepare
+      - name: Frames
+        if: always()
+        run: |
+          ls -la anchor-cache out 2>/dev/null || true
+          for f in anchor-cache/intro-v1.mp4 out/anchor-headline.mp4 anchor-cache/outro-v1.mp4; do
+            [ -f "$f" ] || continue
+            n=$(basename $f .mp4)
+            ffprobe -v error -show_entries format=duration -of csv=p=0 $f
+            ffmpeg -loglevel error -y -i $f -vf "fps=4,scale=180:-1,tile=8x3" -frames:v 1 -q:v 5 out/t_$n.jpg
+            echo "STILL_BEGIN $n"; base64 -w0 out/t_$n.jpg; echo; echo "STILL_END"
+            ffmpeg -loglevel error -y -i $f -vf "fps=4,crop=iw*0.34:ih*0.14:iw*0.33:ih*0.2,scale=150:-1,tile=8x3" -frames:v 1 -q:v 5 out/m_$n.jpg
+            echo "STILL_BEGIN mouth_$n"; base64 -w0 out/m_$n.jpg; echo; echo "STILL_END"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anchor-parts
+          path: |
+            newsroom/anchor-cache/*.mp4
+            newsroom/out/anchor-headline.mp4
+          retention-days: 7

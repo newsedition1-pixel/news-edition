@@ -10,6 +10,9 @@ name: IANS auto clips
 # IANS news packages (30 Dec 2026 growth plan, owner "haan krdo"; ians/package.mjs): at 11:30 AM and 5:30 PM IST an
 # "आमने-सामने" short (2-3 clips of one story, different speakers), at 9:30 PM IST "आज UP में क्या हुआ" (the day's 4 biggest UP
 # clips), each at most about 58 s, posted like a Reel. IANS_PACKAGES=off stops them; IANS_CAPTIONS=off stops the captions.
+# Walking anchor (owner 31 Dec 2026, "code bnado and live krdo"): each package opens with the NewsEdition anchor walking and
+# speaking (intro + the hook) and ends with her sign-off, plus a public-reaction clip when IANS has one on the story
+# (ians/anchor.mjs, ians/reaction.mjs; about $0.60 of HeyGen lip sync a package). IANS_ANCHOR=off turns the anchor off.
 #
 # Breaking fast lane (owner 30 Dec 2026: "Haan, plan banao", then "Live karo"): every 15 minutes a light check (no ffmpeg) looks for
 # a big breaking clip (pick.mjs breakingScore, no AI cost); only when one is waiting are the tools installed and the clip started at
@@ -99,9 +102,21 @@ jobs:
           npm ci --no-audit --no-fund
           # The package renderer (ians_reel.py, ians_package.py) and the Reel cover: Pillow with raqm for Hindi text.
           if [ "$MODE" = pair ] || [ "$MODE" = roundup ]; then python3 -m pip install --quiet pillow numpy; fi
+      # The walking anchor's shots and fixed lines (ians/anchor.mjs), kept between package runs. Each run saves its own copy
+      # (key with the run id) and the next one restores the newest, so shots made in one run are never paid for again.
+      - name: Anchor cache
+        if: ${{ steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' }}
+        uses: actions/cache@v4
+        with:
+          path: newsroom/anchor-cache
+          key: ians-anchor-v1-${{ github.run_id }}
+          restore-keys: ians-anchor-v1-
       - name: Pick and start one IANS clip, or make a package
         if: ${{ steps.mode.outputs.mode != 'breaking' || steps.find.outputs.found == '1' }}
         env:
+          IANS_ANCHOR: ${{ vars.IANS_ANCHOR }} # off = packages without the walking anchor (31 Dec 2026)
+          HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           MODE: ${{ steps.mode.outputs.mode }}
           IANS_LANE: ${{ steps.mode.outputs.mode == 'breaking' && 'breaking' || 'hourly' }}
           IANS_BREAKING: ${{ vars.IANS_BREAKING }}
