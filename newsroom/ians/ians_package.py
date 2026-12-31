@@ -13,6 +13,8 @@ A roundup numbers its clips (1/4, 2/4 …) in the headline band. No agency credi
 
 Walking anchor (owner 31 Dec 2026): plan "anchor_before" / "anchor_after" are finished 1080x1920 anchor parts (ians/anchor.mjs)
 put before and after the clips; the clips then share what is left of the time. A public-reaction clip has its own headline.
+Sign-off (owner 31 Dec 2026): plan "signoff_voice" is an MP3 the same voice says over the last seconds of the last clip, with
+the clip's own sound turned down under it; the pictures keep running.
 """
 import json
 import os
@@ -81,7 +83,19 @@ def main():
         chain += (f'[{i}:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1,format=yuv420p[v{i}];'
                   f'[{i}:a]aresample=44100,aformat=channel_layouts=stereo[a{i}];')
     chain += ''.join(f'[v{i}][a{i}]' for i in range(len(order))) + f'concat=n={len(order)}:v=1:a=1[v][a]'
-    subprocess.check_call(['ffmpeg', '-y', '-v', 'error'] + inputs + ['-filter_complex', chain, '-map', '[v]', '-map', '[a]',
+    voice = plan.get('signoff_voice') or ''
+    if voice and os.path.exists(voice):
+        vlen = seconds(voice)
+        start = max(0.0, total - vlen - 0.4)
+        ms = int(start * 1000)
+        inputs += ['-i', voice]
+        chain += (f";[a]volume=enable='between(t,{start:.2f},{total + 1:.2f})':volume=0.22[ad];"
+                  f'[{len(order)}:a]aresample=44100,aformat=channel_layouts=stereo,adelay={ms}|{ms},volume=1.6[vo];'
+                  f'[ad][vo]amix=inputs=2:duration=first:normalize=0[am]')
+        amap = '[am]'
+    else:
+        amap = '[a]'
+    subprocess.check_call(['ffmpeg', '-y', '-v', 'error'] + inputs + ['-filter_complex', chain, '-map', '[v]', '-map', amap,
                            '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-maxrate', f'{kbps}k', '-bufsize', f'{kbps * 2}k',
                            '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-movflags', '+faststart', out])
     for p in parts:
