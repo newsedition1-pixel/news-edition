@@ -44,3 +44,14 @@ test('English or agency words in narration are dropped', () => {
   assert.equal(p.intro, '')
   assert.deepEqual(p.links, [''])
 })
+
+test('a bulletin plan takes 5 to 10 clips with a narrator line for each later clip', () => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ id: String(i), title: `लखनऊ में खबर ${i}` }))
+  const ids = many.map((c) => c.id)
+  const ok = checkPlan('bulletin', { ids, hook: 'आज UP की बड़ी खबरें', outro: 'आपके लिए आज की सबसे बड़ी खबर कौन सी है?', intro: 'आज के बुलेटिन में लखनऊ की खबरें।', links: ids.slice(1).map((i) => `अब खबर ${i}।`) }, many)
+  assert.equal(ok?.ids.length, 10)
+  assert.equal(ok?.links.length, 9)
+  assert.equal(ok?.links[0], 'अब खबर 1।')
+  assert.equal(checkPlan('bulletin', { ids: ids.slice(0, 4), hook: 'आज UP की बड़ी खबरें', outro: 'आप?' }, many), null)
+  assert.match(planPrompt('bulletin', many).system, /5 to 10 clips/)
+})

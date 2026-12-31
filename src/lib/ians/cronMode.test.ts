@@ -41,3 +41,10 @@ test('a timer a minute or two late still gets its slot', () => {
   assert.equal(at('06:02'), 'pair')
   assert.equal(at('15:59'), 'roundup')
 })
+
+test('the long UP bulletin at 10:15 PM IST, with a catch-up at 10:30 PM', () => {
+  assert.equal(at('16:45'), 'bulletin')
+  assert.equal(at('17:00'), 'bulletin')
+  assert.equal(at('17:15'), 'breaking')
+  assert.equal(at('16:30'), 'clip')
+})

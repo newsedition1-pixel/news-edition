@@ -11,7 +11,7 @@ const WORKFLOW_URL = 'https://api.github.com/repos/newsedition1-pixel/news-editi
  * Starts ians-auto.yml from the site's timer (vercel.json), like the newsroom and the statement cards. GitHub's own schedule
  * dropped nearly every IANS run (31 Dec 2026: three runs on 30 Dec, all hours late, none from 3:24 AM to 10:45 AM IST), so
  * no IANS clip went out. Every 15 minutes from 7:30 AM to 11:15 PM IST: the hourly statement Reel at :00 IST, the news packages
- * at 11:30 AM, 5:30 PM and 9:30 PM IST, and the breaking fast lane at the other quarters (lib/ians/cronMode.ts). The repository
+ * at 11:30 AM, 5:30 PM and 9:30 PM IST, the long UP bulletin at 10:15 PM IST (31 Dec 2026), and the breaking fast lane at the other quarters (lib/ians/cronMode.ts). The repository
  * variables (IANS_VIDEO, IANS_AUTO, IANS_BREAKING, IANS_PACKAGES) still decide in the workflow whether anything is posted.
  * Needs NEWSROOM_GITHUB_TOKEN.
  */

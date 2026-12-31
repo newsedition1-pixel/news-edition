@@ -24,6 +24,10 @@ name: IANS auto clips
 # with the mode for that quarter hour (src/lib/ians/cronMode.ts): the same plan the schedule had (clip hourly 7 AM-11 PM IST,
 # pair 11:30 AM and 5:30 PM, roundup 9:30 PM, breaking at the other quarters 7:30 AM-11:15 PM).
 # The run's title carries the mode, so a catch-up package run can see whether this slot's package already ran (31 Dec 2026).
+#
+# Daily UP bulletin (owner 31 Dec 2026, YouTube monetization plan, "Taiyaar karo"; ians/bulletin.mjs): at 10:15 PM IST (catch-up
+# 10:30 PM) the day's 5 to 10 biggest UP clips become one long 16:9 Hindi video with a narrator and chapters, for YouTube only,
+# because YouTube pays only after long-video watch hours. IANS_BULLETIN=off stops it.
 run-name: IANS ${{ inputs.mode || 'clip' }}
 on:
   workflow_dispatch:
@@ -31,7 +35,7 @@ on:
       mode:
         description: 'clip: one statement Reel · pair / roundup: an IANS news package · breaking: only a big breaking clip'
         type: choice
-        options: [clip, pair, roundup, breaking]
+        options: [clip, pair, roundup, bulletin, breaking]
         default: clip
 
 concurrency:
@@ -49,7 +53,7 @@ jobs:
     # The breaking lane does nothing at all when IANS_BREAKING is off.
     if: ${{ vars.IANS_VIDEO == 'on' && (vars.IANS_AUTO == 'on' || vars.IANS_AUTO == 'dry') && !((github.event.schedule == '0,15,45 2-17 * * *' || inputs.mode == 'breaking') && vars.IANS_BREAKING == 'off') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45 # the long bulletin renders for about 10-20 minutes; every other mode ends far sooner
     defaults:
       run:
         working-directory: newsroom
@@ -102,11 +106,11 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-hin libraqm0 libfribidi0 libharfbuzz0b >/dev/null
           npm ci --no-audit --no-fund
           # The package renderer (ians_reel.py, ians_package.py) and the Reel cover: Pillow with raqm for Hindi text.
-          if [ "$MODE" = pair ] || [ "$MODE" = roundup ]; then python3 -m pip install --quiet pillow numpy; fi
+          if [ "$MODE" = pair ] || [ "$MODE" = roundup ] || [ "$MODE" = bulletin ]; then python3 -m pip install --quiet pillow numpy; fi
       # The walking anchor's shots and fixed lines (ians/anchor.mjs), kept between package runs. Each run saves its own copy
       # (key with the run id) and the next one restores the newest, so shots made in one run are never paid for again.
       - name: Anchor cache (restore)
-        if: ${{ steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' }}
+        if: ${{ steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' || steps.mode.outputs.mode == 'bulletin' }}
         uses: actions/cache/restore@v4
         with:
           path: newsroom/anchor-cache
@@ -130,6 +134,7 @@ jobs:
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
           IANS_PACKAGES: ${{ vars.IANS_PACKAGES }}
+          IANS_BULLETIN: ${{ vars.IANS_BULLETIN }} # off = no daily long UP bulletin on YouTube (31 Dec 2026)
           IANS_VOICEOVER: ${{ vars.IANS_VOICEOVER }} # off = packages without the Hindi voice-over narration (31 Dec 2026)
           IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
           IANS_SITE_ARTICLES: ${{ vars.IANS_SITE_ARTICLES }} # off = the clip is not sent to the site for an article (31 Dec 2026)
@@ -141,10 +146,12 @@ jobs:
           YT_GRAPHIC_FILTER: ${{ vars.YT_GRAPHIC_FILTER }} # off = no graphic-visuals check before YouTube uploads (31 Dec 2026)
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          if [ "$MODE" = clip ] || [ "$MODE" = breaking ]; then node ians/auto.mjs; else node ians/package.mjs "$MODE"; fi
+          if [ "$MODE" = clip ] || [ "$MODE" = breaking ]; then node ians/auto.mjs
+          elif [ "$MODE" = bulletin ]; then node ians/bulletin.mjs
+          else node ians/package.mjs "$MODE"; fi
       # Saved even when the run fails, so anchor shots already paid for are kept for the next package.
       - name: Anchor cache (save)
-        if: ${{ always() && (steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup') && hashFiles('newsroom/anchor-cache/*.mp4') != '' }}
+        if: ${{ always() && (steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' || steps.mode.outputs.mode == 'bulletin') && hashFiles('newsroom/anchor-cache/*.mp4', 'newsroom/anchor-cache/*.mp3') != '' }}
         uses: actions/cache/save@v4
         with:
           path: newsroom/anchor-cache
