@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+/**
+ * The quality gate every video passes before it is published (owner 1 Jan 2027: "news package ho bulletin ho ya other videos /
+ * shots ho pahle tum check kroge ki accha bna hai … tabhi publish … bekaar and unprofessional bna hai to vo use nhi kroge").
+ *
+ * qualityGate(file, meta) looks at the FINISHED file: measures it here with ffmpeg (length, size, black and frozen pictures,
+ * silence, loudness), then sends contact sheets of its frames, its sound and its script to the site (/api/video-check), where
+ * the words are transcribed, rules are checked and a vision model reviews it like a TV news producer. The answer is
+ * { pass, reasons, fixes, token }:
+ *   - pass true: the file is remembered (its SHA-256), so uploadToYouTube accepts it, and `token` lets the site's publish
+ *     routes accept it. Both refuse a public video without a pass, so a new route cannot forget the gate.
+ *   - pass false: nothing may be published. `reasons` say why; the caller remakes the video and asks again, at most twice.
+ * When the check itself cannot run (site down, no OpenAI credit), the answer is pass false: nothing is published unchecked.
+ * There is no switch that skips the check. Admin > IANS Video has the switch that stops all video publishing.
+ *
+ * meta: { id, kind, title, description?, caption?, subject?, script?: [{ headline, narration }], source?, attempt? }
+ *   id    what the publish route is called with: a Reel's slug, "newsroom-<articleId>", "card-<id>", "xvideo-<slug>", "bulletin-<day>"
+ *   kind  clip (one agency clip) · package (narrated news package, vertical) · package3d · package-wide (16:9 of a package)
+ *         · textcard (text Reel) · card (statement card) · bulletin (long 16:9) · xvideo
+ * Command line (for scripts in other languages): node pipeline/quality.mjs video.mp4 meta.json out.json → exit 0 pass, 3 fail.
+ * Plain Node; needs ffmpeg and ffprobe.
+ */
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { site } from './site.mjs'
+
+/** A run that ends because its video did not pass exits with this code, so the script that started it can remake the video. */
+export const QUALITY_EXIT = 3
+
+const passed = new Set()
+const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
+
+/** Throws unless this very file passed the gate in this run (uploadToYouTube calls it for every public upload). */
+export function assertPassed(file) {
+  if (!passed.has(sha(file))) throw Object.assign(new Error('not uploaded: this file has not passed the quality check (pipeline/quality.mjs)'), { qualityBlock: true })
+}
+
+/** Which kind of video a Reel slug is (reel-post.mjs): package files carry "-pkg-" or "-package-", agency clips start with "ians-". */
+export function kindOfSlug(slug) {
+  if (/^ians-pkg-|-package(-|$)/.test(slug)) return 'package'
+  return slug.startsWith('ians-') ? 'clip' : 'textcard'
+}
+
+const pairs = (text, start, end) => {
+  const a = [...text.matchAll(start)].map((m) => Number(m[1]))
+  const b = [...text.matchAll(end)].map((m) => Number(m[1]))
+  return a.map((s, i) => [Math.max(0, s), b[i] ?? null])
+}
+
+/** Everything ffmpeg can say about the finished file. Stretches are [start, end] in seconds; an open end means "to the last frame". */
+export function parseMeasure(probe, log) {
+  const v = (probe.streams ?? []).find((s) => s.codec_type === 'video')
+  const a = (probe.streams ?? []).find((s) => s.codec_type === 'audio')
+  const duration = Number(probe.format?.duration ?? 0)
+  const close = (list) => list.map(([s, e]) => [Math.round(s * 100) / 100, Math.round((e ?? duration) * 100) / 100])
+  const last = (re) => { const m = [...log.matchAll(re)].pop(); return m && Number.isFinite(Number(m[1])) ? Number(m[1]) : null }
+  const [n, d] = String(v?.avg_frame_rate ?? '0/1').split('/').map(Number)
+  return {
+    duration: Math.round(duration * 100) / 100,
+    width: Number(v?.width ?? 0),
+    height: Number(v?.height ?? 0),
+    fps: d ? Math.round((n / d) * 100) / 100 : 0,
+    hasAudio: !!a,
+    audioDuration: Number(a?.duration ?? 0) || null,
+    kbps: Math.round(Number(probe.format?.bit_rate ?? 0) / 1000),
+    black: close([...log.matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])])),
+    frozen: close(pairs(log, /freeze_start: ([\d.]+)/g, /freeze_end: ([\d.]+)/g)),
+    silent: close(pairs(log, /silence_start: (-?[\d.]+)/g, /silence_end: ([\d.]+)/g)),
+    cuts: [...log.matchAll(/scene_score/g)].length,
+    lufs: last(/\bI:\s+(-?[\d.]+) LUFS/g),
+    peak: last(/Peak:\s+(-?[\d.]+) dBFS/g),
+  }
+}
+
+export function measure(file) {
+  const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height,avg_frame_rate,duration:format=duration,bit_rate', '-of', 'json', file]).toString())
+  // The picture is measured at a third of its size: the same findings, several times faster.
+  const args = ['-hide_banner', '-nostats', '-i', file, '-vf', "scale=iw/3:-2,blackdetect=d=0.4:pix_th=0.10,freezedetect=n=-60dB:d=2,select='gt(scene,0.3)',metadata=print"]
+  if ((probe.streams ?? []).some((s) => s.codec_type === 'audio')) args.push('-af', 'silencedetect=n=-45dB:d=1.5,ebur128=peak=true')
+  const r = spawnSync('ffmpeg', [...args, '-f', 'null', '-'], { maxBuffer: 256 * 1024 * 1024 })
+  if (r.status !== 0) throw new Error(`the file could not be read to its end: ${String(r.stderr ?? '').slice(-200)}`)
+  return parseMeasure(probe, String(r.stderr))
+}
+
+/** How many frames are looked at: enough to see every part of a short, one about every 25 seconds of a bulletin. */
+export function frameCountFor(kind, duration) {
+  if (kind === 'card') return 4
+  if (duration > 200) return Math.min(32, Math.max(20, Math.ceil(duration / 25)))
+  return duration > 30 ? 12 : 8
+}
+
+/** Times of the frames: the opening, the last second, and evenly spread ones between. */
+export function frameTimesFor(duration, n) {
+  const first = Math.min(0.6, duration / 4)
+  const last = Math.max(first, duration - 0.8)
+  return Array.from({ length: n }, (_, i) => Math.round((first + ((last - first) * i) / (n - 1)) * 100) / 100)
+}
+
+/** Contact sheets (JPEG, base64), four frames each: side by side for a vertical video, two by two for a wide one. */
+export function contactSheets(file, m, kind) {
+  const times = frameTimesFor(m.duration, frameCountFor(kind, m.duration))
+  const wide = m.width > m.height
+  const dir = mkdtempSync(join(tmpdir(), 'quality-'))
+  try {
+    const frames = []
+    for (const [i, t] of times.entries()) {
+      const jpg = join(dir, `f${String(i).padStart(2, '0')}.jpg`)
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', wide ? 'scale=960:540:force_original_aspect_ratio=decrease,pad=960:540:(ow-iw)/2:(oh-ih)/2' : 'scale=480:854:force_original_aspect_ratio=decrease,pad=480:854:(ow-iw)/2:(oh-ih)/2', '-q:v', '3', jpg])
+      frames.push(jpg)
+    }
+    const sheets = []
+    for (let i = 0; i < frames.length; i += 4) {
+      const four = frames.slice(i, i + 4)
+      const out = join(dir, `s${i}.jpg`)
+      const layout = wide ? ['0_0', 'w0_0', '0_h0', 'w0_h0'] : ['0_0', 'w0_0', 'w0+w1_0', 'w0+w1+w2_0']
+      const inputs = four.flatMap((f) => ['-i', f])
+      if (four.length === 1) execFileSync('ffmpeg', ['-v', 'error', '-y', ...inputs, '-q:v', '4', out])
+      else execFileSync('ffmpeg', ['-v', 'error', '-y', ...inputs, '-filter_complex', `${four.map((_, k) => `[${k}:v]`).join('')}xstack=inputs=${four.length}:layout=${layout.slice(0, four.length).join('|')}:fill=black`, '-q:v', '4', out])
+      sheets.push({ times: times.slice(i, i + 4), jpg: readFileSync(out).toString('base64') })
+    }
+    return sheets
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/** The whole sound track as a small MP3 (base64), or '' when the file has none. */
+export function soundTrack(file, m) {
+  if (!m.hasAudio) return ''
+  const dir = mkdtempSync(join(tmpdir(), 'quality-'))
+  try {
+    const mp3 = join(dir, 'a.mp3')
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-b:a', m.duration > 200 ? '24k' : '48k', mp3])
+    return readFileSync(mp3).toString('base64')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const say = (s) => {
+  console.log(`[quality] ${s}`)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- quality check: ${s}\n`)
+}
+
+/** See the top of the file. Never throws: a check that cannot run is a fail. */
+export async function qualityGate(file, meta) {
+  let r
+  try {
+    const m = measure(file)
+    const heard = await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'listen', audio: soundTrack(file, m) }) })
+    if (!Array.isArray(heard.segments)) throw new Error(heard.error ?? 'no transcript')
+    r = await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'review', meta, measured: m, segments: heard.segments, sheets: contactSheets(file, m, meta.kind) }) })
+    if (typeof r.pass !== 'boolean') throw new Error('no verdict')
+  } catch (e) {
+    r = { pass: false, error: true, reasons: [{ code: 'check-failed', what: `the check could not run: ${String(e.message ?? e).slice(0, 200)}` }], fixes: {} }
+  }
+  const pass = r.pass === true && typeof r.token === 'string'
+  if (pass) passed.add(sha(file))
+  const scores = r.scores ? ` (${Object.entries(r.scores).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''
+  say(`${pass ? 'PASS' : 'FAIL'}${scores}, try ${meta.attempt ?? 1}: ${String(meta.title ?? '').slice(0, 90)}`)
+  for (const x of r.reasons ?? []) say(`${x.code}: ${x.what}`)
+  return { pass, error: r.error === true, stopped: r.stopped === true, reasons: r.reasons ?? [], fixes: r.fixes ?? {}, scores: r.scores ?? null, token: pass ? r.token : null }
+}
+
+/** The same picture with its sound brought to broadcast level (-16 LUFS, peak -1.5 dB). Returns the new file. */
+export function fixLoudness(file, out) {
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', file, '-c:v', 'copy', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-ar', '44100', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out])
+  return out
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [file, metaFile, out] = process.argv.slice(2)
+  const r = await qualityGate(file, JSON.parse(readFileSync(metaFile, 'utf8')))
+  if (out) writeFileSync(out, JSON.stringify(r, null, 1))
+  process.exit(r.pass ? 0 : QUALITY_EXIT)
+}
