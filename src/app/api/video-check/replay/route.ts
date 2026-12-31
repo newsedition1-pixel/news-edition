@@ -16,9 +16,11 @@ export async function GET(request: NextRequest) {
   const meta = readMeta(c.meta)
   const m = readMeasured(c.measured)
   if (!meta || !m) return NextResponse.json({ error: 'bad case' }, { status: 400 })
+  const q = request.nextUrl.searchParams
   try {
-    const heard = c.segments ? readHeard(c.segments) : c.audio ? await listen(Buffer.from(c.audio, 'base64')) : []
-    const r = await reviewVideo(meta, m, heard, c.sheets ?? [])
+    const parts = ((c.parts ?? []) as { start: number; end: number; mp3: string }[]).map((p) => ({ start: p.start, end: p.end, mp3: Buffer.from(p.mp3, 'base64') }))
+    const heard = c.segments ? readHeard(c.segments) : meta.kind === 'card' ? [] : await listen(parts, meta.title)
+    const r = await reviewVideo(meta, m, heard, c.sheets ?? [], { model: q.get('model') ?? undefined, effort: q.get('effort') ?? undefined })
     return NextResponse.json({ name, title: meta.title, ...r, heard })
   } catch (e) {
     return NextResponse.json({ name, error: String(e) }, { status: 500 })
