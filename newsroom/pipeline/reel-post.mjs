@@ -21,6 +21,7 @@ import { put } from '@vercel/blob/client'
 import { accessToken, addToPlaylist, hasArticleUpload, latestUploads, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { CATEGORIES, categoryFromDescription, isIansShort, playlistsOn } from '../ians/category.mjs'
 import { site } from './site.mjs'
+import { graphicFilterOn } from './graphic.mjs'
 
 const MAX_BYTES = 100 * 1024 * 1024
 const env = (k) => (process.env[k] ?? '').trim()
@@ -42,7 +43,13 @@ const lines = []
 const log = (s) => { console.log(s); lines.push(s) }
 const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Reel ${slug}${TEST ? ' (test)' : ''}\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`) }
 
+/** What the YouTube step found, for ians/site-clip.mjs (IANS clips as website articles, 31 Dec 2026): a clip the graphic-visuals
+ * filter kept off YouTube stays off the website too. graphic: clear | skip | off | not-run. */
+const yt = { state: '', videoId: '', graphic: 'not-run' }
+
 async function reportYoutube(state, extra = {}) {
+  yt.state = state
+  if (extra.videoId) yt.videoId = extra.videoId
   if (TEST) return
   await site('/api/reel-youtube/result', { method: 'POST', body: JSON.stringify({ slug, state, ...extra }) }).catch((e) => console.error('Could not report to the site:', e.message))
 }
@@ -87,12 +94,14 @@ async function youtubePart(path) {
     }
     const source = slug.startsWith('ians-pkg-') ? 'ians-package' : slug.startsWith('ians-') ? 'ians' : 'reel'
     const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token, source })
+    yt.graphic = graphicFilterOn() ? 'clear' : 'off'
     log(`youtube: https://youtu.be/${r.id} (${r.privacy}${r.publishAt ? `, goes public ${r.publishAt}` : ''})`)
     await categoryPlaylist(token, r.id)
     return reportYoutube('uploaded', { videoId: r.id, note: r.publishAt ? `goes public ${r.publishAt}` : r.privacy })
   } catch (e) {
     // The graphic-visuals filter (owner 31 Dec 2026): kept off YouTube on purpose; Instagram, Facebook and X still get the Reel.
     if (e.graphicSkip) {
+      yt.graphic = 'skip'
       log(`youtube: skipped, ${e.message}`)
       return reportYoutube('skipped', { note: e.message })
     }
@@ -149,6 +158,7 @@ async function main() {
   const { token } = await site('/api/reel-post/upload-token', { method: 'POST', body: JSON.stringify({ pathname: blobPath }) })
   const blob = await put(blobPath, readFileSync(path), { access: 'public', token, contentType: 'video/mp4' })
   log(`file: ${blob.url}`)
+  writeFileSync('out/site-clip.json', JSON.stringify({ slug, title, duration: dur, youtubeId: yt.videoId, youtube: yt.state, graphic: yt.graphic }))
   let cover
   const coverFile = makeCover(path)
   if (coverFile) {

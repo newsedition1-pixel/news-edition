@@ -25,6 +25,8 @@ import { coverFrame, ensureWatermark, watermarkTransformation } from './watermar
 import { finalizeSeo, finalizeTags, rankInternalCandidates, type PublishedRow } from './meta'
 import { isTrustedUrl } from './publishers'
 import { MIN_NEWS_WORD_LENGTH } from '@/lib/settings'
+import type { ClipStatement } from '@/lib/ians/clipQueue'
+import { clipDocumentText, clipRules } from '@/lib/ians/clipPrompt'
 
 /** Why a story was not turned into a draft. Shown to the editor; nothing is saved. */
 export class SkipStory extends Error {
@@ -476,15 +478,36 @@ async function loadPublished(): Promise<PublishedRow[]> {
   return rows
 }
 
-export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptions): Promise<BuiltArticle> {
+/**
+ * An IANS clip the article is built on (owner 31 Dec 2026, lib/ians/clipLane.ts): the on-camera statement in English is the
+ * primary material (given to the writer as a document), and a clean frame of the clip is the cover.
+ */
+export interface ClipInput {
+  statement: ClipStatement
+  /** The clip's web video in the site's Blob store (never shown in "Further reading"). */
+  videoUrl: string
+  /** A frame of the clip for the cover, or none. */
+  frameUrl?: string
+  portrait?: boolean
+}
+
+const CLIP_DOC_HOST = 'video statement'
+
+export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptions, clip?: ClipInput): Promise<BuiltArticle> {
   const reports = await gatherReports(story)
   // Primary material first (owner 24 Dec 2026): an official document the reports link to, or on-record statements by
   // named officials, courts, police, regulators or companies. A story with neither is skipped before any model call.
-  const documents = await gatherDocuments(reports)
-  const anchor = primaryAnchor({ documents, reportTexts: reports.map((r) => r.text) })
+  // An IANS clip is itself an on-record statement on camera: it goes first, before any official document.
+  const official = await gatherDocuments(reports)
+  const clipDoc: PrimaryDocument | null = clip
+    ? { url: clip.videoUrl, host: CLIP_DOC_HOST, title: clip.statement.headline, text: clipDocumentText(clip.statement), wordCount: clipDocumentText(clip.statement).split(/\s+/).length }
+    : null
+  const documents = clipDoc ? [clipDoc, ...official].slice(0, 2) : official
+  const anchor = clipDoc ? { kind: 'statement' as PrimaryKind } : primaryAnchor({ documents, reportTexts: reports.map((r) => r.text) })
   if (!anchor) {
     throw new SkipStory('No primary material: no official document, court order or on-record statement behind this story, so it was skipped (articles are built on primary material, not on other outlets\' reporting).', 'unreadable')
   }
+  if (clip) opts = { ...opts, extraRules: [...clipRules(clip.statement), ...(opts.extraRules ?? [])] }
   const mode = parseAuditMode(process.env.NEWS_AUDIT_MODE)
   const { article, content, faqs, report, attempts, sourceText, audit: draftAudit, llm } = await rewriteVerified(story, reports, documents, anchor.kind, opts, mode)
 
@@ -496,7 +519,17 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
   const seo = chosen.replaced ? { ...finalSeo, seoTitle: chosen.seoTitle, seoDescription: chosen.seoDescription } : finalSeo
 
   const coverNotes: string[] = []
-  const cover = await pickCover(opts.imageMode, article, reports, opts.uploadedBy, coverNotes)
+  // A clip article's cover is a frame of the clip itself (with the NewsEdition logo, no credit line: owner 24 Dec 2026).
+  let cover: Cover | null = null
+  if (clip?.frameUrl) {
+    try {
+      const stored = await storeImage(clip.frameUrl, opts.uploadedBy, { pad: clip.portrait })
+      cover = { ...stored, alt: clip.statement.headline.slice(0, 190), creditHtml: coverNoteHtml('publisher'), kind: 'publisher' }
+    } catch (e) {
+      coverNotes.push(`Clip frame: ${reasonOf(e)}`)
+    }
+  }
+  cover ??= await pickCover(opts.imageMode, article, reports, opts.uploadedBy, coverNotes)
   if (!cover) console.warn(`No cover image for "${article.title.slice(0, 80)}": ${coverNotes.join(' | ')}`)
   const warnings = [...report.warnings]
   if (cover && !cover.logoApplied) warnings.push('The NewsEdition logo could not be added to the cover image.')
@@ -519,7 +552,7 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
     title: story.sources.find((s) => s.url === r.finalUrl)?.title,
   }))
   // The documents the article was built on come first in "Further reading", cited as the documents themselves.
-  const docLinks = primaryDocumentLinks([...documents.map((d) => ({ url: d.url, text: d.title })), ...reports.flatMap((r) => r.links)])
+  const docLinks = primaryDocumentLinks([...official.map((d) => ({ url: d.url, text: d.title })), ...reports.flatMap((r) => r.links)])
   const internal = rankInternalCandidates({ title: article.title, tags, categoryId }, await loadPublished())
 
   const assembled = assembleArticleHtml({
@@ -587,7 +620,7 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
       holdReason,
       warnings,
       sourcesUsed: reports.map((r) => r.publisher.name),
-      documentsUsed: documents.map((d) => d.url),
+      documentsUsed: official.map((d) => d.url),
       primaryKind: anchor.kind,
       gate,
       audit: finalAudit && mode !== 'off' ? { ...summarizeAudit(finalAudit), decision: draftAudit?.decision ?? finalAudit.decision, mode } : null,

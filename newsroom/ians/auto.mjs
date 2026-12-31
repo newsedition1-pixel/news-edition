@@ -61,6 +61,19 @@ async function recentRuns() {
   } catch (e) { log(`reel runs not read (${String(e.message ?? e).slice(0, 80)})`); return [] }
 }
 
+/**
+ * The clip goes to the site's article queue too (owner 31 Dec 2026: "iska to article hona chahiye"; src/lib/ians/clipQueue.ts):
+ * its Hindi headline and IANS's own text, which the article is written from once reel-post.yml has put the video on the site.
+ * Repository variable IANS_SITE_ARTICLES=off stops it. Never fails the run.
+ */
+async function tellSite(slug, c) {
+  if (env('IANS_SITE_ARTICLES') === 'off') return
+  try {
+    const r = await site('/api/ians/clip', { method: 'POST', body: JSON.stringify({ stage: 'picked', slug, name: c.name, title: c.title, text: c.text }) })
+    log(`site article queue: ${r.skip ?? r.status ?? 'ok'}`)
+  } catch (e) { log(`site article queue: not told (${String(e.message ?? e).slice(0, 120)})`) }
+}
+
 function found(v) { if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `found=${v ? '1' : '0'}\n`) }
 
 async function dispatch(inputs) {
@@ -146,6 +159,7 @@ async function main() {
     log(`category playlist: ${cat ? CATEGORIES[cat].title : 'none (uploads only)'}`)
     if (MODE === 'dry') return log(`would post (dry run${c.breaking ? ', breaking' : ''}): ${c.title} | ${dur.toFixed(0)} s, ${statSync('out/candidate.mp4').size} bytes | ${file.split('/').pop()}`)
     await dispatch(inputs)
+    await tellSite(inputs.slug, c)
     return log(`started${c.breaking ? ' (breaking)' : ''}: ${c.title} | ${dur.toFixed(0)} s | ${file.split('/').pop()} (${today + 1} today; limit ${CAP}${BREAKING ? ` + ${B_EXTRA} breaking` : ''})`)
   }
   log('no candidate passed the checks')

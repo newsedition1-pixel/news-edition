@@ -27,6 +27,8 @@ import { adsenseClient, configuredPublisherId, configuredSlotId, splitAfterParag
 import styles from './page.module.scss'
 import type { ArticleWithRelations } from '@/types'
 import { mediaBase, rewriteHtmlMedia, shareImageUrl } from '@/lib/media/keys'
+import { getSetting } from '@/lib/settings'
+import { articleVideoKey, parseArticleVideo, videoJsonLd } from '@/lib/ians/clipQueue'
 
 interface Props {
   params: Promise<{ slug: string }>
@@ -237,6 +239,10 @@ export default async function ArticlePage({ params }: Props) {
     citations: sourceCitations(sourcesHtml),
   })
 
+  // The statement's video (IANS clip articles, owner 31 Dec 2026; lib/ians/clipQueue.ts): shown in place of the cover picture.
+  const clipVideo = parseArticleVideo(await getSetting(articleVideoKey(row.id)).catch(() => null))
+  const videoLd = clipVideo ? videoJsonLd(clipVideo, { description: article.excerpt || article.seoDescription || article.title, fallbackThumb: article.coverImage, publishedAt: article.publishedAt }) : null
+
   const faqs = (cleaned ? cleaned.faqs : article.faqs) ?? []
   const faqLd = faqs.length > 0 ? {
     '@context': 'https://schema.org',
@@ -259,6 +265,7 @@ export default async function ArticlePage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }} />
       {faqLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }} />}
+      {videoLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(videoLd) }} />}
 
       <ViewBeacon slug={article.slug} />
       <div className={styles.page}>
@@ -315,8 +322,31 @@ export default async function ArticlePage({ params }: Props) {
             <ShareButtons title={article.title} url={articleUrl} />
           </div>
 
-          {/* Cover Image */}
-          {article.coverImage && (
+          {/* The statement on video (IANS clip articles), else the cover image */}
+          {clipVideo ? (
+            <figure className={styles.clipVideo}>
+              <video
+                controls
+                playsInline
+                preload="none"
+                poster={clipVideo.poster ?? article.coverImage ?? undefined}
+                width={clipVideo.width ?? 540}
+                height={clipVideo.height ?? 960}
+                className={styles.clipVideoPlayer}
+              >
+                <source src={clipVideo.video} type="video/mp4" />
+              </video>
+              <figcaption>
+                Watch: {clipVideo.title}
+                {clipVideo.youtubeId && (
+                  <>
+                    {' '}· <a href={`https://www.youtube.com/shorts/${clipVideo.youtubeId}`} target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
+                  </>
+                )}
+                {' '}· <Link href="/videos">More videos</Link>
+              </figcaption>
+            </figure>
+          ) : article.coverImage && (
             <figure className={styles.coverImage}>
               <Image
                 src={article.coverImage}

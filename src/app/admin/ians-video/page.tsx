@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/dal'
 import { iansSlug, readIansForm } from '@/lib/ians/form'
 import { getSetting } from '@/lib/settings'
 import { GRAPHIC_LOG_KEY, parseGraphicLog } from '@/lib/reel/graphicPure'
+import { CLIP_QUEUE_KEY, parseQueue } from '@/lib/ians/clipQueue'
 import styles from './page.module.scss'
 
 export const metadata: Metadata = { title: 'IANS Video' }
@@ -50,6 +51,9 @@ export default async function IansVideoPage({ searchParams }: { searchParams: Pr
   const started = typeof q.started === 'string' ? q.started : ''
   // Videos the graphic-visuals filter kept off YouTube (owner 31 Dec 2026, "filter lagao"); they still went to Facebook, Instagram and X.
   const skipped = parseGraphicLog(await getSetting(GRAPHIC_LOG_KEY).catch(() => null)).slice(0, 30)
+  // IANS clips as website articles (owner 31 Dec 2026; lib/ians/clipQueue.ts).
+  const clips = parseQueue(await getSetting(CLIP_QUEUE_KEY).catch(() => null)).slice(0, 30)
+  const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -66,6 +70,26 @@ export default async function IansVideoPage({ searchParams }: { searchParams: Pr
         <label className={styles.label}>Caption for Instagram, Facebook and X (optional; the headline is used when empty)<textarea name="caption" rows={4} maxLength={2000} className={styles.input} /></label>
         <button type="submit" className={styles.button}>Make the Reel and post</button>
       </form>
+      <section className={styles.header}>
+        <h2 className={styles.subtitle}><strong>IANS clips as website articles</strong></h2>
+        <p className={styles.subtitle}>
+          After an IANS clip goes out as a Reel, its video is kept on the site and the news schedule writes an English article on the statement, with the video at the top (or adds the video to our article on the same event). These articles count inside the daily article limits. Clips kept off YouTube by the graphic-visuals filter are never used. Off: repository variable IANS_SITE_ARTICLES=off (or IANS_ARTICLES=off on the site).
+        </p>
+        {clips.length === 0 ? (
+          <p className={styles.subtitle}>No clip yet.</p>
+        ) : (
+          <ul className={styles.log}>
+            {clips.map((c) => (
+              <li key={c.slug}>
+                <span className={styles.logWhen}>{when(c.doneAt ?? c.readyAt ?? c.at)}</span>{' '}
+                <strong>{c.status}</strong> · {c.statement?.headline || c.title}
+                {c.articleSlug ? <> · <a href={`/article/${c.articleSlug}`}>/article/{c.articleSlug}</a></> : null}
+                {c.result ? <span className={styles.logWhen}> ({c.result})</span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section className={styles.header}>
         <h2 className={styles.subtitle}><strong>Kept off YouTube by the graphic-visuals filter</strong></h2>
         <p className={styles.subtitle}>

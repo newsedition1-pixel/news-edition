@@ -115,6 +115,7 @@ jobs:
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
           IANS_PACKAGES: ${{ vars.IANS_PACKAGES }}
           IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
+          IANS_SITE_ARTICLES: ${{ vars.IANS_SITE_ARTICLES }} # off = the clip is not sent to the site for an article (31 Dec 2026)
           IANS_USERNAME: ${{ secrets.IANS_USERNAME }}
           IANS_PASSWORD: ${{ secrets.IANS_PASSWORD }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
