@@ -17,3 +17,14 @@ test('playlists: statement Shorts and UP stories', () => {
   assert.ok(up.match('IMD का अलर्ट: हरियाणा, पंजाब, यूपी में भारी बारिश'))
   assert.ok(!up.match('शेख हसीना बांग्लादेश नहीं लौट रहीं'))
 })
+
+import { categoryPlaylists } from './yt-tuner.mjs'
+
+test('IANS category playlists follow each upload\'s category, and IANS_PLAYLISTS=off leaves them out', () => {
+  const lists = categoryPlaylists({})
+  assert.deepEqual(lists.map((p) => p.title), ['मनोरंजन | NewsEdition', 'खेल | NewsEdition', 'राजनीति | NewsEdition'])
+  assert.ok(lists[1].match('x', { cat: 'sports' }))
+  assert.ok(!lists[1].match('x', { cat: 'politics' }))
+  assert.ok(!lists[2].match('x', { cat: null }))
+  assert.equal(categoryPlaylists({ IANS_PLAYLISTS: 'off' }).length, 0)
+})

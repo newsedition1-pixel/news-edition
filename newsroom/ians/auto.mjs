@@ -12,6 +12,8 @@
  * The Short is titled "<speaker>: “<words>”" when the headline is a statement (the form that did best on the channel), with a
  * question for the comments in the description and caption (pick.mjs).
  * IANS_AUTO=on posts; IANS_AUTO=dry only writes what it would post into the run summary. Secrets are never printed.
+ * Category playlists (owner 31 Dec 2026: "Playlist plan banao"): each Short's description carries the tags of its category
+ * (मनोरंजन / खेल / राजनीति, category.mjs), and reel-post.mjs adds it to that playlist right after upload. IANS_PLAYLISTS=off stops it.
  *
  * Breaking fast lane (owner 30 Dec 2026: "Haan, plan banao", then "Live karo"): ians-auto.yml also runs every 15 minutes with
  * IANS_LANE=breaking. Such a run posts only a clip whose breakingScore (pick.mjs: deaths, accidents, attacks, disasters, arrests,
@@ -27,6 +29,7 @@ import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtu
 import { site } from '../pipeline/site.mjs'
 import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, ytDescription, ytTitle } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
+import { CATEGORIES, categoryTags, clipCategory, playlistsOn } from './category.mjs'
 import { netCause } from '../pipeline/netretry.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
@@ -98,6 +101,9 @@ async function main() {
   const items = await listShorts(await signIn())
   const clips = items.map(readClip).filter(Boolean)
   log(`readable clips: ${clips.length} of ${items.length}`)
+  // What the wire's tag / keyword fields hold (short), so the category playlists can lean on them (31 Dec 2026).
+  const f = clips.find((c) => c.fields)
+  log(f ? `category fields (first clip): ${f.fields.slice(0, 160)}` : 'category fields: none in the list')
   if (!clips.length && items[0]) {
     // What the first item holds (short samples, no query strings), so the reader can be fixed if IANS changes its answer.
     const sample = Object.entries(items[0]).slice(0, 20).map(([k, v]) => `${k}=${typeof v === 'string' ? v.split('?')[0].slice(0, 70) : Array.isArray(v) ? `[${v.length}]` : typeof v}`)
@@ -132,10 +138,12 @@ async function main() {
     const { dur, ocr } = inspect('out/candidate.mp4')
     if (!(dur >= 3 && dur <= 140)) { log(`skip (${dur.toFixed(0)} s long; X takes at most 140 s): ${c.title}`); continue }
     if (looksThirdParty(ocr)) { log(`skip (other channel's footage, "Source" on screen): ${c.title}`); continue }
+    const cat = playlistsOn() ? clipCategory(c) : null
     const inputs = {
-      slug: c.breaking ? breakingSlug(c.name) : clipSlug(c.name), file, title: ytTitle(c.title), description: ytDescription(c.title, c.name), caption: captionFor(c.title),
+      slug: c.breaking ? breakingSlug(c.name) : clipSlug(c.name), file, title: ytTitle(c.title), description: ytDescription(c.title, c.name, categoryTags(cat)), caption: captionFor(c.title),
       publish_at: '', youtube: 'true', test: 'false', ians: 'true',
     }
+    log(`category playlist: ${cat ? CATEGORIES[cat].title : 'none (uploads only)'}`)
     if (MODE === 'dry') return log(`would post (dry run${c.breaking ? ', breaking' : ''}): ${c.title} | ${dur.toFixed(0)} s, ${statSync('out/candidate.mp4').size} bytes | ${file.split('/').pop()}`)
     await dispatch(inputs)
     return log(`started${c.breaking ? ' (breaking)' : ''}: ${c.title} | ${dur.toFixed(0)} s | ${file.split('/').pop()} (${today + 1} today; limit ${CAP}${BREAKING ? ` + ${B_EXTRA} breaking` : ''})`)

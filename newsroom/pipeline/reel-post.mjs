@@ -18,7 +18,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
-import { accessToken, hasArticleUpload, latestUploads, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { accessToken, addToPlaylist, hasArticleUpload, latestUploads, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { CATEGORIES, categoryFromDescription, isIansShort, playlistsOn } from '../ians/category.mjs'
 import { site } from './site.mjs'
 
 const MAX_BYTES = 100 * 1024 * 1024
@@ -46,6 +47,23 @@ async function reportYoutube(state, extra = {}) {
   await site('/api/reel-youtube/result', { method: 'POST', body: JSON.stringify({ slug, state, ...extra }) }).catch((e) => console.error('Could not report to the site:', e.message))
 }
 
+/**
+ * An IANS Short goes into its category playlist (मनोरंजन / खेल / राजनीति) right away, from the category tags auto.mjs wrote in
+ * its description (owner 31 Dec 2026: "Playlist plan banao"). Never fails the run: when it cannot (no "manage" permission on
+ * this token, quota), the daily YouTube tuner adds it the next morning. IANS_PLAYLISTS=off stops it.
+ */
+async function categoryPlaylist(token, videoId) {
+  if (!playlistsOn() || !isIansShort(description)) return
+  const cat = categoryFromDescription(description)
+  if (!cat) return log('playlist: no category, uploads only')
+  try {
+    const p = await addToPlaylist(token, CATEGORIES[cat], videoId)
+    log(`playlist: added to "${CATEGORIES[cat].title}"${p.made ? ' (playlist made)' : ''}`)
+  } catch (e) {
+    log(`playlist: not added now (${e.message}); the daily tuner adds it`)
+  }
+}
+
 async function youtubePart(path) {
   if (TEST) return log('youtube: test run, not uploaded')
   if (!wantYoutube) {
@@ -70,6 +88,7 @@ async function youtubePart(path) {
     const source = slug.startsWith('ians-pkg-') ? 'ians-package' : slug.startsWith('ians-') ? 'ians' : 'reel'
     const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token, source })
     log(`youtube: https://youtu.be/${r.id} (${r.privacy}${r.publishAt ? `, goes public ${r.publishAt}` : ''})`)
+    await categoryPlaylist(token, r.id)
     return reportYoutube('uploaded', { videoId: r.id, note: r.publishAt ? `goes public ${r.publishAt}` : r.privacy })
   } catch (e) {
     // The graphic-visuals filter (owner 31 Dec 2026): kept off YouTube on purpose; Instagram, Facebook and X still get the Reel.

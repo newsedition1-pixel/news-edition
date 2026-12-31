@@ -210,3 +210,36 @@ export function quoteShortTitle(name, quote, max = 100) {
   if (sp > room * 0.5) cut = cut.slice(0, sp)
   return `${name}: “${cut.replace(/[\s,.;:–-]+$/, '')}…”${tail}`
 }
+
+/**
+ * Adds a video to the channel's public playlist with this exact title, making the playlist first if it is not there (the IANS
+ * category playlists, ians/category.mjs, 31 Dec 2026). Needs the YouTube "manage" permission; a 403 throws with err.status 403.
+ * Returns { playlistId, made }.
+ */
+export async function addToPlaylist(token, { title, description }, videoId) {
+  const call = async (path, init = {}) => {
+    // Reads may be tried again on a failed connection; a write is sent once, so a video is never added twice.
+    const headers = { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) }
+    const res = init.method === 'POST'
+      ? await fetch(`https://www.googleapis.com/youtube/v3/${path}`, { ...init, headers, signal: AbortSignal.timeout(30_000) })
+      : await fetchRetry(`https://www.googleapis.com/youtube/v3/${path}`, { ...init, headers, timeoutMs: 30_000 })
+    const j = await res.json().catch(() => ({}))
+    if (!res.ok) throw Object.assign(new Error(`YouTube ${path.split('?')[0]} ${res.status}: ${j.error?.message ?? ''}`.slice(0, 240)), { status: res.status })
+    return j
+  }
+  let pl = null
+  let page = ''
+  for (let i = 0; i < 4 && !pl; i++) {
+    const j = await call(`playlists?part=snippet&mine=true&maxResults=50${page ? `&pageToken=${page}` : ''}`)
+    pl = (j.items ?? []).find((x) => x.snippet?.title === title) ?? null
+    if (!j.nextPageToken) break
+    page = j.nextPageToken
+  }
+  let made = false
+  if (!pl) {
+    pl = await call('playlists?part=snippet,status', { method: 'POST', body: JSON.stringify({ snippet: { title, description, defaultLanguage: 'hi' }, status: { privacyStatus: 'public' } }) })
+    made = true
+  }
+  await call('playlistItems?part=snippet', { method: 'POST', body: JSON.stringify({ snippet: { playlistId: pl.id, resourceId: { kind: 'youtube#video', videoId } } }) })
+  return { playlistId: pl.id, made }
+}

@@ -92,4 +92,5 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YT_GRAPHIC_FILTER: ${{ vars.YT_GRAPHIC_FILTER }} # off = no graphic-visuals check before YouTube uploads (31 Dec 2026)
+          IANS_PLAYLISTS: ${{ vars.IANS_PLAYLISTS }} # off = IANS Shorts not added to the मनोरंजन / खेल / राजनीति playlists (31 Dec 2026)
         run: node pipeline/reel-post.mjs
