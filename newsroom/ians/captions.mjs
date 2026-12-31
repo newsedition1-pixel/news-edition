@@ -1,22 +1,23 @@
 #!/usr/bin/env node
 /**
- * Hindi captions for an IANS clip (30 Dec 2026 growth plan, owner "haan krdo"): the clip's sound as a small MP3 goes to the
- * site's /api/reel-post/transcribe (OpenAI speech-to-text, about $0.006 a minute), and the timed words are written as JSON
- * for ians_reel.py --captions. Never fails the run: with no captions the Reel simply goes out without them.
+ * Hindi captions for an IANS clip (30 Dec 2026 growth plan, owner "haan krdo"): the clip's sound goes to the site's
+ * /api/reel-post/transcribe in short pieces cut at the speaker's pauses (OpenAI gpt-transcribe, $0.0045 a minute; the older
+ * whisper-1 wrote garbled Hindi and is shut down on 26 Feb 2027), and the words of each piece are written with its times as
+ * JSON for ians_reel.py --captions. Never fails the run: with no captions the Reel simply goes out without them.
  *
- *   node ians/captions.mjs clip.mp4 out/captions.json
+ *   node ians/captions.mjs clip.mp4 out/captions.json ["headline, for the spelling of names"]
  */
-import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
+import { measure, soundParts } from '../pipeline/quality.mjs'
 import { site } from '../pipeline/site.mjs'
 
-const [clip, out] = process.argv.slice(2)
+const [clip, out, title = ''] = process.argv.slice(2)
 writeFileSync(out, '[]')
 try {
-  // Mono 48 kbit/s, first 180 s: about 1 MB at most, well inside the site's limit.
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-t', '180', '-i', clip, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '48k', 'out/captions-audio.mp3'])
-  const audio = readFileSync('out/captions-audio.mp3').toString('base64')
-  const r = await site('/api/reel-post/transcribe', { method: 'POST', body: JSON.stringify({ audio }) })
+  const m = measure(clip)
+  // The first 180 seconds, as long as a Reel gets.
+  const parts = soundParts(clip, { ...m, duration: Math.min(m.duration, 180) }, 5)
+  const r = await site('/api/reel-post/transcribe', { method: 'POST', body: JSON.stringify({ parts, title }) })
   const segments = Array.isArray(r.segments) ? r.segments : []
   writeFileSync(out, JSON.stringify(segments))
   console.log(r.skip ? `captions: none (${r.skip})` : `captions: ${segments.length} segments`)

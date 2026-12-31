@@ -158,10 +158,10 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
     if (!(dur >= 3 && dur <= 140)) { log(`skip (${dur.toFixed(0)} s): ${c.title}`); continue }
     if (looksThirdParty(ocr)) { log(`skip (other channel's footage, "Source" on screen): ${c.title}`); continue }
     const q = splitQuote(c.title)
-    const caps = `out/pkg-clip${i}-captions.json`
-    if (env('IANS_CAPTIONS') !== 'off') spawnSync('node', ['ians/captions.mjs', path, caps], { stdio: 'inherit' })
-    else writeFileSync(caps, '[]')
     const headline = c.reaction ? `जनता की राय: ${q ? q.words : c.title}` : q ? `${q.speaker}: “${q.words}”` : c.title
+    const caps = `out/pkg-clip${i}-captions.json`
+    if (env('IANS_CAPTIONS') !== 'off') spawnSync('node', ['ians/captions.mjs', path, caps, headline], { stdio: 'inherit' })
+    else writeFileSync(caps, '[]')
     // The narrator's line before this clip: the plan's link for it, or the public-reaction line.
     const ci = r.plan.ids.indexOf(String(clips.indexOf(c)))
     const say = c.reaction ? REACTION_LINE : ci > 0 ? (r.plan.links?.[ci - 1] ?? '') : ''
