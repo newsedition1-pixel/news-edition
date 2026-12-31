@@ -275,3 +275,9 @@ test('a national story that names UP only in passing is not a UP story (28 Dec 2
   assert.equal(notUpStory('Govt to start FTA utilisation outreach for exporters from January 5', fta), true)
   assert.equal(notUpStory('Bhadohi carpet exporters get FTA workshop', fta), false)
 })
+
+test('a story about an Indian place that ties World goes home (31 Dec 2026, Jaipur)', () => {
+  assert.equal(classifyStory({ title: 'Jaipur Police Call American Accused \u2018Extremely Cunning\u2019, Extend Custody', summary: 'A Jaipur court extended the custody of an American accused in a child abuse case.' }), 'state')
+  assert.equal(classifyStory({ title: 'Indian-origin doctor charged in London fraud case' }), 'world')
+  assert.equal(classifyStory({ title: 'Trump meets Putin in Moscow over Ukraine ceasefire' }), 'world')
+})
