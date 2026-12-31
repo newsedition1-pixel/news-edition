@@ -141,13 +141,13 @@ export function cutPoints(duration, pauses, step) {
 
 /**
  * The sound in short pieces ({ start, end, mp3 }): the transcript of each piece is right, and the piece says when it was said
- * (OpenAI's current speech-to-text gives no times). About 8 seconds each, 15 in a bulletin; [] when the file has no sound.
+ * (OpenAI's current speech-to-text gives no times). About `step` seconds each: 8, or 15 in a bulletin; [] when the file has no sound.
  */
-export function soundParts(file, m) {
+export function soundParts(file, m, step = m.duration > 200 ? 15 : 8) {
   if (!m.hasAudio) return []
   const log = String(spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'silencedetect=n=-30dB:d=0.18', '-f', 'null', '-'], { maxBuffer: 64 * 1024 * 1024 }).stderr ?? '')
   const pauses = pairs(log, /silence_start: (-?[\d.]+)/g, /silence_end: ([\d.]+)/g).filter((p) => p[1] !== null)
-  const cuts = cutPoints(m.duration, pauses, m.duration > 200 ? 15 : 8)
+  const cuts = cutPoints(m.duration, pauses, step)
   const dir = mkdtempSync(join(tmpdir(), 'quality-'))
   try {
     return cuts.slice(0, -1).map((start, i) => {
@@ -179,10 +179,10 @@ export async function qualityGate(file, meta) {
   }
   const pass = r.pass === true && typeof r.token === 'string'
   if (pass) passed.add(sha(file))
-  const scores = r.scores ? ` (${Object.entries(r.scores).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''
+  const scores = r.desks ? ` (${Object.entries(r.desks).map(([k, v]) => `${k} ${v.pass ? 'ok' : 'STOP'} ${v.score}`).join(', ')})` : ''
   say(`${pass ? 'PASS' : 'FAIL'}${scores}, try ${meta.attempt ?? 1}: ${String(meta.title ?? '').slice(0, 90)}`)
   for (const x of r.reasons ?? []) say(`${x.code}: ${x.what}`)
-  return { pass, error: r.error === true, stopped: r.stopped === true, reasons: r.reasons ?? [], fixes: r.fixes ?? {}, scores: r.scores ?? null, token: pass ? r.token : null }
+  return { pass, error: r.error === true, stopped: r.stopped === true, reasons: r.reasons ?? [], fixes: r.fixes ?? {}, desks: r.desks ?? null, token: pass ? r.token : null }
 }
 
 /** The same picture with its sound brought to broadcast level (-16 LUFS, peak -1.5 dB). Returns the new file. */
