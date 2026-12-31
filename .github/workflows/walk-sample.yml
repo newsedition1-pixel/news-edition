@@ -1,0 +1,51 @@
+name: Walking anchor sample
+
+# ONE private sample of the walking, talking anchor. Posts nothing. Runs only on a push to branch walk-sample.
+on:
+  push:
+    branches: [walk-sample]
+    paths: ['newsroom/pipeline/walk-sample.mjs', '.github/workflows/walk-sample.yml']
+
+concurrency:
+  group: walk-sample
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: newsroom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Make the sample (posts nothing)
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
+        run: node pipeline/walk-sample.mjs
+      - name: Stills
+        if: always()
+        run: |
+          for f in walk-raw walk-lipsync; do
+            [ -f out/$f.mp4 ] || continue
+            ffprobe -v error -show_entries stream=width,height,codec_name:format=duration -of compact out/$f.mp4
+            for t in 1 4 7; do
+              ffmpeg -loglevel error -y -ss $t -i out/$f.mp4 -frames:v 1 -vf scale=640:-1 -q:v 6 out/s_${f}_$t.jpg || true
+              [ -f out/s_${f}_$t.jpg ] && { echo "STILL_BEGIN ${f}_$t"; base64 -w0 out/s_${f}_$t.jpg; echo; echo "STILL_END"; }
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walk-sample
+          path: newsroom/out/
+          retention-days: 7

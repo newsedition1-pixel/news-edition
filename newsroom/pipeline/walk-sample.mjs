@@ -1,0 +1,94 @@
+/**
+ * ONE private sample of the walking anchor (posts nothing):
+ * Hindi line (ElevenLabs) -> walking clip from the anchor photo (HeyGen Video, image_to_video)
+ * -> lip sync of that line onto the clip (HeyGen lipsync, precision) -> 16:9 + 9:16 files.
+ * Keys come from GitHub secrets: ELEVENLABS_API_KEY, HEYGEN_API_KEY. No automatic retries of paid calls.
+ */
+import { writeFileSync, readFileSync, mkdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+
+const EL = process.env.ELEVENLABS_API_KEY
+const HG = process.env.HEYGEN_API_KEY
+const OUT = 'out'
+mkdirSync(OUT, { recursive: true })
+const log = (...a) => console.log('[walk]', ...a)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const LINE = 'नमस्कार, न्यूज़ एडिशन में आपका स्वागत है। मैं आपको बताऊँगी दिन की सबसे बड़ी ख़बरें, सीधे उत्तर प्रदेश से। चलिए, शुरू करते हैं।'
+const PROMPT = 'The news anchor walks slowly and confidently toward the camera across the glossy studio floor, holding the tablet in one hand, looking straight into the lens with a calm, warm, professional expression, as if starting a live bulletin. The camera dollies backward smoothly to keep her framed from the knees up. Natural walking motion, realistic body weight, steady face, no talking, mouth relaxed and closed. Quiet studio ambience only, no music, no voice.'
+
+async function heygen(path, init = {}) {
+  const res = await fetch(`https://api.heygen.com${path}`, { ...init, headers: { 'x-api-key': HG, ...(init.headers ?? {}) } })
+  const body = await res.text()
+  if (!res.ok) throw new Error(`HeyGen ${path} ${res.status}: ${body.slice(0, 400)}`)
+  return JSON.parse(body)
+}
+async function upload(file, name, type) {
+  const form = new FormData()
+  form.append('file', new Blob([readFileSync(file)], { type }), name)
+  const j = await heygen('/v3/assets', { method: 'POST', body: form })
+  return j.data.asset_id
+}
+async function save(url, file) {
+  const r = await fetch(url)
+  if (!r.ok) throw new Error(`download ${r.status}`)
+  writeFileSync(file, Buffer.from(await r.arrayBuffer()))
+}
+const secs = (f) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim())
+
+// 1. Voice
+const tts = await fetch('https://api.elevenlabs.io/v1/text-to-speech/onQAwbsky3pmzMu2uapN?output_format=mp3_44100_128', {
+  method: 'POST',
+  headers: { 'xi-api-key': EL, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ text: LINE, model_id: 'eleven_multilingual_v2', language_code: 'hi',
+    voice_settings: { stability: 0.55, similarity_boost: 0.8, style: 0.25, use_speaker_boost: true, speed: 1.0 } }),
+})
+if (!tts.ok) throw new Error(`ElevenLabs ${tts.status}: ${(await tts.text()).slice(0, 300)}`)
+writeFileSync(`${OUT}/line.mp3`, Buffer.from(await tts.arrayBuffer()))
+const voiceLen = secs(`${OUT}/line.mp3`)
+log('voice seconds', voiceLen)
+
+// 2. Walking clip (one paid call)
+const img = await upload('assets/anchor-hi.jpg', 'anchor-hi.jpg', 'image/jpeg')
+const dur = Math.min(15, Math.max(5, Math.ceil(voiceLen + 1)))
+const v = await heygen('/v3/models/videos', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `walk-sample-${process.env.GITHUB_SHA}` },
+  body: JSON.stringify({ mode: 'image_to_video', model: 'heygen-video-1', prompt: PROMPT, image: { type: 'asset_id', asset_id: img }, resolution: '1080p', duration: dur }),
+})
+const vid = v.data.video_id
+log('walk clip', vid, 'duration', dur)
+let walk
+for (let i = 0; i < 120; i++) {
+  await sleep(15000)
+  const s = (await heygen(`/v3/models/videos/${vid}`)).data
+  log('walk status', s.status)
+  if (s.status === 'completed') { walk = s; break }
+  if (s.status === 'failed' || s.status === 'cancelled') throw new Error(`walk clip ${s.failure_code}: ${s.failure_message}`)
+}
+if (!walk) throw new Error('walk clip timed out')
+await save(walk.video_url, `${OUT}/walk-raw.mp4`)
+log('WALK_URL', walk.video_url)
+
+// 3. Lip sync (one paid call)
+const audio = await upload(`${OUT}/line.mp3`, 'line.mp3', 'audio/mpeg')
+const l = await heygen('/v3/lipsyncs', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `walk-lipsync-${process.env.GITHUB_SHA}` },
+  body: JSON.stringify({ video: { type: 'url', url: walk.video_url }, audio: { type: 'asset_id', asset_id: audio }, mode: 'precision', title: 'walk sample', disable_music_track: true }),
+})
+const lid = l.data.lipsync_id
+log('lipsync', lid)
+let done
+for (let i = 0; i < 160; i++) {
+  await sleep(15000)
+  const s = (await heygen(`/v3/lipsyncs/${lid}`)).data
+  log('lipsync status', s.status)
+  if (s.status === 'completed' || s.status === 'success') { done = s; break }
+  if (s.status === 'failed' || s.status === 'cancelled') throw new Error(`lipsync failed: ${JSON.stringify(s).slice(0, 400)}`)
+}
+if (!done) throw new Error('lipsync timed out')
+log('lipsync result keys', Object.keys(done).join(','))
+const url = done.video_url || done.url || done.output_url || done.result_url
+if (!url) throw new Error(`no lipsync url: ${JSON.stringify(done).slice(0, 600)}`)
+await save(url, `${OUT}/walk-lipsync.mp4`)
+log('SYNC_URL', url)
