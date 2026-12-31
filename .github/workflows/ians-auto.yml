@@ -104,9 +104,9 @@ jobs:
           if [ "$MODE" = pair ] || [ "$MODE" = roundup ]; then python3 -m pip install --quiet pillow numpy; fi
       # The walking anchor's shots and fixed lines (ians/anchor.mjs), kept between package runs. Each run saves its own copy
       # (key with the run id) and the next one restores the newest, so shots made in one run are never paid for again.
-      - name: Anchor cache
+      - name: Anchor cache (restore)
         if: ${{ steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' }}
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: newsroom/anchor-cache
           key: ians-anchor-v1-${{ github.run_id }}
@@ -140,3 +140,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           if [ "$MODE" = clip ] || [ "$MODE" = breaking ]; then node ians/auto.mjs; else node ians/package.mjs "$MODE"; fi
+      # Saved even when the run fails, so anchor shots already paid for are kept for the next package.
+      - name: Anchor cache (save)
+        if: ${{ always() && (steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup') && hashFiles('newsroom/anchor-cache/*.mp4') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: newsroom/anchor-cache
+          key: ians-anchor-v1-${{ github.run_id }}

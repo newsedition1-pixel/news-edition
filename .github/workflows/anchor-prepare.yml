@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   prepare:
@@ -24,11 +25,23 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libraqm0 libfribidi0 libharfbuzz0b >/dev/null
           python3 -m pip install --quiet pillow numpy
-      - uses: actions/cache@v4
+      - name: Anchor cache (restore)
+        uses: actions/cache/restore@v4
         with:
           path: newsroom/anchor-cache
           key: ians-anchor-v1-${{ github.run_id }}
           restore-keys: ians-anchor-v1-
+      - name: Shots from earlier prepare runs (their artifact), so nothing already paid for is made again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p anchor-cache
+          for id in $(gh run list -R "$GITHUB_REPOSITORY" -w anchor-prepare.yml -L 10 --json databaseId -q '.[].databaseId'); do
+            [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            rm -rf /tmp/prev && gh run download "$id" -R "$GITHUB_REPOSITORY" -n anchor-parts -D /tmp/prev 2>/dev/null || continue
+            find /tmp/prev -name '*-v1*.mp4' -path '*anchor-cache*' -exec cp -n {} anchor-cache/ \; || true
+          done
+          ls -la anchor-cache
       - name: Make the anchor parts (posts nothing)
         env:
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
@@ -47,6 +60,12 @@ jobs:
             ffmpeg -loglevel error -y -i $f -vf "fps=4,crop=iw*0.34:ih*0.14:iw*0.33:ih*0.2,scale=150:-1,tile=8x3" -frames:v 1 -q:v 5 out/m_$n.jpg
             echo "STILL_BEGIN mouth_$n"; base64 -w0 out/m_$n.jpg; echo; echo "STILL_END"
           done
+      - name: Anchor cache (save)
+        if: ${{ always() && hashFiles('newsroom/anchor-cache/*.mp4') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: newsroom/anchor-cache
+          key: ians-anchor-v1-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
