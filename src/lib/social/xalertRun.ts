@@ -20,10 +20,11 @@ import { askJson } from './xwriter'
 import { sendFacebookPhoto } from '@/lib/newsroom/meta'
 import { FB_QUESTION, fbQuestionsOn, fbReserve, withFbQuestion } from './fbBudget'
 import { postersOn, storeBreakingPoster } from './breakingPosterStore'
-import { trendPoints, viralLaneCandidates, withViralSignals } from './xtrend'
+import { viralLaneCandidates, withViralSignals } from './xtrend'
+import { picksAlertCap, picksOn, picksTrend, picksViralLane } from './xpicks'
 import { AI_RATINGS_PER_RUN, parseViralRating, ratingPoints, viralAiPrompt } from './xviralAi'
 import { xDailyCap, xDay, xModeOf } from './xplan'
-import { flashMaxAgeMin, flashVerdict, OLD_EVENT_WINDOW_HOURS, type EarlierStory } from './xflash'
+import { earlierCoverage, flashMaxAgeMin, flashVerdict, OLD_EVENT_WINDOW_HOURS, type EarlierStory } from './xflash'
 import { originalAlertCap } from './xoriginal'
 import { reachCap, reachKind, reachOn, withReach, type ReachKind } from './xreach'
 import { careKinds } from './xcare'
@@ -142,7 +143,9 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     // alerts, xelection.ts) has its own budget on top, so it never waits for, or uses up, the ordinary one (owner 22 Dec 2026).
     // The original-posts plan (xoriginal.ts, 31 Dec 2026) lowers the English limit so hand-written posts get more of the reach.
     // Stories of a kind that did well on X (xreach.ts, 31 Dec 2026) may use the places between that limit and X_ALERT_DAILY_CAP.
-    const alertCap = originalAlertCap(alertDailyCap(process.env.X_ALERT_DAILY_CAP), process.env)
+    // Fewer and better alerts (xpicks.ts, 31 Dec 2026): 8 ordinary ones a day, no trend points, one alert per event inside a run too.
+    const picks = picksOn(process.env)
+    const alertCap = picksAlertCap(originalAlertCap(alertDailyCap(process.env.X_ALERT_DAILY_CAP), process.env), process.env)
     const reachMix = reachOn(process.env.X_REACH_MIX)
     const fullCap = reachMix ? Math.max(alertCap, alertDailyCap(process.env.X_ALERT_DAILY_CAP)) : alertCap
     const kindOfStory = (titles: string[], lang: AlertLang): ReachKind | null => (reachMix && lang !== 'hi' ? reachKind(titles) : null)
@@ -181,6 +184,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       }
       return earlier
     }
+    const sentThisRun: EarlierStory[] = []
     const held: string[] = []
     const notFlash: string[] = []
     /** May this story go out now? Writes why not into the notes. */
@@ -241,6 +245,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       if (!hindi && fbHindi) notes.push(`Hindi Facebook line failed its checks, English used (${issues.join(' ').slice(0, 120)})`)
       if (dry) {
         await save(key, { ...base, status: 'sent', text, reason: 'preview only' })
+        sentThisRun.push({ titles: [...base.titles, text], at: base.at })
         notes.push(`(preview, ${why}) ${text}${fbText !== text ? ` || Facebook: ${fbText}` : ''}`)
         return true
       }
@@ -274,6 +279,8 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       const extra = { ...mirrorRefs, ...posterRefs, ...(fbLang === 'hi' && input.lang !== 'hi' ? { facebookText: fbText } : {}) }
       if (result.ok && result.ref) {
         await save(key, { ...base, status: 'sent', text, tweetId: result.ref, ...extra })
+        sentThisRun.push({ titles: [...base.titles, text], at: base.at })
+        if (picks) earlier.push({ titles: [text], at: base.at })
         notes.push(`sent (${why})${xPoster ? ' [poster]' : ''}: ${text}${fbText !== text ? ` || Facebook (Hindi${fbPoster ? ', poster' : ''}): ${fbText}` : ''}`)
         return true
       }
@@ -310,7 +317,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const election = electionCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS).filter((s) => !strictIds.has(s.id))
     // The viral lane (xtrend.ts, owner 24 Dec 2026: any desk): trending in India, or 3+ publishers within 30 minutes.
     const taken = new Set([...strictIds, ...election.map((s) => s.id)])
-    const viralLane = (process.env.X_VIRAL_LANE ?? '').trim().toLowerCase() === 'off' ? [] : viralLaneCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS, taken)
+    const viralLane = (process.env.X_VIRAL_LANE ?? '').trim().toLowerCase() === 'off' ? [] : picksViralLane(viralLaneCandidates(stories, now.getTime(), minPublishers, ALERT_MAX_AGE_HOURS, taken), picks)
     const candidates = [...strict, ...election, ...viralLane]
     // A story we already wrote about is covered by its own article tweet.
     const open = candidates.length ? (await dropCoveredStories(candidates)).filter((s) => !isAlerted(records, s.items.map((i) => i.title), dry)) : []
@@ -333,13 +340,19 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       const base = viralScore({ titles, summary: story.lead.summary, publisherCount: story.publisherCount, times: story.items.map((i) => i.publishedAt), now: now.getTime(), electionLane: lang === 'hi' })
       const rating = await aiRating(titles, story.lead.summary)
       const kind = kindOfStory(titles, lang)
-      const raw = withReach(withViralSignals(base, trendPoints(story), { points: ratingPoints(rating), rating }), kind)
+      const raw = withReach(withViralSignals(base, picksTrend(story, picks), { points: ratingPoints(rating), rating }), kind)
       ready.push({ story, score: lang === 'hi' ? withElectionPoints(raw, group) : raw, lang, group, statement: lang === 'hi' && isStatementStory(titles), kind })
     }
     ready.sort((a, b) => b.score.score - a.score.score)
     for (const { story, score, lang, group, statement, kind } of ready) {
       const lane: AlertLane = lang === 'hi' ? 'election' : 'general'
       if (!laneHasRoom(lane)) continue
+      // An alert sent a moment ago in this run may be about the same event under another headline.
+      const twin = picks ? earlierCoverage(story.items.map((i) => i.title), sentThisRun, now.getTime()) : null
+      if (twin) {
+        notFlash.push(`${story.lead.title.slice(0, 50)} (just posted in this run: ${twin.titles[0]?.slice(0, 60) ?? ''})`)
+        continue
+      }
       if (!mayAlert(story.lead.title, score, lane, group, kind)) continue
       const key = alertKeyOf(story.lead.title, dry)
       const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles: story.items.map((i) => i.title), source: 'feeds', score: score.score, lang, ...(lane === 'election' ? { lane, group } : {}) }
