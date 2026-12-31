@@ -24,7 +24,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { accessToken, addToPlaylist, latestUploads, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
 import { makeBed } from '../pipeline/musicbed.mjs'
-import { CLIP_HOST, looksThirdParty, packageSlotTaken, readClip, score } from './pick.mjs'
+import { CLIP_HOST, looksThirdParty, packageSlotTaken, readClip, score, splitQuote } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { speak } from './anchor.mjs'
@@ -86,7 +86,22 @@ async function fetchClip(c, i) {
   const { dur, ocr } = inspect(path)
   if (!(dur >= 8 && dur <= 300)) { log(`skip (${dur.toFixed(0)} s): ${c.title}`); return null }
   if (looksThirdParty(ocr)) { log(`skip (other channel's footage on screen): ${c.title}`); return null }
+  // A clip with a headline already burned into its frames (a finished Short with someone's title card) would put another
+  // package's graphics inside the bulletin: left out.
+  if ((ocr.match(/[\u0900-\u097F]/g) ?? []).length >= 15) { log(`skip (headline burned into the pictures): ${c.title}`); return null }
   return { path, dur }
+}
+
+/** The place line from the clip's own text ("मुरादाबाद, यूपी: …" -> "मुरादाबाद, उत्तर प्रदेश"), '' if none. */
+export function placeOf(text) {
+  const m = String(text ?? '').match(/^\s*([^:;\n|]{3,40}?)\s*[:;]/)
+  if (!m || !/[\u0900-\u097F]/.test(m[1])) return ''
+  return m[1].replace(/\bयूपी\b|यूपी/g, 'उत्तर प्रदेश').replace(/\s+/g, ' ').trim()
+}
+
+/** The speaker's own words from a statement headline, for the byte's screen; '' if the headline is not one. */
+export function quoteOf(title) {
+  return splitQuote(title)?.words ?? ''
 }
 
 /**
@@ -190,7 +205,10 @@ async function daily() {
   mkdirSync('out', { recursive: true })
   const files = {}
   for (const s of r.plan.stories) {
-    const got = await fetchClip(clips[Number(s.id)], Number(s.id))
+    const c = clips[Number(s.id)]
+    s.place = placeOf(c.text)
+    s.quote = quoteOf(c.title)
+    const got = await fetchClip(c, Number(s.id))
     if (got) files[s.id] = got.path
   }
   const made = await voiceAndRender(r.plan, files, day)

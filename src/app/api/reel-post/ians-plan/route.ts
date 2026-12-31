@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { authoriseCron } from '@/lib/news/cronGate'
 import { askJson } from '@/lib/social/xwriter'
 import { applyFacts, checkPlan, factPrompt, planPrompt, planSkip, type IansPlanClip, type IansPlanKind } from '@/lib/reel/iansPlan'
+import { applyBulletinFacts, bulletinFactPrompt, bulletinPrompt, checkBulletin } from '@/lib/reel/bulletinPlan'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
