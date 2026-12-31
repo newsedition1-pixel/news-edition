@@ -100,7 +100,7 @@ async function libraryShot(i) {
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `ne-anchor-walk-${VERSION}-${i}-${process.env.GITHUB_RUN_ID ?? Date.now()}` },
     body: JSON.stringify({ mode: 'image_to_video', model: 'heygen-video-1', prompt: `${LOOK} ${WALKS[i]} Studio ambience only, no music.`, image: { type: 'asset_id', asset_id: img }, resolution: '1080p', duration: 10 }),
   })
-  log(`library shot ${i}: made (paid, about $0.75)`)
+  log(`library shot ${i}: made (paid, about $0.75), HeyGen video ${v.data.video_id}`)
   const s = await waitFor(`/v3/models/videos/${v.data.video_id}`, `library shot ${i}`)
   await save(s.video_url, `${file}.part`)
   renameSync(`${file}.part`, file)
