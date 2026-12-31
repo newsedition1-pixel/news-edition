@@ -61,7 +61,20 @@ export function readClip(item) {
     .filter((t) => !Number.isNaN(t))
   const at = times.length ? Math.max(...times) : null
   if (!title || !name) return null
-  return { title: title.replace(/\s+/g, ' '), text, name, files, at }
+  return { title: title.replace(/\s+/g, ' '), text, name, files, at, fields: fieldText(item) }
+}
+
+const FIELD_KEYS = /^(tags?|keywords?|categor(y|ies)|category_name|section|sections|genre|sub_?category|vertical|topic)$/i
+/** The text of an item's tag / keyword / category fields (any depth, any shape), for the category playlists (category.mjs). */
+export function fieldText(item, out = []) {
+  if (Array.isArray(item)) item.forEach((v) => fieldText(v, out))
+  else if (item && typeof item === 'object') {
+    for (const [k, v] of Object.entries(item)) {
+      if (FIELD_KEYS.test(k)) out.push(...leaves(v).map(([, x]) => x.trim()).filter((x) => x && x.length <= 80 && !/^https?:/.test(x)))
+      else if (v && typeof v === 'object') fieldText(v, out)
+    }
+  }
+  return [...new Set(out)].join(' | ').slice(0, 600)
 }
 
 /** Footage that another channel shot: IANS marks it "Source: …" (often "…/YT"). Such clips are never used. */
@@ -140,11 +153,12 @@ export function ytTitle(title) {
 /** The hook shown big for the Reel's first 1.5 seconds: the statement's words, else the headline. */
 export const hookFor = (title) => splitQuote(title)?.words ?? String(title).replace(/\s+/g, ' ').trim()
 
-/** The YouTube description: the words, who said them, a question to answer in the comments, the site, tags and the Ref line. */
-export function ytDescription(title, name) {
+/** The YouTube description: the words, who said them, a question to answer in the comments, the site, tags (with the category
+ * playlist's tags when known, category.mjs) and the Ref line. */
+export function ytDescription(title, name, catTags = '') {
   const q = splitQuote(title)
   const head = q ? `“${q.words}”\n— ${q.speaker}` : String(title).trim()
-  const tags = `#NewsEdition #HindiNews${UP_TAG.test(title) ? ' #UttarPradesh #UPPolitics' : ''} #Shorts`
+  const tags = `#NewsEdition #HindiNews${UP_TAG.test(title) ? ' #UttarPradesh #UPPolitics' : ''}${catTags ? ` ${catTags}` : ''} #Shorts`
   return `${head}\n\n${q ? 'इस बयान पर आपकी क्या राय है?' : 'आपकी क्या राय है?'} कमेंट में बताइए और रोज़ की ताज़ा खबरों के लिए News Edition को सब्सक्राइब करें।\n\nताज़ा खबरें: newsedition.in\n\n${tags}\n\n${marker(name)}`
 }
 

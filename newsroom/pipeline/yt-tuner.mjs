@@ -14,6 +14,7 @@
 import { appendFileSync } from 'node:fs'
 import { site } from './site.mjs'
 import { QUOTE_TITLE } from './youtube.mjs'
+import { CATEGORIES, playlistsOn, uploadCategory } from '../ians/category.mjs'
 
 const DRY = process.env.YT_TUNER_DRY === '1'
 const EDITS = !DRY && process.env.YT_TUNER_EDITS !== 'off'
@@ -30,6 +31,16 @@ export const PLAYLISTS = [
     match: (t) => /उत्तर प्रदेश|यूपी|लखनऊ|कानपुर|वाराणसी|प्रयागराज|आगरा|मेरठ|गोरखपुर|अयोध्या|नोएडा|गाजियाबाद|गाज़ियाबाद|बरेली|अलीगढ़|मथुरा|योगी आदित्यनाथ|अखिलेश यादव|मायावती/.test(t),
   },
 ]
+
+/**
+ * The IANS category playlists (owner 31 Dec 2026: "Playlist plan banao", in place of separate Entertainment / Sports / Political
+ * Edition handles): every IANS Short of the window goes into मनोरंजन, खेल or राजनीति by its category (ians/category.mjs); one
+ * that fits none stays only in the uploads. reel-post.mjs adds new Shorts right after upload; this fills what it missed and the
+ * Shorts posted before. Left out when IANS_PLAYLISTS=off.
+ */
+export const categoryPlaylists = (env = process.env) => (playlistsOn(env)
+  ? Object.entries(CATEGORIES).map(([k, c]) => ({ title: c.title, description: c.description, match: (_t, v) => v?.cat === k }))
+  : [])
 
 /** ISO 8601 duration (PT1M2S) in seconds. */
 export function isoSeconds(d) {
@@ -78,6 +89,7 @@ async function recentUploads(token, now = Date.now()) {
     for (const v of j.items ?? []) {
       if (v.status?.privacyStatus !== 'public') continue
       videos.push({
+        cat: uploadCategory({ title: v.snippet?.title, description: v.snippet?.description }),
         id: v.id,
         title: v.snippet?.title ?? '',
         publishedAt: v.snippet?.publishedAt ?? '',
@@ -93,7 +105,7 @@ async function recentUploads(token, now = Date.now()) {
 async function keepPlaylists(token, videos) {
   const mine = await yt(token, 'playlists?part=snippet&mine=true&maxResults=50')
   let inserts = 0
-  for (const p of PLAYLISTS) {
+  for (const p of [...PLAYLISTS, ...categoryPlaylists()]) {
     let pl = (mine.items ?? []).find((x) => x.snippet?.title === p.title)
     if (!pl) {
       pl = await yt(token, 'playlists?part=snippet,status', {
@@ -110,7 +122,7 @@ async function keepPlaylists(token, videos) {
       if (!j.nextPageToken) break
       page = j.nextPageToken
     }
-    const add = videos.filter((v) => p.match(v.title) && !have.has(v.id)).sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt))
+    const add = videos.filter((v) => p.match(v.title, v) && !have.has(v.id)).sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt))
     for (const v of add) {
       if (inserts >= MAX_INSERTS) break
       await yt(token, 'playlistItems?part=snippet', { method: 'POST', body: JSON.stringify({ snippet: { playlistId: pl.id, resourceId: { kind: 'youtube#video', videoId: v.id } } }) })
@@ -159,7 +171,7 @@ async function main() {
     summary(`Dry run: ${videos.length} uploads read, nothing saved or changed`)
     return
   }
-  tuning = (await site('/api/youtube/tuning', { method: 'POST', body: JSON.stringify({ videos }) })).tuning
+  tuning = (await site('/api/youtube/tuning', { method: 'POST', body: JSON.stringify({ videos: videos.map(({ cat, ...v }) => v) }) })).tuning
   summary('### YouTube tuning')
   for (const line of tuning.report ?? []) {
     log(line)
