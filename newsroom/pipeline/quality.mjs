@@ -22,11 +22,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-<<<<<<< HEAD
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-=======
 import { appendFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
->>>>>>> video-quality-gate
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -132,16 +128,6 @@ export function contactSheets(file, m, kind) {
   }
 }
 
-<<<<<<< HEAD
-/** The whole sound track as a small MP3 (base64), or '' when the file has none. */
-export function soundTrack(file, m) {
-  if (!m.hasAudio) return ''
-  const dir = mkdtempSync(join(tmpdir(), 'quality-'))
-  try {
-    const mp3 = join(dir, 'a.mp3')
-    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-b:a', m.duration > 200 ? '24k' : '48k', mp3])
-    return readFileSync(mp3).toString('base64')
-=======
 /** Where the sound is cut for the transcript: at a pause nearest to every `step` seconds, so no word is broken. */
 export function cutPoints(duration, pauses, step) {
   const cuts = [0]
@@ -169,7 +155,6 @@ export function soundParts(file, m, step = m.duration > 200 ? 15 : 8) {
       execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(start), '-t', String(Math.max(0.5, cuts[i + 1] - start)), '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-b:a', m.duration > 200 ? '24k' : '40k', mp3])
       return { start, end: cuts[i + 1], mp3: readFileSync(mp3).toString('base64') }
     })
->>>>>>> video-quality-gate
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -185,11 +170,7 @@ export async function qualityGate(file, meta) {
   let r
   try {
     const m = measure(file)
-<<<<<<< HEAD
-    const heard = await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'listen', audio: soundTrack(file, m) }) })
-=======
     const heard = await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'listen', title: meta.title, parts: soundParts(file, m) }) })
->>>>>>> video-quality-gate
     if (!Array.isArray(heard.segments)) throw new Error(heard.error ?? 'no transcript')
     r = await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'review', meta, measured: m, segments: heard.segments, sheets: contactSheets(file, m, meta.kind) }) })
     if (typeof r.pass !== 'boolean') throw new Error('no verdict')
@@ -198,17 +179,10 @@ export async function qualityGate(file, meta) {
   }
   const pass = r.pass === true && typeof r.token === 'string'
   if (pass) passed.add(sha(file))
-<<<<<<< HEAD
-  const scores = r.scores ? ` (${Object.entries(r.scores).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''
-  say(`${pass ? 'PASS' : 'FAIL'}${scores}, try ${meta.attempt ?? 1}: ${String(meta.title ?? '').slice(0, 90)}`)
-  for (const x of r.reasons ?? []) say(`${x.code}: ${x.what}`)
-  return { pass, error: r.error === true, stopped: r.stopped === true, reasons: r.reasons ?? [], fixes: r.fixes ?? {}, scores: r.scores ?? null, token: pass ? r.token : null }
-=======
   const scores = r.desks ? ` (${Object.entries(r.desks).map(([k, v]) => `${k} ${v.pass ? 'ok' : 'STOP'} ${v.score}`).join(', ')})` : ''
   say(`${pass ? 'PASS' : 'FAIL'}${scores}, try ${meta.attempt ?? 1}: ${String(meta.title ?? '').slice(0, 90)}`)
   for (const x of r.reasons ?? []) say(`${x.code}: ${x.what}`)
   return { pass, error: r.error === true, stopped: r.stopped === true, reasons: r.reasons ?? [], fixes: r.fixes ?? {}, desks: r.desks ?? null, token: pass ? r.token : null }
->>>>>>> video-quality-gate
 }
 
 /** The same picture with its sound brought to broadcast level (-16 LUFS, peak -1.5 dB). Returns the new file. */
@@ -217,8 +191,6 @@ export function fixLoudness(file, out) {
   return out
 }
 
-<<<<<<< HEAD
-=======
 /** Sound well outside broadcast level is put right before the check, in place: it costs nothing and saves a paid try. */
 export function levelSound(file) {
   const { hasAudio, lufs } = measure(file)
@@ -228,7 +200,6 @@ export function levelSound(file) {
   return true
 }
 
->>>>>>> video-quality-gate
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [file, metaFile, out] = process.argv.slice(2)
   const r = await qualityGate(file, JSON.parse(readFileSync(metaFile, 'utf8')))
