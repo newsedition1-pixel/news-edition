@@ -11,6 +11,7 @@ export const maxDuration = 60
  * POST from `ians-auto.yml`: { kind: 'pair' | 'roundup', clips: [{ id, title, text }] } → { plan: { ids, hook, outro } } or
  * { skip } (30 Dec 2026 growth plan, owner "haan krdo"). Since 31 Dec 2026 the plan also carries the narrator's intro and links,
  * fact-checked by a second call against the clips (unsupported lines dropped). Two short model calls, under a rupee.
+ * `note`: why the quality check rejected the last version (1 Jan 2027). kind 'top': the biggest stories from anywhere.
  * kind 'bulletin' (31 Dec 2026): the evening long UP bulletin, 5 to 10 clips (ians/bulletin.mjs).
  */
 export async function POST(request: NextRequest) {
@@ -18,9 +19,11 @@ export async function POST(request: NextRequest) {
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
   let kind: IansPlanKind
   let clips: IansPlanClip[]
+  let note = ''
   try {
-    const body = (await request.json()) as { kind?: unknown; clips?: unknown }
-    kind = body.kind === 'roundup' || body.kind === 'bulletin' ? body.kind : 'pair'
+    const body = (await request.json()) as { kind?: unknown; clips?: unknown; note?: unknown }
+    kind = body.kind === 'roundup' || body.kind === 'top' || body.kind === 'bulletin' ? body.kind : 'pair'
+    note = typeof body.note === 'string' ? body.note.slice(0, 500) : ''
     clips = (Array.isArray(body.clips) ? body.clips : [])
       .map((c) => c as Record<string, unknown>)
       .filter((c) => typeof c.id === 'string' && typeof c.title === 'string')
@@ -30,7 +33,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Send JSON.' }, { status: 400 })
   }
   if (clips.length < 2) return NextResponse.json({ skip: 'too few clips' })
-  const p = planPrompt(kind, clips)
+  const p = planPrompt(kind, clips, note)
   const raw = await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], kind === 'bulletin' ? 1200 : 600)
   let parsed: unknown = null
   try {

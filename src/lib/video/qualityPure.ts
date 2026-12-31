@@ -17,7 +17,7 @@ interface Limits {
   shape: 'vertical' | 'wide' | 'any'
   /** A picture standing still longer than this fails; 0 = still pictures are part of the format. */
   frozen: number
-  /** Longest stretch with nobody speaking; 0 = speech is not needed. */
+  /** Longest stretch with nobody speaking (heard in pieces of 8 to 15 seconds); 0 = speech is not needed. */
   speechGap: number
   /** Longest stretch of silence. */
   silence: number
@@ -25,12 +25,12 @@ interface Limits {
 
 export const LIMITS: Record<VideoKind, Limits> = {
   clip: { min: 6, max: 90, shape: 'vertical', frozen: 5, speechGap: 0, silence: 5 },
-  package: { min: 30, max: 100, shape: 'vertical', frozen: 5, speechGap: 9, silence: 3 },
-  package3d: { min: 30, max: 60.5, shape: 'vertical', frozen: 5, speechGap: 6, silence: 3 },
-  'package-wide': { min: 30, max: 200, shape: 'wide', frozen: 5, speechGap: 8, silence: 3 },
+  package: { min: 30, max: 100, shape: 'vertical', frozen: 5, speechGap: 20, silence: 3 },
+  package3d: { min: 30, max: 60.5, shape: 'vertical', frozen: 5, speechGap: 12, silence: 3 },
+  'package-wide': { min: 30, max: 200, shape: 'wide', frozen: 5, speechGap: 12, silence: 3 },
   textcard: { min: 6, max: 60, shape: 'vertical', frozen: 0, speechGap: 0, silence: 5 },
   card: { min: 4.5, max: 45, shape: 'vertical', frozen: 0, speechGap: 0, silence: 7 },
-  bulletin: { min: 480, max: 900, shape: 'wide', frozen: 6, speechGap: 12, silence: 4 },
+  bulletin: { min: 480, max: 900, shape: 'wide', frozen: 6, speechGap: 25, silence: 4 },
   xvideo: { min: 6, max: 140, shape: 'any', frozen: 0, speechGap: 0, silence: 5 },
 }
 
@@ -135,26 +135,6 @@ export function readHeard(raw: unknown): Heard[] {
     .filter((s) => typeof s.start === 'number' && typeof s.end === 'number' && typeof s.text === 'string')
     .slice(0, 400)
     .map((s) => ({ start: s.start as number, end: s.end as number, text: (s.text as string).slice(0, 500) }))
-}
-
-/**
- * The speech-to-text answer as timed words. Left out: a segment the model itself takes for no speech, and one that lasts long with
- * almost no words (what it writes over music), so music never counts as narration.
- */
-export function heardSegments(raw: unknown): Heard[] {
-  const list = Array.isArray((raw as { segments?: unknown })?.segments) ? (raw as { segments: Record<string, unknown>[] }).segments : []
-  const out: Heard[] = []
-  for (const s of list) {
-    const start = num(s.start, -1)
-    const end = num(s.end, -1)
-    const text = str(s.text, 500).replace(/\s+/g, ' ')
-    if (start < 0 || end <= start || !text) continue
-    if (num(s.no_speech_prob) > 0.7 && num(s.avg_logprob) < -0.7) continue
-    if (text.split(' ').length / (end - start) < 0.6 && end - start > 3) continue
-    if (out.length && out[out.length - 1].text === text) continue // its loop on silence or music
-    out.push({ start: Math.round(start * 100) / 100, end: Math.round(end * 100) / 100, text })
-  }
-  return out.slice(0, 400)
 }
 
 const at = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -278,23 +258,24 @@ const FORMAT: Record<VideoKind, string> = {
 }
 
 export function buildReviewPrompt(meta: VideoMeta): string {
+  const captioned = meta.kind === 'clip' || meta.kind === 'package' || meta.kind === 'package3d' || meta.kind === 'package-wide' || meta.kind === 'bulletin'
   return [
-    'You are the senior producer of a Hindi TV news channel. You decide whether a finished video may be published. The owner publishes only videos that look professional; a poor one is remade. Be strict and concrete, and name only faults you can see in the frames or read in the words given to you. Never invent a fault, and never excuse one.',
+    'You are the senior producer of a national Hindi TV news channel, known for sending work back. You decide whether a finished video may be published. The owner publishes only videos that look professional; a poor one is made again. Name only faults you can see in the frames or read in the words given to you. Never invent a fault, and never excuse one.',
     `FORMAT: ${FORMAT[meta.kind]}`,
-    'You get: the title and text it goes out with, the script when there is one, what was said (speech-to-text with times; small spelling errors are the transcriber\'s, not the video\'s), and contact sheets of frames in time order with the time of each frame.',
-    'CHECK, in this order:',
-    '1. SUBJECT. Does every story belong to the subject the title promises? A bulletin or roundup about Uttar Pradesh (UP) may hold only stories that happened in UP or are about UP politics or people of UP; a leader of another state speaking about another state, or weather somewhere else, does not belong, even when a UP leader is named in passing. A story that does not belong is a blocking fault.',
-    '2. TITLE. Is everything the title and the opening promise really in the video? A promised person or story that is missing or only mentioned in passing is a blocking fault. A headline that says something the video does not show or say is a blocking fault.',
-    '3. STORY. Would a viewer who knows nothing understand what happened, who, where and why it matters? For a single clip, the headline and captions carry this.',
-    '4. NAMES. Are names, posts, places and numbers on screen the same as in the script, source and speech? Compare only with the text given here. Never use your own memory of who holds a post: it is out of date.',
-    '5. LOOK. Clean, readable, well placed text; no text cut off, overlapping, too small or broken; no wrong or garbled letters; pictures sharp, fitting the story, not stretched; one consistent design; faces not covered by text.',
-    '6. PICTURES. No other channel\'s or agency\'s logo or watermark, no logo of a board or company used as decoration, no flag or colours of India where the story has nothing to do with India, no cheerful stock footage on a sad story, no picture that is about something else. An AI presenter\'s mouth must look natural.',
-    '7. TASTE. No blood, no dead or badly hurt person in view, no insult or claim of guilt in our own words.',
-    'SCORES, whole numbers 1 to 10: "look" (5 and 6), "story" (3), "script" (the words: clear, correct, spoken Hindi; for a clip the headline and captions), "fit" (1 and 2). 10 = could run on a national channel as it is, 8 = professional with small blemishes, 6 = usable but weak, 4 = amateurish, 2 = unusable. Most good short videos earn 7 or 8.',
-    'A fault is "block" only when it alone makes the video unfit to publish: a wrong or missing story, a wrong name or number, unreadable or broken text on screen, pictures of something else, another outlet\'s watermark, a story nobody could follow, a bad taste picture. Everything smaller is "minor".',
-    'For each story of the script (or the one story of a video without a script) say whether it belongs.',
-    `Also give "better_title": only when the title is the fault, a Hindi title of at most 80 characters that says exactly what the video shows${meta.kind === 'clip' ? '' : ' (else empty)'}, with no exaggeration.`,
-    'Answer JSON only: {"stories": [{"n": 1, "about": "few English words", "belongs": true}], "title_ok": true, "scores": {"look": 0, "story": 0, "script": 0, "fit": 0}, "problems": [{"severity": "block|minor", "code": "subject|title|story|names|look|captions|pictures|taste", "where": "time or story", "what": "one short plain sentence"}], "better_title": ""}',
+    'You get: the title and text it goes out with, the script when there is one, what was said (speech-to-text with times; small spelling errors there are the transcriber\'s), and contact sheets of frames in time order with the time of each frame.',
+    'Work through these steps and answer each in the JSON.',
+    `1. "screen": read every different ${captioned ? 'headline, caption strip and name strap' : 'text'} in the frames, letter by letter, and copy the ones that are wrong: garbled or meaningless Hindi, a word that does not exist, a wrong name, text cut off or covered by other text. ${captioned ? 'Caption strips are burned into the video by us from automatic speech-to-text, so a wrong word there is OUR fault, seen by every viewer. Compare each strip with what the speaker says and with plain sense: "राजनाद" for राजनाथ, "गंभी" for गांधी or "साथ करा है" in place of a real sentence are faults. A piece of a longer sentence is normal; only wrong words count.' : 'Text that is still appearing (animated in) is normal.'} An empty list means all text is right.`,
+    '2. "stories": for each story of the script (or the one story): what it is about, who speaks and what they are, where it happened, and whether it belongs to the subject and title. A video named for Uttar Pradesh (UP) may hold only events in UP and statements about UP politics or people; another state\'s news, or a remark about another state, does not belong, even when a UP leader is named in passing.',
+    '3. "variety": false when a video that promises several stories of the day mostly shows one person at one event.',
+    '4. "title_ok": is everything the title and the opening promise really in the video, and is nothing exaggerated or wrong?',
+    '5. "clear": would a viewer who knows nothing understand what happened, who, where and why it matters?',
+    '6. LOOK: is the text readable and well placed; are the pictures sharp, not stretched, and about the story; is the frame well used, or mostly empty; does it look designed by a news channel or like a template with nothing in it? A blurred copy of the clip around a vertical clip is our format. A reporter\'s microphone with a channel\'s name on it is part of the scene, not a watermark.',
+    '7. PICTURES: another outlet\'s logo or watermark laid over the picture, a logo used as decoration, the flag or colours of India on a story that has nothing to do with India, cheerful stock footage on a sad story, a picture of something or someone else, blood or a badly hurt or dead person, an AI presenter whose mouth does not fit.',
+    'Compare names, posts and numbers only with the text given here, never with your own memory of who holds a post: it is out of date.',
+    'SCORES, whole numbers 1 to 10, use the whole scale: "look", "story" (is it clear and worth watching), "script" (the words on screen and in the narration: correct, natural Hindi), "fit" (stories and title belong together). 9-10 = a national channel would run it as it is. 7-8 = professional, small blemishes. 6 = usable but plainly weak. 4-5 = amateurish. 1-3 = unusable.',
+    '"problems": every fault, worst first. "block" = this alone makes the video unfit to publish: a story that does not belong, a promise not kept, a wrong name or number, two or more captions with wrong or meaningless words, broken or unreadable text, pictures of something else, another outlet\'s watermark, a story nobody could follow, a bad taste picture. Everything smaller is "minor".',
+    '"better_title": only when the title is a fault: a Hindi title of at most 80 characters that says exactly what the video shows, with no exaggeration; else "".',
+    'Answer JSON only: {"screen": [{"at": "0:12", "text": "as on screen", "wrong": "what is wrong"}], "stories": [{"n": 1, "about": "few English words", "speaker": "", "place": "", "belongs": true}], "variety": true, "title_ok": true, "clear": true, "problems": [{"severity": "block|minor", "code": "subject|title|story|names|captions|look|pictures|taste", "where": "0:12 or story 2", "what": "one short plain English sentence"}], "scores": {"look": 0, "story": 0, "script": 0, "fit": 0}, "better_title": ""}',
   ].join('\n')
 }
 
@@ -315,6 +296,10 @@ export function buildReviewText(meta: VideoMeta, m: Measured, heard: Heard[], fr
 export interface Review {
   stories: { n: number; about: string; belongs: boolean }[]
   titleOk: boolean
+  clear: boolean
+  variety: boolean
+  /** Wrong texts read off the frames. */
+  screen: { at: string; text: string; wrong: string }[]
   scores: { look: number; story: number; script: number; fit: number }
   problems: { severity: 'block' | 'minor'; code: string; where: string; what: string }[]
   betterTitle: string
@@ -338,6 +323,12 @@ export function parseReview(raw: unknown): Review | null {
       return { n: Math.round(num(o?.n, i + 1)), about: str(o?.about, 120), belongs: o?.belongs !== false }
     }),
     titleOk: v.title_ok,
+    clear: v.clear !== false,
+    variety: v.variety !== false,
+    screen: (Array.isArray(v.screen) ? v.screen : []).slice(0, 20).map((x) => {
+      const o = x as Record<string, unknown>
+      return { at: str(o?.at, 12), text: str(o?.text, 120), wrong: str(o?.wrong, 120) }
+    }).filter((x) => x.text && x.wrong),
     scores,
     problems: v.problems.slice(0, 12).map((x) => {
       const o = x as Record<string, unknown>
@@ -350,6 +341,7 @@ export function parseReview(raw: unknown): Review | null {
 /** The bar: no blocking fault, every story belongs, the title keeps its promise, no score under 6 and an average of at least 7. */
 export const MIN_SCORE = 6
 export const MIN_AVERAGE = 7
+export const WRONG_TEXTS = 2
 
 const DEV = /[\u0900-\u097F]/
 
@@ -365,6 +357,10 @@ export function decide(meta: VideoMeta, measured: { reasons: Reason[]; fixes: Fi
     if (!reasons.some((r) => r.code === 'subject')) reasons.push({ code: 'subject', what: `does not belong here: ${out.map((s) => s.about).join('; ')}` })
   }
   if (!review.titleOk && !reasons.some((r) => r.code === 'title')) reasons.push({ code: 'title', what: 'the title promises something the video does not have' })
+  // Two wrong texts on screen are enough: the viewer reads them even with the sound off.
+  if (review.screen.length >= WRONG_TEXTS && !reasons.some((r) => r.code === 'captions' || r.code === 'names')) reasons.push({ code: 'captions', what: `wrong words on screen: ${review.screen.slice(0, 3).map((x) => `"${x.text}" (${x.at})`).join(', ')}` })
+  if (!review.clear && !reasons.some((r) => r.code === 'story')) reasons.push({ code: 'story', what: 'a new viewer would not understand the story' })
+  if (!review.variety && (meta.kind === 'bulletin' || /बड़ी ख़?बरें|क्या हुआ|बुलेटिन/.test(meta.title))) reasons.push({ code: 'variety', what: 'it promises the stories of the day but mostly shows one person at one event' })
   const low = Object.entries(review.scores).filter(([, n]) => n < MIN_SCORE)
   const avg = Object.values(review.scores).reduce((a, b) => a + b, 0) / 4
   if (low.length) reasons.push({ code: 'low-score', what: low.map(([k, n]) => `${k} ${n} of 10`).join(', ') })
