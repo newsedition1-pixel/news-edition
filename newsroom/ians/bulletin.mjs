@@ -144,7 +144,7 @@ async function collect() {
   const clips = await candidates()
   const out = []
   for (const [i, c] of clips.entries()) {
-    if (out.length >= 24) break
+    if (out.length >= 40) break
     const got = await fetchClip(c, i)
     if (!got) continue
     out.push({ id: String(out.length), name: c.name, title: c.title, text: c.text.slice(0, 900), at: c.at ? new Date(c.at).toISOString() : null, seconds: Number(got.dur.toFixed(1)) })
