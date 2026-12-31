@@ -21,11 +21,12 @@ export function desksFor(kind: VideoKind): Desk[] {
   return ['story', 'edit', 'language', 'look']
 }
 
-/** Story and edit read the words; the others see the frames. */
-export const SEES_FRAMES: ReadonlySet<Desk> = new Set<Desk>(['language', 'look', 'final'])
+/** Story and edit read the words; the others see the frames, and so does everybody when hardly a word is said. */
+const SEES_FRAMES: ReadonlySet<Desk> = new Set<Desk>(['language', 'look', 'final'])
+export const needsFrames = (desk: Desk, heard: Heard[]) => SEES_FRAMES.has(desk) || heard.reduce((n, s) => n + s.text.split(/\s+/).filter(Boolean).length, 0) < 25
 
 const FORMAT: Record<VideoKind, string> = {
-  clip: 'A single news clip as a vertical Short: one agency video with its own sound, a headline band at the top, Hindi captions and a closing ask. It has no narrator and needs none. A clip of a celebrity or of scenery may have no speech.',
+  clip: 'A single news clip as a vertical Short: one agency video with its own sound, a headline band at the top, Hindi captions and a closing ask. It has no narrator and needs none. A clip of a celebrity, of scenery or of an incident may have no speech; the headline then tells the story, and that is enough when it is clear.',
   package: 'A narrated Hindi news package as a vertical Short: a narrator (voice-over) links two to four real clips or pieces of footage. The narrator must make the story clear to someone who knows nothing about it, and the clips must fit what she says.',
   package3d: 'A narrated Hindi news package as a vertical Short made of 3D graphics, maps, numbers and real photos, with a narrator throughout.',
   'package-wide': 'The 16:9 version of a narrated Hindi news package made of graphics, maps, numbers and real photos.',
@@ -56,6 +57,7 @@ export function deskPrompt(desk: Desk, meta: VideoMeta, verdicts: DeskVerdict[] 
       'You are the STORY DESK.',
       '1. "stories": for each story of the script (or the one story): what it is about, who speaks, where it happened, and whether it belongs to the subject and title. A video named for Uttar Pradesh (UP) may hold only events in UP and statements about UP politics or people; another state\'s news does not belong.',
       '2. "speakers": how many different people or events carry the video. "variety" is false when a video that promises several stories, or "who said what", mostly gives one person at one event.',
+      '(\'title_ok\' and \'clear\' are always true or false; with no speech, judge from the title, the text and the frames.)',
       '3. "quotes": every line in quotation marks in the title and headlines: is it really said in the video (same words or nearly; the transcriber may spell differently)? "spoken": "yes", "no", or "unclear" when the transcript there is too broken to tell.',
       '4. "title_ok": is everything the title and the opening promise really in the video, nothing exaggerated or wrong?',
       '5. "clear": would a viewer who knows nothing understand what happened, who, where and why it matters? A story that is only a slogan or a list of names, with no statement or event in it, is not a story: a block problem.',
@@ -170,7 +172,7 @@ export function readDesk(desk: Desk, meta: VideoMeta, raw: unknown): DeskVerdict
     else minor.push(line)
   }
   if (desk === 'story') {
-    if (typeof v.title_ok !== 'boolean' || typeof v.clear !== 'boolean') return null
+    if (typeof v.title_ok !== 'boolean') return null
     const out = list(v.stories).map((o, i) => ({ n: Math.round(num(o.n, i + 1)), about: str(o.about, 120), belongs: o.belongs !== false })).filter((s) => !s.belongs)
     if (out.length) {
       fixes.dropStories = out.map((s) => s.n - 1).filter((n) => n >= 0 && n < Math.max(1, meta.script.length))
@@ -179,7 +181,7 @@ export function readDesk(desk: Desk, meta: VideoMeta, raw: unknown): DeskVerdict
     const unsaid = list(v.quotes).filter((q) => q.spoken === 'no' && str(q.text, 160))
     if (unsaid.length) stop('quote', `in quotation marks but not said in the video: "${str(unsaid[0].text, 120)}"`)
     if (!v.title_ok) stop('title', 'the title promises something the video does not have')
-    if (!v.clear) stop('unclear', 'a new viewer would not understand the story')
+    if (v.clear === false && !reasons.length && score < 8) stop('unclear', `a new viewer would not understand the story${minor.length ? `: ${minor[0]}` : ''}`)
     if (v.variety === false && (meta.kind === 'bulletin' || ROUNDUP.test(meta.title))) stop('variety', 'it promises several voices or stories but mostly gives one person at one event')
     const t = str(v.better_title, 100)
     if ((!v.title_ok || unsaid.length) && t.length >= 10 && t.length <= 90 && DEV.test(t) && !AGENCY.test(t) && !/https?:|\bAI\b/i.test(t)) fixes.title = t
