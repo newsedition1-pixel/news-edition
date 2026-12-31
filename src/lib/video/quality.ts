@@ -1,5 +1,5 @@
 import 'server-only'
-import { contextText, decide, deskPrompt, desksFor, readDesk, SEES_FRAMES, systemPrompt, type Desk, type DeskVerdict } from './desks'
+import { contextText, decide, deskPrompt, desksFor, readDesk, needsFrames, systemPrompt, type Desk, type DeskVerdict } from './desks'
 import { checkMeasured, checkWords, isEcho, type Heard, type Measured, type VideoMeta } from './qualityPure'
 
 /** The desks' model for every video that carries news footage or a script; a lighter one for statement cards. */
@@ -84,12 +84,12 @@ export interface ReviewOptions {
 type Tokens = [number, number, number]
 
 /** One desk looks at the video. The frames and the words come first and the task last, so later desks read them from cache. */
-async function askDesk(desk: Desk, meta: VideoMeta, context: string, sheets: Sheet[], verdicts: DeskVerdict[], opts: ReviewOptions): Promise<{ verdict: DeskVerdict | null; failure: string; tokens: Tokens }> {
+async function askDesk(desk: Desk, meta: VideoMeta, heard: Heard[], context: string, sheets: Sheet[], verdicts: DeskVerdict[], opts: ReviewOptions): Promise<{ verdict: DeskVerdict | null; failure: string; tokens: Tokens }> {
   const key = process.env.OPENAI_API_KEY
   if (!key) return { verdict: null, failure: 'OPENAI_API_KEY is not set', tokens: [0, 0, 0] }
   const model = opts.model || (meta.kind === 'card' ? CARD_MODEL : MODEL)
   const params = { max_completion_tokens: 8000, reasoning_effort: opts.effort || EFFORT }
-  const frames = SEES_FRAMES.has(desk) ? sheets.map((s) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${s.jpg}`, detail: 'high' } })) : []
+  const frames = needsFrames(desk, heard) ? sheets.map((s) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${s.jpg}`, detail: 'high' } })) : []
   const tokens: Tokens = [0, 0, 0]
   let failure = ''
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -122,6 +122,7 @@ async function askDesk(desk: Desk, meta: VideoMeta, context: string, sheets: She
       const verdict = readDesk(desk, meta, data.choices?.[0]?.message?.content)
       if (verdict) return { verdict, failure: '', tokens }
       failure = `the ${desk} desk gave no readable answer`
+      console.warn(`Video quality: unreadable ${desk} answer: ${String(data.choices?.[0]?.message?.content).slice(0, 500)}`)
     } catch (e) {
       failure = e instanceof Error && e.name === 'TimeoutError' ? `the ${desk} desk took too long` : `the ${desk} desk could not be reached`
     }
@@ -137,10 +138,10 @@ export async function reviewVideo(meta: VideoMeta, m: Measured, heard: Heard[], 
   const measured = checkMeasured(meta.kind, m)
   const said = checkWords(meta, m, heard)
   const context = contextText(meta, m, heard, sheets.map((s) => s.times))
-  const answers = await Promise.all(desksFor(meta.kind).map((d) => askDesk(d, meta, context, sheets, [], opts)))
+  const answers = await Promise.all(desksFor(meta.kind).map((d) => askDesk(d, meta, heard, context, sheets, [], opts)))
   const verdicts = answers.map((a) => a.verdict)
   if (!measured.reasons.length && !said.reasons.length && verdicts.every((v) => v?.pass)) {
-    const final = await askDesk('final', meta, context, sheets, verdicts.filter((v): v is DeskVerdict => !!v), opts)
+    const final = await askDesk('final', meta, heard, context, sheets, verdicts.filter((v): v is DeskVerdict => !!v), opts)
     answers.push(final)
     verdicts.push(final.verdict)
   }

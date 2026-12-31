@@ -71,6 +71,10 @@ on:
         type: choice
         options: [auto, package, classic]
         default: auto
+      instead:
+        description: 'Set by ians/package.mjs: this slot has no IANS package good enough, so the 3D package takes it although IANS is running'
+        type: boolean
+        default: false
 
 concurrency:
   group: newsroom
@@ -109,7 +113,7 @@ jobs:
           NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
           # 3D packages step aside while IANS is running (package/run.mjs, owner 30 Dec 2026); PACKAGE_WITH_IANS=on keeps them.
-          PACKAGE_WITH_IANS: ${{ vars.PACKAGE_WITH_IANS }}
+          PACKAGE_WITH_IANS: ${{ inputs.instead && 'on' || vars.PACKAGE_WITH_IANS }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
