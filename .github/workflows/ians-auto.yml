@@ -15,13 +15,11 @@ name: IANS auto clips
 # a big breaking clip (pick.mjs breakingScore, no AI cost); only when one is waiting are the tools installed and the clip started at
 # once. Breaking clips may use IANS_BREAKING_EXTRA places a day (default 4) on top of IANS_DAILY_CAP. IANS_BREAKING=off stops the lane.
 
+# Started by the site (31 Dec 2026): GitHub's own schedule dropped nearly every run (three on 30 Dec, all hours late, none from
+# 3:24 AM to 10:45 AM IST on 31 Dec), so the site's timer (vercel.json -> /api/cron/ians, every 15 minutes) starts this workflow
+# with the mode for that quarter hour (src/lib/ians/cronMode.ts): the same plan the schedule had (clip hourly 7 AM-11 PM IST,
+# pair 11:30 AM and 5:30 PM, roundup 9:30 PM, breaking at the other quarters 7:30 AM-11:15 PM).
 on:
-  schedule:
-    - cron: '30 1-17 * * *' # 7:00, 8:00 ... 23:00 IST: one statement Reel
-    - cron: '0 6 * * *' # 11:30 IST: package "pair"
-    - cron: '0 12 * * *' # 17:30 IST: package "pair"
-    - cron: '0 16 * * *' # 21:30 IST: package "roundup"
-    - cron: '0,15,45 2-17 * * *' # breaking fast lane: 7:30, 7:45, 8:00, 8:15 ... 23:15 IST
   workflow_dispatch:
     inputs:
       mode:

@@ -1,0 +1,36 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { iansCronMode } from './cronMode'
+
+const at = (hhmm: string) => iansCronMode(new Date(`2026-12-31T${hhmm}:00Z`))
+
+test('the hourly statement Reel runs at :00 IST from 7 AM to 11 PM', () => {
+  assert.equal(at('01:30'), 'clip') // 7:00 AM IST
+  assert.equal(at('05:30'), 'clip') // 11:00 AM IST
+  assert.equal(at('17:30'), 'clip') // 11:00 PM IST
+  assert.equal(at('18:30'), null)
+  assert.equal(at('00:30'), null)
+})
+
+test('packages at 11:30 AM, 5:30 PM and 9:30 PM IST', () => {
+  assert.equal(at('06:00'), 'pair')
+  assert.equal(at('12:00'), 'pair')
+  assert.equal(at('16:00'), 'roundup')
+})
+
+test('the breaking lane fills the other quarters from 7:30 AM to 11:15 PM IST, and nothing runs at night', () => {
+  assert.equal(at('02:00'), 'breaking')
+  assert.equal(at('02:15'), 'breaking')
+  assert.equal(at('02:45'), 'breaking')
+  assert.equal(at('17:45'), 'breaking')
+  assert.equal(at('01:45'), null)
+  assert.equal(at('18:00'), null)
+  assert.equal(at('21:15'), null)
+})
+
+test('a timer a minute or two late still gets its slot', () => {
+  assert.equal(at('05:32'), 'clip')
+  assert.equal(at('05:58'), 'pair')
+  assert.equal(at('06:02'), 'pair')
+  assert.equal(at('15:59'), 'roundup')
+})
