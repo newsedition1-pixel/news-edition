@@ -97,7 +97,17 @@ const claimIds = (entity, prop) => (entity?.claims?.[prop] ?? []).map((c) => c?.
  * licence allows reuse. `qid` skips the search when the caller already knows the person.
  * Returns { url, file, credit, licence, qid } or null.
  */
-export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi', width = 1200, skip = [] }) {
+/**
+ * Is a photo too old to show someone as they look today? Commons gives the date as free text or HTML: the latest year in it counts,
+ * and a photo without a year is kept.
+ */
+export function tooOld(date, maxAgeYears, now = new Date()) {
+  const years = (strip(String(date ?? '')).match(/\b(?:19|20)\d\d\b/g) ?? []).map(Number)
+  return maxAgeYears > 0 && years.length > 0 && now.getUTCFullYear() - Math.max(...years) > maxAgeYears
+}
+
+/** maxAgeYears: photos taken longer ago are left out (the 3D package, 1 Jan 2027: a leader's 2006 photo looked unprofessional). */
+export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi', width = 1200, skip = [], maxAgeYears = 0 }) {
   const name = bareName(asked)
   const nameEn = askedEn ? bareName(askedEn) : askedEn
   try {
@@ -168,6 +178,7 @@ export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi'
       const info = page?.imageinfo?.[0]
       if (!info || !/^image\/(jpeg|png|webp)$/.test(info.mime ?? '')) continue
       // A group or meeting photo would put someone else in the frame; a tiny one looks blurred on a 1080 px card.
+      if (tooOld(info.extmetadata?.DateTimeOriginal?.value, maxAgeYears)) { log(`photo of ${person.id} not used: more than ${maxAgeYears} years old (${file})`); continue }
       if (GROUP_FILE_RE.test(file)) { log(`photo of ${person.id} not used: looks like a group photo (${file})`); continue }
       if ((info.width ?? 0) < 400) {
         // Kept aside: a small real photo is still used when no larger one is found (never under 240 px).

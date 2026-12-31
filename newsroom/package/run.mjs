@@ -94,7 +94,7 @@ for (const p of pkg.people ?? []) {
   // (facecrop.py); with none, the package shows the state map in its place.
   const skip = []
   for (let attempt = 0; attempt < 3 && !photos[p.key]; attempt++) {
-    const found = await findPhoto({ name: p.name, nameEn: p.nameEn, lang: 'hi', width: 900, skip })
+    const found = await findPhoto({ name: p.name, nameEn: p.nameEn, lang: 'hi', width: 900, skip, maxAgeYears: 12 })
     if (!found) break
     const dest = join(WORK, `${p.key}-${attempt}.jpg`)
     const face = join(WORK, `${p.key}.png`)
