@@ -32,7 +32,7 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
           REUSE_WALK_ID: cfe37bc4bf70448a96300b51fe7cf888
-          LIPSYNC_MODE: speed
+          LIPSYNC_MODE: precision
         run: node pipeline/walk-sample.mjs
       - name: Vertical crop
         if: always()

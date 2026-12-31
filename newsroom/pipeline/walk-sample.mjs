@@ -77,10 +77,13 @@ log('walk seconds', walkLen, 'padded audio', secs(`${OUT}/line-padded.mp3`))
 
 // 3. Lip sync (one paid call)
 const audio = await upload(`${OUT}/line-padded.mp3`, 'line-padded.mp3', 'audio/mpeg')
+// The lip sync looks for a speaker in the clip's own sound, so put the line on the clip first.
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', `${OUT}/walk-raw.mp4`, '-i', `${OUT}/line-padded.mp3`, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-shortest', `${OUT}/walk-voiced.mp4`])
+const voiced = await upload(`${OUT}/walk-voiced.mp4`, 'walk-voiced.mp4', 'video/mp4')
 const l = await heygen('/v3/lipsyncs', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `walk-lipsync-${process.env.GITHUB_SHA}` },
-  body: JSON.stringify({ video: { type: 'url', url: walk.video_url }, audio: { type: 'asset_id', asset_id: audio }, mode: process.env.LIPSYNC_MODE || 'precision', title: 'walk sample', disable_music_track: true }),
+  body: JSON.stringify({ video: { type: 'asset_id', asset_id: voiced }, audio: { type: 'asset_id', asset_id: audio }, mode: process.env.LIPSYNC_MODE || 'precision', title: 'walk sample', disable_music_track: true }),
 })
 const lid = l.data.lipsync_id
 log('lipsync', lid)
