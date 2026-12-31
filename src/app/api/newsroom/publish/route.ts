@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
     caption: str(body.caption, 2200),
     youtube,
     cover: str(body.cover, 500),
+    aiNote: body.aiNote === false ? false : undefined,
   }
   try {
     return NextResponse.json(await newsroomPublish(input))

@@ -128,14 +128,33 @@ export function contactSheets(file, m, kind) {
   }
 }
 
-/** The whole sound track as a small MP3 (base64), or '' when the file has none. */
-export function soundTrack(file, m) {
-  if (!m.hasAudio) return ''
+/** Where the sound is cut for the transcript: at a pause nearest to every `step` seconds, so no word is broken. */
+export function cutPoints(duration, pauses, step) {
+  const cuts = [0]
+  while (duration - cuts[cuts.length - 1] > step * 1.5) {
+    const want = cuts[cuts.length - 1] + step
+    const near = pauses.map(([a, b]) => (a + b) / 2).filter((t) => Math.abs(t - want) < step * 0.4).sort((x, y) => Math.abs(x - want) - Math.abs(y - want))[0]
+    cuts.push(Math.round((near ?? want) * 100) / 100)
+  }
+  return [...cuts, Math.round(duration * 100) / 100]
+}
+
+/**
+ * The sound in short pieces ({ start, end, mp3 }): the transcript of each piece is right, and the piece says when it was said
+ * (OpenAI's current speech-to-text gives no times). About 8 seconds each, 15 in a bulletin; [] when the file has no sound.
+ */
+export function soundParts(file, m) {
+  if (!m.hasAudio) return []
+  const log = String(spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'silencedetect=n=-30dB:d=0.18', '-f', 'null', '-'], { maxBuffer: 64 * 1024 * 1024 }).stderr ?? '')
+  const pauses = pairs(log, /silence_start: (-?[\d.]+)/g, /silence_end: ([\d.]+)/g).filter((p) => p[1] !== null)
+  const cuts = cutPoints(m.duration, pauses, m.duration > 200 ? 15 : 8)
   const dir = mkdtempSync(join(tmpdir(), 'quality-'))
   try {
-    const mp3 = join(dir, 'a.mp3')
-    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-b:a', m.duration > 200 ? '24k' : '48k', mp3])
-    return readFileSync(mp3).toString('base64')
+    return cuts.slice(0, -1).map((start, i) => {
+      const mp3 = join(dir, `p${i}.mp3`)
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(start), '-t', String(Math.max(0.5, cuts[i + 1] - start)), '-i', file, '-vn', '-ac', '1', '-ar', '16000', '-b:a', m.duration > 200 ? '24k' : '40k', mp3])
+      return { start, end: cuts[i + 1], mp3: readFileSync(mp3).toString('base64') }
+    })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -151,7 +170,7 @@ export async function qualityGate(file, meta) {
   let r
   try {
     const m = measure(file)
-    const heard = await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'listen', audio: soundTrack(file, m) }) })
+    const heard = await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'listen', title: meta.title, parts: soundParts(file, m) }) })
     if (!Array.isArray(heard.segments)) throw new Error(heard.error ?? 'no transcript')
     r = await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'review', meta, measured: m, segments: heard.segments, sheets: contactSheets(file, m, meta.kind) }) })
     if (typeof r.pass !== 'boolean') throw new Error('no verdict')

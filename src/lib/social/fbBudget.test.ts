@@ -35,7 +35,7 @@ test('ten items a day in all, whatever the kinds', () => {
   assert.match(eleventh.reason, /10 posts today already/)
   assert.equal(fbDecide(state, 'breaking', new Date(NOON.getTime() + 10 * 45 * 60_000), { caps, total: 12 }).ok, true)
   // Default caps add up to the total.
-  assert.equal(Object.values(fbCaps(undefined)).reduce((a, b) => a + b, 0), 10)
+  assert.equal(Object.entries(fbCaps(undefined)).filter(([k]) => k !== 'package').reduce((a, [, b]) => a + b, 0), 10)
 })
 
 test('quiet hours and the gap; breaking ignores the gap only', () => {
@@ -52,8 +52,8 @@ test('quiet hours and the gap; breaking ignores the gap only', () => {
 })
 
 test('settings parse safely', () => {
-  assert.deepEqual(fbCaps('article=2, quote=8,bad=3,breaking=x,reel=6'), { article: 2, quote: 8, breaking: 2, reel: 6, video: 1, ians: 3 })
-  assert.deepEqual(fbCaps(undefined), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 3 })
+  assert.deepEqual(fbCaps('article=2, quote=8,bad=3,breaking=x,reel=6'), { article: 2, quote: 8, breaking: 2, reel: 6, video: 1, ians: 3, package: 3 })
+  assert.deepEqual(fbCaps(undefined), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 3, package: 3 })
   assert.equal(fbTotal(undefined), 10)
   assert.equal(fbTotal('8'), 8)
   assert.equal(fbTotal('99'), 50)
@@ -86,7 +86,7 @@ test('IANS Reels: 3 a day, at least 150 minutes apart, outside the shared gap', 
   d = fbDecide(d.next, 'ians', new Date(t0.getTime() + 302 * 60_000))
   assert.equal(d.ok, true)
   assert.match(fbDecide(d.next, 'ians', new Date(t0.getTime() + 460 * 60_000)).reason, /3 ians posts today/)
-  assert.deepEqual(fbCaps('ians=5'), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 5 })
+  assert.deepEqual(fbCaps('ians=5'), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 5, package: 3 })
 })
 
 test('a breaking IANS Reel skips only the gap between IANS Reels (30 Dec 2026 fast lane)', () => {
@@ -103,4 +103,22 @@ test('a breaking IANS Reel skips only the gap between IANS Reels (30 Dec 2026 fa
   assert.match(fbDecide(c.next, 'ians', new Date(soon.getTime() + 120_000), { skipIansGap: true }).reason, /3 ians posts today/)
   // And the quiet hours too (1 AM IST).
   assert.equal(fbDecide(null, 'ians', new Date('2026-12-30T19:30:00Z'), { skipIansGap: true }).ok, false)
+})
+
+test('IANS news packages have their own 3 places, outside the total of 10 (1 Jan 2027)', () => {
+  const t0 = new Date('2026-12-31T10:00:00Z')
+  // A day where the 10 places and the IANS Reels' 3 are all used, as on 31 Dec 2026 by 9:30 PM.
+  const full = { day: '2026-12-31', counts: { ians: 3, reel: 2, quote: 1, article: 1, breaking: 2, video: 1 }, lastAt: t0.toISOString(), lastIansAt: t0.toISOString() }
+  assert.equal(fbDecide(full, 'ians', new Date(t0.getTime() + 300 * 60_000)).ok, false)
+  let d = fbDecide(full, 'package', new Date(t0.getTime() + 5 * 60_000))
+  assert.equal(d.ok, true)
+  d = fbDecide(d.next, 'package', new Date(t0.getTime() + 10 * 60_000))
+  d = fbDecide(d.next, 'package', new Date(t0.getTime() + 15 * 60_000))
+  assert.equal(d.ok, true)
+  assert.match(fbDecide(d.next, 'package', new Date(t0.getTime() + 20 * 60_000)).reason, /3 package posts today/)
+  // Packages do not use up the other kinds' room.
+  const p = fbDecide(null, 'package', t0)
+  assert.equal(fbDecide(p.next, 'breaking', new Date(t0.getTime() + 60_000)).ok, true)
+  // Quiet hours still hold.
+  assert.equal(fbDecide(null, 'package', new Date('2026-12-30T19:30:00Z')).ok, false)
 })

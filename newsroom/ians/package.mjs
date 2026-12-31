@@ -18,9 +18,10 @@
  * with their own voice. A line that fails is left out. IANS_VOICEOVER=off turns the narration off (the sign-off stays).
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
+import { QUALITY_EXIT } from '../pipeline/quality.mjs'
 import { alreadyPosted, unpostedFirst, looksThirdParty, marker, packageSlotTaken, readClip, score, splitQuote } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
@@ -38,6 +39,8 @@ const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(proc
 const istDay = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
 const pkgLine = () => `Pkg: ${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60_000).getUTCHours()}`
 
+/** Versions of one slot's package before the 3D package takes its place. */
+const TRIES = 3
 const REACTION_LINE = 'इस पर लोगों का क्या कहना है, सुनिए।'
 const UP = /(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा|मायावती|बसपा|आजम|केशव|राजभर|वाराणसी|प्रयागराज|कानपुर|मेरठ|गोरखपुर)/
 
@@ -71,6 +74,7 @@ async function main() {
   let clips = items.map(readClip).filter(Boolean)
     .filter((c) => !c.at || now - c.at <= maxAge)
     .filter((c) => !looksThirdParty(`${c.title}\n${c.text}`))
+  const all = [...clips].sort((a, b) => score(b, now) - score(a, now)).slice(0, 20)
   if (KIND !== 'pair') clips = clips.filter((c) => UP.test(`${c.title}\n${c.text}`))
   clips = clips.sort((a, b) => score(b, now) - score(a, now))
   // A clip already posted as a single statement Reel may still go into a package (31 Dec 2026: the hourly Reels had used up all
@@ -79,19 +83,58 @@ async function main() {
   if (KIND === 'pair') clips = unpostedFirst(clips, (c) => alreadyPosted(uploads, c.name, c.title))
   clips = clips.slice(0, 20)
   log(`candidate clips: ${clips.length} (${clips.filter((c) => alreadyPosted(uploads, c.name, c.title)).length} already posted as single Reels)`)
-  if (clips.length < (KIND === 'pair' ? 2 : 3)) return log('too few fresh clips for a package')
 
-  const askPlan = (kind) => site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind, clips: clips.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 300) })) }) })
-  let r = await askPlan(KIND)
-  // No two clips on the same story with different speakers: the slot becomes a "बड़ी खबरें" package of the 3 or 4 biggest
-  // stories instead, the narrator linking them (owner 31 Dec 2026, "Wajah dhundho" after the 5:30 PM package was skipped).
+  // Made, checked, and made again when it is not good enough (owner 1 Jan 2027: "dubara accha banake auto upload kroge"): the
+  // quality gate runs inside reel-post.mjs on the finished file; its reasons go to the planner, and stories that do not belong
+  // are left out of the next try. At most three versions; then the slot's package is a 3D one, which passes the same gate.
+  const left = new Set()
+  let note = ''
+  let why = ''
+  for (let attempt = 1; attempt <= TRIES; attempt++) {
+    const free = (list) => list.filter((c) => !left.has(c.name))
+    const r = await makePackage({ clips: free(clips), all: free(all), items, uploads, now, maxAge, note, attempt })
+    if (r.done) return
+    why = r.skip ?? r.reasons.join('; ')
+    if (r.skip) { log(r.skip); break }
+    for (const c of r.drop) left.add(c.name)
+    note = r.reasons.join('; ').slice(0, 500)
+    log(`version ${attempt} did not pass the quality check: ${note}`)
+  }
+  if (MODE === 'on') await start3dPackage(why)
+}
+
+/**
+ * No IANS package good enough for this slot: the 3D package takes it (owner 1 Jan 2027: "visual nhi mil rhe hai to 3D ka bhi use kr
+ * sakte ho"). newsroom.yml makes it from one of the site's own stories; it is checked by the same gate before it is posted.
+ */
+async function start3dPackage(why) {
+  if (env('IANS_3D_FALLBACK') === 'off') return log('no 3D package in its place (repository variable IANS_3D_FALLBACK is "off")')
+  try {
+    const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/newsroom.yml/dispatches`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ref: 'master', inputs: { lang: 'hi', test: 'false', scheduled: 'true', instead: 'true' } }),
+      signal: AbortSignal.timeout(20_000),
+    })
+    log(res.ok ? `3D package started in its place (${why.slice(0, 120)})` : `3D package not started (${res.status})`)
+  } catch (e) { log(`3D package not started (${String(e.message ?? e).slice(0, 100)})`) }
+}
+
+/** One version of the package: { done: true } when posted (or nothing more is to be done), { skip } when none can be made, or
+ * { reasons, drop } when the finished video did not pass the quality check. */
+async function makePackage({ clips, all, items, uploads, now, maxAge, note, attempt }) {
+  const askPlan = (kind, list) => site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind, note, clips: list.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 300) })) }) })
+  let r = clips.length >= (KIND === 'pair' ? 2 : 3) ? await askPlan(KIND, clips) : { why: 'no-group', skip: 'too few fresh clips' }
   let shape = KIND
-  if (KIND === 'pair' && !r.plan && r.why === 'no-group' && clips.length >= 3) {
-    log('no two clips on the same story: making a top-stories package instead')
-    r = await askPlan('roundup')
+  // No two clips on the same story with different speakers (or, at night, fewer than 3 stories of Uttar Pradesh): the slot becomes
+  // a "बड़ी खबरें" package of the 3 or 4 biggest stories instead, the narrator linking them (owner 31 Dec 2026, "Wajah dhundho").
+  if (!r.plan && (r.why === 'no-group' || r.why === 'too-few-clips-chosen') && all.length >= 3) {
+    log(`${KIND === 'pair' ? 'no two clips on the same story' : 'fewer than 3 UP stories'}: making a top-stories package instead`)
+    clips = all
+    r = await askPlan('top', clips)
     shape = 'top'
   }
-  if (!r.plan) return log(`no package: ${r.skip ?? 'no plan'}${r.why ? ` (${r.why})` : ''}`)
+  if (!r.plan) return { skip: `no package: ${r.skip ?? 'no plan'}${r.why ? ` (${r.why})` : ''}` }
   const chosen = r.plan.ids.map((id) => clips[Number(id)]).filter(Boolean)
   log(`plan: "${r.plan.hook}" | ${chosen.map((c) => c.title).join(' || ')} | "${r.plan.outro}"`)
   // Public reaction (owner 31 Dec 2026): ordinary people's views on the same story, before the last clip, when IANS has one.
@@ -122,10 +165,10 @@ async function main() {
     // The narrator's line before this clip: the plan's link for it, or the public-reaction line.
     const ci = r.plan.ids.indexOf(String(clips.indexOf(c)))
     const say = c.reaction ? REACTION_LINE : ci > 0 ? (r.plan.links?.[ci - 1] ?? '') : ''
-    parts.push({ file: path, headline, captions: caps, name: c.name, title: c.title, say })
+    parts.push({ file: path, headline, captions: caps, name: c.name, title: c.title, say, clip: c })
   }
-  if (parts.length < 2) return log('fewer than 2 clips passed the checks: no package')
-  if (MODE === 'dry') return log(`would post (dry run): ${parts.length} clips`)
+  if (parts.length < 2) return { skip: 'fewer than 2 clips passed the checks: no package' }
+  if (MODE === 'dry') { log(`would post (dry run): ${parts.length} clips`); return { done: true } }
 
   // The walking anchor (owner 31 Dec 2026): intro and the hook before the clips; none if it fails. The sign-off is a voice-over
   // on the last clip's closing seconds (owner: "Anchor ka sign off Rhne do sirf visual chalte rhe and voice over sign off krde").
@@ -145,7 +188,7 @@ async function main() {
     }
     log(`voice-over: intro ${introVoice ? 'yes' : 'no'}, links ${parts.filter((p) => p.voice).length}`)
   }
-  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: shape, hook: r.plan.hook, outro: r.plan.outro, clips: parts, anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '', intro_voice: introVoice, intro_text: introVoice ? r.plan.intro : '' }))
+  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: shape, hook: r.plan.hook, outro: r.plan.outro, clips: parts.map(({ clip: _c, ...p }) => p), anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '', intro_voice: introVoice, intro_text: introVoice ? r.plan.intro : '' }))
   execFileSync('python3', ['ians/ians_package.py', 'out/pkg-plan.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
   const hook = r.plan.hook.replace(/[?？]\s*$/, '')
@@ -154,12 +197,29 @@ async function main() {
   const description = `${r.plan.hook}\n\n${said}\n\n${r.plan.outro} कमेंट में बताइए और रोज़ की ताज़ा खबरों के लिए News Edition को सब्सक्राइब करें।\n\nताज़ा खबरें: newsedition.in\n\n#NewsEdition #HindiNews #UttarPradesh #UPPolitics #Shorts\n\n${pkgLine()}\n${parts.map((p) => marker(p.name)).join('\n')}`
   const caption = `${r.plan.hook}\n\n${said}\n\n${r.plan.outro} कमेंट में बताइए।\n\n#NewsEdition #HindiNews #UttarPradesh`
   const slug = `ians-pkg-${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60_000).getUTCHours()}`
+  // What the check compares the video with: each story's headline, the narrator's line for it and the agency's own text.
+  const meta = {
+    kind: 'package',
+    attempt,
+    subject: shape === 'roundup' ? 'आज UP में क्या हुआ: सिर्फ़ उत्तर प्रदेश की ख़बरें' : shape === 'top' ? 'आज की बड़ी ख़बरें' : `${r.plan.hook} (एक ही ख़बर पर अलग-अलग पक्ष)`,
+    script: parts.map((p, i) => ({ headline: p.headline, narration: i === 0 ? (introVoice ? r.plan.intro : '') : p.voice_text ?? '' })),
+    source: parts.map((p, i) => `${i + 1}. ${p.clip.title}: ${p.clip.text.slice(0, 700)}`).join('\n'),
+  }
   const post = spawnSync('node', ['pipeline/reel-post.mjs'], {
     stdio: 'inherit',
-    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: 'out/reel.mp4', REEL_TITLE: title, REEL_DESCRIPTION: description.slice(0, 4900), REEL_CAPTION: caption.slice(0, 2000), REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '' },
+    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: 'out/reel.mp4', REEL_TITLE: title, REEL_DESCRIPTION: description.slice(0, 4900), REEL_CAPTION: caption.slice(0, 2000), REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '', REEL_META: JSON.stringify(meta),
+      // IANS footage with a generic AI narrator: not declared "altered or synthetic"; with an AI anchor it is (owner 1 Jan 2027).
+      REEL_SYNTHETIC: anchor?.before?.length || anchor?.after?.length ? 'true' : 'false' },
   })
+  if (post.status === QUALITY_EXIT) {
+    const q = JSON.parse(readFileSync('out/quality.json', 'utf8'))
+    // A check that could not run, or publishing stopped in Admin: another version would not change that.
+    if (q.error || q.stopped) { log(`not published: ${q.reasons.map((x) => x.what).join('; ')}`); return { done: true } }
+    return { reasons: q.reasons.map((x) => x.what), drop: (q.fixes.dropStories ?? []).map((i) => parts[i]?.clip).filter(Boolean) }
+  }
   log(post.status === 0 ? `posted: ${title}` : 'posting failed (see the log above)')
   if (post.status !== 0) process.exitCode = 1
+  return { done: true }
 }
 
 main().then(summary).catch((e) => { log(`IANS package failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })

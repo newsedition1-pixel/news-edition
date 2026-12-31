@@ -17,11 +17,15 @@
  * clips for one long 16:9 Hindi video (about 8 to 15 minutes, ians/bulletin.mjs), each a different story, UP first. The same
  * hook, intro, links and outro, so a narrator introduces every clip (YouTube does not pay for clips strung together with no
  * narrative of our own).
+ *
+ * Quality gate (owner 1 Jan 2027): "roundup" is named "आज UP में क्या हुआ", so it takes stories of Uttar Pradesh only and no more than
+ * two from one speaker (on 31 Dec three of its four clips were the Assam chief minister's); "top" ("बड़ी खबरें") takes the biggest
+ * stories from anywhere when there are too few. A version that failed the check comes back with `note`: why, so the next one differs.
  */
-export type IansPlanKind = 'pair' | 'roundup' | 'bulletin'
+export type IansPlanKind = 'pair' | 'roundup' | 'top' | 'bulletin'
 
 /** How many clips a plan of each kind takes. */
-export const PLAN_CLIPS: Record<IansPlanKind, [number, number]> = { pair: [2, 3], roundup: [3, 4], bulletin: [5, 10] }
+export const PLAN_CLIPS: Record<IansPlanKind, [number, number]> = { pair: [2, 3], roundup: [3, 4], top: [3, 4], bulletin: [5, 10] }
 
 export interface IansPlanClip {
   id: string
@@ -43,13 +47,15 @@ const DEV = /[\u0900-\u097F]/
 /** Words that would make a hook a claim of our own, or an incitement, rather than a question about what was said. */
 const BAD = /(साबित|सच्चाई|झूठा|गद्दार|देशद्रोही|मार\s*डाल|खत्म\s*कर\s*दो|IANS|AI\b)/i
 
-export function planPrompt(kind: IansPlanKind, clips: IansPlanClip[]): { system: string; user: string } {
+export function planPrompt(kind: IansPlanKind, clips: IansPlanClip[], note = ''): { system: string; user: string } {
   const list = clips.map((c) => `${c.id}: ${c.title}${c.text ? ` | ${c.text.replace(/\s+/g, ' ').slice(0, 220)}` : ''}`).join('\n')
   const want = kind === 'pair'
     ? 'Pick 2 or 3 clips that are about the SAME story or dispute and have DIFFERENT speakers (ideally opposite sides, e.g. SP and BJP). Prefer Uttar Pradesh politics. If no such group exists, answer {"ids":[]}.'
     : kind === 'bulletin'
       ? 'This is the evening UP news bulletin, a long video. Pick 5 to 10 clips, each a DIFFERENT story, for a viewer in Uttar Pradesh: UP politics and the assembly elections first, then other big UP news, then at most 2 big national stories; most important first. Leave out near-duplicates of the same statement.'
-      : 'Pick the 4 biggest clips of the day for a viewer in Uttar Pradesh (UP politics first, then big national news), most important first, each a different story.'
+      : kind === 'roundup'
+        ? 'Pick the 3 or 4 biggest stories of the day of UTTAR PRADESH ONLY, most important first, each a different story. A clip belongs only when the event happened in UP, or its speaker is a UP leader or official speaking about UP. A leader of another state (for example the Assam chief minister), or weather or events elsewhere, does NOT belong, even when a UP leader is named in it. At most 2 clips of the same speaker. If fewer than 3 clips belong, answer {"ids":[]}.'
+        : 'Pick the 3 or 4 biggest stories of the day for a viewer in north India, most important first, each a different story and, if you can, each a different speaker (never more than 2 of one speaker).'
   return {
     system: [
       'You plan a short Hindi news video for NewsEdition made only of video clips of people speaking. You do not add facts.',
@@ -60,6 +66,7 @@ export function planPrompt(kind: IansPlanKind, clips: IansPlanClip[]): { system:
         ? 'Write "intro": what a TV news narrator says at the start of the bulletin: two or three short Hindi sentences, at most 40 words, naming the two or three biggest stories ahead, using ONLY facts in the chosen clips\' headlines and texts. No opinion, no number or date that is not in them, no agency name, no "AI".'
         : 'Write "intro": what a TV news narrator says over the pictures before the first clip: one or two short Hindi sentences, at most 30 words, saying what happened and who spoke, using ONLY facts in the chosen clips\' headlines and texts (names, places, what was said). No opinion, no number or date that is not in them, no agency name, no "AI".',
       `Write "links": a list with one short Hindi line (at most ${kind === 'bulletin' ? 16 : 12} words) for each chosen clip after the first, in the same order, that introduces that clip's story and speaker the way a narrator does (${kind === 'pair' ? 'for example "वहीं भाजपा के केशव मौर्य ने इस पर पलटवार किया।"' : kind === 'bulletin' ? 'for example "अब बात लखनऊ की, जहां अखिलेश यादव ने गठबंधन पर बयान दिया।"' : 'for example "दूसरी बड़ी ख़बर लखनऊ से।"'}), again only from facts in that clip.`,
+      ...(note ? [`An earlier version of this video was rejected by the producer for these reasons, so choose and write differently: ${note.replace(/\s+/g, ' ').slice(0, 500)}`] : []),
       'Answer JSON only: {"ids": ["..."], "hook": "...", "outro": "...", "intro": "...", "links": ["..."]}.',
     ].join('\n'),
     user: `Clips (id: headline | text):\n${list}`,
