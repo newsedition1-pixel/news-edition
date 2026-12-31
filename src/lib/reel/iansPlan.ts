@@ -86,6 +86,20 @@ export function checkPlan(kind: IansPlanKind, raw: unknown, clips: IansPlanClip[
   return { ids: kept, hook, outro, intro, links }
 }
 
+/**
+ * Why checkPlan gave no plan, for the run log (31 Dec 2026: the 5:30 PM package was skipped and the log could not tell a model
+ * that found no same-story pair from a model that did not answer). "no-group" means the model answered {"ids":[]}.
+ */
+export type PlanSkip = 'ai-no-answer' | 'no-group' | 'too-few-clips-chosen' | 'hook-or-outro-failed-checks'
+export function planSkip(kind: IansPlanKind, raw: unknown, clips: IansPlanClip[]): PlanSkip {
+  if (raw == null || typeof raw !== 'object') return 'ai-no-answer'
+  const v = raw as { ids?: unknown }
+  if (!Array.isArray(v.ids) || v.ids.length === 0) return 'no-group'
+  const known = new Set(clips.map((c) => c.id))
+  if (new Set(v.ids.map(String).filter((id) => known.has(id))).size < PLAN_CLIPS[kind][0]) return 'too-few-clips-chosen'
+  return 'hook-or-outro-failed-checks'
+}
+
 /** The second call: is every fact in each narrator line stated in the chosen clips? */
 export function factPrompt(plan: IansPlan, clips: IansPlanClip[]): { system: string; user: string } {
   const byId = new Map(clips.map((c) => [c.id, c]))

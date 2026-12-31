@@ -21,7 +21,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip, score, splitQuote } from './pick.mjs'
+import { alreadyPosted, unpostedFirst, looksThirdParty, marker, packageSlotTaken, readClip, score, splitQuote } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { pickReaction } from './reaction.mjs'
@@ -71,18 +71,31 @@ async function main() {
   let clips = items.map(readClip).filter(Boolean)
     .filter((c) => !c.at || now - c.at <= maxAge)
     .filter((c) => !looksThirdParty(`${c.title}\n${c.text}`))
-  if (KIND === 'pair') clips = clips.filter((c) => !alreadyPosted(uploads, c.name, c.title))
-  else clips = clips.filter((c) => UP.test(`${c.title}\n${c.text}`))
-  clips = clips.sort((a, b) => score(b, now) - score(a, now)).slice(0, 20)
-  log(`candidate clips: ${clips.length}`)
+  if (KIND !== 'pair') clips = clips.filter((c) => UP.test(`${c.title}\n${c.text}`))
+  clips = clips.sort((a, b) => score(b, now) - score(a, now))
+  // A clip already posted as a single statement Reel may still go into a package (31 Dec 2026: the hourly Reels had used up all
+  // but 2 of the fresh clips by 5:30 PM, so no package was made); the package adds the narrator, so it is a new video. Clips
+  // not yet on YouTube come first.
+  if (KIND === 'pair') clips = unpostedFirst(clips, (c) => alreadyPosted(uploads, c.name, c.title))
+  clips = clips.slice(0, 20)
+  log(`candidate clips: ${clips.length} (${clips.filter((c) => alreadyPosted(uploads, c.name, c.title)).length} already posted as single Reels)`)
   if (clips.length < (KIND === 'pair' ? 2 : 3)) return log('too few fresh clips for a package')
 
-  const r = await site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind: KIND, clips: clips.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 300) })) }) })
-  if (!r.plan) return log(`no package: ${r.skip ?? 'no plan'}`)
+  const askPlan = (kind) => site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind, clips: clips.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 300) })) }) })
+  let r = await askPlan(KIND)
+  // No two clips on the same story with different speakers: the slot becomes a "बड़ी खबरें" package of the 3 or 4 biggest
+  // stories instead, the narrator linking them (owner 31 Dec 2026, "Wajah dhundho" after the 5:30 PM package was skipped).
+  let shape = KIND
+  if (KIND === 'pair' && !r.plan && r.why === 'no-group' && clips.length >= 3) {
+    log('no two clips on the same story: making a top-stories package instead')
+    r = await askPlan('roundup')
+    shape = 'top'
+  }
+  if (!r.plan) return log(`no package: ${r.skip ?? 'no plan'}${r.why ? ` (${r.why})` : ''}`)
   const chosen = r.plan.ids.map((id) => clips[Number(id)]).filter(Boolean)
   log(`plan: "${r.plan.hook}" | ${chosen.map((c) => c.title).join(' || ')} | "${r.plan.outro}"`)
   // Public reaction (owner 31 Dec 2026): ordinary people's views on the same story, before the last clip, when IANS has one.
-  if (chosen.length < 4) {
+  if (shape === 'pair' && chosen.length < 4) {
     const pool = items.map(readClip).filter(Boolean).filter((c) => !c.at || now - c.at <= maxAge).filter((c) => !looksThirdParty(`${c.title}\n${c.text}`)).filter((c) => !alreadyPosted(uploads, c.name, c.title))
     const voxpop = pickReaction(pool, chosen)
     if (voxpop) { voxpop.reaction = true; chosen.splice(Math.max(1, chosen.length - 1), 0, voxpop); log(`public reaction: ${voxpop.title}`) }
@@ -132,11 +145,11 @@ async function main() {
     }
     log(`voice-over: intro ${introVoice ? 'yes' : 'no'}, links ${parts.filter((p) => p.voice).length}`)
   }
-  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: KIND, hook: r.plan.hook, outro: r.plan.outro, clips: parts, anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '', intro_voice: introVoice, intro_text: introVoice ? r.plan.intro : '' }))
+  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: shape, hook: r.plan.hook, outro: r.plan.outro, clips: parts, anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '', intro_voice: introVoice, intro_text: introVoice ? r.plan.intro : '' }))
   execFileSync('python3', ['ians/ians_package.py', 'out/pkg-plan.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
   const hook = r.plan.hook.replace(/[?？]\s*$/, '')
-  const title = `${KIND === 'roundup' ? 'आज UP में क्या हुआ: ' : ''}${hook}? #Shorts`.slice(0, 100)
+  const title = `${shape === 'roundup' ? 'आज UP में क्या हुआ: ' : shape === 'top' ? 'बड़ी खबरें: ' : ''}${hook}? #Shorts`.slice(0, 100)
   const said = parts.map((p) => `• ${p.headline}`).join('\n')
   const description = `${r.plan.hook}\n\n${said}\n\n${r.plan.outro} कमेंट में बताइए और रोज़ की ताज़ा खबरों के लिए News Edition को सब्सक्राइब करें।\n\nताज़ा खबरें: newsedition.in\n\n#NewsEdition #HindiNews #UttarPradesh #UPPolitics #Shorts\n\n${pkgLine()}\n${parts.map((p) => marker(p.name)).join('\n')}`
   const caption = `${r.plan.hook}\n\n${said}\n\n${r.plan.outro} कमेंट में बताइए।\n\n#NewsEdition #HindiNews #UttarPradesh`

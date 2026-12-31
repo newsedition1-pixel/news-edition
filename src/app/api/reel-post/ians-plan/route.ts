@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authoriseCron } from '@/lib/news/cronGate'
 import { askJson } from '@/lib/social/xwriter'
-import { applyFacts, checkPlan, factPrompt, planPrompt, type IansPlanClip, type IansPlanKind } from '@/lib/reel/iansPlan'
+import { applyFacts, checkPlan, factPrompt, planPrompt, planSkip, type IansPlanClip, type IansPlanKind } from '@/lib/reel/iansPlan'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -50,5 +50,6 @@ export async function POST(request: NextRequest) {
     }
     plan = applyFacts(plan, verdict)
   }
-  return NextResponse.json(plan ? { plan } : { skip: 'no group of clips passed the checks' }, { headers: { 'Cache-Control': 'no-store' } })
+  const body = plan ? { plan } : { skip: 'no group of clips passed the checks', why: planSkip(kind, parsed, clips) }
+  return NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } })
 }
