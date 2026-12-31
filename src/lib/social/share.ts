@@ -19,6 +19,7 @@ import { isRealBreaking } from '@/lib/news/realBreaking'
 import { composeXPost, isPollSafe } from './xcopy'
 import { writeXDraft } from './xwriter'
 import { ARTICLE_X_DAILY_CAP_DEFAULT, articleXGate, growthCap, growthOn } from './xgrowth'
+import { originalPlanSkip } from './xoriginal'
 import { withUtm } from './utm'
 
 export const ALL_CHANNELS: ChannelName[] = ['telegram', 'x', 'facebook', 'instagram', 'linkedin', 'webhook']
@@ -163,10 +164,12 @@ export async function shareArticle(id: number, opts: { strength?: number; publis
           : breakingPlan
       // Growth plan (owner 25 Dec 2026, lib/social/xgrowth.ts): a few ordinary article posts a day on X, spaced out; breaking news and
       // the link under a breaking alert are not limited by it. The article still goes to every other handle. X_GROWTH_PLAN=off lifts it.
-      const growthSkip =
-        everyPlan.format !== 'skip' && everyPlan.reason.startsWith('every article') && growthOn(process.env.X_GROWTH_PLAN)
-          ? articleXGate(log, now, dry, growthCap(process.env.X_ARTICLE_X_DAILY_CAP, ARTICLE_X_DAILY_CAP_DEFAULT))
-          : null
+      // Original-posts plan (owner 31 Dec 2026, lib/social/xoriginal.ts): no ordinary article posts on X at all while it is on.
+      const ordinary = everyPlan.format !== 'skip' && everyPlan.reason.startsWith('every article')
+      const growthSkip = !ordinary
+        ? null
+        : (originalPlanSkip('article', process.env) ??
+          (growthOn(process.env.X_GROWTH_PLAN) ? articleXGate(log, now, dry, growthCap(process.env.X_ARTICLE_X_DAILY_CAP, ARTICLE_X_DAILY_CAP_DEFAULT)) : null))
       const plan = everyPlan
       if (plan.format === 'skip') {
         xSkip = plan.reason

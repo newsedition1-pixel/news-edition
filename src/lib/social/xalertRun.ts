@@ -24,6 +24,7 @@ import { trendPoints, viralLaneCandidates, withViralSignals } from './xtrend'
 import { AI_RATINGS_PER_RUN, parseViralRating, ratingPoints, viralAiPrompt } from './xviralAi'
 import { xDailyCap, xDay, xModeOf } from './xplan'
 import { flashMaxAgeMin, flashVerdict, OLD_EVENT_WINDOW_HOURS, type EarlierStory } from './xflash'
+import { originalAlertCap } from './xoriginal'
 import { careKinds } from './xcare'
 import { VIRAL_TOP_SCORE, alertHourlyCap, budgetAllows, sensitiveReason, viralMinScore, viralScore, type ViralScore } from './xviral'
 import { istDay, istHours } from './policy'
@@ -138,8 +139,10 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const records = allRows.filter((r) => !stale.includes(r)).map((r) => r.rec)
     // The day's budget: the alert cap, and X_DAILY_CAP over article tweets and alerts together. The five-state election lane (Hindi
     // alerts, xelection.ts) has its own budget on top, so it never waits for, or uses up, the ordinary one (owner 22 Dec 2026).
+    // The original-posts plan (xoriginal.ts, 31 Dec 2026) lowers the English limit so hand-written posts get more of the reach.
+    const alertCap = originalAlertCap(alertDailyCap(process.env.X_ALERT_DAILY_CAP), process.env)
     const sentToday = alertsToday(records, now, dry, 'general')
-    const room = Math.min(alertDailyCap(process.env.X_ALERT_DAILY_CAP) - sentToday, xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts - sentToday, ALERTS_PER_RUN)
+    const room = Math.min(alertCap - sentToday, xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts - sentToday, ALERTS_PER_RUN)
     const electionToday = alertsToday(records, now, dry, 'election')
     const electionCap = electionDailyCap(process.env.X_ELECTION_DAILY_CAP)
     const electionRoom = Math.min(electionCap - electionToday, ELECTION_ALERTS_PER_RUN)
@@ -152,7 +155,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const laneHasRoom = (lane: AlertLane) => (lane === 'election' ? sentElection < electionRoom : sent < room)
     // Only fresh flashes that can spread (owner 18 Dec 2026, xflash.ts and xviral.ts): the score decides the order and the bar, the
     // hourly cap and the evening reserve decide whether one more alert may go out now.
-    const dailyCap = Math.min(alertDailyCap(process.env.X_ALERT_DAILY_CAP), xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts)
+    const dailyCap = Math.min(alertCap, xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts)
     const hourlyCap = alertHourlyCap(process.env.X_ALERT_HOURLY_CAP)
     const minScore = viralMinScore(process.env.X_VIRAL_MIN_SCORE)
     const maxAgeMin = flashMaxAgeMin(process.env.X_FLASH_MAX_AGE_MIN)

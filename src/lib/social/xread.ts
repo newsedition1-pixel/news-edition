@@ -51,6 +51,33 @@ export async function getMe(cfg: XKeys, deps: SendDeps): Promise<{ id: string; u
   }
 }
 
+/** The account's own row with the follower counts and the subscription (xstats.ts); one user read. */
+export async function getOwnAccount(cfg: XKeys, deps: SendDeps): Promise<Record<string, unknown> | string> {
+  try {
+    const r = await request(cfg, deps, 'GET', '/users/me', { 'user.fields': 'public_metrics,verified_followers_count,subscription_type' })
+    return r.status === 200 ? r.body : why(r)
+  } catch (e) {
+    return message(e)
+  }
+}
+
+/** One page (100) of the account's own posts since `since`, no replies or reposts, with their view counts (xstats.ts). */
+export async function getOwnPosts(cfg: XKeys, deps: SendDeps, myId: string, since: Date, pageToken?: string): Promise<Record<string, unknown> | string> {
+  try {
+    const params: Record<string, string> = {
+      max_results: '100',
+      exclude: 'replies,retweets',
+      start_time: since.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      'tweet.fields': 'created_at,public_metrics,entities',
+    }
+    if (pageToken) params.pagination_token = pageToken
+    const r = await request(cfg, deps, 'GET', `/users/${myId}/tweets`, params)
+    return r.status === 200 ? r.body : why(r)
+  } catch (e) {
+    return message(e)
+  }
+}
+
 interface ApiUser { id: string; username?: string; name?: string; created_at?: string; public_metrics?: { followers_count?: number } }
 interface ApiTweet {
   id: string

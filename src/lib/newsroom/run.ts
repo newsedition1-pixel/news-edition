@@ -14,6 +14,7 @@ import type { Message } from '@/lib/social/xcopy'
 import { finishInstagramReel, sendFacebookVideo, sendInstagramReel, type VideoSendResult } from './meta'
 import { fbReserve } from '@/lib/social/fbBudget'
 import { igCaption, igNewsroomLangs } from '@/lib/social/igPlan'
+import { originalPlanSkip } from '@/lib/social/xoriginal'
 import {
   NEWSROOM_MAX_AGE_MS, addNewsroomEntry, buildRetryNote, buildScriptPrompt, checkScript, parseNewsroomLog, parseScript,
   pickNewsroomRows, storyText, uploadWords, type NewsroomLang, type NewsroomLogEntry, type NewsroomRow, type NewsroomScript, type UploadWords,
@@ -214,10 +215,13 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
     const caption = (input.caption && /AI/.test(input.caption) ? input.caption : `${input.caption ?? entry?.title ?? ''}\n\n${AI_NOTE[input.lang]}`).slice(0, 2000)
     const title = (input.title || entry?.title || 'NewsEdition').slice(0, 250)
     let fbSlot: { ok: boolean; reason: string } = { ok: true, reason: '' }
+    const xSkip = originalPlanSkip('newsroom', process.env)
     const coverUrl = input.cover && isOwnBlob(input.cover) && /\.jpg$/.test(new URL(input.cover).pathname) ? input.cover : undefined
     if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
     else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
     else if (!input.url || !isOwnBlob(input.url)) result = { ok: false, skipped: 'no video file' }
+    // Original-posts plan (31 Dec 2026, lib/social/xoriginal.ts): the AI newsroom videos stay off X; every other handle still gets them.
+    else if (input.target === 'x' && xSkip) result = { ok: false, skipped: xSkip }
     else if (input.target === 'x') result = cfg.x ? toResult(await sendXVideo(cfg.x, { text: newsroomXText(title), videoUrl: input.url }, deps)) : { ok: false, skipped: 'X is not set up' }
     else if (input.target === 'telegram') result = cfg.telegram ? toResult(await sendTelegramMedia(cfg.telegram, { kind: 'video', url: input.url, caption }, deps)) : { ok: false, skipped: 'Telegram is not set up' }
     else if (input.target === 'linkedin') result = cfg.linkedin ? toResult(await sendLinkedIn(cfg, { text: caption, title, videoUrl: input.url }, deps)) : { ok: false, skipped: 'LinkedIn is not set up' }

@@ -8,6 +8,7 @@ import {
   skipReason, targetsOf, writeAnswer, writeDeskDraft, type DeskItem, type ReplyLogEntry, type ReplyState,
 } from './xreplies'
 import { askJson } from './xwriter'
+import { originalPlanSkip } from './xoriginal'
 
 /** A run within this time of the last one does nothing: the news schedule calls every 30 minutes, an outside cron may too. */
 const RUN_GAP_MS = 25 * 60 * 1000
@@ -97,7 +98,10 @@ export async function runXInbox(opts: { force?: boolean; deskNow?: boolean; now?
     // ── 1. answer-back ──
     const myId = state.myId
     const myUsername = state.myUsername
-    if (!opts.deskNow && myId && myUsername) {
+    // Original-posts plan (31 Dec 2026, xoriginal.ts): X's rewards program bans automated comments, so a person answers.
+    const answersOff = originalPlanSkip('answers', process.env)
+    if (answersOff && !opts.deskNow) notes.push(answersOff)
+    if (!answersOff && !opts.deskNow && myId && myUsername) {
       const read = await getMentions(xKeys, deps, myId, state.sinceId)
       if (typeof read === 'string') {
         notes.push(`mentions not read: ${scrub(read, secrets)}`)
