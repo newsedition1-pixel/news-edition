@@ -3,7 +3,7 @@ import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
 import { loadChannelConfig, sendXVideo } from '@/lib/social/channels'
 import { igCaption } from '@/lib/social/igPlan'
-import { dropAskLines, originalPlanSkip } from '@/lib/social/xoriginal'
+import { originalPlanSkip } from '@/lib/social/xoriginal'
 import { checkInstagramContainer, finishInstagramReel, instagramPublishingUsage, sendFacebookReel, startInstagramReel, type VideoSendResult } from '@/lib/newsroom/meta'
 import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isOwnReelCover, isReelBlobPath, parsePostState, REEL_POST_PREFIX, xReelText, type ReelPostState, type ReelPostTarget } from './postPure'
 import { reelKey } from './youtubeQueue'
@@ -104,10 +104,10 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
     if (!cfg.x) return { result: { ok: false, skipped: 'X is not set up' }, state }
     if (input.test) return { result: { ok: true, skipped: 'test run: X not posted' }, state }
     if (alreadyPosted(state, 'x-reel')) return { result: { ok: false, skipped: 'already on X' }, state }
-    // Original-posts plan (31 Dec 2026, lib/social/xoriginal.ts): agency clips stay off X; every other handle still gets them.
+    // Agency clips go to X (owner 31 Dec 2026) unless X_ORIGINAL_KEEP leaves out `ians` (lib/social/xoriginal.ts).
     const planSkip = originalPlanSkip('ians', process.env)
     if (planSkip) return { result: { ok: false, skipped: planSkip }, state }
-    const text = xReelText(dropAskLines(caption))
+    const text = xReelText(caption)
     if (!text) return { result: { ok: false, skipped: 'no words for X' }, state }
     const x = await sendXVideo(cfg.x, { text, videoUrl: input.url }, deps)
     const r: Result = x.ok ? { ok: true, ref: x.ref } : { ok: false, error: x.error }

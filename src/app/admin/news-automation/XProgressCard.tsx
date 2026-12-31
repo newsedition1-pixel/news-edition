@@ -20,7 +20,7 @@ export function XProgressCard({ stats, planOn }: { stats: XStats; planOn: boolea
         X&rsquo;s Original Content Rewards needs {count(GOAL_VERIFIED_FOLLOWERS)} verified followers and {count(GOAL_VERIFIED_IMPRESSIONS_90D)} Home
         Timeline impressions from verified users in 90 days. Only posts a person writes and posts count; automatic posts do not. X shows
         the verified impressions only in Creator Studio, so the views below are views by everyone. The original-posts plan
-        is {planOn ? 'on: only breaking alerts are posted to X automatically' : 'off (X_ORIGINAL_PLAN=off)'}.
+        is {planOn ? 'on: breaking alerts, IANS clips and statement cards are posted to X automatically' : 'off (X_ORIGINAL_PLAN=off)'}.
       </p>
       {!today ? (
         <p className={styles.note}>{stats.error && stats.error !== 'reading' ? `Not read yet: ${stats.error}` : 'Not read yet. It is read once a day.'}</p>
