@@ -38,7 +38,8 @@ const EL = process.env.ELEVENLABS_API_KEY
 /** Shardul K, a Hindi news voice from the ElevenLabs library (the voice of the approved test packages). */
 const VOICE = process.env.PACKAGE_VOICE || 'xKThbEzS2F4oUvWHuZHU'
 const TTS_MODEL = process.env.NEWSROOM_TTS_MODEL || 'eleven_multilingual_v2'
-const AI_VOICE = 'इस वीडियो में आवाज़ AI से बनाई गई है (AI-generated voice)।'
+// 1 Jan 2027 (owner, "Sabhi jagah hta do"): the 3D package has real photos, plain 3D graphics and a generic AI narrator, no AI
+// presenter or realistic made-up scene, so no AI-voice line and no YouTube "altered or synthetic" declaration.
 const SHORT_MAX = 59.4
 const log = (...a) => console.log('[package]', ...a)
 const summary = (line) => process.env.GITHUB_STEP_SUMMARY && appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`)
@@ -199,10 +200,10 @@ if (TEST || process.env.NEWSROOM_STILLS === '1') {
 
 // ── 5. upload ──
 const words = story.words
-const withCredits = (t) => [t, AI_VOICE, [...govCredits, ...credits].join('\n')].filter(Boolean).join('\n\n')
+const withCredits = (t) => [t, [...govCredits, ...credits].join('\n')].filter(Boolean).join('\n\n')
 const ytDescription = withCredits(words.youtube.description).slice(0, 4900)
 // A government photo's source is acknowledged where the post is read, as its policy asks (Commons credits stay in the YouTube description).
-const caption = [words.caption, AI_VOICE, govCredits.join('\n')].filter(Boolean).join('\n\n').slice(0, 2000)
+const caption = [words.caption, govCredits.join('\n')].filter(Boolean).join('\n\n').slice(0, 2000)
 writeFileSync(join(OUT, 'package-words.json'), JSON.stringify({ title: words.youtube.title, description: ytDescription, caption }, null, 2))
 if (MODE === 'off') {
   log('render only: nothing was posted')
@@ -236,7 +237,7 @@ if (youtubeConfigured() || ytToken) {
   if (evening) jobs.push(['youtube', longFile, longTitle])
   for (const [key, file, title] of jobs) {
     try {
-      const r = await uploadToYouTube(file, { title, description: ytDescription, tags: words.youtube.tags, lang: 'hi', privacy, token: ytToken ?? undefined, source: 'newsroom-3d' })
+      const r = await uploadToYouTube(file, { title, description: ytDescription, tags: words.youtube.tags, lang: 'hi', privacy, token: ytToken ?? undefined, source: 'newsroom-3d', synthetic: false })
       youtube[key] = r
       log(`YouTube ${key}: https://youtu.be/${r.id} (${r.privacy})`)
       if (key === 'youtube' && cover) {
@@ -256,7 +257,7 @@ if (youtubeConfigured() || ytToken) {
     }
   }
 }
-const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: 'hi', ...body }) })
+const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: 'hi', aiNote: false, ...body }) })
 await publish({ target: 'record', key: 'youtube', youtube: Object.fromEntries(Object.entries(youtube).map(([k, v]) => [k, { id: v.id, privacy: v.privacy }])) })
 for (const [k, v] of Object.entries(youtube)) report(k, { ok: true, ref: `${v.id} (${v.privacy})` })
 
