@@ -7,8 +7,9 @@ to tum news edition k youtube / Instagram / facebook / twitter k liye videos/ sh
               [--hook "words" --label "tag"] [--cta "question"] [--no-bar]
 (--hook/--label/--cta/--no-bar are for the parts of an IANS news package, ians_package.py.)
 
-Writes a 1080x1920 H.264/AAC MP4: the clip's own picture fills the frame softly blurred and darkened, the clip itself sits
-in the middle (whole, never cropped), the headline in a band at the top with the NewsEdition wordmark. No agency credit on screen (owner 30 Dec
+Writes a 1080x1920 H.264/AAC MP4: the headline in a band at the top with the NewsEdition wordmark, and under it the clip. A
+vertical clip fills the frame from edge to edge (a little is cut at its top and more at its bottom, so a speaker's head stays in);
+a wide clip is shown 4:3 over its own picture, blurred and darkened. No agency credit on screen (owner 30 Dec
 2026: "IANS ka credit mention mat kro", then "Phir bhi hata do" after hearing that the 30 Dec mail to IANS promised one).
 The clip's own sound is kept. Longer clips are cut at --max seconds (default 180, the Reel and Short limit).
 
@@ -33,7 +34,10 @@ sys.path.insert(0, os.path.join(HERE, '..', 'package'))
 from render4 import F, tw, RED, GOLD, NAVY, WHITE  # noqa: E402
 
 W, H = 1080, 1920
-BOX_TOP, BOX_BOTTOM = 470, 1560  # where the clip itself is placed (fitted inside, centred)
+# Where the clip stands: from the red line to the bottom strip. A vertical clip fills it edge to edge (owner 1 Jan 2027, after a
+# package whose picture was a small box in the middle of blur: "kitna bekaar publish hua hai"); a wide one is shown 4:3.
+BOX_TOP, BOX_BOTTOM = 440, 1830
+WIDE_H = 810
 
 
 def probe(path):
@@ -92,7 +96,7 @@ def overlay(title, clip_box, png):
 
 HOOK_S = 1.6   # how long the hook stands over the clip
 CTA_S = 2.5    # the ask at the end
-CAP_TOP, CAP_BOTTOM = 1330, 1545  # caption box, over the lower part of the clip
+CAP_TOP, CAP_BOTTOM = 1500, 1715  # caption box, over the lower part of the clip
 
 
 def hook_words(title):
@@ -230,10 +234,11 @@ def main():
     w, h, dur, has_audio = probe(clip)
     if dur < 3:
         raise SystemExit(f'clip too short ({dur:.1f} s)')
-    bw, bh = W, BOX_BOTTOM - BOX_TOP
-    scale = min(bw / w, bh / h)
-    fw, fh = int(w * scale) // 2 * 2, int(h * scale) // 2 * 2
-    fx, fy = (W - fw) // 2, BOX_TOP + (bh - fh) // 2
+    box = BOX_BOTTOM - BOX_TOP
+    fw, fh = W, box if w / h < 0.9 else min(box, max(WIDE_H, int(W * h / w)))
+    fw, fh = fw // 2 * 2, fh // 2 * 2
+    # A wide clip stands above the captions; a vertical one is cut mostly at the bottom.
+    fx, fy = 0, BOX_TOP if fh == box else BOX_TOP + max(0, (CAP_TOP - BOX_TOP - fh) // 2)
     base = os.path.splitext(out)[0]
     pngs = []
 
@@ -256,7 +261,7 @@ def main():
     inputs = ['-t', f'{t:.2f}', '-i', clip, '-i', pngs[0]]
     chain = (
         f'[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=30:2,eq=brightness=-0.22[bg];'
-        f'[0:v]scale={fw}:{fh}[fg];[bg][fg]overlay={fx}:{fy}[v0];[v0][1:v]overlay=0:0[v1]'
+        f'[0:v]scale={fw}:{fh}:force_original_aspect_ratio=increase,crop={fw}:{fh}:(iw-ow)/2:(ih-oh)*0.2,setsar=1[fg];[bg][fg]overlay={fx}:{fy}[v0];[v0][1:v]overlay=0:0[v1]'
     )
     n, last = 2, 'v1'
     for i, (a, b, text) in enumerate(pieces):
