@@ -221,11 +221,11 @@ if (YT_THIS_SLOT && (youtubeConfigured() || ytToken)) {
   try {
     if (YT_PICK === 'short') {
       const c = clips[0]
-      const r = await uploadToYouTube(c.file, { ...c.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined })
+      const r = await uploadToYouTube(c.file, { ...c.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined, source: 'newsroom' })
       youtube[`youtube-short-${c.n}`] = r
       log(`YouTube Short ${c.n}: https://youtu.be/${r.id} (${r.privacy}); the 16:9 video is not uploaded (one upload per story)`)
     } else {
-      const long = await uploadToYouTube(made.long, { ...story.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined })
+      const long = await uploadToYouTube(made.long, { ...story.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined, source: 'newsroom' })
       youtube.youtube = long
       log(`YouTube video: https://youtu.be/${long.id} (${long.privacy}); no Short of this story (one upload per story)`)
       if (thumb) {
@@ -239,8 +239,14 @@ if (YT_THIS_SLOT && (youtubeConfigured() || ytToken)) {
       }
     }
   } catch (e) {
-    ytError = e.message
-    log(`YOUTUBE FAILED: ${e.message}`)
+    // The graphic-visuals filter (owner 31 Dec 2026): kept off YouTube on purpose, not a failure.
+    if (e.graphicSkip) {
+      log(`YouTube: skipped, ${e.message}`)
+      summary(`- youtube: skipped (${e.message})`)
+    } else {
+      ytError = e.message
+      log(`YOUTUBE FAILED: ${e.message}`)
+    }
   }
 }
 

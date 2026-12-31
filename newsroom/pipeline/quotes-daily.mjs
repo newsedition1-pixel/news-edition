@@ -98,7 +98,7 @@ else if (!made.reel) report('youtube-short', { skipped: 'no vertical card was re
 else {
   try {
     const title = quoteShortTitle(card.name, card.quote)
-    const r = await uploadToYouTube(made.reel, { title, description: quoteShortDescription(caption), tags: quoteShortTags(card), lang: 'hi', privacy: 'public', synthetic: false, token: ytToken })
+    const r = await uploadToYouTube(made.reel, { title, description: quoteShortDescription(caption), tags: quoteShortTags(card), lang: 'hi', privacy: 'public', synthetic: false, token: ytToken, graphicCheck: false })
     await publish({ target: 'record', key: 'youtube', youtube: { youtube: { id: r.id, privacy: r.privacy } } })
     report('youtube-short', { ok: true, ref: `${r.id} (${r.privacy})` })
   } catch (err) {

@@ -67,10 +67,16 @@ async function youtubePart(path) {
       log('youtube: already on the channel, not uploaded again')
       return reportYoutube('skipped', { note: 'already on the channel' })
     }
-    const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token })
+    const source = slug.startsWith('ians-pkg-') ? 'ians-package' : slug.startsWith('ians-') ? 'ians' : 'reel'
+    const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token, source })
     log(`youtube: https://youtu.be/${r.id} (${r.privacy}${r.publishAt ? `, goes public ${r.publishAt}` : ''})`)
     return reportYoutube('uploaded', { videoId: r.id, note: r.publishAt ? `goes public ${r.publishAt}` : r.privacy })
   } catch (e) {
+    // The graphic-visuals filter (owner 31 Dec 2026): kept off YouTube on purpose; Instagram, Facebook and X still get the Reel.
+    if (e.graphicSkip) {
+      log(`youtube: skipped, ${e.message}`)
+      return reportYoutube('skipped', { note: e.message })
+    }
     log(`youtube: failed: ${e.message}`)
     return reportYoutube('failed', { note: e.message })
   }

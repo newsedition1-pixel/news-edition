@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/dal'
 import { iansSlug, readIansForm } from '@/lib/ians/form'
+import { getSetting } from '@/lib/settings'
+import { GRAPHIC_LOG_KEY, parseGraphicLog } from '@/lib/reel/graphicPure'
 import styles from './page.module.scss'
 
 export const metadata: Metadata = { title: 'IANS Video' }
@@ -46,6 +48,8 @@ export default async function IansVideoPage({ searchParams }: { searchParams: Pr
   const q = await searchParams
   const error = typeof q.error === 'string' ? q.error.slice(0, 200) : ''
   const started = typeof q.started === 'string' ? q.started : ''
+  // Videos the graphic-visuals filter kept off YouTube (owner 31 Dec 2026, "filter lagao"); they still went to Facebook, Instagram and X.
+  const skipped = parseGraphicLog(await getSetting(GRAPHIC_LOG_KEY).catch(() => null)).slice(0, 30)
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -62,6 +66,25 @@ export default async function IansVideoPage({ searchParams }: { searchParams: Pr
         <label className={styles.label}>Caption for Instagram, Facebook and X (optional; the headline is used when empty)<textarea name="caption" rows={4} maxLength={2000} className={styles.input} /></label>
         <button type="submit" className={styles.button}>Make the Reel and post</button>
       </form>
+      <section className={styles.header}>
+        <h2 className={styles.subtitle}><strong>Kept off YouTube by the graphic-visuals filter</strong></h2>
+        <p className={styles.subtitle}>
+          Before every YouTube upload (IANS Reels, IANS packages, 3D packages, daily Reels) a few frames are checked for blood, injured people, dead bodies or clear violence. These went to Facebook, Instagram and X as usual, but not to YouTube. Repository variable YT_GRAPHIC_FILTER=off turns the check off.
+        </p>
+        {skipped.length === 0 ? (
+          <p className={styles.subtitle}>Nothing kept off yet.</p>
+        ) : (
+          <ul className={styles.log}>
+            {skipped.map((e, i) => (
+              <li key={`${e.at}-${i}`}>
+                <span className={styles.logWhen}>{new Date(e.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>{' '}
+                <strong>{e.verdict}</strong> · {e.source || 'upload'} · {e.title || '(no title)'}
+                {e.reason ? <span className={styles.logWhen}> ({e.reason})</span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   )
 }

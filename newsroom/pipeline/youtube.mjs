@@ -7,6 +7,7 @@
  * the anchor is an AI presenter.
  */
 import { readFileSync, statSync } from 'node:fs'
+import { youtubeGraphicGate } from './graphic.mjs'
 
 export function youtubeConfigured(env = process.env) {
   return !!(env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN)
@@ -55,8 +56,12 @@ export function uploadMeta({ title, description, tags = [], lang, textLang, priv
  * Uploads one MP4 and returns its video id.
  * privacy: 'private' | 'unlisted' | 'public'. Note: until Google audits the API project, YouTube keeps
  * every API upload private, whatever is asked here.
+ * Every upload first passes the graphic-visuals filter (graphic.mjs; owner 31 Dec 2026 "filter lagao"): frames with blood,
+ * injured people, dead bodies or clear violence throw GraphicSkip (err.graphicSkip) and nothing is uploaded. graphicCheck: false
+ * only for the statement cards (a licensed portrait and text, no footage). source names the path in the Admin log.
  */
-export async function uploadToYouTube(file, { title, description, tags = [], lang, textLang, privacy = 'private', publishAt, synthetic, token: given }, env = process.env) {
+export async function uploadToYouTube(file, { title, description, tags = [], lang, textLang, privacy = 'private', publishAt, synthetic, token: given, graphicCheck = true, source = '' }, env = process.env) {
+  if (graphicCheck) await youtubeGraphicGate(file, { title, description, source }, env)
   const token = given ?? (await accessToken(env))
   const size = statSync(file).size
   const meta = uploadMeta({ title, description, tags, lang, textLang, privacy, publishAt, synthetic })
