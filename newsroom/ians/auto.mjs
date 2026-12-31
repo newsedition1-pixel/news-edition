@@ -27,6 +27,7 @@ import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtu
 import { site } from '../pipeline/site.mjs'
 import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, ytDescription, ytTitle } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
+import { netCause } from '../pipeline/netretry.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const MODE = env('IANS_AUTO')
@@ -142,4 +143,4 @@ async function main() {
   log('no candidate passed the checks')
 }
 
-main().then(summary).catch((e) => { log(`IANS auto failed: ${e.message}`); summary(); process.exit(1) })
+main().then(summary).catch((e) => { log(`IANS auto failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })

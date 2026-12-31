@@ -16,8 +16,9 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { alreadyPosted, looksThirdParty, marker, readClip, score, splitQuote } from './pick.mjs'
+import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip, score, splitQuote } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
+import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const KIND = process.argv[2] === 'roundup' ? 'roundup' : 'pair'
@@ -31,9 +32,23 @@ const pkgLine = () => `Pkg: ${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60
 
 const UP = /(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा|मायावती|बसपा|आजम|केशव|राजभर|वाराणसी|प्रयागराज|कानपुर|मेरठ|गोरखपुर)/
 
+/** Recent ians-auto.yml runs (titles "IANS <mode>"). Never fails the run: with no list, the package is made as usual. */
+async function recentPackageRuns() {
+  try {
+    const res = await fetchRetry(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/ians-auto.yml/runs?per_page=20`, {
+      headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      timeoutMs: 20_000,
+    })
+    if (!res.ok) { log(`earlier runs not read (${res.status})`); return [] }
+    return (await res.json()).workflow_runs ?? []
+  } catch (e) { log(`earlier runs not read (${String(e.message ?? e).slice(0, 80)})`); return [] }
+}
+
 async function main() {
   if (MODE !== 'on' && MODE !== 'dry') return log('off (repository variable IANS_AUTO is not "on" or "dry")')
   if (env('IANS_PACKAGES') === 'off') return log('off (repository variable IANS_PACKAGES is "off")')
+  // Catch-up run 15 minutes after the slot (31 Dec 2026): nothing to do when the slot's own run ended well or is still going.
+  if (packageSlotTaken(await recentPackageRuns(), KIND, Date.now(), process.env.GITHUB_RUN_ID)) return log('this slot\'s package run already ran (catch-up not needed)')
   let ytToken = null
   if (youtubeConfigured()) ytToken = await accessToken()
   else ytToken = (await site('/api/newsroom/youtube-token')).token ?? null
@@ -96,4 +111,4 @@ async function main() {
   if (post.status !== 0) process.exitCode = 1
 }
 
-main().then(summary).catch((e) => { log(`IANS package failed: ${e.message}`); summary(); process.exit(1) })
+main().then(summary).catch((e) => { log(`IANS package failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })

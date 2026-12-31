@@ -8,6 +8,7 @@
  */
 import { readFileSync, statSync } from 'node:fs'
 import { youtubeGraphicGate } from './graphic.mjs'
+import { fetchRetry } from './netretry.mjs'
 
 export function youtubeConfigured(env = process.env) {
   return !!(env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN)
@@ -184,12 +185,12 @@ export function hasArticleUpload(items, slug) {
 
 /** The channel's latest uploads (2 quota units: the channel, then one page of its uploads list). */
 export async function latestUploads(token, max = 50) {
-  const ch = await fetch('https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true', { headers: { Authorization: `Bearer ${token}` } })
+  const ch = await fetchRetry('https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true', { headers: { Authorization: `Bearer ${token}` } })
   const cj = await ch.json().catch(() => ({}))
   const list = cj.items?.[0]?.contentDetails?.relatedPlaylists?.uploads
   if (!ch.ok || !list) throw new Error(`YouTube channel lookup failed (${ch.status})`)
   const q = new URLSearchParams({ part: 'snippet,contentDetails', playlistId: list, maxResults: String(max) })
-  const res = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?${q}`, { headers: { Authorization: `Bearer ${token}` } })
+  const res = await fetchRetry(`https://www.googleapis.com/youtube/v3/playlistItems?${q}`, { headers: { Authorization: `Bearer ${token}` } })
   const j = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(`YouTube uploads list failed (${res.status})`)
   return j.items ?? []

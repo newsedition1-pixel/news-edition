@@ -19,6 +19,8 @@ name: IANS auto clips
 # 3:24 AM to 10:45 AM IST on 31 Dec), so the site's timer (vercel.json -> /api/cron/ians, every 15 minutes) starts this workflow
 # with the mode for that quarter hour (src/lib/ians/cronMode.ts): the same plan the schedule had (clip hourly 7 AM-11 PM IST,
 # pair 11:30 AM and 5:30 PM, roundup 9:30 PM, breaking at the other quarters 7:30 AM-11:15 PM).
+# The run's title carries the mode, so a catch-up package run can see whether this slot's package already ran (31 Dec 2026).
+run-name: IANS ${{ inputs.mode || 'clip' }}
 on:
   workflow_dispatch:
     inputs:
