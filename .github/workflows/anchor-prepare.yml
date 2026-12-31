@@ -51,7 +51,7 @@ jobs:
         if: always()
         run: |
           ls -la anchor-cache out 2>/dev/null || true
-          for f in anchor-cache/intro-v1.mp4 out/anchor-headline.mp4 anchor-cache/outro-v1.mp4; do
+          for f in anchor-cache/intro-v2.mp4 out/anchor-headline.mp4; do
             [ -f "$f" ] || continue
             n=$(basename $f .mp4)
             ffprobe -v error -show_entries format=duration -of csv=p=0 $f
