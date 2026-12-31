@@ -168,6 +168,22 @@ export function shotsFrom(cuts, dur, taken = [], edge = 0.08, min = 1.2) {
 const PLACE_TAG = { गुरुग्राम: '#Gurugram', फरीदाबाद: '#Faridabad', सोनीपत: '#Sonipat', पानीपत: '#Panipat', करनाल: '#Karnal', रोहतक: '#Rohtak', हिसार: '#Hisar', अंबाला: '#Ambala', कुरुक्षेत्र: '#Kurukshetra', सिरसा: '#Sirsa', भिवानी: '#Bhiwani', झज्जर: '#Jhajjar', पंचकूला: '#Panchkula', यमुनानगर: '#Yamunanagar', रेवाड़ी: '#Rewari', जींद: '#Jind', कैथल: '#Kaithal', पलवल: '#Palwal', नूंह: '#Nuh' }
 
 /** The words that go out with the package: YouTube title and description, and the caption for Instagram, Facebook and X. */
+/**
+ * The YouTube "altered or synthetic" answer for a Haryana package (owner 1 Jan 2027, "Sabhi jagah hta do"; same line as
+ * syntheticFromEnv in pipeline/youtube.mjs): false only when every part of the finished video is known to be real footage, plain
+ * text or a generic narrator. An anchor, an AI picture or scene, a voice speaking as a named person, a part of an unknown kind, or
+ * no parts at all is declared, so whatever is added to the package later stays labelled until it is listed here on purpose.
+ */
+const REAL_PARTS = new Set(['vo', 'byte'])
+const PART_KEYS = new Set(['kind', 'voice', 'text', 'pictures', 'clip', 'start', 'end', 'headline', 'captions', 'crop'])
+const STORY_KEYS = new Set(['hook', 'label', 'headline', 'outro', 'clip', 'parts', 'signoff_voice'])
+export function hasAiScene(story) {
+  const parts = story?.parts
+  if (!Array.isArray(parts) || !parts.length) return true
+  if (Object.keys(story).some((k) => !STORY_KEYS.has(k))) return true
+  return parts.some((p) => !REAL_PARTS.has(p?.kind) || Object.keys(p).some((k) => !PART_KEYS.has(k)))
+}
+
 export function haryanaTexts(plan, place, refs) {
   const tag = PLACE_TAG[place] ? ` ${PLACE_TAG[place]}` : ''
   const hook = plan.hook.trim()
