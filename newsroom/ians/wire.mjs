@@ -8,6 +8,12 @@ import { listItems } from './pick.mjs'
 import { fetchRetry } from '../pipeline/netretry.mjs'
 
 const API = 'https://cms.iansnews.in/api'
+/**
+ * The IANS server sometimes takes no connection for a minute or two (31 Dec 2026: ETIMEDOUT at 2:30 PM, 4:00 PM and 4:45 PM IST,
+ * each still failing after 5 + 20 s, which lost the 4 PM statement Reel). Sign-in and the list wait longer: after 5, 20, 60 and
+ * 120 seconds, about three and a half minutes in all. The other hosts keep the short waits (netretry.mjs).
+ */
+const IANS_WAITS = [5_000, 20_000, 60_000, 120_000]
 const env = (k) => (process.env[k] ?? '').trim()
 let log = (s) => console.log(s)
 export const setLog = (fn) => { log = fn }
@@ -35,7 +41,7 @@ export async function signIn() {
   const form = new FormData()
   form.append('username', username)
   form.append('password', password)
-  const res = await fetchRetry(`${API}/login/`, { method: 'POST', body: form, timeoutMs: 30_000 })
+  const res = await fetchRetry(`${API}/login/`, { method: 'POST', body: form, timeoutMs: 30_000 }, IANS_WAITS)
   const j = await res.json().catch(() => ({}))
   const token = res.ok ? tokenFrom(j) : null
   if (token) { log('login: ok'); return token }
@@ -49,7 +55,7 @@ export async function signIn() {
 export async function listShorts(token) {
   const url = `${API}/elastic/video/list/?language=hindi&tags=short_videos&page=1`
   for (const scheme of ['Bearer', 'Token', 'JWT']) {
-    const res = await fetchRetry(url, { headers: { Authorization: `${scheme} ${token}` }, timeoutMs: 30_000 })
+    const res = await fetchRetry(url, { headers: { Authorization: `${scheme} ${token}` }, timeoutMs: 30_000 }, IANS_WAITS)
     if (res.status === 401 || res.status === 403) continue
     if (!res.ok) throw new Error(`IANS list answered ${res.status}`)
     const j = await res.json()
