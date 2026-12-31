@@ -106,7 +106,7 @@ export function hindiSpoken(text: string): string {
 
 // ── the prompt ──────────────────────────────────────────────────────────────
 
-export function buildPackagePrompt(a: { title: string; text: string; categoryName: string | null }): { system: string; user: string } {
+export function buildPackagePrompt(a: { title: string; text: string; categoryName: string | null; rules?: string }): { system: string; user: string } {
   const system = `You are the senior producer of NewsEdition, a Hindi news channel for Uttar Pradesh and north India. You turn one checked news story into a 3D news package script for a YouTube Short / Instagram Reel of 45 to 55 seconds. Growth matters: the first 2 seconds must stop the scroll, and an open question keeps people watching to the end.
 
 FACTS (strict):
@@ -156,7 +156,7 @@ Answer JSON only:
  ]
 }
 (The examples show every scene type; use each type at most once, except points. "photo" only for a person in "people". "people" are only well-known public figures (leaders, ministers, stars, players); an official or a local person is named in the vo, not given a person or quote scene.)`
-  const user = `Category: ${a.categoryName ?? 'News'}\nHeadline: ${a.title}\n\nStory:\n${a.text.slice(0, 6000)}`
+  const user = `${a.rules ? `${a.rules}\n\n` : ''}Category: ${a.categoryName ?? 'News'}\nHeadline: ${a.title}\n\nStory:\n${a.text.slice(0, 6000)}`
   return { system, user }
 }
 

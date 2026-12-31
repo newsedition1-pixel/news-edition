@@ -49,6 +49,7 @@ export async function POST(request: NextRequest) {
     caption: str(body.caption, 2200),
     youtube,
     cover: str(body.cover, 500),
+    desk: body.desk === 'haryana' ? 'haryana' : undefined,
   }
   try {
     return NextResponse.json(await newsroomPublish(input))

@@ -188,6 +188,8 @@ export interface PublishInput {
   youtube?: Record<string, { id: string; privacy: string }>
   /** The package's cover JPEG in the site's Blob store: the Instagram Reel cover and the Facebook video thumbnail. */
   cover?: string
+  /** 'haryana': a Haryana slot told in 3D; it takes one of the packages' places on Facebook, not the newsroom video's. */
+  desk?: 'haryana'
 }
 
 type Results = Record<string, { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string; thumb?: string }>
@@ -227,7 +229,7 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
     else if (input.target === 'linkedin') result = cfg.linkedin ? toResult(await sendLinkedIn(cfg, { text: caption, title, videoUrl: input.url }, deps)) : { ok: false, skipped: 'LinkedIn is not set up' }
     else if (input.target === 'facebook' && !cfg.facebook) result = { ok: false, skipped: 'Facebook is not set up' }
     // Facebook budget (fbBudget.ts, 29 Dec 2026): 1 newsroom or package video a day by default, within 10 Facebook items in all.
-    else if (input.target === 'facebook' && !(fbSlot = await fbReserve('video')).ok) result = { ok: false, skipped: fbSlot.reason }
+    else if (input.target === 'facebook' && !(fbSlot = await fbReserve(input.desk === 'haryana' ? 'package' : 'video')).ok) result = { ok: false, skipped: fbSlot.reason }
     else if (input.target === 'facebook') result = toResult(await sendFacebookVideo(cfg, { url: input.url, title, description: caption, coverUrl }, deps))
     // Instagram (owner 25 Dec 2026, lib/social/igPlan.ts): Hindi newsroom Reels only by default (English ones got 2 to 27 views),
     // with a question and a follow line in the caption.
