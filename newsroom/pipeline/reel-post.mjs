@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
-import { accessToken, addToPlaylist, hasArticleUpload, latestUploads, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
+import { accessToken, addToPlaylist, hasArticleUpload, latestUploads, syntheticFromEnv, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { CATEGORIES, categoryFromDescription, isIansShort, playlistsOn } from '../ians/category.mjs'
 import { site } from './site.mjs'
 import { graphicFilterOn } from './graphic.mjs'
@@ -38,6 +38,8 @@ const TEST = env('REEL_TEST') === '1'
 // Such a Reel also goes to X as a video post (REEL_X=1).
 const LOCAL = env('REEL_LOCAL')
 const WANT_X = env('REEL_X') === '1'
+// REEL_SYNTHETIC=false: real footage or plain text with at most a generic AI narrator, so YouTube's AI label is not declared (1 Jan 2027).
+const SYNTHETIC = syntheticFromEnv(env('REEL_SYNTHETIC'))
 const description = (process.env.REEL_DESCRIPTION ?? '').trim()
 
 const lines = []
@@ -94,7 +96,7 @@ async function youtubePart(path) {
       return reportYoutube('skipped', { note: 'already on the channel' })
     }
     const source = slug.startsWith('ians-pkg-') ? 'ians-package' : slug.startsWith('ians-') ? 'ians' : 'reel'
-    const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token, source })
+    const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token, source, synthetic: SYNTHETIC })
     yt.graphic = graphicFilterOn() ? 'clear' : 'off'
     log(`youtube: https://youtu.be/${r.id} (${r.privacy}${r.publishAt ? `, goes public ${r.publishAt}` : ''})`)
     await categoryPlaylist(token, r.id)

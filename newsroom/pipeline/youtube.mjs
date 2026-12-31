@@ -35,6 +35,13 @@ export async function accessToken(env = process.env) {
  * private and YouTube makes it public at that time (the daily Reels go up when their Instagram slot does).
  * textLang is the language of the title and description when it differs from the spoken language (lang).
  */
+/**
+ * The YouTube "altered or synthetic" answer from REEL_SYNTHETIC (owner 1 Jan 2027, "Sabhi jagah hta do"): 'false' only for a video
+ * whose pictures are real footage, plain text or plainly graphic and whose voice, if any, is a generic narrator (no AI person, no
+ * altered footage, no realistic made-up scene). Anything else, or not set, is true, so an anchor or AI scene added later stays labelled.
+ */
+export const syntheticFromEnv = (raw) => String(raw ?? '').trim().toLowerCase() !== 'false'
+
 export function uploadMeta({ title, description, tags = [], lang, textLang, privacy = 'private', publishAt, synthetic = true }) {
   // synthetic: false only for uploads with no AI-made picture, voice or person (the statement cards: a real photo, the leader's
   // own words in text, music composed in code), so YouTube does not put the "altered or synthetic" label on them.
