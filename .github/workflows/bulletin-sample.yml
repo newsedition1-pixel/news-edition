@@ -1,0 +1,60 @@
+name: Bulletin sample
+
+# Only for making a sample of the UP bulletin v2 for the owner to watch (1 Jan 2027). Runs on pushes to the bulletin-sample
+# branch only, never on master. Uploads nothing to YouTube or anywhere public: the result is committed to the branch
+# media/bulletin-sample of this repository.
+#   no newsroom/ians/sample/plan.json: step 1, the day's candidate clips -> candidates.json
+#   with it: step 2, that plan rendered -> bulletin.mp4 (in 90 MB pieces) and its words
+
+on:
+  push:
+    branches: [bulletin-sample]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bulletin-sample
+  cancel-in-progress: true
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: newsroom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-hin libraqm0 libfribidi0 libharfbuzz0b >/dev/null
+          npm ci --no-audit --no-fund
+          python3 -m pip install --quiet pillow numpy
+      - name: Make
+        env:
+          IANS_USERNAME: ${{ secrets.IANS_USERNAME }}
+          IANS_PASSWORD: ${{ secrets.IANS_PASSWORD }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          BULLETIN_PRESET: medium
+        run: |
+          mkdir -p out
+          if [ -f ians/sample/plan.json ]; then node ians/bulletin.mjs --render ians/sample/plan.json 2>&1 | tee out/run.log
+          else node ians/bulletin.mjs --collect 2>&1 | tee out/run.log; fi
+      - name: Save to media/bulletin-sample
+        if: always()
+        run: |
+          set -e
+          dest=$(mktemp -d)
+          cp out/run.log "$dest/" 2>/dev/null || true
+          cp out/candidates.json "$dest/" 2>/dev/null || true
+          cp out/bulletin.json out/bulletin-words.txt out/bul-plan.json "$dest/" 2>/dev/null || true
+          if [ -f out/bulletin.mp4 ]; then split -b 90m -d out/bulletin.mp4 "$dest/bulletin.mp4.part"; sha256sum out/bulletin.mp4 > "$dest/bulletin.sha256"; fi
+          cd "$dest"
+          git init -q && git checkout -q -b media/bulletin-sample
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Bulletin sample ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" media/bulletin-sample
