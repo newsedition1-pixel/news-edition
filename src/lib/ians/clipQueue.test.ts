@@ -105,3 +105,14 @@ test('story candidates need the speaker and two shared words', () => {
   const c = clipStoryCandidates(st, stories)
   assert.deepEqual(c.map((x) => x.story.id), [1])
 })
+
+test('a story on the matter the speaker reacts to counts too, without the speaker', () => {
+  // 31 Dec 2026: Mohammed Shami asked about Jayant Chaudhary's wife entering politics.
+  const st = { speaker: 'Mohammed Shami', keywords: ['Jayant Chaudhary', 'wife', 'politics', 'RLD'], headline: "Mohammed Shami on Jayant Chaudhary's wife entering politics" }
+  const stories = [
+    { id: 1, items: [{ title: 'Shami returns to Bengal squad', summary: 'pacer fit again' }] },
+    { id: 2, items: [{ title: "Jayant Chaudhary's wife Charu joins politics, RLD says", summary: '' }] },
+    { id: 3, items: [{ title: 'Delhi weather: cold wave', summary: '' }] },
+  ]
+  assert.deepEqual(clipStoryCandidates(st, stories).map((x) => x.story.id), [2])
+})
