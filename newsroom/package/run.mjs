@@ -67,7 +67,7 @@ if (!TEST && process.env.PACKAGE_WITH_IANS !== 'on') {
     log(`IANS check failed (${e.message}): the 3D package goes ahead`)
   }
 }
-const answer = await site(`/api/newsroom/package${TEST ? '?test=1' : ''}`)
+const answer = process.env.STORY_FILE ? { story: JSON.parse(readFileSync(process.env.STORY_FILE, 'utf8')) } : await site(`/api/newsroom/package${TEST ? '?test=1' : ''}`)
 if (answer.skip) {
   log(`no package this slot: ${answer.skip}`)
   summary(`No package: ${answer.skip}`)
