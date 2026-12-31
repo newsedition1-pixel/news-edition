@@ -1,0 +1,183 @@
+#!/usr/bin/env node
+/**
+ * Haryana news packages (ians-auto.yml, mode haryana; owner 31 Dec 2026: "Daily 2 Haryana k news package add krdo", first one
+ * seen and approved by him the same evening): at 7:30 AM and 2:15 PM IST the best Haryana story IANS filmed becomes one short of
+ * about a minute, in the format he approved: a big hook, our Hindi narrator over the story's own pictures, the people concerned
+ * in their own voice, a question to the viewer. Posted like the other packages (YouTube Short, Instagram, Facebook, X).
+ *
+ *   node ians/haryana-package.mjs
+ *
+ * One story from one clip (haryana.mjs picks, no AI): our own licensed footage only, no "Source" text on it, not told yet by
+ * clip or by event. The transcript and IANS's text go to the site, which writes the script and checks every line against them
+ * (/api/reel-post/haryana-plan, src/lib/reel/haryanaPlan.ts). Public reaction (owner: "news package me public reaction bhi mil
+ * jaaye to best rhega"): an ordinary person speaking in the clip, or IANS's own reaction clip on the same story; never a staged
+ * or made-up voice. With no Haryana story left, the slot stays empty: nothing else is dressed up as Haryana news.
+ * The finished file (out/reel.mp4) and its texts are ready before anything is uploaded; posting is a step of its own (postReel), so a
+ * check of the finished video can stand between the two.
+ * IANS_HARYANA=off stops these packages; IANS_PACKAGES=off stops all packages; IANS_AUTO=dry only writes the script in the run.
+ */
+import { execFileSync, spawnSync } from 'node:child_process'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
+import { site } from '../pipeline/site.mjs'
+import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
+import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip } from './pick.mjs'
+import { fileOk, inspect, listHaryana, setLog, signIn } from './wire.mjs'
+import { pickReaction } from './reaction.mjs'
+import { signoffVoice, speak } from './anchor.mjs'
+import { haryanaStories, haryanaTexts, privateText, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
+
+const env = (k) => (process.env[k] ?? '').trim()
+const MODE = env('IANS_AUTO')
+const MAX_CLIP_S = 240 // these packages run 1 to 3 minutes; the 140 s limit of the statement Reels would lose half of them
+const TRIES = 3
+const lines = []
+const log = (s) => { console.log(s); lines.push(s) }
+setLog(log)
+const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Haryana package (${MODE || 'off'})\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`) }
+
+async function recentRuns() {
+  try {
+    const res = await fetchRetry(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/ians-auto.yml/runs?per_page=20`, {
+      headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, timeoutMs: 20_000,
+    })
+    return res.ok ? ((await res.json()).workflow_runs ?? []) : []
+  } catch { return [] }
+}
+
+/** The moments the picture changes (ffmpeg's scene score). */
+export function cutsOf(path) {
+  const r = spawnSync('ffmpeg', ['-hide_banner', '-i', path, '-an', '-vf', "scale=320:-2,select='gt(scene,0.28)',showinfo", '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  return [...String(r.stderr).matchAll(/pts_time:([\d.]+)/g)].map((m) => Number(m[1]))
+}
+
+/** Shots without another outlet's mark, a phone number or a readable number plate (tesseract reads the middle of each). */
+export function cleanShots(path, shots, base = 'out/hr-shot') {
+  return shots.filter(([a, b], i) => {
+    const png = `${base}${i}.png`
+    try {
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', ((a + b) / 2).toFixed(2), '-i', path, '-frames:v', '1', '-vf', 'scale=1280:-2', png])
+      const t = execFileSync('tesseract', [png, '-', '-l', 'eng', '--psm', '11'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().replace(/\s+/g, ' ')
+      return !looksThirdParty(t) && !privateText(t)
+    } catch { return true }
+  })
+}
+
+const face = (...args) => { try { return JSON.parse(execFileSync('python3', [join(dirname(fileURLToPath(import.meta.url)), 'ians_face.py'), ...args.map(String)], { stdio: ['ignore', 'pipe', 'inherit'] }).toString()) } catch { return {} } }
+
+/** Shots of what happened first; shots that are only a silent talking face stay out as long as 8 s of others are left. */
+export function withoutHeads(path, shots, need = 8) {
+  const { heads = [] } = shots.length ? face('heads', path, JSON.stringify(shots)) : {}
+  const rest = shots.filter((_, i) => !heads[i])
+  return rest.reduce((s, [a, b]) => s + b - a, 0) >= need ? rest : shots
+}
+
+/** The speaker framed closely, without the other channels' microphones; undefined = the whole picture. */
+export const speakerCrop = (path, b) => face('crop', path, b.start, b.end).crop ?? undefined
+
+/** One clip on disk with its length and its timed words; null (with the reason in the log) when it cannot be used. */
+async function fetchClip(c, path) {
+  let file = null
+  for (const u of c.files) if (await fileOk(u).catch(() => false)) { file = u; break }
+  if (!file) { log(`skip (no RAW file): ${c.title}`); return null }
+  const res = await fetch(file, { signal: AbortSignal.timeout(180_000) })
+  if (!res.ok) { log(`skip (clip answered ${res.status}): ${c.title}`); return null }
+  writeFileSync(path, Buffer.from(await res.arrayBuffer()))
+  const { dur, ocr } = inspect(path)
+  if (!(dur >= 12 && dur <= MAX_CLIP_S)) { log(`skip (${dur.toFixed(0)} s): ${c.title}`); return null }
+  if (looksThirdParty(ocr)) { log(`skip (another channel's footage, "Source" on screen): ${c.title}`); return null }
+  const caps = `${path}.json`
+  spawnSync('node', ['ians/captions.mjs', path, caps], { stdio: 'inherit' })
+  return { path, dur, segments: JSON.parse(readFileSync(caps, 'utf8')) }
+}
+
+/** The script as ians_story.py wants it: line, person speaking, line … each line with pictures of its own. */
+export function storyFile(plan, voices, shots, clips, place, signoff = '') {
+  const needs = voices.map((v, i) => Math.max(v.seconds + 0.5 + (i === voices.length - 1 ? 4 : 0), 4.8))
+  const pictures = sharePictures(shots, needs)
+  const parts = []
+  plan.lines.forEach((text, i) => {
+    parts.push({ kind: 'vo', voice: voices[i].file, text, pictures: pictures[i] })
+    const b = plan.bytes[i]
+    if (b) parts.push({ kind: 'byte', clip: clips[b.clip], start: b.start, end: b.end, headline: b.headline, captions: b.captions, ...(b.crop ? { crop: b.crop } : {}) })
+  })
+  return { hook: plan.hook, label: place === 'हरियाणा' ? place : `${place}, हरियाणा`, headline: plan.headline, outro: plan.outro, clip: clips[0], parts, signoff_voice: signoff }
+}
+
+/** Posts a finished package on YouTube, Instagram, Facebook and X (the same steps as every Reel). Nothing is uploaded before this. */
+function postReel({ slug, file, title, description, caption }) {
+  const post = spawnSync('node', ['pipeline/reel-post.mjs'], {
+    stdio: 'inherit',
+    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: file, REEL_TITLE: title, REEL_DESCRIPTION: description, REEL_CAPTION: caption, REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '' },
+  })
+  log(post.status === 0 ? `posted: ${title}` : 'posting failed (see the log above)')
+  if (post.status !== 0) process.exitCode = 1
+}
+
+async function main() {
+  if (MODE !== 'on' && MODE !== 'dry') return log('off (repository variable IANS_AUTO is not "on" or "dry")')
+  if (env('IANS_PACKAGES') === 'off') return log('off (repository variable IANS_PACKAGES is "off")')
+  if (env('IANS_HARYANA') === 'off') return log('off (repository variable IANS_HARYANA is "off")')
+  if (!env('ELEVENLABS_API_KEY')) return log('no package: the narrator needs ELEVENLABS_API_KEY')
+  if (packageSlotTaken(await recentRuns(), 'haryana', Date.now(), process.env.GITHUB_RUN_ID)) return log('this slot\'s run already ran (catch-up not needed)')
+  const token = youtubeConfigured() ? await accessToken() : (await site('/api/newsroom/youtube-token')).token ?? null
+  if (!token) throw new Error('YouTube is not reachable, needed to know what is already posted')
+  const uploads = await latestUploads(token, 50)
+
+  const clips = (await listHaryana(await signIn())).map(readClip).filter(Boolean).filter((c) => !looksThirdParty(`${c.title}\n${c.text}`))
+  const told = uploads.map((u) => `${u?.snippet?.title ?? ''} ${u?.snippet?.description ?? ''}`)
+  let stories = haryanaStories(clips.filter((c) => !alreadyPosted(uploads, c.name, c.title)), told)
+  if (stories.length) {
+    const { done = [] } = await site('/api/reel-post/haryana-plan', { method: 'POST', body: JSON.stringify({ done: stories.map((c) => storySlug(c.name)) }) })
+    stories = stories.filter((c) => !done.includes(storySlug(c.name)))
+  }
+  log(`Haryana stories left to tell: ${stories.length}`)
+  for (const c of stories.slice(0, 6)) log(`  ${c.score} ${c.place}: ${c.title} (${c.reasons.join(', ')})`)
+  if (!stories.length) return log('no package: no fresh Haryana story with our own footage; the slot stays empty')
+
+  mkdirSync('out', { recursive: true })
+  for (const [n, c] of stories.slice(0, TRIES).entries()) {
+    const main = await fetchClip(c, `out/hr${n}-story.mp4`)
+    if (!main) continue
+    const vox = pickReaction(clips, [c])
+    const extra = vox ? await fetchClip(vox, `out/hr${n}-public.mp4`) : null
+    const segments = [...main.segments.map((s) => ({ ...s, clip: 0 })), ...(extra?.segments ?? []).slice(0, 25).map((s) => ({ ...s, clip: 1 }))]
+    const r = await site('/api/reel-post/haryana-plan', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text, place: c.place, segments }) })
+    if (!r.plan) {
+      if (r.retry) throw new Error(r.skip)
+      log(`skip (${r.skip}): ${c.title}`)
+      continue
+    }
+    const plan = r.plan
+    const spoken = plan.bytes.filter(Boolean)
+    log(`script: "${plan.hook}" | ${plan.lines.join(' | ')} | "${plan.outro}"`)
+    log(`own voices: ${spoken.map((b) => `${b.headline} (${b.role}, ${(b.end - b.start).toFixed(0)} s)`).join('; ') || 'none'}${spoken.some((b) => b.role === 'public') ? '' : '; public reaction: none in our footage'}`)
+    const shots = withoutHeads(main.path, cleanShots(main.path, shotsFrom(cutsOf(main.path), main.dur, spoken.filter((b) => b.clip === 0).map((b) => [b.start, b.end]))))
+    for (const b of spoken) b.crop = speakerCrop(b.clip === 1 ? extra.path : main.path, b)
+    const have = shots.reduce((s, [a, b]) => s + b - a, 0)
+    if (have < 8) { log(`skip (only ${have.toFixed(0)} s of usable pictures): ${c.title}`); continue }
+    if (MODE === 'dry') return log('would post (dry run)')
+
+    const voices = []
+    for (const [i, text] of plan.lines.entries()) { const file = `out/hr-vo${i}.mp3`; voices.push({ file, seconds: await speak(text, file) }) }
+    const signoff = (await signoffVoice()) ?? ''
+    // At most about 82 s with the closing: the longest quote goes first when the voices run long.
+    const length = () => voices.reduce((s, v) => s + v.seconds + 0.5, 5) + plan.bytes.reduce((s, b) => s + (b ? b.end - b.start : 0), 0)
+    while (length() > 82 && plan.bytes.some(Boolean)) {
+      const k = plan.bytes.reduce((m, b, i) => (b && (m < 0 || (b.role !== 'public' && plan.bytes[m].role === 'public')) ? i : m), -1)
+      log(`left out for length: ${plan.bytes[k].headline}`)
+      plan.bytes[k] = null
+    }
+    writeFileSync('out/hr-story.json', JSON.stringify(storyFile(plan, voices, shots, [main.path, extra?.path ?? ''], c.place, existsSync(signoff) ? signoff : '')))
+    execFileSync('python3', ['ians/ians_story.py', 'out/hr-story.json', 'out/reel.mp4'], { stdio: 'inherit' })
+
+    const refs = [marker(c.name), ...(spoken.some((b) => b.clip === 1) ? [marker(vox.name)] : [])]
+    const t = haryanaTexts(plan, c.place, refs)
+    return postReel({ slug: storySlug(c.name), file: 'out/reel.mp4', ...t })
+  }
+  log('no package: none of the best stories passed the checks; the slot stays empty')
+}
+
+if (process.argv[1]?.endsWith('haryana-package.mjs')) main().then(summary).catch((e) => { log(`Haryana package failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })

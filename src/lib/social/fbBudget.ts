@@ -8,7 +8,7 @@
  * audience is asleep), and a gap between two posts. Breaking news ignores the gap but not the cap.
  *
  * Telegram, X, Instagram and LinkedIn are not touched. FB_BUDGET=off brings back the old behaviour (every item to Facebook).
- * FB_DAILY_CAPS="article=1,quote=1,breaking=2,reel=2,video=1,ians=3,package=3" changes the caps, FB_IANS_GAP_MIN the IANS Reels' spacing, FB_DAILY_TOTAL the total (default 10), FB_MIN_GAP_MIN the gap, FB_QUIET="0-7" the quiet hours.
+ * FB_DAILY_CAPS="article=1,quote=1,breaking=2,reel=2,video=1,ians=3,package=5" changes the caps, FB_IANS_GAP_MIN the IANS Reels' spacing, FB_DAILY_TOTAL the total (default 10), FB_MIN_GAP_MIN the gap, FB_QUIET="0-7" the quiet hours.
  * The decision itself is pure and unit-tested; fbReserve keeps the day's count in the settings table.
  */
 import { istDay, istHours } from './policy'
@@ -28,8 +28,9 @@ export const FB_BUDGET_KEY = 'fbBudget'
 /**
  * 1 Jan 2027: the IANS news packages (slug ians-pkg-…, 11:30 AM, 5:30 PM, 9:30 PM IST) have their own 3 places, outside the day's
  * total of 10, so they no longer share the IANS Reels' 3 (on 31 Dec the 9:30 PM package found them used and skipped Facebook).
+ * Five with the two Haryana packages (7:30 AM and 2:15 PM IST; owner 31 Dec 2026).
  */
-export const FB_DEFAULT_CAPS: Record<FbKind, number> = { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 3, package: 3 }
+export const FB_DEFAULT_CAPS: Record<FbKind, number> = { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 3, package: 5 }
 /** Kinds outside the day's total (they still have their own cap, the quiet hours and nothing else). */
 const OUTSIDE_TOTAL: FbKind[] = ['package']
 export const FB_DEFAULT_IANS_GAP_MIN = 150

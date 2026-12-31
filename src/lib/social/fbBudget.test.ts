@@ -23,7 +23,7 @@ test('caps per kind, counted per IST day', () => {
 
 test('ten items a day in all, whatever the kinds', () => {
   let state = null
-  const caps = { article: 5, quote: 5, breaking: 5, reel: 5, video: 5, ians: 5 }
+  const caps = { article: 5, quote: 5, breaking: 5, reel: 5, video: 5, ians: 5, package: 5 }
   const kinds = ['reel', 'quote', 'article', 'video', 'breaking'] as const
   for (let i = 0; i < 10; i++) {
     const d = fbDecide(state, kinds[i % 5], new Date(NOON.getTime() + i * 45 * 60_000), { caps })
@@ -52,8 +52,8 @@ test('quiet hours and the gap; breaking ignores the gap only', () => {
 })
 
 test('settings parse safely', () => {
-  assert.deepEqual(fbCaps('article=2, quote=8,bad=3,breaking=x,reel=6'), { article: 2, quote: 8, breaking: 2, reel: 6, video: 1, ians: 3, package: 3 })
-  assert.deepEqual(fbCaps(undefined), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 3, package: 3 })
+  assert.deepEqual(fbCaps('article=2, quote=8,bad=3,breaking=x,reel=6'), { article: 2, quote: 8, breaking: 2, reel: 6, video: 1, ians: 3, package: 5 })
+  assert.deepEqual(fbCaps(undefined), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 3, package: 5 })
   assert.equal(fbTotal(undefined), 10)
   assert.equal(fbTotal('8'), 8)
   assert.equal(fbTotal('99'), 50)
@@ -86,7 +86,7 @@ test('IANS Reels: 3 a day, at least 150 minutes apart, outside the shared gap', 
   d = fbDecide(d.next, 'ians', new Date(t0.getTime() + 302 * 60_000))
   assert.equal(d.ok, true)
   assert.match(fbDecide(d.next, 'ians', new Date(t0.getTime() + 460 * 60_000)).reason, /3 ians posts today/)
-  assert.deepEqual(fbCaps('ians=5'), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 5, package: 3 })
+  assert.deepEqual(fbCaps('ians=5'), { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 5, package: 5 })
 })
 
 test('a breaking IANS Reel skips only the gap between IANS Reels (30 Dec 2026 fast lane)', () => {
@@ -105,7 +105,7 @@ test('a breaking IANS Reel skips only the gap between IANS Reels (30 Dec 2026 fa
   assert.equal(fbDecide(null, 'ians', new Date('2026-12-30T19:30:00Z'), { skipIansGap: true }).ok, false)
 })
 
-test('IANS news packages have their own 3 places, outside the total of 10 (1 Jan 2027)', () => {
+test('IANS news packages have their own 5 places (3 and the 2 Haryana ones), outside the total of 10 (1 Jan 2027)', () => {
   const t0 = new Date('2026-12-31T10:00:00Z')
   // A day where the 10 places and the IANS Reels' 3 are all used, as on 31 Dec 2026 by 9:30 PM.
   const full = { day: '2026-12-31', counts: { ians: 3, reel: 2, quote: 1, article: 1, breaking: 2, video: 1 }, lastAt: t0.toISOString(), lastIansAt: t0.toISOString() }
@@ -115,7 +115,9 @@ test('IANS news packages have their own 3 places, outside the total of 10 (1 Jan
   d = fbDecide(d.next, 'package', new Date(t0.getTime() + 10 * 60_000))
   d = fbDecide(d.next, 'package', new Date(t0.getTime() + 15 * 60_000))
   assert.equal(d.ok, true)
-  assert.match(fbDecide(d.next, 'package', new Date(t0.getTime() + 20 * 60_000)).reason, /3 package posts today/)
+  d = fbDecide(d.next, 'package', new Date(t0.getTime() + 16 * 60_000))
+  d = fbDecide(d.next, 'package', new Date(t0.getTime() + 17 * 60_000))
+  assert.match(fbDecide(d.next, 'package', new Date(t0.getTime() + 20 * 60_000)).reason, /5 package posts today/)
   // Packages do not use up the other kinds' room.
   const p = fbDecide(null, 'package', t0)
   assert.equal(fbDecide(p.next, 'breaking', new Date(t0.getTime() + 60_000)).ok, true)

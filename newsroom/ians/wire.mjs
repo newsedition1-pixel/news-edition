@@ -66,6 +66,21 @@ export async function listShorts(token) {
   throw new Error('IANS list refused every token header form')
 }
 
+/**
+ * The newest clips that name Haryana, in any section and of any length (owner 31 Dec 2026, Haryana packages): they are almost
+ * never among the short videos above. The two spellings together found every Haryana story of December 2026.
+ */
+export async function listHaryana(token) {
+  const lists = await Promise.all(['हरियाणा', 'haryana'].map(async (q) => {
+    const res = await fetchRetry(`${API}/elastic/video/list/?query=${encodeURIComponent(q)}&page=1`, { headers: { Authorization: `Bearer ${token}` }, timeoutMs: 30_000 }, IANS_WAITS)
+    if (!res.ok) throw new Error(`IANS search answered ${res.status}`)
+    return listItems(await res.json())
+  }))
+  const byId = new Map(lists.flat().map((it) => [String(it?.id ?? JSON.stringify(it).slice(0, 200)), it]))
+  log(`search: ${byId.size} clips that name Haryana`)
+  return [...byId.values()]
+}
+
 export async function fileOk(url) {
   const res = await fetchRetry(url, { method: 'HEAD', timeoutMs: 20_000 })
   const len = Number(res.headers.get('content-length') || 0)
