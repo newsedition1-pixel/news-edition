@@ -47,30 +47,36 @@ writeFileSync(`${OUT}/line.mp3`, Buffer.from(await tts.arrayBuffer()))
 const voiceLen = secs(`${OUT}/line.mp3`)
 log('voice seconds', voiceLen)
 
-// 2. Walking clip (one paid call)
-const img = await upload('assets/anchor-hi.jpg', 'anchor-hi.jpg', 'image/jpeg')
-const dur = Math.min(15, Math.max(5, Math.ceil(voiceLen + 1)))
-const v = await heygen('/v3/models/videos', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `walk-sample-${process.env.GITHUB_SHA}` },
-  body: JSON.stringify({ mode: 'image_to_video', model: 'heygen-video-1', prompt: PROMPT, image: { type: 'asset_id', asset_id: img }, resolution: '1080p', duration: dur }),
-})
-const vid = v.data.video_id
-log('walk clip', vid, 'duration', dur)
+// 2. Walking clip (one paid call; reuses an earlier clip when REUSE_WALK_ID is set)
 let walk
+let vid = process.env.REUSE_WALK_ID
+if (!vid) {
+  const img = await upload('assets/anchor-hi.jpg', 'anchor-hi.jpg', 'image/jpeg')
+  const dur = Math.min(15, Math.max(5, Math.ceil(voiceLen + 1)))
+  const v = await heygen('/v3/models/videos', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `walk-sample-${process.env.GITHUB_SHA}` },
+    body: JSON.stringify({ mode: 'image_to_video', model: 'heygen-video-1', prompt: PROMPT, image: { type: 'asset_id', asset_id: img }, resolution: '1080p', duration: dur }),
+  })
+  vid = v.data.video_id
+}
+log('walk clip', vid)
 for (let i = 0; i < 120; i++) {
-  await sleep(15000)
   const s = (await heygen(`/v3/models/videos/${vid}`)).data
   log('walk status', s.status)
   if (s.status === 'completed') { walk = s; break }
   if (s.status === 'failed' || s.status === 'cancelled') throw new Error(`walk clip ${s.failure_code}: ${s.failure_message}`)
+  await sleep(15000)
 }
 if (!walk) throw new Error('walk clip timed out')
 await save(walk.video_url, `${OUT}/walk-raw.mp4`)
-log('WALK_URL', walk.video_url)
+const walkLen = secs(`${OUT}/walk-raw.mp4`)
+// The lip sync needs audio and video of about the same length: start the line 0.5 s in, pad the rest with silence.
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', `${OUT}/line.mp3`, '-af', `adelay=500|500,apad=whole_dur=${walkLen.toFixed(2)}`, '-t', walkLen.toFixed(2), '-ar', '44100', `${OUT}/line-padded.mp3`])
+log('walk seconds', walkLen, 'padded audio', secs(`${OUT}/line-padded.mp3`))
 
 // 3. Lip sync (one paid call)
-const audio = await upload(`${OUT}/line.mp3`, 'line.mp3', 'audio/mpeg')
+const audio = await upload(`${OUT}/line-padded.mp3`, 'line-padded.mp3', 'audio/mpeg')
 const l = await heygen('/v3/lipsyncs', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `walk-lipsync-${process.env.GITHUB_SHA}` },
@@ -91,4 +97,3 @@ log('lipsync result keys', Object.keys(done).join(','))
 const url = done.video_url || done.url || done.output_url || done.result_url
 if (!url) throw new Error(`no lipsync url: ${JSON.stringify(done).slice(0, 600)}`)
 await save(url, `${OUT}/walk-lipsync.mp4`)
-log('SYNC_URL', url)

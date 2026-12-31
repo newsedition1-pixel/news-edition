@@ -31,14 +31,19 @@ jobs:
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
+          REUSE_WALK_ID: cfe37bc4bf70448a96300b51fe7cf888
         run: node pipeline/walk-sample.mjs
+      - name: Vertical crop
+        if: always()
+        run: |
+          [ -f out/walk-lipsync.mp4 ] && ffmpeg -loglevel error -y -i out/walk-lipsync.mp4 -vf "crop=ih*9/16:ih:iw*0.56-ih*9/32:0,scale=1080:1920:flags=lanczos" -c:a copy -c:v libx264 -crf 18 out/walk-lipsync-9x16.mp4 || true
       - name: Stills
         if: always()
         run: |
-          for f in walk-raw walk-lipsync; do
+          for f in walk-lipsync walk-lipsync-9x16; do
             [ -f out/$f.mp4 ] || continue
             ffprobe -v error -show_entries stream=width,height,codec_name:format=duration -of compact out/$f.mp4
-            for t in 1 4 7; do
+            for t in 1 2 3 4 5 6 7 8; do
               ffmpeg -loglevel error -y -ss $t -i out/$f.mp4 -frames:v 1 -vf scale=640:-1 -q:v 6 out/s_${f}_$t.jpg || true
               [ -f out/s_${f}_$t.jpg ] && { echo "STILL_BEGIN ${f}_$t"; base64 -w0 out/s_${f}_$t.jpg; echo; echo "STILL_END"; }
             done
