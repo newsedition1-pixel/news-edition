@@ -27,7 +27,7 @@ name: IANS auto clips
 #
 # Daily UP bulletin (owner 31 Dec 2026, YouTube monetization plan, "Taiyaar karo"; ians/bulletin.mjs): at 10:15 PM IST (catch-up
 # 10:30 PM) the day's 5 to 10 biggest UP clips become one long 16:9 Hindi video with a narrator and chapters, for YouTube only,
-# because YouTube pays only after long-video watch hours. IANS_BULLETIN=off stops it.
+# because YouTube pays only after long-video watch hours. Off by default since 1 Jan 2027 (owner, until he passes a new sample): set IANS_BULLETIN=on to bring it back.
 run-name: IANS ${{ inputs.mode || 'clip' }}
 on:
   workflow_dispatch:
@@ -134,7 +134,7 @@ jobs:
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
           IANS_PACKAGES: ${{ vars.IANS_PACKAGES }}
-          IANS_BULLETIN: ${{ vars.IANS_BULLETIN }} # off = no daily long UP bulletin on YouTube (31 Dec 2026)
+          IANS_BULLETIN: ${{ vars.IANS_BULLETIN || 'off' }} # off unless the variable is set (owner 1 Jan 2027: off until he passes a new sample); IANS_BULLETIN=on brings it back
           IANS_VOICEOVER: ${{ vars.IANS_VOICEOVER }} # off = packages without the Hindi voice-over narration (31 Dec 2026)
           IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
           IANS_SITE_ARTICLES: ${{ vars.IANS_SITE_ARTICLES }} # off = the clip is not sent to the site for an article (31 Dec 2026)
