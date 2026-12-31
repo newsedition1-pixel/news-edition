@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getMe, getMentions, parseDeskTweets, parseMentions, postReply, searchRecent } from './xread'
+import { getMe, getMentions, getOwnAccount, getOwnPosts, parseDeskTweets, parseMentions, postReply, searchRecent } from './xread'
 import type { FetchFn } from './channels'
 
 const cfg = { consumerKey: 'ck', consumerSecret: 'cs', token: 'at', tokenSecret: 'ats' }
@@ -81,4 +81,19 @@ test('a reply is a tweet that names the post it answers', async () => {
   const r = await postReply(cfg, refused, 'x', '1')
   assert.equal(r.ok, false)
   assert.match(r.error ?? '', /403/)
+})
+
+test('the account\'s own numbers and posts are read signed, without replies, and a failure is a reason', async () => {
+  const f = fake((c) => (c.url.includes('/users/me') ? { json: { data: { id: '7', public_metrics: { followers_count: 3 } } } } : { json: { data: [] } }))
+  const me = await getOwnAccount(cfg, { fetch: f.fetch })
+  assert.notEqual(typeof me, 'string')
+  assert.match(f.calls[0].url, /verified_followers_count/)
+  await getOwnPosts(cfg, { fetch: f.fetch }, '7', new Date('2027-01-01T00:00:00.123Z'), 'tok')
+  assert.match(f.calls[1].url, /\/users\/7\/tweets\?/)
+  assert.match(f.calls[1].url, /exclude=replies%2Cretweets/)
+  assert.match(f.calls[1].url, /start_time=2027-01-01T00%3A00%3A00Z/)
+  assert.match(f.calls[1].url, /pagination_token=tok/)
+  assert.ok(f.calls.every((c) => c.method === 'GET' && c.auth.startsWith('OAuth ')))
+  const bad = fake(() => ({ status: 402, json: {} }))
+  assert.match(String(await getOwnAccount(cfg, { fetch: bad.fetch })), /credits/)
 })

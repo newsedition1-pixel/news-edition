@@ -8,6 +8,7 @@ import { scrub } from './log'
 import { postReply } from './xread'
 import { ALERT_PREFIX, parseAlertRecord, type AlertRecord } from './xalert'
 import { xModeOf } from './xplan'
+import { originalPlanSkip } from './xoriginal'
 import { DIGEST_MIN_ITEMS, digestDue, digestKey, digestOn, digestPick, digestThread, growthOn } from './xgrowth'
 
 /**
@@ -19,6 +20,7 @@ import { DIGEST_MIN_ITEMS, digestDue, digestKey, digestOn, digestPick, digestThr
 export async function runXDigest(now = new Date()): Promise<string> {
   try {
     if (!growthOn(process.env.X_GROWTH_PLAN) || !digestOn(process.env.X_DIGEST)) return 'off'
+    if (originalPlanSkip('digest', process.env)) return 'off (original-posts plan)'
     if (!digestDue(now)) return 'not the hour'
     if ((await getSocialMode()) !== 'on') return 'social posting is not on'
     if (xModeOf(process.env.X_MODE) !== 'breaking') return 'X is not in breaking mode'
