@@ -7,20 +7,28 @@
  * posts by hand, and the automatic ones only share the same reach with them (see xgrowth.ts for the numbers).
  *
  * While the plan is on, X gets only the fast breaking alerts (at most `ORIGINAL_ALERT_CAP_DEFAULT` English ones a day; the Hindi
- * election lane keeps its own limit) with the article link under them. These stay off X and keep going to every other handle:
+ * election lane keeps its own limit) with the article link under them, and since the evening of 31 Dec 2026 two kinds again (owner:
+ * "Poora automatic and wapis krdo IANS clips , cards", after hearing that automatic posts earn nothing from X, so the aim is reach):
  *
- * - `ians`: Reels made from IANS clips (an agency's footage, posted on several platforms);
- * - `quote`: statement cards; `article`: ordinary, not breaking, article posts;
+ * - `ians`: Reels made from IANS clips; `quote`: statement cards, with the limits they had before (xgrowth.ts).
+ *
+ * These stay off X and keep going to every other handle:
+ *
+ * - `article`: ordinary, not breaking, article posts;
  * - `newsroom`: AI newsroom and package videos; `digest`: the automatic evening thread;
  * - `answers`: the automatic answers to people who wrote to the account (the program bans comments made by automated tools; the reply
  *   desk, where a person posts, stays).
  *
- * X_ORIGINAL_PLAN=off brings back everything as it was. X_ORIGINAL_KEEP=quote,article lets single kinds back on X.
+ * X_ORIGINAL_PLAN=off brings back everything as it was. X_ORIGINAL_KEEP names the kinds that go to X (default `ians,quote`; `none` = no
+ * automatic kind but the breaking alerts).
  * X_ORIGINAL_ALERT_CAP sets the English alerts a day. Nothing here posts, or helps to post, as if a person had written it.
  * Pure and unit-tested.
  */
 export const AUTO_LANES = ['ians', 'quote', 'article', 'newsroom', 'digest', 'answers'] as const
 export type AutoLane = (typeof AUTO_LANES)[number]
+
+/** The kinds that go to X while the plan is on and X_ORIGINAL_KEEP is not set (owner 31 Dec 2026). */
+export const ORIGINAL_KEEP_DEFAULT = 'ians,quote'
 
 export const ORIGINAL_ALERT_CAP_DEFAULT = 12
 export const ORIGINAL_ALERT_CAP_MAX = 30
@@ -32,7 +40,7 @@ export function originalPlanOn(env: Env): boolean {
 }
 
 function kept(env: Env): Set<string> {
-  return new Set((env.X_ORIGINAL_KEEP ?? '').toLowerCase().split(/[,\s]+/).filter(Boolean))
+  return new Set(((env.X_ORIGINAL_KEEP ?? '').trim() || ORIGINAL_KEEP_DEFAULT).toLowerCase().split(/[,\s]+/).filter(Boolean))
 }
 
 /** Why this kind of automatic post stays off X, or null when it may go. */
@@ -47,22 +55,4 @@ export function originalAlertCap(cap: number, env: Env): number {
   const t = (env.X_ORIGINAL_ALERT_CAP ?? '').trim()
   const own = /^\d+$/.test(t) ? Math.min(Number.parseInt(t, 10), ORIGINAL_ALERT_CAP_MAX) : ORIGINAL_ALERT_CAP_DEFAULT
   return Math.min(cap, own)
-}
-
-const ASK = /कमेंट\s*(?:में|कर)|कॉमेंट|सब्सक्राइब|फ़ॉलो कर|फॉलो कर|शेयर कर|लाइक कर|\b(?:comment below|tell us in the comments|follow us|like and share|subscribe)\b/i
-/** A question that only leads into "tell us in the comments". */
-const LEAD_IN = /^(?:इस बयान पर )?(?:आपकी क्या राय है|आप इस बयान से सहमत हैं)\?$/
-
-/** An X text without the lines that ask readers to comment, follow, like or share. A line with other words keeps those words. */
-export function dropAskLines(text: string): string {
-  return text
-    .split('\n')
-    .map((line) => {
-      if (!ASK.test(line)) return line
-      const parts = line.match(/[^।.!?]+[।.!?]*\s*/g) ?? [line]
-      return parts.filter((p) => !ASK.test(p) && !LEAD_IN.test(p.trim())).join('').trim()
-    })
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
 }
