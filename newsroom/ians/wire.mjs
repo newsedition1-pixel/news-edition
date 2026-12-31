@@ -52,8 +52,8 @@ export async function signIn() {
 }
 
 /** The newest Hindi short videos, trying the usual token header forms; returns the items and the header form that worked. */
-export async function listShorts(token) {
-  const url = `${API}/elastic/video/list/?language=hindi&tags=short_videos&page=1`
+export async function listShorts(token, page = 1) {
+  const url = `${API}/elastic/video/list/?language=hindi&tags=short_videos&page=${Math.max(1, Math.floor(page) || 1)}`
   for (const scheme of ['Bearer', 'Token', 'JWT']) {
     const res = await fetchRetry(url, { headers: { Authorization: `${scheme} ${token}` }, timeoutMs: 30_000 }, IANS_WAITS)
     if (res.status === 401 || res.status === 403) continue
