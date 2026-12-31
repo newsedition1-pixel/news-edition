@@ -236,7 +236,7 @@ if (youtubeConfigured() || ytToken) {
   if (evening) jobs.push(['youtube', longFile, longTitle])
   for (const [key, file, title] of jobs) {
     try {
-      const r = await uploadToYouTube(file, { title, description: ytDescription, tags: words.youtube.tags, lang: 'hi', privacy, token: ytToken ?? undefined })
+      const r = await uploadToYouTube(file, { title, description: ytDescription, tags: words.youtube.tags, lang: 'hi', privacy, token: ytToken ?? undefined, source: 'newsroom-3d' })
       youtube[key] = r
       log(`YouTube ${key}: https://youtu.be/${r.id} (${r.privacy})`)
       if (key === 'youtube' && cover) {
@@ -249,6 +249,8 @@ if (youtubeConfigured() || ytToken) {
         }
       }
     } catch (e) {
+      // The graphic-visuals filter (owner 31 Dec 2026): kept off YouTube on purpose, not a failure; the rest still posts.
+      if (e.graphicSkip) { log(`YouTube ${key}: skipped, ${e.message}`); continue }
       failed = true
       log(`YOUTUBE FAILED (${key}): ${e.message}`)
     }

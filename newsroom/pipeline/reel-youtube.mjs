@@ -75,7 +75,16 @@ async function main() {
   if (!(dur > 0 && dur <= 180)) throw new Error(`bad length (${dur} s)`)
   console.log(`Reel ok: ${v.codec_name} ${v.width}x${v.height}, ${dur.toFixed(1)} s, ${statSync(path).size} bytes`)
 
-  const r = await uploadToYouTube(path, { title, description, tags: wide ? ['NewsEdition', 'India News', 'Hindi News'] : ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token })
+  let r
+  try {
+    r = await uploadToYouTube(path, { title, description, tags: wide ? ['NewsEdition', 'India News', 'Hindi News'] : ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token, source: 'reel' })
+  } catch (e) {
+    // The graphic-visuals filter (owner 31 Dec 2026): kept off YouTube on purpose, not a failure.
+    if (!e.graphicSkip) throw e
+    console.log(`YouTube skipped: ${e.message}`)
+    await report('skipped', { note: e.message })
+    return
+  }
   console.log(`YouTube upload: https://youtu.be/${r.id} (${r.privacy}${r.publishAt ? `, goes public ${r.publishAt}` : ''})`)
   await report('uploaded', { videoId: r.id, note: r.publishAt ? `goes public ${r.publishAt}` : r.privacy })
 }

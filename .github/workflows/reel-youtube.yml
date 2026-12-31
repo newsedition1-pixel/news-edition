@@ -58,4 +58,5 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YT_GRAPHIC_FILTER: ${{ vars.YT_GRAPHIC_FILTER }} # off = no graphic-visuals check before YouTube uploads (31 Dec 2026)
         run: node pipeline/reel-youtube.mjs

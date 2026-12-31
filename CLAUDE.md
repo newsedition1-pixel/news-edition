@@ -108,6 +108,7 @@ X_DAILY_CAP=20              # tweets a day (default 20 since 22 Nov 2026, max 40
 OPENAI_IMAGE_MODEL=          # AI cover illustration (default gpt-image-2.5-flare, then gpt-image-2, gpt-image-1.5, gpt-image-1-mini; gpt-image-1 was shut down 23 Oct 2026)
 NEWS_COVER_LOGO_CHECK=      # set to off to stop the vision check for a media brand's logo/watermark on publisher cover photos (default on)
 OPENAI_LOGO_MODEL=          # vision model for that check (default OPENAI_TEXT_MODEL, else gpt-4o-mini; must accept image input)
+OPENAI_GRAPHIC_MODEL=       # YouTube graphic-visuals filter (31 Dec 2026, /api/reel-post/graphic-check): vision model that looks at 6-8 frames of every video before a YouTube upload (default OPENAI_LOGO_MODEL, then OPENAI_TEXT_MODEL, else gpt-4o-mini). Blood, injured people, dead bodies, clear violence, or unsure: not uploaded to YouTube (FB, IG, X still post). Skips listed in Admin > IANS Video. Off: GitHub repository variable YT_GRAPHIC_FILTER=off
 OPENAI_X_MODEL=             # model for tweet, poll, reply and video-frame copy (default OPENAI_TEXT_MODEL, else gpt-4o-mini)
 X_REPLIES=                  # set to off to stop answer-back and the reply desk
 X_VIDEO_VOICE=              # hi (default: Hindi narration, English text on the frames) | en (reads the English frame text)
