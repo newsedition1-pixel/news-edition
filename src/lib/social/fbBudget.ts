@@ -8,12 +8,12 @@
  * audience is asleep), and a gap between two posts. Breaking news ignores the gap but not the cap.
  *
  * Telegram, X, Instagram and LinkedIn are not touched. FB_BUDGET=off brings back the old behaviour (every item to Facebook).
- * FB_DAILY_CAPS="article=1,quote=1,breaking=2,reel=2,video=1,ians=3" changes the caps, FB_IANS_GAP_MIN the IANS Reels' spacing, FB_DAILY_TOTAL the total (default 10), FB_MIN_GAP_MIN the gap, FB_QUIET="0-7" the quiet hours.
+ * FB_DAILY_CAPS="article=1,quote=1,breaking=2,reel=2,video=1,ians=3,package=3" changes the caps, FB_IANS_GAP_MIN the IANS Reels' spacing, FB_DAILY_TOTAL the total (default 10), FB_MIN_GAP_MIN the gap, FB_QUIET="0-7" the quiet hours.
  * The decision itself is pure and unit-tested; fbReserve keeps the day's count in the settings table.
  */
 import { istDay, istHours } from './policy'
 
-export type FbKind = 'article' | 'quote' | 'breaking' | 'reel' | 'video' | 'ians'
+export type FbKind = 'article' | 'quote' | 'breaking' | 'reel' | 'video' | 'ians' | 'package'
 
 export const FB_BUDGET_KEY = 'fbBudget'
 /**
@@ -25,12 +25,18 @@ export const FB_BUDGET_KEY = 'fbBudget'
  * of the text-card Reels (their views on the Page fell to 0-6 after 26 Dec) and the still statement cards, so reel 4→2 and quote 2→1.
  * Three IANS Reels a day at most, at least FB_IANS_GAP_MIN minutes apart (default 150), so they spread over the day.
  */
-export const FB_DEFAULT_CAPS: Record<FbKind, number> = { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 3 }
+/**
+ * 1 Jan 2027: the IANS news packages (slug ians-pkg-…, 11:30 AM, 5:30 PM, 9:30 PM IST) have their own 3 places, outside the day's
+ * total of 10, so they no longer share the IANS Reels' 3 (on 31 Dec the 9:30 PM package found them used and skipped Facebook).
+ */
+export const FB_DEFAULT_CAPS: Record<FbKind, number> = { article: 1, quote: 1, breaking: 2, reel: 2, video: 1, ians: 3, package: 3 }
+/** Kinds outside the day's total (they still have their own cap, the quiet hours and nothing else). */
+const OUTSIDE_TOTAL: FbKind[] = ['package']
 export const FB_DEFAULT_IANS_GAP_MIN = 150
 /** All kinds together, a day (FB_DAILY_TOTAL, 0-50). */
 export const FB_DEFAULT_TOTAL = 10
 /** Kinds that keep their own timing (breaking news, Reels on their slots) and skip the gap, never the caps. */
-const NO_GAP: FbKind[] = ['breaking', 'reel', 'ians']
+const NO_GAP: FbKind[] = ['breaking', 'reel', 'ians', 'package']
 export const FB_DEFAULT_GAP_MIN = 40
 export const FB_DEFAULT_QUIET: [number, number] = [0, 7]
 
@@ -50,7 +56,7 @@ export function fbBudgetOn(raw: string | undefined): boolean {
 export function fbCaps(raw: string | undefined): Record<FbKind, number> {
   const caps = { ...FB_DEFAULT_CAPS }
   for (const part of (raw ?? '').split(',')) {
-    const m = part.trim().match(/^(article|quote|breaking|reel|video|ians)\s*=\s*(\d{1,2})$/)
+    const m = part.trim().match(/^(article|quote|breaking|reel|video|ians|package)\s*=\s*(\d{1,2})$/)
     if (m) caps[m[1] as FbKind] = Math.min(50, Number(m[2]))
   }
   return caps
@@ -119,8 +125,8 @@ export function fbDecide(
   const used = cur.counts[kind] ?? 0
   if (quiet && inQuiet(istHours(now), quiet)) return { ok: false, reason: `Facebook: quiet hours ${quiet[0]}:00-${quiet[1]}:00 IST`, next: cur }
   if (used >= caps[kind]) return { ok: false, reason: `Facebook: ${caps[kind]} ${kind} posts today already`, next: cur }
-  const all = Object.values(cur.counts).reduce((a, b) => a + (b ?? 0), 0)
-  if (all >= total) return { ok: false, reason: `Facebook: ${total} posts today already (all kinds)`, next: cur }
+  const all = Object.entries(cur.counts).filter(([k]) => !OUTSIDE_TOTAL.includes(k as FbKind)).reduce((a, [, b]) => a + (b ?? 0), 0)
+  if (!OUTSIDE_TOTAL.includes(kind) && all >= total) return { ok: false, reason: `Facebook: ${total} posts today already (all kinds)`, next: cur }
   const last = cur.lastAt ? Date.parse(cur.lastAt) : NaN
   if (!NO_GAP.includes(kind) && Number.isFinite(last) && now.getTime() - last < gapMs) {
     return { ok: false, reason: `Facebook: last post ${Math.round((now.getTime() - last) / 60000)} min ago (gap ${Math.round(gapMs / 60000)})`, next: cur }

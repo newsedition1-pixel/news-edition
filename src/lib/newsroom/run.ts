@@ -186,11 +186,21 @@ export interface PublishInput {
   caption?: string
   /** YouTube uploads the workflow made, recorded in the log: key -> video id and privacy. */
   youtube?: Record<string, { id: string; privacy: string }>
+  /** false: the video has no AI presenter, so the caption gets no AI-presenter note (3D packages, 1 Jan 2027). */
+  aiNote?: boolean
   /** The package's cover JPEG in the site's Blob store: the Instagram Reel cover and the Facebook video thumbnail. */
   cover?: string
 }
 
 type Results = Record<string, { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string; thumb?: string }>
+
+/**
+ * The caption's AI-presenter note, added when the workflow sent none. aiNote false (the 3D packages, 1 Jan 2027): no AI presenter in
+ * the video, so no note.
+ */
+export function withAiNote(caption: string, lang: NewsroomLang, aiNote = true): string {
+  return (!aiNote || /AI/.test(caption) ? caption : `${caption}\n\n${AI_NOTE[lang]}`).slice(0, 2000)
+}
 
 const AI_NOTE = { hi: 'इस वीडियो में एंकर AI से बनाई गई है (AI-generated presenter)।', en: 'The presenter in this video is AI-generated.' }
 
@@ -212,7 +222,7 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
     const deps = { fetch: (u: string, i?: RequestInit) => fetch(u, i) }
     const toResult = (r: VideoSendResult): Results[string] => (r.pending ? { ok: false, pending: r.pending, skipped: 'still processing' } : { ok: r.ok, ref: r.ref, error: r.error, ...(r.thumb ? { thumb: r.thumb } : {}) })
     // The caption always carries the AI disclosure, even if the workflow sent one without it.
-    const caption = (input.caption && /AI/.test(input.caption) ? input.caption : `${input.caption ?? entry?.title ?? ''}\n\n${AI_NOTE[input.lang]}`).slice(0, 2000)
+    const caption = withAiNote(input.caption ?? entry?.title ?? '', input.lang, input.aiNote !== false)
     const title = (input.title || entry?.title || 'NewsEdition').slice(0, 250)
     let fbSlot: { ok: boolean; reason: string } = { ok: true, reason: '' }
     const xSkip = originalPlanSkip('newsroom', process.env)
