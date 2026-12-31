@@ -18,8 +18,8 @@
  * hook, intro, links and outro, so a narrator introduces every clip (YouTube does not pay for clips strung together with no
  * narrative of our own).
  *
- * Quality gate (owner 1 Jan 2027): "roundup" is named "आज UP में क्या हुआ", so it takes stories of Uttar Pradesh only and no more than
- * two from one speaker (on 31 Dec three of its four clips were the Assam chief minister's); "top" ("बड़ी खबरें") takes the biggest
+ * Quality gate (owner 1 Jan 2027): "roundup" is named "आज UP में क्या हुआ", so it takes stories of Uttar Pradesh only, each
+ * from another speaker (on 31 Dec three of its four clips were the Assam chief minister's); "top" ("बड़ी खबरें") takes the biggest
  * stories from anywhere when there are too few. A version that failed the check comes back with `note`: why, so the next one differs.
  */
 export type IansPlanKind = 'pair' | 'roundup' | 'top' | 'bulletin'
@@ -54,8 +54,8 @@ export function planPrompt(kind: IansPlanKind, clips: IansPlanClip[], note = '')
     : kind === 'bulletin'
       ? 'This is the evening UP news bulletin, a long video. Pick 5 to 10 clips, each a DIFFERENT story, for a viewer in Uttar Pradesh: UP politics and the assembly elections first, then other big UP news, then at most 2 big national stories; most important first. Leave out near-duplicates of the same statement.'
       : kind === 'roundup'
-        ? 'Pick the 3 or 4 biggest stories of the day of UTTAR PRADESH ONLY, most important first, each a different story. A clip belongs only when the event happened in UP, or its speaker is a UP leader or official speaking about UP. A leader of another state (for example the Assam chief minister), or weather or events elsewhere, does NOT belong, even when a UP leader is named in it. At most 2 clips of the same speaker. If fewer than 3 clips belong, answer {"ids":[]}.'
-        : 'Pick the 3 or 4 biggest stories of the day for a viewer in north India, most important first, each a different story and, if you can, each a different speaker (never more than 2 of one speaker).'
+        ? 'Pick the 3 or 4 biggest stories of the day of UTTAR PRADESH ONLY, most important first, each a different story. A clip belongs only when the event happened in UP, or its speaker is a UP leader or official speaking about UP. A leader of another state (for example the Assam chief minister), or weather or events elsewhere, does NOT belong, even when a UP leader is named in it. Every clip from a DIFFERENT speaker: never two clips of one person or of one press meet, even on different topics. If fewer than 3 clips belong, answer {"ids":[]}.'
+        : 'Pick the 3 or 4 biggest stories of the day for a viewer in north India, most important first, each a different story from a DIFFERENT speaker: never two clips of one person or of one press meet, even on different topics. Prefer clips in which somebody says something or something happens over slogans and lists of names. If fewer than 3 clips belong, answer {"ids":[]}.'
   return {
     system: [
       'You plan a short Hindi news video for NewsEdition made only of video clips of people speaking. You do not add facts.',

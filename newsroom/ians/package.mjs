@@ -18,7 +18,7 @@
  * with their own voice. A line that fails is left out. IANS_VOICEOVER=off turns the narration off (the sign-off stays).
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
 import { QUALITY_EXIT } from '../pipeline/quality.mjs'
@@ -27,7 +27,6 @@ import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { pickReaction } from './reaction.mjs'
 import { anchorParts, signoffVoice, speak } from './anchor.mjs'
-import { existsSync } from 'node:fs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const KIND = process.argv[2] === 'roundup' ? 'roundup' : 'pair'
@@ -41,6 +40,8 @@ const pkgLine = () => `Pkg: ${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60
 
 /** Versions of one slot's package before the 3D package takes its place. */
 const TRIES = 3
+/** The longest part of one clip, by the number of clips: with the narration the package stays near 75 seconds and nothing is cut short. */
+const TAKE_SECONDS = { 2: 24, 3: 16, 4: 12 }
 const REACTION_LINE = 'इस पर लोगों का क्या कहना है, सुनिए।'
 const UP = /(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा|मायावती|बसपा|आजम|केशव|राजभर|वाराणसी|प्रयागराज|कानपुर|मेरठ|गोरखपुर)/
 
@@ -158,10 +159,25 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
     if (!(dur >= 3 && dur <= 140)) { log(`skip (${dur.toFixed(0)} s): ${c.title}`); continue }
     if (looksThirdParty(ocr)) { log(`skip (other channel's footage, "Source" on screen): ${c.title}`); continue }
     const q = splitQuote(c.title)
-    const headline = c.reaction ? `जनता की राय: ${q ? q.words : c.title}` : q ? `${q.speaker}: “${q.words}”` : c.title
+    let headline = c.reaction ? `जनता की राय: ${q ? q.words : c.title}` : q ? `${q.speaker}: “${q.words}”` : c.title
     const caps = `out/pkg-clip${i}-captions.json`
-    if (env('IANS_CAPTIONS') !== 'off') spawnSync('node', ['ians/captions.mjs', path, caps, headline], { stdio: 'inherit' })
-    else writeFileSync(caps, '[]')
+    spawnSync('node', ['ians/captions.mjs', path, caps, headline], { stdio: 'inherit' })
+    // The part of the clip that is one complete statement, with a headline from the words really said (owner 1 Jan 2027: no clip
+    // cut off in the middle of a sentence, no quote that nobody speaks). A clip with speech but no such part is left out.
+    const said = JSON.parse(readFileSync(caps, 'utf8'))
+    const most = TAKE_SECONDS[Math.min(4, chosen.length)] ?? 24
+    if (said.length) {
+      const t = await site('/api/reel-post/ians-take', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text.slice(0, 700), segments: said, maxSeconds: most }) })
+      if (!t.take) { log(`skip (${t.why ?? 'no answer'}): ${c.title}`); continue }
+      const { start, end } = t.take
+      const cut = `out/pkg-take${i}.mp4`
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(Math.max(0, start - 0.1)), '-t', String(end - start + 0.3), '-i', path, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', cut])
+      copyFileSync(cut, path)
+      writeFileSync(caps, JSON.stringify(said.filter((x) => x.start >= start - 0.05 && x.end <= end + 0.05).map((x) => ({ ...x, start: x.start - start + 0.1, end: x.end - start + 0.1 }))))
+      if (!c.reaction) headline = t.take.headline
+      log(`clip ${i + 1}: ${start.toFixed(1)} to ${end.toFixed(1)} s of ${dur.toFixed(0)} s, "${headline}"`)
+    }
+    if (env('IANS_CAPTIONS') === 'off') writeFileSync(caps, '[]')
     // The narrator's line before this clip: the plan's link for it, or the public-reaction line.
     const ci = r.plan.ids.indexOf(String(clips.indexOf(c)))
     const say = c.reaction ? REACTION_LINE : ci > 0 ? (r.plan.links?.[ci - 1] ?? '') : ''

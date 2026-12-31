@@ -147,3 +147,22 @@ export async function reviewVideo(meta: VideoMeta, m: Measured, heard: Heard[], 
   const tokens = answers.reduce<Tokens>((a, x) => [a[0] + x.tokens[0], a[1] + x.tokens[1], a[2] + x.tokens[2]], [0, 0, 0])
   return { ...decide(meta, measured, said, verdicts, answers.find((a) => !a.verdict)?.failure), tokens }
 }
+
+/** One question about words alone, answered in JSON; null when there is no readable answer. */
+export async function askWords(system: string, user: string): Promise<unknown> {
+  const key = process.env.OPENAI_API_KEY
+  if (!key) return null
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(90_000),
+      body: JSON.stringify({ model: MODEL, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], response_format: { type: 'json_object' }, max_completion_tokens: 4000, reasoning_effort: 'low' }),
+    })
+    if (!res.ok) { console.warn(`Video words: ${MODEL} answered ${res.status}: ${(await res.text()).slice(0, 200)}`); return null }
+    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] }
+    return JSON.parse(data.choices?.[0]?.message?.content ?? 'null') as unknown
+  } catch {
+    return null
+  }
+}

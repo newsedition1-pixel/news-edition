@@ -85,7 +85,7 @@ export function deskPrompt(desk: Desk, meta: VideoMeta, verdicts: DeskVerdict[] 
   if (desk === 'look') {
     return [
       'You are the ART DIRECTOR.',
-      '1. Layout: is the text readable, well placed, not crowded; is the frame well used? A picture that is a small box in the middle of blur, or large empty panels, looks amateur: score at most 6, and 5 when it is the whole video.',
+      '1. Layout: is the text readable, well placed, not crowded; is the frame well used? A picture that is a small box with blur on all four sides, or large empty panels, looks amateur: 5 when it is most of the video. A wide TV picture across the full width of a vertical video, with blur or graphics above and below, is common and acceptable: at best 7 or 8, minor.',
       '2. Pictures: sharp, not stretched, about the story, changing often enough. A reporter\'s microphone with a channel\'s name on it is part of the scene, not a watermark.',
       '3. Block problems: another outlet\'s logo or watermark laid over the picture, a logo used as decoration, the flag or colours of India on a story that has nothing to do with India, cheerful stock footage on a sad story, a picture of something or someone else, blood or a badly hurt or dead person, an AI presenter whose mouth does not fit, broken graphics.',
       `JSON: {${PROBLEMS}}`,
