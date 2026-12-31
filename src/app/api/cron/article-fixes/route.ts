@@ -65,8 +65,9 @@ function editFaqs(faqs: Row['faqs'], edits: { q: string; answer?: string; drop?:
 
 function fix(pairs: [string, string][], faqEdits: { q: string; answer?: string; drop?: boolean }[] = [], extra: Partial<Row> = {}, regexDrops: RegExp[] = []): (r: Row) => Promise<Partial<Row> | null> {
   return async (r) => {
-    let content = swap(r.content, pairs)
-    if (content === null) return { content: '\u0000' }
+    const swapped = swap(r.content, pairs)
+    if (swapped === null) return { content: '\u0000' }
+    let content: string = swapped
     for (const re of regexDrops) {
       const next = content.replace(re, '')
       if (next === content) return { content: '\u0000' }
