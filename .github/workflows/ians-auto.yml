@@ -9,7 +9,7 @@ name: IANS auto clips
 #
 # IANS news packages (30 Dec 2026 growth plan, owner "haan krdo"; ians/package.mjs): at 11:30 AM and 5:30 PM IST an
 # "आमने-सामने" short (2-3 clips of one story, different speakers), at 9:30 PM IST "आज UP में क्या हुआ" (the day's 4 biggest UP
-# clips), each at most about 58 s, posted like a Reel. IANS_PACKAGES=off stops them; IANS_CAPTIONS=off stops the captions.
+# clips), each at most about 58 s, posted like a Reel. Held since 1 Jan 2027 until the quality check is live (IANS_PACKAGES=on brings them back); IANS_CAPTIONS=off stops the captions.
 # Walking anchor (owner 31 Dec 2026, "code bnado and live krdo"): each package opens with the NewsEdition anchor walking and
 # speaking (intro + the hook); the sign-off is her voice over the last clip (owner: no anchor at the end), plus a
 # public-reaction clip when IANS has one on the story
