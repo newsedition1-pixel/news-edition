@@ -2,7 +2,8 @@
  * The X original-posts plan (owner 31 Dec 2026: the X account should be monetized within 3 months). X's Original Content Rewards
  * (help.x.com, read 31 Dec 2026) needs 500 verified followers and 500,000 Home Timeline impressions from verified users in 90 days,
  * and does not count content "created or posted using automated means", copied or reuploaded clips, or aggregated posts; asking
- * readers again and again to comment, like or follow is not allowed either. So the posts that count are the ones the owner writes and
+ * readers again and again to comment, like or follow is not allowed either. Creator Studio on 31 Dec 2026: 711 verified followers and the
+ * subscription are in place; the impressions stood at 2.3K of 500K while all views of those 90 days were 141.9K. So the posts that count are the ones the owner writes and
  * posts by hand, and the automatic ones only share the same reach with them (see xgrowth.ts for the numbers).
  *
  * While the plan is on, X gets only the fast breaking alerts (at most `ORIGINAL_ALERT_CAP_DEFAULT` English ones a day; the Hindi
