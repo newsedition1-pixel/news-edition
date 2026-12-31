@@ -22,7 +22,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -189,6 +189,15 @@ export async function qualityGate(file, meta) {
 export function fixLoudness(file, out) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', file, '-c:v', 'copy', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-ar', '44100', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out])
   return out
+}
+
+/** Sound well outside broadcast level is put right before the check, in place: it costs nothing and saves a paid try. */
+export function levelSound(file) {
+  const { hasAudio, lufs } = measure(file)
+  if (!hasAudio || lufs === null || (lufs >= -21 && lufs <= -11)) return false
+  fixLoudness(file, `${file}.loud.mp4`)
+  renameSync(`${file}.loud.mp4`, file)
+  return true
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
