@@ -40,6 +40,8 @@ const VOICE = process.env.PACKAGE_VOICE || 'xKThbEzS2F4oUvWHuZHU'
 const TTS_MODEL = process.env.NEWSROOM_TTS_MODEL || 'eleven_multilingual_v2'
 const AI_VOICE = 'इस वीडियो में आवाज़ AI से बनाई गई है (AI-generated voice)।'
 const SHORT_MAX = 59.4
+/** 'haryana': a Haryana slot with no footage (ians/haryana-package.mjs starts it; owner 1 Jan 2027). HARYANA_3D=off stops these. */
+const DESK = process.env.PACKAGE_DESK === 'haryana' ? 'haryana' : ''
 const log = (...a) => console.log('[package]', ...a)
 const summary = (line) => process.env.GITHUB_STEP_SUMMARY && appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`)
 const nowIst = () => new Date(Date.now() + 330 * 60_000)
@@ -47,12 +49,16 @@ const istDate = () => nowIst().toISOString().slice(0, 10)
 const seconds = (f) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim())
 
 // ── 1. the story and its package ──
-log(`mode: ${MODE}${TEST ? ' (test)' : ''}`)
+log(`mode: ${MODE}${TEST ? ' (test)' : ''}${DESK ? `, desk: ${DESK}` : ''}`)
+if (DESK && (process.env.HARYANA_3D ?? '').trim().toLowerCase() === 'off') {
+  log('off (repository variable HARYANA_3D is "off")')
+  process.exit(0)
+}
 // While IANS is running, its packages and statement Reels take the place of the 3D packages (owner 30 Dec 2026: "3d wala band
 // krna accha hai to krdo kyuki me continue krunga ians k saath"). A real slot is skipped when the channel had an IANS upload
 // (a "Ref: …" or "Pkg: …" line in its description) in the last 12 hours; with none (IANS login or footage stopped) the 3D
 // package comes back by itself. PACKAGE_WITH_IANS=on keeps the 3D packages anyway. A test run always renders.
-if (!TEST && process.env.PACKAGE_WITH_IANS !== 'on') {
+if (!TEST && !DESK && process.env.PACKAGE_WITH_IANS !== 'on') {
   try {
     const token = youtubeConfigured() ? await accessToken() : (await site('/api/newsroom/youtube-token')).token
     const since = Date.now() - 12 * 3_600_000
@@ -67,7 +73,7 @@ if (!TEST && process.env.PACKAGE_WITH_IANS !== 'on') {
     log(`IANS check failed (${e.message}): the 3D package goes ahead`)
   }
 }
-const answer = process.env.STORY_FILE ? { story: JSON.parse(readFileSync(process.env.STORY_FILE, 'utf8')) } : await site(`/api/newsroom/package${TEST ? '?test=1' : ''}`)
+const answer = process.env.STORY_FILE ? { story: JSON.parse(readFileSync(process.env.STORY_FILE, 'utf8')) } : await site(`/api/newsroom/package?${new URLSearchParams({ ...(TEST ? { test: '1' } : {}), ...(DESK ? { desk: DESK } : {}) })}`)
 if (answer.skip) {
   log(`no package this slot: ${answer.skip}`)
   summary(`No package: ${answer.skip}`)
@@ -216,7 +222,7 @@ if (shortLen > 60) {
 
 const privacy = MODE === 'public' ? 'public' : 'private'
 // The evening slot (from 6 PM IST) also sends the 16:9 video to YouTube and Facebook.
-const evening = nowIst().getUTCHours() >= 18
+const evening = !DESK && nowIst().getUTCHours() >= 18
 const report = (key, r) => {
   const line = `${key}: ${r?.ok ? `posted ${r.ref ?? ''}${r.thumb ? ` (thumbnail: ${r.thumb})` : ''}` : r?.skipped ?? r?.error ?? 'not posted'}`
   log(line)
@@ -256,7 +262,7 @@ if (youtubeConfigured() || ytToken) {
     }
   }
 }
-const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: 'hi', ...body }) })
+const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: 'hi', ...(DESK ? { desk: DESK } : {}), ...body }) })
 await publish({ target: 'record', key: 'youtube', youtube: Object.fromEntries(Object.entries(youtube).map(([k, v]) => [k, { id: v.id, privacy: v.privacy }])) })
 for (const [k, v] of Object.entries(youtube)) report(k, { ok: true, ref: `${v.id} (${v.privacy})` })
 
