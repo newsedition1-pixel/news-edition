@@ -15,6 +15,9 @@ Walking anchor (owner 31 Dec 2026): plan "anchor_before" / "anchor_after" are fi
 put before and after the clips; the clips then share what is left of the time. A public-reaction clip has its own headline.
 Sign-off (owner 31 Dec 2026): plan "signoff_voice" is an MP3 the same voice says over the last seconds of the last clip, with
 the clip's own sound turned down under it; the pictures keep running.
+Voice-over (owner 31 Dec 2026, no anchor): plan "intro_voice" (with "intro_text") is read over the first clip's own pictures
+(from its middle, its sound turned down) before the clip plays, with the package's hook card and label; a clip's "voice" (with
+"voice_text") is read the same way over that clip's pictures just before it. The narration shows as a Hindi caption.
 """
 import json
 import os
@@ -23,12 +26,41 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOTAL_MAX = 58.0
+TOTAL_MAX_VO = 75.0  # with narration the package may run longer, so the bytes are not cut short
 LABEL = {'pair': 'आमने-सामने', 'roundup': 'आज UP में क्या हुआ'}
 
 
 def seconds(path):
     out = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path])
     return float(out.decode().strip() or 0)
+
+
+def vo_part(clip, voice, text, headline, out, hook=None, label=None):
+    """A narrated part: a stretch of the clip's own pictures (from its middle, its sound low) with the narrator's line on top."""
+    vlen = seconds(voice)
+    seg = max(4.8 if hook else 3.2, vlen + 0.6)
+    dur = seconds(clip)
+    seg = min(seg, dur)
+    start = max(0.0, min(dur * 0.45, dur - seg))
+    base = os.path.splitext(out)[0]
+    cut = f'{base}-src.mp4'
+    subprocess.check_call(['ffmpeg', '-y', '-v', 'error', '-ss', f'{start:.2f}', '-t', f'{seg:.2f}', '-i', clip,
+                           '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-ar', '44100', cut])
+    caps = f'{base}-caps.json'
+    with open(caps, 'w', encoding='utf-8') as fh:
+        json.dump([{'start': 0.3, 'end': round(seg, 2), 'text': text}] if text else [], fh, ensure_ascii=False)
+    framed = f'{base}-framed.mp4'
+    cmd = [sys.executable, os.path.join(HERE, 'ians_reel.py'), cut, headline, framed, '--max', f'{seg:.2f}', '--no-bar', '--no-cta', '--captions', caps]
+    cmd += ['--hook', hook, '--label', label or ''] if hook else ['--no-hook']
+    subprocess.check_call(cmd)
+    ms = 300
+    subprocess.check_call(['ffmpeg', '-y', '-v', 'error', '-i', framed, '-i', voice, '-filter_complex',
+                           f'[0:a]volume=0.15[a0];[1:a]aresample=44100,aformat=channel_layouts=stereo,adelay={ms}|{ms},volume=1.6[vo];'
+                           f'[a0][vo]amix=inputs=2:duration=first:normalize=0[a]',
+                           '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', out])
+    for p in (cut, caps, framed):
+        os.remove(p)
+    return out
 
 
 def main():
@@ -44,14 +76,32 @@ def main():
     lens = [seconds(c['file']) for c in clips]
     before = [p for p in plan.get('anchor_before', []) if os.path.exists(p)]
     after = [p for p in plan.get('anchor_after', []) if os.path.exists(p)]
-    anchor_len = sum(seconds(p) for p in before + after)
-    budget = max(30.0, TOTAL_MAX - anchor_len)
+    base = os.path.splitext(out)[0]
+    narrated = []  # (clip index, part file) for the narrator's lines, made first so the clips can share what is left
+    intro_voice = plan.get('intro_voice') or ''
+    if intro_voice and os.path.exists(intro_voice):
+        try:
+            narrated.append((0, vo_part(clips[0]['file'], intro_voice, plan.get('intro_text', ''), plan['hook'], f'{base}-vo0.mp4',
+                                        hook=plan['hook'], label=LABEL.get(kind, ''))))
+        except (subprocess.CalledProcessError, OSError, ValueError) as e:
+            print(f'intro voice-over left out: {e}', file=sys.stderr)
+    for i, c in enumerate(clips):
+        v = c.get('voice') or ''
+        if i == 0 or not v or not os.path.exists(v):
+            continue
+        head = c['headline'] if kind != 'roundup' else f'{i + 1}/{len(clips)}  {c["headline"]}'
+        try:
+            narrated.append((i, vo_part(c['file'], v, c.get('voice_text', ''), head, f'{base}-vo{i}.mp4')))
+        except (subprocess.CalledProcessError, OSError, ValueError) as e:
+            print(f'voice-over line {i} left out: {e}', file=sys.stderr)
+    vo_files = dict(narrated)
+    anchor_len = sum(seconds(p) for p in before + after) + sum(seconds(p) for p in vo_files.values())
+    budget = max(30.0, (TOTAL_MAX_VO if vo_files else TOTAL_MAX) - anchor_len)
     each = budget / len(clips)
     # Short clips give their unused time to the longer ones.
     spare = sum(max(0.0, each - l) for l in lens)
     longer = [l for l in lens if l > each]
     extra = spare / len(longer) if longer else 0
-    base = os.path.splitext(out)[0]
     parts = []
     for i, (c, l) in enumerate(zip(clips, lens)):
         most = min(l, each + extra if l > each else l)
@@ -62,7 +112,7 @@ def main():
         cmd = [sys.executable, os.path.join(HERE, 'ians_reel.py'), c['file'], head, part, '--max', f'{most:.2f}', '--no-bar']
         if c.get('captions'):
             cmd += ['--captions', c['captions']]
-        if i == 0:
+        if i == 0 and 0 not in vo_files:
             cmd += ['--hook', plan['hook'], '--label', LABEL.get(kind, '')]
         else:
             cmd += ['--no-hook']
@@ -71,6 +121,8 @@ def main():
         else:
             cmd += ['--no-cta']
         subprocess.check_call(cmd)
+        if i in vo_files:
+            parts.append(vo_files[i])
         parts.append(part)
     order = before + parts + after
     # Joined in one pass (every part brought to 1080x1920, 30 fps, 44.1 kHz stereo), so the joins are clean and the file

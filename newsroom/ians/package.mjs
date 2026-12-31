@@ -11,6 +11,11 @@
  * "Source: …", by text and by OCR of its frames), at most 140 s. A pair prefers clips not posted yet; its YouTube description
  * carries each clip's Ref line, so a clip used in a pair is not posted again on its own (one statement, one format).
  * IANS_AUTO=on posts; dry only writes the plan into the run summary. IANS_PACKAGES=off stops packages.
+ *
+ * Voice-over (owner 31 Dec 2026, the 29 Dec Sheikh Hasina Short's format, no anchor): the plan's fact-checked "intro" is read by
+ * the Hindi narrator (ElevenLabs, Mitali) over IANS's own pictures before the first clip, each "link" before its clip, "इस पर
+ * लोगों का क्या कहना है, सुनिए।" before a public-reaction clip, and the sign-off over the last seconds. The speakers' bytes play
+ * with their own voice. A line that fails is left out. IANS_VOICEOVER=off turns the narration off (the sign-off stays).
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -20,7 +25,8 @@ import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip, sco
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { pickReaction } from './reaction.mjs'
-import { anchorParts, signoffVoice } from './anchor.mjs'
+import { anchorParts, signoffVoice, speak } from './anchor.mjs'
+import { existsSync } from 'node:fs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const KIND = process.argv[2] === 'roundup' ? 'roundup' : 'pair'
@@ -32,6 +38,7 @@ const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(proc
 const istDay = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
 const pkgLine = () => `Pkg: ${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60_000).getUTCHours()}`
 
+const REACTION_LINE = 'इस पर लोगों का क्या कहना है, सुनिए।'
 const UP = /(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा|मायावती|बसपा|आजम|केशव|राजभर|वाराणसी|प्रयागराज|कानपुर|मेरठ|गोरखपुर)/
 
 /** Recent ians-auto.yml runs (titles "IANS <mode>"). Never fails the run: with no list, the package is made as usual. */
@@ -99,7 +106,10 @@ async function main() {
     if (env('IANS_CAPTIONS') !== 'off') spawnSync('node', ['ians/captions.mjs', path, caps], { stdio: 'inherit' })
     else writeFileSync(caps, '[]')
     const headline = c.reaction ? `जनता की राय: ${q ? q.words : c.title}` : q ? `${q.speaker}: “${q.words}”` : c.title
-    parts.push({ file: path, headline, captions: caps, name: c.name, title: c.title })
+    // The narrator's line before this clip: the plan's link for it, or the public-reaction line.
+    const ci = r.plan.ids.indexOf(String(clips.indexOf(c)))
+    const say = c.reaction ? REACTION_LINE : ci > 0 ? (r.plan.links?.[ci - 1] ?? '') : ''
+    parts.push({ file: path, headline, captions: caps, name: c.name, title: c.title, say })
   }
   if (parts.length < 2) return log('fewer than 2 clips passed the checks: no package')
   if (MODE === 'dry') return log(`would post (dry run): ${parts.length} clips`)
@@ -108,7 +118,21 @@ async function main() {
   // on the last clip's closing seconds (owner: "Anchor ka sign off Rhne do sirf visual chalte rhe and voice over sign off krde").
   const anchor = await anchorParts(r.plan.hook, KIND)
   const signoff = await signoffVoice()
-  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: KIND, hook: r.plan.hook, outro: r.plan.outro, clips: parts, anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '' }))
+  // The narrator's lines (ElevenLabs only, a few hundred characters a package, inside the plan's monthly characters).
+  let introVoice = ''
+  if (env('IANS_VOICEOVER') !== 'off' && env('ELEVENLABS_API_KEY')) {
+    const voiced = async (text, file) => {
+      if (!text) return ''
+      try { await speak(text, file); return existsSync(file) ? file : '' } catch (e) { log(`voice-over line left out (${String(e.message).slice(0, 80)})`); return '' }
+    }
+    introVoice = await voiced(r.plan.intro, 'out/vo-intro.mp3')
+    for (const [i, p] of parts.entries()) {
+      p.voice = i > 0 ? await voiced(p.say, `out/vo-link${i}.mp3`) : ''
+      p.voice_text = p.voice ? p.say : ''
+    }
+    log(`voice-over: intro ${introVoice ? 'yes' : 'no'}, links ${parts.filter((p) => p.voice).length}`)
+  }
+  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: KIND, hook: r.plan.hook, outro: r.plan.outro, clips: parts, anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '', intro_voice: introVoice, intro_text: introVoice ? r.plan.intro : '' }))
   execFileSync('python3', ['ians/ians_package.py', 'out/pkg-plan.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
   const hook = r.plan.hook.replace(/[?？]\s*$/, '')

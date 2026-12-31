@@ -6,6 +6,12 @@
  *   - "roundup" (9:30 PM IST, "आज UP में क्या हुआ"): the day's four biggest UP clips, one after another.
  * The model only chooses clips from the list and writes a hook question and a closing question; this module builds its prompt
  * and checks its answer (pure, unit-tested).
+ *
+ * Voice-over (owner 31 Dec 2026, format of the 29 Dec Sheikh Hasina Short, "tum CEO ho tum dekho ... mujhe to sirf high growth
+ * chahiye"): the plan also carries "intro", one or two Hindi sentences a narrator reads over IANS's own pictures before the first
+ * clip (what happened, who said it), and "links", one short line before each later clip ("वहीं भाजपा के ... ने कहा"). They may
+ * only restate what the clips' headlines and texts say; a second call checks every line against them, and an unsupported line
+ * is dropped (the package then goes without it).
  */
 export type IansPlanKind = 'pair' | 'roundup'
 
@@ -19,6 +25,10 @@ export interface IansPlan {
   ids: string[]
   hook: string
   outro: string
+  /** Narrator's opening (Hindi), or '' when none passed the checks. */
+  intro: string
+  /** One narrator line before each clip after the first (same order as ids.slice(1)); '' = no line for that clip. */
+  links: string[]
 }
 
 const DEV = /[\u0900-\u097F]/
@@ -36,7 +46,9 @@ export function planPrompt(kind: IansPlanKind, clips: IansPlanClip[]): { system:
       want,
       'Write "hook": a Hindi question of at most 9 words that makes a viewer stop scrolling, built only from what the chosen clips say (for example "सपा-कांग्रेस गठबंधन पर किसने क्या कहा?"). No claim of your own, no insult, no exaggeration, no name of a news agency.',
       `Write "outro": ${kind === 'pair' ? 'a short Hindi question asking whose side the viewer is on (for example "आप किसकी बात से सहमत हैं?")' : 'a short Hindi question asking which story the viewer cares about most (for example "आपके लिए आज की सबसे बड़ी खबर कौन सी है?")'}, at most 9 words.`,
-      'Answer JSON only: {"ids": ["..."], "hook": "...", "outro": "..."}.',
+      'Write "intro": what a TV news narrator says over the pictures before the first clip: one or two short Hindi sentences, at most 30 words, saying what happened and who spoke, using ONLY facts in the chosen clips\' headlines and texts (names, places, what was said). No opinion, no number or date that is not in them, no agency name, no "AI".',
+      `Write "links": a list with one short Hindi line (at most 12 words) for each chosen clip after the first, in the same order, that introduces that clip's speaker the way a narrator does (${kind === 'pair' ? 'for example "वहीं भाजपा के केशव मौर्य ने इस पर पलटवार किया।"' : 'for example "दूसरी बड़ी ख़बर लखनऊ से।"'}), again only from facts in that clip.`,
+      'Answer JSON only: {"ids": ["..."], "hook": "...", "outro": "...", "intro": "...", "links": ["..."]}.',
     ].join('\n'),
     user: `Clips (id: headline | text):\n${list}`,
   }
@@ -54,5 +66,27 @@ export function checkPlan(kind: IansPlanKind, raw: unknown, clips: IansPlanClip[
   const hook = clean(v?.hook)
   const outro = clean(v?.outro)
   for (const s of [hook, outro]) if (!s || s.length > 70 || !DEV.test(s) || BAD.test(s)) return null
-  return { ids: ids.slice(0, max), hook, outro }
+  const kept = ids.slice(0, max)
+  const line = (s: unknown, most: number) => { const t = clean(s); return t && t.length <= most && DEV.test(t) && !BAD.test(t) && !/https?:/i.test(t) ? t : '' }
+  const intro = line(v && (v as { intro?: unknown }).intro, 220)
+  const rawLinks = Array.isArray((v as { links?: unknown })?.links) ? ((v as { links: unknown[] }).links) : []
+  const links = kept.slice(1).map((_, i) => line(rawLinks[i], 90))
+  return { ids: kept, hook, outro, intro, links }
+}
+
+/** The second call: is every fact in each narrator line stated in the chosen clips? */
+export function factPrompt(plan: IansPlan, clips: IansPlanClip[]): { system: string; user: string } {
+  const byId = new Map(clips.map((c) => [c.id, c]))
+  const src = plan.ids.map((id) => byId.get(id)).filter(Boolean).map((c) => `- ${c!.title}${c!.text ? ` | ${c!.text.replace(/\s+/g, ' ').slice(0, 300)}` : ''}`).join('\n')
+  const lines = [plan.intro, ...plan.links].map((l, i) => `${i}: ${l || '(none)'}`).join('\n')
+  return {
+    system: 'You check a Hindi news narration. For each numbered line, answer true only if every fact in it (who, what, where, any number) is stated in the source clips; a line that is "(none)" is false. Answer JSON only: {"supported": [true, false, ...]} with one value per line, in order.',
+    user: `Source clips:\n${src}\n\nLines:\n${lines}`,
+  }
+}
+
+/** Keeps only the narrator lines the check marked as supported. */
+export function applyFacts(plan: IansPlan, raw: unknown): IansPlan {
+  const sup = Array.isArray((raw as { supported?: unknown })?.supported) ? (raw as { supported: unknown[] }).supported : []
+  return { ...plan, intro: sup[0] === true ? plan.intro : '', links: plan.links.map((l, i) => (sup[i + 1] === true ? l : '')) }
 }

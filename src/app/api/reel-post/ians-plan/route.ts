@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authoriseCron } from '@/lib/news/cronGate'
 import { askJson } from '@/lib/social/xwriter'
-import { checkPlan, planPrompt, type IansPlanClip, type IansPlanKind } from '@/lib/reel/iansPlan'
+import { applyFacts, checkPlan, factPrompt, planPrompt, type IansPlanClip, type IansPlanKind } from '@/lib/reel/iansPlan'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -9,7 +9,8 @@ export const maxDuration = 60
 
 /**
  * POST from `ians-auto.yml`: { kind: 'pair' | 'roundup', clips: [{ id, title, text }] } → { plan: { ids, hook, outro } } or
- * { skip } (30 Dec 2026 growth plan, owner "haan krdo"). One short model call, a fraction of a rupee.
+ * { skip } (30 Dec 2026 growth plan, owner "haan krdo"). Since 31 Dec 2026 the plan also carries the narrator's intro and links,
+ * fact-checked by a second call against the clips (unsupported lines dropped). Two short model calls, under a rupee.
  */
 export async function POST(request: NextRequest) {
   const auth = await authoriseCron(request.headers, 'ians-auto.yml')
@@ -29,13 +30,24 @@ export async function POST(request: NextRequest) {
   }
   if (clips.length < 2) return NextResponse.json({ skip: 'too few clips' })
   const p = planPrompt(kind, clips)
-  const raw = await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 300)
+  const raw = await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 600)
   let parsed: unknown = null
   try {
     parsed = raw ? JSON.parse(raw) : null
   } catch {
     parsed = null
   }
-  const plan = checkPlan(kind, parsed, clips)
+  let plan = checkPlan(kind, parsed, clips)
+  if (plan && (plan.intro || plan.links.some(Boolean))) {
+    const f = factPrompt(plan, clips)
+    const checked = await askJson([{ role: 'system', content: f.system }, { role: 'user', content: f.user }], 150)
+    let verdict: unknown = null
+    try {
+      verdict = checked ? JSON.parse(checked) : null
+    } catch {
+      verdict = null
+    }
+    plan = applyFacts(plan, verdict)
+  }
   return NextResponse.json(plan ? { plan } : { skip: 'no group of clips passed the checks' }, { headers: { 'Cache-Control': 'no-store' } })
 }
