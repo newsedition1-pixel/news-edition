@@ -30,7 +30,7 @@ const FORMAT: Record<VideoKind, string> = {
   package: 'A narrated Hindi news package as a vertical Short: a narrator (voice-over) links two to four real clips or pieces of footage. The narrator must make the story clear to someone who knows nothing about it, and the clips must fit what she says.',
   package3d: 'A narrated Hindi news package as a vertical Short made of 3D graphics, maps, numbers and real photos, with a narrator throughout.',
   'package-wide': 'The 16:9 version of a narrated Hindi news package made of graphics, maps, numbers and real photos.',
-  textcard: 'A short vertical text Reel: a headline and a few facts on designed cards, perhaps with a voice-over. Still text pictures are the format, not a fault. Its text may be English or Hindi.',
+  textcard: 'A short vertical text Reel: a headline and a few facts on designed cards, perhaps with a voice-over. Still text pictures are the format, not a fault, and so is an empty lower third, where the app's own buttons and caption lie. Its text may be English or Hindi.',
   card: "A statement card: a leader's exact words with the leader's photo, name and post, moving slightly for about 6 seconds with music, perhaps read out. A still picture is the format, not a fault.",
   bulletin: 'A long 16:9 Hindi TV news bulletin of 8 to 14 minutes: opening, headlines, then story after story, each explained by a narrator or presenter with short bytes, name straps and clean cuts.',
   xvideo: 'A short news video for X: a photo, a headline and a few points with music or a voice-over.',
@@ -87,7 +87,7 @@ export function deskPrompt(desk: Desk, meta: VideoMeta, verdicts: DeskVerdict[] 
   if (desk === 'look') {
     return [
       'You are the ART DIRECTOR.',
-      '1. Layout: is the text readable, well placed, not crowded; is the frame well used? A picture that is a small box with blur on all four sides, or large empty panels, looks amateur: 5 when it is most of the video. A wide TV picture across the full width of a vertical video, with blur or graphics above and below, is common and acceptable: at best 7 or 8, minor.',
+      '1. Layout: is the text readable, well placed, not crowded; is the frame well used? A picture that is a small box with blur on all four sides, or large empty panels, looks amateur: 5 when it is most of the video. The empty lower part of a text Reel is the template: at most a minor remark, never under 7 for that alone. A wide TV picture across the full width of a vertical video, with blur or graphics above and below, is common and acceptable: at best 7 or 8, minor.',
       '2. Pictures: sharp, not stretched, about the story, changing often enough. A reporter\'s microphone with a channel\'s name on it is part of the scene, not a watermark.',
       '3. Block problems: another outlet\'s logo or watermark laid over the picture, a logo used as decoration, the flag or colours of India on a story that has nothing to do with India, cheerful stock footage on a sad story, a picture of something or someone else, blood or a badly hurt or dead person, an AI presenter whose mouth does not fit, broken graphics.',
       `JSON: {${PROBLEMS}}`,

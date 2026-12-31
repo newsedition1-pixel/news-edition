@@ -19,7 +19,7 @@ Growth look (owner 30 Dec 2026, "konsa topic, content stragegy / kaise hooks se 
   - captions: with --captions, the spoken words in Hindi under the speaker ([{"start": s, "end": s, "text": "..."}], from the
     site's speech-to-text), cut into short pieces, since most people watch without sound;
   - a thin red bar along the bottom shows how much is left;
-  - the ask: in the last 2.5 seconds "आप सहमत हैं? कमेंट में बताइए" and "फॉलो करें News Edition" under the clip.
+  - the ask: in the last 2.5 seconds "आप सहमत हैं? कमेंट में बताइए" (for a statement; else "आपकी क्या राय है?") and "फॉलो करें News Edition" under the clip.
 """
 import json
 import os
@@ -150,7 +150,7 @@ def cta_png(png, ask=None):
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.rounded_rectangle((60, 1590, W - 60, 1810), radius=28, fill=RED + (245,))
-    ask = ask or 'आप सहमत हैं? कमेंट में बताइए'
+    ask = ask or 'आपकी क्या राय है? कमेंट में बताइए'
     font, lines, _ = fit(ask, (56, 50, 44), W - 180, 1, 'n9')
     d.text((W / 2, 1655), lines[0], font=font, fill=WHITE, anchor='mm')
     f = F('n7', 44)
@@ -275,7 +275,8 @@ def main():
         chain += f";[{last}][{n}:v]overlay=0:0:enable='lt(t,{HOOK_S})'[hk]"
         last, n = 'hk', n + 1
     if cta and t > CTA_S + 4:
-        cta_png(png('cta'), opts.get('--cta'))
+        # "आप सहमत हैं?" only where somebody said something; a fire or a crowd is nothing to agree with (quality desk, 1 Jan 2027).
+        cta_png(png('cta'), opts.get('--cta') or ('आप सहमत हैं? कमेंट में बताइए' if '“' in title else None))
         inputs += ['-i', pngs[-1]]
         chain += f";[{last}][{n}:v]overlay=0:0:enable='gte(t,{t - CTA_S:.2f})'[ct]"
         last, n = 'ct', n + 1

@@ -26,7 +26,7 @@ import { accessToken, latestUploads, uploadToYouTube, youtubeConfigured } from '
 import { setYouTubeThumbnail } from '../pipeline/thumbnail.mjs'
 import { buildSpec, wordsFrom } from './spec.mjs'
 import { govPhotos } from './govsource.mjs'
-import { fixLoudness, measure, QUALITY_EXIT, qualityGate } from '../pipeline/quality.mjs'
+import { levelSound, QUALITY_EXIT, qualityGate } from '../pipeline/quality.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const OUT = join(process.cwd(), 'out')
@@ -223,17 +223,18 @@ const privacy = MODE === 'public' ? 'public' : 'private'
 let pass = null
 let longPass = false
 if (MODE === 'public') {
-  const level = (file) => {
-    const { lufs } = measure(file)
-    if (lufs !== null && (lufs < -21 || lufs > -12)) { fixLoudness(file, `${file}.loud.mp4`); execFileSync('mv', [`${file}.loud.mp4`, file]) }
-  }
   const attempt = Number(process.env.PACKAGE_TRY) || 1
   const meta = {
     id: `newsroom-${story.articleId}`, kind: 'package3d', attempt, title: story.words.youtube.title, description: story.words.youtube.description, caption: story.words.caption, subject: pkg.title,
     script: pkg.scenes.map((s) => ({ headline: '', narration: s.say })), source: String(story.text ?? story.summary ?? '').slice(0, 5000),
   }
-  level(shortFile)
-  const q = await qualityGate(shortFile, meta)
+  levelSound(shortFile)
+  let q = await qualityGate(shortFile, meta)
+  // Only the title was at fault: the same video with the title the story desk wrote, checked once more.
+  if (!q.pass && q.fixes.title && q.reasons.every((r) => r.desk === 'story' && ['title', 'quote'].includes(r.code))) {
+    story.words.youtube.title = `${q.fixes.title} #Shorts`.slice(0, 100)
+    q = await qualityGate(shortFile, { ...meta, title: story.words.youtube.title })
+  }
   if (!q.pass) {
     summary('**Not published:** the 3D package did not pass the quality check.')
     if (!q.error && !q.stopped && attempt < 2) {
@@ -245,7 +246,7 @@ if (MODE === 'public') {
   }
   pass = q.token
   if (nowIst().getUTCHours() >= 18) {
-    level(longFile)
+    levelSound(longFile)
     longPass = (await qualityGate(longFile, { ...meta, kind: 'package-wide' })).pass
     if (!longPass) log('the 16:9 video did not pass the quality check and is left out')
   }

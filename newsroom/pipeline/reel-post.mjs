@@ -22,13 +22,13 @@ import { fileUrl } from './reelfile.mjs'
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { accessToken, addToPlaylist, hasArticleUpload, latestUploads, syntheticFromEnv, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { CATEGORIES, categoryFromDescription, isIansShort, playlistsOn } from '../ians/category.mjs'
 import { site } from './site.mjs'
 import { graphicFilterOn } from './graphic.mjs'
-import { fixLoudness, kindOfSlug, QUALITY_EXIT, qualityGate } from './quality.mjs'
+import { levelSound, kindOfSlug, QUALITY_EXIT, qualityGate } from './quality.mjs'
 
 const MAX_BYTES = 100 * 1024 * 1024
 const env = (k) => (process.env[k] ?? '').trim()
@@ -125,6 +125,15 @@ const publish = (body) => site('/api/reel-post/publish', { method: 'POST', body:
 
 const RAW_CLIP = 'out/ians-clip.mp4' // the agency's own file, before framing (reel-post.yml)
 const TRIES = 3
+const CLIP_MAX = 88 // seconds; the check takes a single clip of at most 90
+
+/** Where a long clip can stop: the last sentence that ends by CLIP_MAX (from the captions), else CLIP_MAX itself. */
+function sentenceEnd() {
+  try {
+    const said = JSON.parse(readFileSync('out/captions.json', 'utf8')).filter((x) => x.end <= CLIP_MAX && x.end >= 20)
+    return Math.round(((said.findLast((x) => /[।?!.]\s*$/.test(x.text)) ?? said.at(-1))?.end ?? CLIP_MAX - 0.5) * 100) / 100 + 0.3
+  } catch { return CLIP_MAX }
+}
 
 function seconds(path) {
   return Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path]).toString().trim())
@@ -145,7 +154,7 @@ function remake(path, fixes, state) {
       changed = true
     }
     if (fixes.dropCaptions && state.captions) { state.captions = false; changed = true }
-    if (fixes.maxSeconds && fixes.maxSeconds < state.max) { state.max = fixes.maxSeconds; changed = true }
+    if (fixes.maxSeconds && state.max > CLIP_MAX) { state.max = Math.max(fixes.maxSeconds, 20); changed = true }
     if (changed) {
       const py = join(dirname(fileURLToPath(import.meta.url)), '..', 'ians', 'ians_reel.py')
       const head = state.headline || title.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim()
@@ -153,21 +162,18 @@ function remake(path, fixes, state) {
       execFileSync('python3', [py, RAW_CLIP, head, path, '--max', String(state.max), '--captions', state.captions && existsSync('out/captions.json') ? 'out/captions.json' : 'out/no-captions.json'], { stdio: 'inherit' })
     }
   }
-  if (fixes.loudness && !(state.loud && !changed)) {
-    fixLoudness(path, 'out/reel-loud.mp4')
-    copyFileSync('out/reel-loud.mp4', path)
-    state.loud = true
-    changed = true
-  }
   return changed
 }
 
 /** Checks the finished file and remakes it where it can. True when it passed. */
 async function passQuality(path) {
   const extra = env('REEL_META') ? JSON.parse(env('REEL_META')) : {}
-  const state = { headline: '', captions: true, max: 180, loud: false }
+  const state = { headline: '', captions: true, max: 180 }
+  // A clip over the limit is cut at the end of a sentence before the first check (a paid try saved).
+  if (seconds(path) > CLIP_MAX) remake(path, { maxSeconds: sentenceEnd() }, state)
   let r
   for (let attempt = Number(extra.attempt) || 1, n = 1; n <= TRIES; n++, attempt++) {
+    if (levelSound(path)) log('quality: sound brought to broadcast level')
     r = await qualityGate(path, { kind: kindOfSlug(slug), ...extra, id: slug, title, description, caption, attempt })
     if (r.pass || r.error || r.stopped || n === TRIES || !remake(path, r.fixes, state)) break
     log(`quality: made again with the faults fixed (${seconds(path).toFixed(1)} s)`)

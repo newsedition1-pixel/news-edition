@@ -18,7 +18,11 @@ try {
   // The first 180 seconds, as long as a Reel gets.
   const parts = soundParts(clip, { ...m, duration: Math.min(m.duration, 180) }, 5)
   const r = await site('/api/reel-post/transcribe', { method: 'POST', body: JSON.stringify({ parts, title }) })
-  const segments = Array.isArray(r.segments) ? r.segments : []
+  const all = Array.isArray(r.segments) ? r.segments : []
+  // Scenery, a celebrity at an airport, a fire: a few shouted words are no speech, and captions of them are noise on the screen.
+  const said = all.reduce((n, s) => n + String(s.text).split(/\s+/).filter(Boolean).length, 0)
+  const segments = said >= 12 && said / Math.min(m.duration, 180) >= 1 ? all : []
+  if (all.length && !segments.length) console.log(`captions: left out, only ${said} words in ${m.duration.toFixed(0)} s`)
   writeFileSync(out, JSON.stringify(segments))
   console.log(r.skip ? `captions: none (${r.skip})` : `captions: ${segments.length} segments`)
 } catch (e) {
