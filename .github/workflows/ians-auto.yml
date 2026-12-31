@@ -130,6 +130,7 @@ jobs:
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
           IANS_PACKAGES: ${{ vars.IANS_PACKAGES }}
+          IANS_VOICEOVER: ${{ vars.IANS_VOICEOVER }} # off = packages without the Hindi voice-over narration (31 Dec 2026)
           IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
           IANS_SITE_ARTICLES: ${{ vars.IANS_SITE_ARTICLES }} # off = the clip is not sent to the site for an article (31 Dec 2026)
           IANS_USERNAME: ${{ secrets.IANS_USERNAME }}
