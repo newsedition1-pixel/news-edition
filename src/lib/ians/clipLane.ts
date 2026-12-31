@@ -20,9 +20,11 @@ import {
   CLIP_QUEUE_KEY,
   clipArticlesSince,
   clipLaneOn,
+  clipNotEligible,
+  clipRank,
   clipStoryCandidates,
   expireClips,
-  nextReadyClip,
+  readyClips,
   parseClipDailyCap,
   parseClipMaxAgeMin,
   parseClipMinValue,
@@ -30,7 +32,9 @@ import {
   updateClip,
   videoFromClip,
   type ClipEntry,
+  type ClipStatement,
 } from './clipQueue'
+import { viewershipScore } from '@/lib/news/viewership'
 
 /** Reports on the clip's story may be this old: the clip is the news, the reports are only context. */
 const CONTEXT_MAX_AGE_MIN = 720
@@ -58,6 +62,12 @@ async function saveQueue(q: ClipEntry[]) {
 async function patchClip(slug: string, patch: Partial<ClipEntry>) {
   const q = parseQueue(await getSetting(CLIP_QUEUE_KEY))
   await saveQueue(updateClip(q, slug, patch))
+}
+
+/** The section for a clip article: UP when the clip or its story is about UP, else the section the story itself belongs to. */
+function sectionOf(story: Story, st: ClipStatement): string {
+  const slug = classifyStory({ title: story.lead.title, summary: story.lead.summary, publisherKeys: story.publishers.map((p) => p.key) })
+  return st.up || slug === UP_SLUG ? UP_SLUG : slug
 }
 
 function toRef(s: Story): StoryRef {
@@ -94,48 +104,61 @@ export async function runClipLane(ctx: ClipLaneContext): Promise<ScheduleOutcome
   queue = expired
   const cap = parseClipDailyCap(process.env.IANS_ARTICLE_DAILY_CAP)
   if (clipArticlesSince(queue, istDayStart(new Date(now))) >= cap) return null
-  const clip = nextReadyClip(queue, now, maxAgeMs)
-  if (!clip) return null
-  // Nothing may go out in either lane: no translation is spent, the clip waits.
+  const ready = readyClips(queue, now, maxAgeMs)
+  if (ready.length === 0) return null
+  // Nothing may go out in either lane: no translation is spent, the clips wait.
   if (ctx.normalBlocked && ctx.upBlocked) {
-    console.log(`IANS clip lane [${clip.slug}]: waits (no article slot now: ${ctx.normalBlocked} / UP: ${ctx.upBlocked})`)
+    console.log(`IANS clip lane: ${ready.length} clip(s) wait (no article slot now: ${ctx.normalBlocked} / UP: ${ctx.upBlocked})`)
     return null
   }
-  const log = (s: string) => console.log(`IANS clip lane [${clip.slug}]: ${s}`)
 
-  let st = clip.statement
-  if (!st) {
-    st = (await translateClip({ title: clip.title, text: clip.text, transcript: clip.transcript })) ?? undefined
+  // 1. Translate the newest clips not translated yet (at most two a run; each is kept on its clip).
+  const minValue = parseClipMinValue(process.env.IANS_ARTICLE_MIN_VALUE)
+  for (const c of ready.filter((e) => !e.statement).slice(0, 2)) {
+    const st = await translateClip({ title: c.title, text: c.text, transcript: c.transcript })
     if (!st) {
       // Twice in a row is the clip, not the model: a clip with almost no speech (31 Dec 2026, a celebrity "spotted" at an airport,
       // four failed tries) gives no usable translation. It is skipped then.
-      const giveUp = clip.tries + 1 >= 2
-      await patchClip(clip.slug, { tries: clip.tries + 1, lastTryAt: new Date().toISOString(), ...(giveUp ? { status: 'skipped' as const, doneAt: new Date().toISOString(), result: 'no article: no usable translation (too little speech)' } : { result: 'translation failed, tried again later' }) })
-      log(giveUp ? 'skipped (no usable translation twice)' : 'translation failed')
-      return null
+      const giveUp = c.tries + 1 >= 2
+      await patchClip(c.slug, { tries: c.tries + 1, lastTryAt: new Date().toISOString(), ...(giveUp ? { status: 'skipped' as const, doneAt: new Date().toISOString(), result: 'no article: no usable translation (too little speech)' } : { result: 'translation failed, tried again later' }) })
+      console.log(`IANS clip lane [${c.slug}]: ${giveUp ? 'skipped (no usable translation twice)' : 'translation failed'}`)
+      continue
     }
-    await patchClip(clip.slug, { statement: st })
-  }
-  const minValue = parseClipMinValue(process.env.IANS_ARTICLE_MIN_VALUE)
-  if (!st.isStatement || st.newsValue < minValue) {
-    const why = !st.isStatement ? 'no named person speaking on the record' : `news value ${st.newsValue} under ${minValue}`
-    await patchClip(clip.slug, { status: 'skipped', doneAt: new Date().toISOString(), result: `no article: ${why}` })
-    log(`skipped (${why})`)
-    return null
+    const why = clipNotEligible(st, minValue)
+    if (why) {
+      await patchClip(c.slug, { statement: st, status: 'skipped', doneAt: new Date().toISOString(), result: `no article: ${why}` })
+      console.log(`IANS clip lane [${c.slug}]: skipped (${why})`)
+    } else await patchClip(c.slug, { statement: st })
+    c.statement = st
   }
 
-  const slug = st.up ? UP_SLUG : classifyStory({ title: st.headline, summary: st.summary })
-  const target = ctx.usable.get(slug) ?? (slug === UP_SLUG ? undefined : ctx.usable.get('india'))
-  const blocked = slug === UP_SLUG ? ctx.upBlocked : ctx.normalBlocked
-  if (!target) {
-    await patchClip(clip.slug, { status: 'skipped', doneAt: new Date().toISOString(), result: `no article: section ${slug} cannot be used` })
-    return null
+  // 2. Among the clips that may become articles, the one whose publishers' story has the best readership chance (the site's own
+  //    story score, lib/news/viewership.ts), plus its news value. A clip with no story yet uses one of its tries.
+  const pool = freshStories(ctx.stories, now, CONTEXT_MAX_AGE_MIN)
+  type Option = { clip: ClipEntry; st: ClipStatement; cands: { story: Story; hits: number }[]; rank: number }
+  const options: Option[] = []
+  for (const c of ready) {
+    const st = c.statement
+    if (!st || clipNotEligible(st, minValue)) continue
+    const cands = clipStoryCandidates(st, pool)
+    if (cands.length === 0) {
+      await patchClip(c.slug, { tries: c.tries + 1, lastTryAt: new Date().toISOString(), result: 'no report on this yet, tried again later' })
+      console.log(`IANS clip lane [${c.slug}]: no report on this yet`)
+      continue
+    }
+    // A clip whose section has no slot now waits; another clip may use the open lane.
+    const lane = sectionOf(cands[0].story, st) === UP_SLUG ? ctx.upBlocked : ctx.normalBlocked
+    if (lane) continue
+    const best = Math.max(...cands.map((x) => viewershipScore({ story: x.story, slug: sectionOf(x.story, st), now }).score))
+    options.push({ clip: c, st, cands, rank: clipRank(st.newsValue, best) })
   }
-  // The section's budget is full right now: the clip waits for a later run (its translation is kept).
-  if (blocked) {
-    log(`waits: ${blocked}`)
-    return null
-  }
+  options.sort((a, b) => b.rank - a.rank)
+  const chosen = options[0]
+  if (!chosen) return null
+  const { clip, st, cands } = chosen
+  const log = (s: string) => console.log(`IANS clip lane [${clip.slug}]: ${s}`)
+  if (options.length > 1) log(`chosen first of ${options.length} (rank ${chosen.rank}; next ${options[1].clip.slug} ${options[1].rank})`)
+
   const tryAt = new Date().toISOString()
   const tries = clip.tries + 1
 
@@ -150,18 +173,30 @@ export async function runClipLane(ctx: ClipLaneContext): Promise<ScheduleOutcome
   }
 
   // The publishers' reports on the same statement or event: without them there is too little to write 600 checked words.
-  const pool = freshStories(ctx.stories, now, CONTEXT_MAX_AGE_MIN)
-  const cands = clipStoryCandidates(st, pool)
   const pick = await matchClipToReport(
     st,
     cands.map((c) => ({ title: c.story.lead.title, summary: c.story.items.map((i) => i.summary ?? '').find((x) => x.length > 30) ?? c.story.lead.summary ?? '' })),
   )
   if (pick === null) {
     await patchClip(clip.slug, { tries, lastTryAt: tryAt, result: `no report on this yet (${cands.length} looked at), tried again later` })
-    log(`no matching report (${cands.length} candidates${cands.length ? `: ${cands.map((c) => c.story.lead.title.slice(0, 60)).join(' | ')}` : ''})`)
+    log(`no matching report (${cands.length} candidates: ${cands.map((c) => c.story.lead.title.slice(0, 60)).join(' | ')})`)
     return null
   }
   const story = cands[pick].story
+  // Each article in its own section, under that section's author: entertainment, sports, politics, UP and the rest (owner 31 Dec 2026).
+  const slug = sectionOf(story, st)
+  const target = ctx.usable.get(slug) ?? (slug === UP_SLUG ? undefined : ctx.usable.get('india'))
+  if (!target) {
+    await patchClip(clip.slug, { status: 'skipped', tries, lastTryAt: tryAt, doneAt: tryAt, result: `no article: section ${slug} cannot be used` })
+    return null
+  }
+  // That section's budget is full right now: the clip waits for a later run (no try used).
+  const blocked = slug === UP_SLUG ? ctx.upBlocked : ctx.normalBlocked
+  if (blocked) {
+    await patchClip(clip.slug, { result: `waits for a slot (${blocked.slice(0, 80)})` })
+    log(`waits: ${blocked}`)
+    return null
+  }
   const frame = clip.frame ?? clip.poster
   try {
     const built = await buildArticleFromStory(

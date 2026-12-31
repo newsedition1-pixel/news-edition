@@ -25,7 +25,7 @@ import { coverFrame, ensureWatermark, watermarkTransformation } from './watermar
 import { finalizeSeo, finalizeTags, rankInternalCandidates, type PublishedRow } from './meta'
 import { isTrustedUrl } from './publishers'
 import { MIN_NEWS_WORD_LENGTH } from '@/lib/settings'
-import type { ClipStatement } from '@/lib/ians/clipQueue'
+import { clipKind, type ClipStatement } from '@/lib/ians/clipQueue'
 import { clipDocumentText, clipRules } from '@/lib/ians/clipPrompt'
 
 /** Why a story was not turned into a draft. Shown to the editor; nothing is saved. */
@@ -503,7 +503,10 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
     ? { url: clip.videoUrl, host: CLIP_DOC_HOST, title: clip.statement.headline, text: clipDocumentText(clip.statement), wordCount: clipDocumentText(clip.statement).split(/\s+/).length }
     : null
   const documents = clipDoc ? [clipDoc, ...official].slice(0, 2) : official
-  const anchor = clipDoc ? { kind: 'statement' as PrimaryKind } : primaryAnchor({ documents, reportTexts: reports.map((r) => r.text) })
+  // A statement clip is its own primary material; an event clip (a fire, an accident, a match) is not: the article then needs an
+  // official document or on-record statements in the reports, as any article does, and the video only shows the event.
+  const eventClip = !!clip && clipKind(clip.statement) === 'event'
+  const anchor = clipDoc && !eventClip ? { kind: 'statement' as PrimaryKind } : primaryAnchor({ documents: official, reportTexts: reports.map((r) => r.text) })
   if (!anchor) {
     throw new SkipStory('No primary material: no official document, court order or on-record statement behind this story, so it was skipped (articles are built on primary material, not on other outlets\' reporting).', 'unreadable')
   }

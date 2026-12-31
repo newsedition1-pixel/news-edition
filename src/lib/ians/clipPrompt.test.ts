@@ -41,3 +41,12 @@ test('the clip document names the speaker and keeps the quotes; rules ban naming
   assert.ok(clipRules(st).some((r) => /Never name any news agency/.test(r)))
   assert.match(translateUserPrompt({ title: 'ह', transcript: 'बोले' }), /<spoken_words>बोले<\/spoken_words>/)
 })
+
+test('event clips: the kind is read, and the article rules build on the reports, not on quotes', () => {
+  const ev = parseTranslation(JSON.stringify({ ...good, speaker: '', quotes: [], kind: 'event', isStatement: false, headline: 'Fire breaks out at a factory in Pali, fire tenders at the spot' }))!
+  assert.equal(ev.kind, 'event')
+  assert.match(clipDocumentText(ev), /^Video of the event in Lucknow/)
+  assert.ok(clipRules(ev).some((r) => /officials and named people say in the reports/.test(r)))
+  assert.ok(!clipRules(ev).some((r) => /Quote/.test(r)))
+  assert.equal(parseTranslation(JSON.stringify({ ...good, kind: 'odd' }))!.kind, 'statement')
+})
