@@ -296,22 +296,29 @@ export interface StoryLike {
 }
 
 /**
- * Stories that may be about the clip, best first: the speaker's surname must be in the story (when the clip names a speaker)
- * and at least one topic word (two when no speaker is named). A model then decides which one, if any, is the same statement or event.
+ * Stories that may be about the clip, best first (at most `max`). Two kinds count (31 Dec 2026: the first statement clip, Mohammed
+ * Shami on Jayant Chaudhary's wife entering politics, found only one Shami story and no article):
+ *   - a story naming the speaker (surname) with at least one topic word of the clip;
+ *   - a story on the matter the speaker talks about, without the speaker: at least two topic words.
+ * The speaker's own name is never a topic word, so "X's birthday" is no match for a statement by X. A model then decides which
+ * story, if any, covers the same statement, or the same event or decision the speaker reacts to (lib/ians/clipPrompt.ts).
  */
-export function clipStoryCandidates<S extends StoryLike>(st: Pick<ClipStatement, 'speaker' | 'keywords' | 'headline'>, stories: S[], max = 4): { story: S; hits: number }[] {
+export function clipStoryCandidates<S extends StoryLike>(st: Pick<ClipStatement, 'speaker' | 'keywords' | 'headline'>, stories: S[], max = 5): { story: S; hits: number }[] {
   const speaker = new Set(clipTokens(st.speaker))
   const surname = clipTokens(st.speaker).slice(-1)[0] ?? ''
-  // Topic words: the speaker's own name does not count, so "X's birthday" is no match for a statement by X.
   const wanted = new Set([...clipTokens(st.keywords.join(' ')), ...clipTokens(st.headline)].filter((w) => !speaker.has(w)))
   if (wanted.size === 0) return []
-  const out: { story: S; hits: number }[] = []
+  const out: { story: S; hits: number; named: boolean }[] = []
   for (const story of stories) {
     const bag = new Set(story.items.flatMap((i) => clipTokens(`${i.title} ${i.summary ?? ''}`)))
-    if (surname && !bag.has(surname)) continue
+    const named = !!surname && bag.has(surname)
     let hits = 0
     for (const w of wanted) if (bag.has(w)) hits++
-    if (hits >= (surname ? 1 : 2)) out.push({ story, hits })
+    if ((named && hits >= 1) || hits >= 2) out.push({ story, hits, named })
   }
-  return out.sort((a, b) => b.hits - a.hits).slice(0, max)
+  // A story naming the speaker counts one word more.
+  return out
+    .sort((a, b) => b.hits + Number(b.named) - (a.hits + Number(a.named)))
+    .slice(0, max)
+    .map(({ story, hits }) => ({ story, hits }))
 }

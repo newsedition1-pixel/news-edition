@@ -94,18 +94,24 @@ export async function runClipLane(ctx: ClipLaneContext): Promise<ScheduleOutcome
   queue = expired
   const cap = parseClipDailyCap(process.env.IANS_ARTICLE_DAILY_CAP)
   if (clipArticlesSince(queue, istDayStart(new Date(now))) >= cap) return null
-  // Nothing may go out in either lane: no translation is spent.
-  if (ctx.normalBlocked && ctx.upBlocked) return null
   const clip = nextReadyClip(queue, now, maxAgeMs)
   if (!clip) return null
+  // Nothing may go out in either lane: no translation is spent, the clip waits.
+  if (ctx.normalBlocked && ctx.upBlocked) {
+    console.log(`IANS clip lane [${clip.slug}]: waits (no article slot now: ${ctx.normalBlocked} / UP: ${ctx.upBlocked})`)
+    return null
+  }
   const log = (s: string) => console.log(`IANS clip lane [${clip.slug}]: ${s}`)
 
   let st = clip.statement
   if (!st) {
     st = (await translateClip({ title: clip.title, text: clip.text, transcript: clip.transcript })) ?? undefined
     if (!st) {
-      await patchClip(clip.slug, { tries: clip.tries + 1, lastTryAt: new Date().toISOString(), result: 'translation failed, tried again later' })
-      log('translation failed')
+      // Twice in a row is the clip, not the model: a clip with almost no speech (31 Dec 2026, a celebrity "spotted" at an airport,
+      // four failed tries) gives no usable translation. It is skipped then.
+      const giveUp = clip.tries + 1 >= 2
+      await patchClip(clip.slug, { tries: clip.tries + 1, lastTryAt: new Date().toISOString(), ...(giveUp ? { status: 'skipped' as const, doneAt: new Date().toISOString(), result: 'no article: no usable translation (too little speech)' } : { result: 'translation failed, tried again later' }) })
+      log(giveUp ? 'skipped (no usable translation twice)' : 'translation failed')
       return null
     }
     await patchClip(clip.slug, { statement: st })
@@ -152,7 +158,7 @@ export async function runClipLane(ctx: ClipLaneContext): Promise<ScheduleOutcome
   )
   if (pick === null) {
     await patchClip(clip.slug, { tries, lastTryAt: tryAt, result: `no report on this yet (${cands.length} looked at), tried again later` })
-    log(`no matching report (${cands.length} candidates)`)
+    log(`no matching report (${cands.length} candidates${cands.length ? `: ${cands.map((c) => c.story.lead.title.slice(0, 60)).join(' | ')}` : ''})`)
     return null
   }
   const story = cands[pick].story
@@ -191,7 +197,10 @@ export async function runClipLane(ctx: ClipLaneContext): Promise<ScheduleOutcome
   } catch (err) {
     const why = err instanceof Error ? err.message.slice(0, 200) : 'unknown error'
     if (!(err instanceof SkipStory)) console.error('IANS clip article error:', clip.slug, err)
-    await patchClip(clip.slug, { tries, lastTryAt: tryAt, result: `not written: ${why}` })
+    // One written attempt per clip: an article the checks refused is not written again (each attempt costs model calls).
+    // Only a report page that could not be read (no model call spent) is tried again later.
+    const unreadable = err instanceof SkipStory && err.kind === 'unreadable'
+    await patchClip(clip.slug, { tries, lastTryAt: tryAt, result: `not written: ${why}`, ...(unreadable ? {} : { status: 'skipped' as const, doneAt: new Date().toISOString() }) })
     log(`not written: ${why}`)
     return null
   }
