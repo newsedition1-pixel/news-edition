@@ -6,6 +6,10 @@ The monthly run of the NewsEdition Magazine, started by `magazine.yml` on the 1s
     matter from those pages only (step front)
   3 photos.py finds a real, licensed Commons photo for each page; render.py lays out the 40 pages and writes the PDF
   4 upload.mjs puts the PDF in the site's Blob store; /api/magazine/publish lists it on Admin > Magazine and mails the link
+  5 a small copy of the cover and the issue's headlines, summaries and source article ids go to /api/magazine/web, which makes
+    the issue's public page under E-Magazine (/magazine/<month>-<year>); each story links to its full article on the site
+
+MAGAZINE_WEB_ONLY=1 does only step 5 for a month already published, from its approved issue file (issues/YYYY-MM.json).
 
 Every call to the site carries the run's GitHub OIDC token, so no secret is stored on GitHub. Usage:
   python monthly.py out-dir [YYYY-MM]
@@ -58,6 +62,9 @@ def main() -> None:
     month = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else ''
     out.mkdir(parents=True, exist_ok=True)
     q = f'?month={month}' if month else ''
+    if os.environ.get('MAGAZINE_WEB_ONLY') == '1':
+        web_only(out, month)
+        return
     if os.environ.get('MAGAZINE_FORCE') != '1':
         chk = site(f'/api/magazine/source{q}{"&" if q else "?"}check=1')
         if chk.get('published'):
@@ -145,6 +152,54 @@ def finish(out: Path, month: str) -> None:
     url = json.loads(up.stdout.strip().splitlines()[-1])['url']
     res = site('/api/magazine/publish', {'month': month, 'url': url, 'bytes': pdf.stat().st_size, 'pages': 40})
     print(f"[magazine] published {url} (mailed to {res.get('mailed', 0)})")
+    # The public page is extra: a failure here never undoes the PDF that is already published.
+    try:
+        publish_web(json.loads((out / 'issue.json').read_text()), out / 'dist' / 'covers' / 'cover.jpg', out, month)
+    except Exception as error:  # noqa: BLE001
+        print(f'[magazine] public page not saved: {error}')
+
+
+def web_part(issue: dict) -> dict:
+    """What the public page shows: summaries and links only, never the magazine's full story text."""
+    return {
+        'editorsNote': issue.get('editors_note', []),
+        'numbers': [{'value': n.get('value', ''), 'label': n.get('label', '')} for n in issue.get('numbers', [])],
+        'stories': [{k: st.get(k) for k in ('id', 'section', 'kicker', 'headline', 'standfirst', 'sources') if st.get(k) is not None}
+                    for st in issue.get('stories', [])],
+    }
+
+
+def publish_web(issue: dict, cover_src: Path, out: Path, month: str) -> None:
+    from PIL import Image
+    cover_url = ''
+    if cover_src.exists():
+        small = out / 'cover-web.jpg'
+        img = Image.open(cover_src).convert('RGB')
+        img.thumbnail((800, 1200))
+        img.save(small, 'JPEG', quality=84, optimize=True, progressive=True)
+        name = issue['label'].lower().replace(' ', '-')
+        pathname = f'magazine/{month}/cover-{name}.jpg'
+        tok = site('/api/magazine/upload-token', {'pathname': pathname})['token']
+        up = subprocess.run(['node', str(HERE / 'upload.mjs'), str(small), pathname, 'image/jpeg'],
+                            env={**os.environ, 'BLOB_TOKEN': tok}, capture_output=True, text=True, check=True)
+        cover_url = json.loads(up.stdout.strip().splitlines()[-1])['url']
+    res = site('/api/magazine/web', {'month': month, 'cover': cover_url, 'web': web_part(issue)})
+    print(f"[magazine] public page saved: {res.get('stories')} stories, {res.get('linked')} linked to their articles")
+
+
+def web_only(out: Path, month: str) -> None:
+    if not month:
+        month = site('/api/magazine/source?check=1')['month']
+    ready = HERE / 'issues' / f'{month}.json'
+    if not ready.exists():
+        raise RuntimeError(f'web only needs the approved issue file issues/{month}.json')
+    if os.environ.get('MAGAZINE_DRY') == '1':
+        print(json.dumps(web_part(json.loads(ready.read_text())), ensure_ascii=False)[:2000])
+        return
+    issue = json.loads(ready.read_text())
+    from covers import make_covers
+    cover, _ = make_covers(issue['label'], out / 'covers', issue.get('volume', 'Vol. 01'))
+    publish_web(issue, cover, out, month)
 
 
 if __name__ == '__main__':

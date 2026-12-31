@@ -5,6 +5,8 @@ import { and, eq } from 'drizzle-orm'
 import { notThinSql } from '@/lib/thinSql'
 import { slugify } from '@/lib/utils'
 import { categorySitemapEntries } from '@/lib/sitemapPure'
+import { getWebIssue, publicIssues } from '@/lib/magazine/public'
+import { monthSlug } from '@/lib/magazine/web'
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in'
 
@@ -88,7 +90,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.5,
     }))
 
-    return [...staticRoutes, ...categoryRoutes, ...articleRoutes, ...authorRoutes]
+    // E-Magazine (31 Dec 2026): the list and each issue whose stories are on its page (an issue page with only the PDF is noindex).
+    const issues = await publicIssues()
+    const withStories = (await Promise.all(issues.map(async (i) => ((await getWebIssue(i.month)) ? i : null)))).filter((i) => i !== null)
+    const magazineRoutes: MetadataRoute.Sitemap = withStories.length
+      ? [
+          { url: `${siteUrl}/magazine`, lastModified: new Date(withStories[0].createdAt), changeFrequency: 'monthly', priority: 0.6 },
+          ...withStories.map((i) => ({ url: `${siteUrl}/magazine/${monthSlug(i.month)}`, lastModified: new Date(i.createdAt), changeFrequency: 'yearly' as const, priority: 0.6 })),
+        ]
+      : []
+
+    return [...staticRoutes, ...categoryRoutes, ...magazineRoutes, ...articleRoutes, ...authorRoutes]
   } catch (error) {
     console.error('Sitemap generation error:', error)
     return getFallbackSitemap()
