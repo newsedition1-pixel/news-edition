@@ -8,7 +8,7 @@ import { htmlToText } from '@/lib/seo'
 import { isReasoningModel } from '@/lib/ai/openai'
 import { getSetting, setSetting } from '@/lib/settings'
 import {
-  addIssue, checkPhotoSlot, checkStory, issueMeta, isMagazinePath, MAGAZINE_ISSUES_KEY, monthWindow, normalise, parseIssues,
+  addIssue, checkPhotoSlot, checkStory, issueMeta, isMagazineCoverPath, isMagazinePath, MAGAZINE_ISSUES_KEY, monthWindow, normalise, parseIssues,
   quoteInSource, SECTION_PAGES, SECTIONS, STORY_COUNT, type MagazineIssue, type Section, type Story,
 } from './issue'
 
@@ -173,6 +173,7 @@ SOURCE ARTICLES:
 ${sourceText}` },
   ], 2200)
   const { story, issues } = checkStory(out, pageId, item.section, sourceText)
+  if (story) story.sources = src.map((a) => a.id)
   const photo = checkPhotoSlot(out?.photo, pageId)
   if (story && photo) {
     story.photo = pageId
@@ -212,9 +213,10 @@ ${text}` },
 
 export async function magazineUploadToken(pathname: string): Promise<string | null> {
   const token = process.env.BLOB_READ_WRITE_TOKEN
-  if (!token || !isMagazinePath(pathname)) return null
+  const cover = isMagazineCoverPath(pathname)
+  if (!token || !(cover || isMagazinePath(pathname))) return null
   return generateClientTokenFromReadWriteToken({
-    token, pathname, allowedContentTypes: ['application/pdf'], maximumSizeInBytes: 200 * 1024 * 1024,
+    token, pathname, allowedContentTypes: [cover ? 'image/jpeg' : 'application/pdf'], maximumSizeInBytes: (cover ? 2 : 200) * 1024 * 1024,
     validUntil: Date.now() + 60 * 60 * 1000, addRandomSuffix: true, allowOverwrite: false,
   })
 }

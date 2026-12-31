@@ -11,9 +11,11 @@ import type { Category } from '@/lib/db/schema'
 
 interface HeaderProps {
   categories?: Pick<Category, 'id' | 'name' | 'slug' | 'color' | 'parentId'>[]
+  /** The monthly E-Magazine has at least one issue (31 Dec 2026). */
+  showMagazine?: boolean
 }
 
-export function Header({ categories = [] }: HeaderProps) {
+export function Header({ categories = [], showMagazine = false }: HeaderProps) {
   const { data: session } = useSession()
   const [showDropdown, setShowDropdown] = useState(false)
   const [showMobile, setShowMobile] = useState(false)
@@ -169,6 +171,7 @@ export function Header({ categories = [] }: HeaderProps) {
                 <Link key={cat.slug} href={`/${cat.slug}`}>{cat.name}</Link>
               )
             })}
+            {showMagazine && <Link href="/magazine">E-Magazine</Link>}
           </div>
         </div>
       )}
@@ -250,6 +253,11 @@ export function Header({ categories = [] }: HeaderProps) {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
                 Search
               </Link>
+              {showMagazine && (
+                <Link href="/magazine" className={styles.mobileNavLink} onClick={closeMobile}>
+                  E-Magazine
+                </Link>
+              )}
               {topLevel.map((cat) => (
                 <div key={cat.slug}>
                   <Link href={`/${cat.slug}`} className={styles.mobileNavLink} onClick={closeMobile}>

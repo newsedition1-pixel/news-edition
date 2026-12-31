@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { requireAdmin } from '@/lib/dal'
 import { listIssues } from '@/lib/magazine/run'
+import { monthSlug } from '@/lib/magazine/web'
 import styles from './page.module.scss'
 
 export const metadata: Metadata = { title: 'Magazine' }
@@ -15,7 +16,7 @@ export default async function MagazinePage() {
       <div className={styles.header}>
         <h1 className={styles.title}>Magazine</h1>
         <p className={styles.subtitle}>
-          The News Edition Monthly E-Magazine: 40 pages, A4 with 3 mm bleed, ready for the printer. A new issue about the month just ended is made on the 1st of every month at about 9 AM IST and the link is also sent by email.
+          The News Edition Monthly E-Magazine: 40 pages, A4 with 3 mm bleed, ready for the printer. Every issue also has its own public page under E-Magazine (/magazine), with each story linked to its article (MAGAZINE_PUBLIC=off hides it). A new issue about the month just ended is made on the 1st of every month at about 9 AM IST and the link is also sent by email.
         </p>
       </div>
       <div className={styles.list}>
@@ -26,7 +27,10 @@ export default async function MagazinePage() {
               <div className={styles.name}>{i.label}</div>
               <div className={styles.meta}>{i.pages} pages · {(i.bytes / 1e6).toFixed(1)} MB · made {new Date(i.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</div>
             </div>
-            <a className={styles.button} href={i.url} target="_blank" rel="noopener" download>Download PDF</a>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <a className={styles.button} href={`/magazine/${monthSlug(i.month)}`} target="_blank" rel="noopener">Public page</a>
+              <a className={styles.button} href={i.url} target="_blank" rel="noopener" download>Download PDF</a>
+            </div>
           </div>
         ))}
       </div>

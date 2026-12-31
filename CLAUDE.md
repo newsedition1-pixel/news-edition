@@ -61,6 +61,9 @@ CRON_SECRET=                # openssl rand -hex 32
 # Daily Reels' YouTube part through the site (24 Dec 2026): key the Reel tasks send to GET /api/reel-youtube (min 32 chars)
 REEL_YOUTUBE_KEY=           # openssl rand -hex 32 (also used with social=1: the site posts the Reel on Instagram and Facebook too, no Metricool, 26 Dec 2026)
 
+# Monthly E-Magazine (31 Dec 2026): public pages /magazine and /magazine/<month>-<year>, the menu link and sitemap entries (lib/magazine/public.ts)
+MAGAZINE_PUBLIC=            # off = hide the public E-Magazine section (the PDF, Admin > Magazine and the mail stay); empty = on
+
 # Social posting (optional; a platform with no keys is skipped; mode is set in Admin > News Automation, default OFF)
 TELEGRAM_BOT_TOKEN=         # bot that is an admin of the channel
 TELEGRAM_CHAT_ID=           # @channelusername or numeric id

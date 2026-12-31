@@ -5,9 +5,10 @@ import { whatsappConfig } from '@/lib/whatsapp'
 
 interface FooterProps {
   categories?: Pick<Category, 'name' | 'slug'>[]
+  showMagazine?: boolean
 }
 
-export function Footer({ categories = [] }: FooterProps) {
+export function Footer({ categories = [], showMagazine = false }: FooterProps) {
   const year = new Date().getFullYear()
   const { channelUrl } = whatsappConfig()
 
@@ -81,6 +82,7 @@ export function Footer({ categories = [] }: FooterProps) {
           <ul>
             <li><Link href="/about">About Us</Link></li>
             <li><Link href="/videos">Videos</Link></li>
+            {showMagazine && <li><Link href="/magazine">E-Magazine</Link></li>}
             <li><Link href="/team">Our Team</Link></li>
             <li><Link href="/editorial-policy">Editorial Policy</Link></li>
             <li><Link href="/corrections">Corrections</Link></li>

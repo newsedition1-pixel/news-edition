@@ -65,6 +65,9 @@ export function issueMeta(month: string) {
 }
 
 export const isMagazinePath = (p: string) => /^magazine\/\d{4}-\d{2}\/newsedition-magazine-[a-z]+-\d{4}(-[a-z0-9]{6})?\.pdf$/.test(p)
+/** The small web copy of the issue's cover (owner's artwork), shown on the public E-Magazine pages. */
+export const isMagazineCoverPath = (p: string) => /^magazine\/\d{4}-\d{2}\/cover-[a-z]+-\d{4}\.jpg$/.test(p)
+const BLOB_MAGAZINE_URL = /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/magazine\//
 
 export interface MagazineIssue {
   month: string
@@ -73,22 +76,28 @@ export interface MagazineIssue {
   bytes: number
   pages: number
   createdAt: string
+  /** Web copy of the cover, set by /api/magazine/web. */
+  cover?: string
 }
 
 export function parseIssues(raw: string | null): MagazineIssue[] {
   try {
     const v = JSON.parse(raw ?? '[]')
     return Array.isArray(v)
-      ? v.filter((x) => x && typeof x.month === 'string' && typeof x.url === 'string' && /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/magazine\//.test(x.url))
+      ? v
+          .filter((x) => x && typeof x.month === 'string' && typeof x.url === 'string' && BLOB_MAGAZINE_URL.test(x.url))
+          .map((x) => (x.cover === undefined || (typeof x.cover === 'string' && BLOB_MAGAZINE_URL.test(x.cover)) ? x : { ...x, cover: undefined }))
       : []
   } catch {
     return []
   }
 }
 
-/** Newest first, one entry per month (a re-run replaces the month's old entry). */
+/** Newest first, one entry per month (a re-run replaces the month's old entry, keeping its web cover). */
 export function addIssue(list: MagazineIssue[], issue: MagazineIssue): MagazineIssue[] {
-  return [issue, ...list.filter((x) => x.month !== issue.month)].sort((a, b) => b.month.localeCompare(a.month)).slice(0, 60)
+  const old = list.find((x) => x.month === issue.month)
+  const next = old?.cover && !issue.cover ? { ...issue, cover: old.cover } : issue
+  return [next, ...list.filter((x) => x.month !== issue.month)].sort((a, b) => b.month.localeCompare(a.month)).slice(0, 60)
 }
 
 // ─── Checking what the writer returns ────────────────────────────────────────
@@ -125,6 +134,8 @@ export interface Story {
   factbox?: { title: string; rows: [string, string][] }
   quote?: { text: string; by: string }
   chart?: { title: string; bars: [string, number][] }
+  /** Ids of the published articles the story was written from, so the web page can link to them. */
+  sources?: number[]
 }
 
 export interface PhotoSlot {
