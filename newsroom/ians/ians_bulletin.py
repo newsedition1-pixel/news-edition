@@ -8,8 +8,10 @@ plan.json:
   {"day": "YYYY-MM-DD", "outro": "...", "music": "bed.wav" (optional),
    "intro_voice": "a.mp3", "intro_text": "...",
    "rundown": [{"story": 0, "voice": "h0.mp3", "text": "..."}, ...]      the headlines read at the start (3 or 4)
-   "stories": [{"file": "c.mp4", "headline": "...", "speaker": "...", "post": "...",
+   "stories": [{"file": "c.mp4", "headline": "...", "speaker": "...", "post": "...", "place": "...", "quote": "...",
                 "voice": "s0.mp3", "script": "..."}]}
+An upright (9:16) clip plays in a framed window on the right of a studio backdrop, with the story's place, headline and
+speaker (or, during the byte, the speaker's name, post and words) on the left.
 
 Running order, like a TV bulletin:
   1. opening titles (6 s): the show's name, the date and the NewsEdition wordmark with a band sliding across, music sting;
@@ -148,11 +150,16 @@ def wordmark(d, x, y, size):
     d.text((x + tw('News', fm), y), 'Edition', font=fm, fill=WHITE)
 
 
-def bug(d, label):
-    """The corner marks on every news picture: wordmark top left, the show and date top right."""
+def bug(d, label, right=True):
+    """The corner marks on every news picture: wordmark top left, the show and date top right (under the wordmark when the
+    right side holds an upright clip's window)."""
     d.rounded_rectangle((44, 40, 404, 108), 10, fill=(8, 16, 34, 210))
     wordmark(d, 66, 50, 42)
     fl = F('h', 34)
+    if not right:
+        d.rounded_rectangle((44, 120, 44 + tw(label, fl) + 48, 176), 10, fill=(205, 18, 38, 225))
+        d.text((68, 148), label, font=fl, fill=WHITE, anchor='lm')
+        return
     lw = tw(label, fl) + 48
     d.rounded_rectangle((W - 44 - lw, 40, W - 44, 108), 10, fill=(205, 18, 38, 225))
     d.text((W - 44 - lw / 2, 74), label, font=fl, fill=WHITE, anchor='mm')
@@ -195,6 +202,49 @@ def bug_png(png, label):
     """Only the corner marks, for natural sound with no speaker."""
     img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     bug(ImageDraw.Draw(img), label)
+    img.save(png)
+
+
+# Upright (9:16) clips are not stretched over a blurred copy of themselves: they sit in a framed window on the right of a
+# studio backdrop, and the left of the screen carries the story's text, as TV channels show phone videos.
+CW, CH = 540, 960
+CX, CY = W - 110 - CW, 60
+
+
+def upright(w, h):
+    return bool(w and h and w / h < 1.3)
+
+
+def stage_png(png, label, kicker, big, sub='', quote=''):
+    """The backdrop for an upright clip: corner marks, a frame where the clip goes, and the story's text on the left."""
+    img = backdrop()
+    d = ImageDraw.Draw(img)
+    bug(d, label, right=False)
+    d.rectangle((CX - 10, CY - 10, CX + CW + 10, CY + CH + 10), fill=(255, 255, 255, 255))
+    d.rectangle((CX - 10, CY + CH + 10, CX + CW + 10, CY + CH + 18), fill=RED + (255,))
+    x, maxw = 100, CX - 190
+    y = 300
+    if kicker:
+        fk = F('h', 38)
+        kw = min(tw(kicker, fk) + 44, maxw)
+        d.rectangle((x, y, x + kw, y + 62), fill=RED + (255,))
+        d.text((x + 22, y + 31), kicker, font=fk, fill=WHITE, anchor='lm')
+        y += 100
+    font, got, lh = fit(big, (78, 70, 62, 56, 50), maxw, 4)
+    for k, ln in enumerate(got):
+        d.text((x, y + k * lh), ln, font=font, fill=GOLD if k == 0 else WHITE)
+    y += lh * len(got) + 30
+    d.rectangle((x, y, x + 260, y + 10), fill=GOLD + (255,))
+    y += 50
+    if quote:
+        fq, gq, lq = fit(f'“{quote}”', (48, 44, 40), maxw, 4)
+        for k, ln in enumerate(gq):
+            d.text((x, y + k * lq), ln, font=fq, fill=WHITE)
+        y += lq * len(gq) + 30
+    if sub:
+        fs, gs, ls = fit(sub, (40, 36, 32), maxw, 2)
+        for k, ln in enumerate(gs):
+            d.text((x, y + k * ls), ln, font=fs, fill=(200, 210, 230))
     img.save(png)
 
 
@@ -305,12 +355,13 @@ def music_input(music, dur):
 
 
 def picture_chain(idx, w, h):
-    """Fills 1920x1080 with a 16:9 clip, or shows a narrower clip whole over a blurred copy of itself."""
-    if w and h and w / h >= 1.6:
-        return f'[{idx}:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1'
-    return (f'[{idx}:v]split[s{idx}a][s{idx}b];[s{idx}a]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,'
-            f'boxblur=24:2,eq=brightness=-0.2[s{idx}g];[s{idx}b]scale=1920:1080:force_original_aspect_ratio=decrease[s{idx}f];'
-            f'[s{idx}g][s{idx}f]overlay=(W-w)/2:(H-h)/2,setsar=1')
+    """Fills 1920x1080 with a wide clip (cropped to 16:9 if it is a little narrower)."""
+    return f'[{idx}:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1'
+
+
+def window_chain(idx):
+    """An upright clip scaled into the window of the stage."""
+    return f'[{idx}:v]scale={CW}:{CH}:force_original_aspect_ratio=decrease,pad={CW}:{CH}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1'
 
 
 def run(cmd):
@@ -354,8 +405,10 @@ def part_voice_over_card(png, voice, out, music=None):
 
 
 def part_pictures(clip, cuts, png, voice, out, clip_level=0.07):
-    """The narrator over the clip's own pictures: cuts joined, png on top, the clip's sound low under her."""
+    """The narrator over the clip's own pictures: cuts joined, the clip's sound low under her. png is the strap overlay for a
+    wide clip, or the stage (backdrop and text) for an upright one."""
     w, h, _, has_a = probe(clip)
+    up = upright(w, h)
     dur = seconds(voice) + 0.9
     total = sum(c[1] for c in cuts)
     if total < dur:  # the last cut runs on so the pictures cover the voice
@@ -368,13 +421,17 @@ def part_pictures(clip, cuts, png, voice, out, clip_level=0.07):
     cmd += ['-loop', '1', '-t', f'{dur:.2f}', '-i', png, '-i', voice]
     vchains, achains = [], []
     for i in range(n):
-        vchains.append(picture_chain(i, w, h) + f',fps={FPS},format=yuv420p,setpts=PTS-STARTPTS[v{i}]')
+        vchains.append((window_chain(i) if up else picture_chain(i, w, h)) + f',fps={FPS},format=yuv420p,setpts=PTS-STARTPTS[v{i}]')
         if has_a:
             achains.append(f'[{i}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[a{i}]')
         else:
             achains.append(f'anullsrc=r=48000:cl=stereo,atrim=0:{cuts[i][1]:.2f}[a{i}]')
     joined = ''.join(f'[v{i}][a{i}]' for i in range(n)) + f'concat=n={n}:v=1:a=1[vc][ac]'
-    fc = ';'.join(vchains + achains) + ';' + joined + f';[vc][{n}:v]overlay=0:0,trim=0:{dur:.2f},setpts=PTS-STARTPTS[v]'
+    if up:
+        place = f';[{n}:v]scale=1920:1080,fps={FPS},format=yuv420p[st];[st][vc]overlay={CX}:{CY}:shortest=0,trim=0:{dur:.2f},setpts=PTS-STARTPTS[v]'
+    else:
+        place = f';[vc][{n}:v]overlay=0:0,trim=0:{dur:.2f},setpts=PTS-STARTPTS[v]'
+    fc = ';'.join(vchains + achains) + ';' + joined + place
     fc += (f';[ac]volume={clip_level},apad,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS[bed];'
            f'[{n + 1}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=350|350[n];'
            f'[bed][n]amix=inputs=2:duration=first:normalize=0,{LOUD}[a]')
@@ -382,13 +439,23 @@ def part_pictures(clip, cuts, png, voice, out, clip_level=0.07):
     return out
 
 
-def part_byte(clip, start, end, png, out):
-    """The speaker's own words, trimmed at a pause, name and post in a lower third for the first seconds."""
+def part_byte(clip, start, end, png, out, bug_png_path=None):
+    """The speaker's own words, trimmed at a pause. Wide clip: png (name and post) for the first seconds, the corner marks
+    (bug_png_path) all through. Upright clip: png is the stage with the speaker's name, shown all through."""
     w, h, _, has_a = probe(clip)
+    up = upright(w, h)
     dur = end - start
     cmd = ['-ss', f'{start:.2f}', '-t', f'{dur:.2f}', '-i', clip, '-loop', '1', '-t', f'{dur:.2f}', '-i', png]
-    show_to = min(dur - 0.3, 7.0)
-    fc = picture_chain(0, w, h) + f",fps={FPS}[p];[p][1:v]overlay=0:0:enable='between(t,0.4,{show_to:.2f})',format=yuv420p[v]"
+    if up:
+        fc = (f'[1:v]scale=1920:1080,fps={FPS},format=yuv420p[st];' + window_chain(0) + f',fps={FPS}[p];'
+              f'[st][p]overlay={CX}:{CY},format=yuv420p[v]')
+    else:
+        show_to = min(dur - 0.3, 7.0)
+        fc = picture_chain(0, w, h) + f",fps={FPS}[p];[p][1:v]overlay=0:0:enable='between(t,0.4,{show_to:.2f})'"
+        if bug_png_path:
+            cmd += ['-loop', '1', '-t', f'{dur:.2f}', '-i', bug_png_path]
+            fc += f"[pn];[pn][2:v]overlay=0:0:enable='gt(t,{show_to:.2f})'"
+        fc += ',format=yuv420p[v]'
     if has_a:
         fc += (f';[0:a]aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.12,'
                f'afade=t=out:st={max(0, dur - 0.25):.2f}:d=0.25,{LOUD}[a]')
@@ -445,11 +512,20 @@ def main():
     in_plan = {id(s): s for s in stories}
     run_items = [r for r in plan.get('rundown', []) if r.get('voice') and os.path.exists(r['voice'])
                  and 0 <= r.get('story', -1) < len(plan['stories']) and id(plan['stories'][r['story']]) in in_plan]
+    n_all = len(stories)
+
+    def is_up(f):
+        w, h, _, _ = probe(f)
+        return upright(w, h)
+
     for k, r in enumerate(run_items):
         s = plan['stories'][r['story']]
         dur = seconds(s['file'])
         rp = png(f'rundown{k}')
-        rundown_png(rp, label, k, len(run_items), r.get('text') or s['headline'])
+        if is_up(s['file']):
+            stage_png(rp, label, f'आज की बड़ी खबरें  {k + 1}/{len(run_items)}', r.get('text') or s['headline'], sub=s.get('place', ''))
+        else:
+            rundown_png(rp, label, k, len(run_items), r.get('text') or s['headline'])
         need = seconds(r['voice']) + 0.9
         add(part_pictures(s['file'], [(max(0.0, min(dur * 0.5, dur - need)), need)], rp, r['voice'], f'{base}-p02-run{k}.mp4',
                           clip_level=0.05), 'आज की बड़ी खबरें' if k == 0 else None)
@@ -458,24 +534,38 @@ def main():
     for i, s in enumerate(stories):
         clip = s['file']
         dur = seconds(clip)
+        up = is_up(clip)
+        speaker = (s.get('speaker') or '').strip()
+        who = f'{speaker}, {s["post"]}' if speaker and s.get('post') else speaker
         cp = png(f'card{i}')
         story_card_png(cp, day, i, s['headline'])
         add(part_card(cp, 2.6, f'{base}-p1{i:02d}a-card.mp4', music=music, whoosh=whoosh), s['headline'])
         b0, b1 = pick_byte(clip, dur)
         need = seconds(s['voice']) + 0.9
         sp = png(f'strap{i}')
-        strap_png(sp, label, s['headline'])
+        if up:
+            stage_png(sp, label, s.get('place') or f'खबर {i + 1}/{n_all}', s['headline'], sub=who)
+        else:
+            strap_png(sp, label, s['headline'])
         add(part_pictures(clip, pick_cuts(dur, need, avoid=(b0, b1)), sp, s['voice'], f'{base}-p1{i:02d}b-vo.mp4'))
-        if not (s.get('speaker') or '').strip():
+        bp = png(f'bug{i}')
+        bug_png(bp, label)
+        if not speaker:
             # No one speaks (pictures only): a few seconds of the place's own sound, no name strap.
             n0 = max(0.0, min(dur * 0.6, dur - 7.0))
-            bp = png(f'bug{i}')
-            bug_png(bp, label)
-            add(part_byte(clip, n0, min(dur, n0 + 7.0), bp, f'{base}-p1{i:02d}c-nat.mp4'))
+            np_ = png(f'nat{i}')
+            if up:
+                stage_png(np_, label, s.get('place') or '', s['headline'])
+            else:
+                bug_png(np_, label)
+            add(part_byte(clip, n0, min(dur, n0 + 7.0), np_, f'{base}-p1{i:02d}c-nat.mp4'))
         elif b1 - b0 >= 4.0:
             npng = png(f'name{i}')
-            name_png(npng, label, s.get('speaker', ''), s.get('post', ''))
-            add(part_byte(clip, b0, b1, npng, f'{base}-p1{i:02d}c-byte.mp4'))
+            if up:
+                stage_png(npng, label, s.get('post') or '', speaker, quote=s.get('quote', ''))
+            else:
+                name_png(npng, label, speaker, s.get('post', ''))
+            add(part_byte(clip, b0, b1, npng, f'{base}-p1{i:02d}c-byte.mp4', bug_png_path=bp))
 
     # 4. Closing card, music only.
     cl = png('closing')
