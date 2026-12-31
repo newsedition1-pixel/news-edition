@@ -56,9 +56,18 @@ async function recentRuns() {
 
 /** The day's fresh IANS clips that are its own footage, best first (UP first). */
 async function candidates() {
-  const items = await listShorts(await signIn())
+  // One page of the wire holds only about 18 clips, of every state: read up to 4 pages for a day's worth of UP stories.
+  const token = await signIn()
+  const items = []
+  for (let page = 1; page <= 4; page++) {
+    const got = await listShorts(token, page).catch((e) => { log(`page ${page} not read (${String(e.message).slice(0, 80)})`); return [] })
+    items.push(...got)
+    if (got.length < 10) break
+  }
   const now = Date.now()
+  const seen = new Set()
   return items.map(readClip).filter(Boolean)
+    .filter((c) => !seen.has(c.name) && seen.add(c.name))
     .filter((c) => !c.at || now - c.at <= MAX_AGE_H * 3_600_000)
     .filter((c) => !looksThirdParty(`${c.title}\n${c.text}`))
     .sort((a, b) => score(b, now) - score(a, now))
