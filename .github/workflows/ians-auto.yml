@@ -11,7 +11,8 @@ name: IANS auto clips
 # "आमने-सामने" short (2-3 clips of one story, different speakers), at 9:30 PM IST "आज UP में क्या हुआ" (the day's 4 biggest UP
 # clips), each at most about 58 s, posted like a Reel. IANS_PACKAGES=off stops them; IANS_CAPTIONS=off stops the captions.
 # Walking anchor (owner 31 Dec 2026, "code bnado and live krdo"): each package opens with the NewsEdition anchor walking and
-# speaking (intro + the hook) and ends with her sign-off, plus a public-reaction clip when IANS has one on the story
+# speaking (intro + the hook); the sign-off is her voice over the last clip (owner: no anchor at the end), plus a
+# public-reaction clip when IANS has one on the story
 # (ians/anchor.mjs, ians/reaction.mjs; about $0.60 of HeyGen lip sync a package). IANS_ANCHOR=off turns the anchor off.
 #
 # Breaking fast lane (owner 30 Dec 2026: "Haan, plan banao", then "Live karo"): every 15 minutes a light check (no ffmpeg) looks for

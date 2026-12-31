@@ -20,7 +20,7 @@ import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip, sco
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { pickReaction } from './reaction.mjs'
-import { anchorParts } from './anchor.mjs'
+import { anchorParts, signoffVoice } from './anchor.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const KIND = process.argv[2] === 'roundup' ? 'roundup' : 'pair'
@@ -104,9 +104,11 @@ async function main() {
   if (parts.length < 2) return log('fewer than 2 clips passed the checks: no package')
   if (MODE === 'dry') return log(`would post (dry run): ${parts.length} clips`)
 
-  // The walking anchor (owner 31 Dec 2026): intro and the hook before the clips, the sign-off after; none if it fails.
+  // The walking anchor (owner 31 Dec 2026): intro and the hook before the clips; none if it fails. The sign-off is a voice-over
+  // on the last clip's closing seconds (owner: "Anchor ka sign off Rhne do sirf visual chalte rhe and voice over sign off krde").
   const anchor = await anchorParts(r.plan.hook, KIND)
-  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: KIND, hook: r.plan.hook, outro: r.plan.outro, clips: parts, anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [] }))
+  const signoff = await signoffVoice()
+  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: KIND, hook: r.plan.hook, outro: r.plan.outro, clips: parts, anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '' }))
   execFileSync('python3', ['ians/ians_package.py', 'out/pkg-plan.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
   const hook = r.plan.hook.replace(/[?？]\s*$/, '')

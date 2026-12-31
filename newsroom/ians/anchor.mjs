@@ -3,8 +3,10 @@
  * movement me news present krni hai", picked option 1 "HeyGen behtar lip sync", then "code bnado and live krdo").
  *
  * The anchor (assets/anchor-hi.jpg, the look the owner picked on 20 Dec) walks toward the camera and speaks in Hindi:
- *   - library: three walking, talking shots made once from the photo with HeyGen Video (image_to_video, 9:16, 1080p);
- *   - intro and outro: the fixed lines below, lip-synced once (HeyGen lipsync, precision) and kept;
+ *   - library: two walking, talking shots made once from the photo with HeyGen Video (image_to_video, 9:16, 1080p);
+ *   - intro: the fixed greeting below, lip-synced once (HeyGen lipsync, precision) and kept;
+ *   - sign-off: no anchor (owner 31 Dec 2026: "Anchor ka sign off Rhne do sirf visual chalte rhe and voice over sign off krde"):
+ *     the same voice says OUTRO over the last clip's closing seconds (ians_package.py mixes it in);
  *   - headline: each package's own opening line (the plan's hook), voiced by ElevenLabs (Mitali) and lip-synced onto a library
  *     shot. This is the only paid call per package (about 6 s of lip sync, about $0.60).
  * The shots and the fixed lines live in anchor-cache/ (kept between runs by actions/cache in ians-auto.yml); when the cache is
@@ -26,7 +28,6 @@ const LOOK = 'The same news anchor, black blazer, shoulder-length dark hair, hol
 const WALKS = [
   'She walks slowly and confidently toward the camera while speaking to the viewers, presenting the news in Hindi in a calm, warm, professional way. Her lips and jaw move clearly as she talks, natural blinks and small head movements, eyes on the lens. The camera dollies backward smoothly, framing her from the knees up, face well lit and sharp.',
   'She walks toward the camera at a relaxed pace, turning her eyes from the studio screens to the lens and speaking to the viewers like a news presenter, lips and jaw moving clearly, one hand gesturing gently. Smooth backward dolly, framing from the waist up, face sharp.',
-  'She walks forward past the glowing studio screens and speaks to the camera with a serious, confident expression, presenting a news story, lips and jaw moving clearly, natural blinks. The camera moves back steadily, framing her from the knees up, face well lit.',
 ]
 
 const log = (...a) => console.log('[anchor]', ...a)
@@ -144,6 +145,20 @@ async function fixed(name, text, shotIndex) {
   return out
 }
 
+/** The voice-over sign-off (ElevenLabs only, no HeyGen), kept in the cache. Returns the MP3 path, or null without a key. */
+export async function signoffVoice() {
+  if (process.env.IANS_ANCHOR === 'off' || !process.env.ELEVENLABS_API_KEY) return null
+  try {
+    mkdirSync(CACHE, { recursive: true })
+    const file = join(CACHE, `signoff-${VERSION}.mp3`)
+    if (!existsSync(file)) { await speak(OUTRO, `${file}.part.mp3`); renameSync(`${file}.part.mp3`, file) }
+    return file
+  } catch (e) {
+    log(`sign-off voice not made (${e.message})`)
+    return null
+  }
+}
+
 /** The anchor's spoken headline: the hook as one sentence the anchor reads. */
 export function headlineText(hook) {
   const h = String(hook ?? '').replace(/\s+/g, ' ').trim()
@@ -151,7 +166,7 @@ export function headlineText(hook) {
 }
 
 /**
- * The anchor parts of one package: { before: [intro, headline], after: [outro] } as 1080x1920 MP4 files, or null when the anchor
+ * The anchor parts of one package: { before: [intro, headline], after: [] } as 1080x1920 MP4 files, or null when the anchor
  * is off or anything failed (the package then goes out without it).
  */
 export async function anchorParts(hook, kind) {
@@ -161,7 +176,6 @@ export async function anchorParts(hook, kind) {
     const day = Math.floor(Date.now() / 86_400_000)
     for (let i = 0; i < WALKS.length; i++) await libraryShot(i) // made once, then kept in the cache
     const intro = await fixed('intro', INTRO, 0)
-    const outro = await fixed('outro', OUTRO, 1)
     const before = [intro]
     const text = headlineText(hook)
     if (text) {
@@ -175,11 +189,11 @@ export async function anchorParts(hook, kind) {
           before.push(await line(String(hook).trim(), shot, 'out/anchor-headline.mp4', label, 'headline'))
         }
       } catch (e) {
-        log(`headline line not made (${e.message}); intro and outro only`)
+        log(`headline line not made (${e.message}); intro only`)
       }
     }
     log(`anchor parts ready: ${before.length + 1}`)
-    return { before, after: [outro] }
+    return { before, after: [] }
   } catch (e) {
     log(`not used this time: ${e.message}`)
     return null
@@ -191,5 +205,5 @@ if (process.argv[1]?.endsWith('anchor.mjs') && process.argv[2] === 'prepare') {
   // A test headline as well, so the first look shows all three kinds of anchor part. Posts nothing.
   const r = await anchorParts(process.argv[3] || 'क्या 2027 के चुनाव से पहले यूपी की राजनीति में बड़ा बदलाव होगा?', 'pair')
   if (!r) process.exit(1)
-  log(`prepared: ${[...r.before, ...r.after].join(', ')}`)
+  log(`prepared: ${[...r.before, ...r.after].join(', ')}; sign-off voice: ${await signoffVoice()}`)
 }
