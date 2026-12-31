@@ -362,6 +362,20 @@ class Pkg(R4.R):
             self.box = box
         return True
 
+    def low_map(self, im, d, t, a, b, top):
+        """9:16 text scenes: the state's 3D map fills the empty space between the text (which ends at `top`) and the captions."""
+        s = self.s
+        if not self.V or not self.region or self.box[3] - top < 420 * s:
+            return
+        box = self.box
+        room = box[3] - top
+        size = min(1000.0, room / s * 1.55)
+        self.box = (box[0], top + room * 0.52 - 360 * s, box[2], box[3])
+        try:
+            self.g_map(im, d, t, a, b, {'places': self.spec.get('pins', []) if room > 620 * s else [], 'title': '', 'size': size, 'side': False})
+        finally:
+            self.box = box
+
     def g_teaser(self, im, d, t, a, b, sc):
         """Open loop: who/where on top, then a pulsing 'at the end' question with a spinning 3D '?'."""
         self._im = im
@@ -382,7 +396,7 @@ class Pkg(R4.R):
             tx, ty, maxw = (x0 + 600 * s, y0 + 40 * s, x1 - (x0 + 600 * s)) if not V else (x0 + 10 * s, y0 + 560 * s, x1 - x0 - 20 * s)
         else:
             tx, ty, maxw = x0 + 20 * s, y0 + 40 * s, x1 - x0 - 40 * s
-        ft = F('h', (64 if not V else 58) * s)
+        ft = F('h', (64 if not V else 76) * s)
         for i, ln in enumerate(wrap(sc.get('title', ''), ft, maxw)[:2]):
             d.text((tx + (1 - p) * 40 * s, ty + i * ft.size * 1.3), ln, font=ft, fill=A(WHITE, p), anchor='la')
         ta = a + 0.2 + float(sc.get('teaser_at', 2.0))
@@ -399,20 +413,22 @@ class Pkg(R4.R):
             if q > 0.5:
                 d.text((tx + 35 * s, yb + 50 * s), lab, font=fl, fill=A(WHITE, q), anchor='lm')
             qx = (tx + maxw - 120 * s) if not V else (x1 - 130 * s)
-            qy = yb + (300 if not V else 230) * s
-            self.text3d(im, '?', 300 * s, (qx, qy), GOLD, (150, 90, 0), int(28 * s), rot=math.sin((t - ta) * 2.5) * 0.9, scale=0.6 + 0.4 * q, alpha=q)
+            qy = yb + (300 if not V else 175) * s
+            self.text3d(im, '?', (300 if not V else 200) * s, (qx, qy), GOLD, (150, 90, 0), int(28 * s), rot=math.sin((t - ta) * 2.5) * 0.9, scale=0.6 + 0.4 * q, alpha=q)
 
     def g_headline(self, im, d, t, a, b, sc):
         x0, y0, x1, y1 = self.box
         s, V = self.s, self.V
         al = fadein_out(t, a, b)
         self.kicker(d, x0, y0 + 20 * s, sc.get('kicker', ''), eo(prog(t, a, 0.4)) * al, size=44)
-        f = F('h', (96 if not V else 78) * s)
+        f = F('h', (96 if not V else 98) * s)
         lines = [l for seg in sc.get('title', '').split('|') for l in wrap(seg, f, x1 - x0 - 40 * s)]
         for i, ln in enumerate(lines[:4]):
             q = eo(prog(t, a + 0.25 + i * 0.3, 0.4)) * al
             d.text((x0 + (1 - q) * 50 * s, y0 + 120 * s + i * f.size * 1.3), ln, font=f, fill=A(WHITE if i else GOLD, q), anchor='la')
         sub = sc.get('sub')
+        nsub = min(3, len(wrap(sub, F('b', 44 * s), x1 - x0 - 40 * s))) if sub else 0
+        self.low_map(im, d, t, a, b, y0 + 180 * s + len(lines[:4]) * f.size * 1.3 + nsub * 60 * s)
         if sub:
             q = eo(prog(t, a + 1.2, 0.4)) * al
             fs = F('b', 44 * s)
@@ -463,8 +479,9 @@ class Pkg(R4.R):
         al = fadein_out(t, a, b)
         self.kicker(d, x0, y0 + 10 * s, sc.get('title', ''), eo(prog(t, a, 0.4)) * al, size=44)
         pts = sc.get('points', [])[:4]
-        fp = F('h', (54 if not V else 46) * s)
+        fp = F('h', (54 if not V else 60) * s)
         yy = y0 + 110 * s
+        self.low_map(im, d, t, a, b, yy + sum(min(2, len(wrap(p_, fp, x1 - x0 - 160 * s))) * fp.size * 1.3 + 62 * s for p_ in pts) + 20 * s)
         step = (b - a - 1.0) / max(1, len(pts))
         tms = sc.get('times')
         for i, pt in enumerate(pts):
@@ -510,9 +527,53 @@ class Pkg(R4.R):
                 yy += fl.size * 1.32
             yy += 14 * s
 
+    def quote_tall(self, im, d, t, a, b, sc, photo, exact):
+        """The 9:16 statement card: name and post beside the photo, the statement below in one box that ends above the captions."""
+        x0, y0, x1, y1 = self.box
+        s = self.s
+        al = fadein_out(t, a, b)
+        accent = RED if exact else GOLD
+        p = eo(prog(t, a + 0.1, 0.45)) * al
+        ptop = y0
+        tx = x0 + 10 * s
+        pw = 400 * s
+        if photo:
+            self.photo_card(im, d, photo, (x0 + 10 * s, ptop, x0 + 10 * s + pw, ptop + 480 * s), p, zoom=1.0 + 0.06 * prog(t, a, b - a), border=accent)
+            tx = x0 + pw + 60 * s
+        maxw = x1 - tx
+        ty = ptop + (90 if photo else 10) * s
+        self.kicker(d, tx, ty, sc.get('kicker', 'बयान' if exact else 'दावा'), p, col=accent, size=42)
+        fn = F('h', 70 * s)
+        for i, ln in enumerate(wrap(sc.get('name', ''), fn, maxw)[:3]):
+            d.text((tx, ty + 80 * s + i * fn.size * 1.25), ln, font=fn, fill=A(WHITE, p), anchor='la')
+        nn = len(wrap(sc.get('name', ''), fn, maxw)[:3])
+        fs = F('b', 40 * s)
+        for i, ln in enumerate(wrap(sc.get('title', ''), fs, maxw)[:2]):
+            d.text((tx, ty + 96 * s + nn * fn.size * 1.25 + i * fs.size * 1.3), ln, font=fs, fill=A(GREY, p), anchor='la')
+        qt = (ptop + 530 * s) if photo else (ty + 230 * s + nn * fn.size * 1.25)
+        size = 84.0
+        while True:
+            fq = F('h', size * s)
+            lines = [l for seg in sc.get('quote', '').split('|') for l in wrap(seg, fq, x1 - x0 - 110 * s)]
+            if len(lines) * fq.size * 1.3 + 80 * s <= y1 - qt or size <= 44:
+                break
+            size -= 4
+        q0 = eo(prog(t, a + 0.35, 0.4)) * al
+        qb = min(y1, qt + len(lines) * fq.size * 1.3 + 80 * s)
+        if not photo:
+            self.low_map(im, d, t, a, b, qb + 20 * s)
+        rrect(d, (x0, qt, x1, qb), 20 * s, (8, 16, 34, int(215 * q0)))
+        d.rectangle((x0, qt, x0 + 14 * s, qb), fill=A(accent, q0))
+        for i, ln in enumerate(lines):
+            q = eo(prog(t, a + 0.5 + i * 0.35, 0.45)) * al
+            txt = ('“' if exact and i == 0 else '') + ln + ('”' if exact and i == len(lines) - 1 else '')
+            d.text((x0 + 60 * s + (1 - q) * 40 * s, qt + 36 * s + i * fq.size * 1.3), txt, font=fq, fill=A(GOLD if i == 0 else WHITE, q), anchor='la')
+
     def g_quote(self, im, d, t, a, b, sc):
         ph = sc.get('photo')
         exact = sc.get('exact', True)
+        if self.V:
+            return self.quote_tall(im, d, t, a, b, sc, ph if self.has(ph) else None, exact)
         self.quote_card(im, d, t, a, b, sc.get('quote', ''), sc.get('name', ''), sc.get('title', ''),
                         sc.get('kicker', 'बयान' if exact else 'दावा'), quoted=exact,
                         accent=RED if exact else GOLD, photo=ph if self.has(ph) else None)
@@ -576,7 +637,7 @@ class Pkg(R4.R):
         if not V:
             cx, cy, f = x0 + 480 * s, y0 + 400 * s, 1080 * s
         else:
-            cx, cy, f = (x0 + x1) / 2, y0 + 360 * s, 1000 * s
+            cx, cy, f = (x0 + x1) / 2, y0 + 360 * s, sc.get('size', 1000) * s
         intro = eo(prog(t, a, 1.2))
         pitch = 0.2 + 0.62 * intro
         yaw = -0.30 + 0.30 * clamp((t - a) / dur) + 0.04 * math.sin(t * 0.7)
@@ -679,7 +740,8 @@ class Pkg(R4.R):
             rrect(d, (lx, ly, lx + lw, ly + 50 * s), 6 * s, col + (int(240 * q),))
             d.text((lx + lw / 2, ly + 25 * s), nm, font=fl, fill=A(WHITE if col == RED else INK, q), anchor='mm')
         # side panel: one line per pin, filled in as the pins appear
-        self.map_side(d, t, a, b, al, places, t_pins, step, sc)
+        if sc.get('side', True):
+            self.map_side(d, t, a, b, al, places, t_pins, step, sc)
 
     def map_side(self, d, t, a, b, al, places, t_pins, step, sc):
         x0, y0, x1, y1 = self.box
@@ -785,29 +847,31 @@ class Pkg(R4.R):
         self.kicker(d, x0, y0 + 10 * s, sc.get('kicker', 'आगे क्या'), eo(prog(t, a, 0.4)) * al, size=44)
         items = sc['items'][:3]
         p = eio(prog(t, a + 0.3, max(1.0, b - a - 1.2)))
-        fd, fl = F('h', 40 * s), F('b', 34 * s)
+        k = 1.0 if not V else 1.5
+        fd, fl = F('h', 40 * k * s), F('b', 34 * k * s)
         n = len(items)
         if not V:
             cw = (x1 - x0 - 60 * s) / 3
             pos = [(x0 + i * (cw + 30 * s), y0 + 90 * s) for i in range(n)]
         else:
-            cw = 560 * s
-            pos = [(x0 + 10 * s, y0 + 90 * s + i * 130 * s) for i in range(n)]
+            cw = x1 - x0 - 20 * s
+            pos = [(x0 + 10 * s, y0 + 100 * s + i * 190 * s) for i in range(n)]
         for i, it in enumerate(items):
             q = eo((p - i / max(1, n) + 0.05) / 0.15) * al
             if q <= 0.01:
                 continue
             x, y = pos[i]
             last = i == n - 1
-            d.rounded_rectangle((x, y, x + cw, y + 110 * s), 14 * s, fill=(8, 16, 34, int(200 * q)))
-            d.rectangle((x, y, x + 12 * s, y + 110 * s), fill=A(GOLD if last else RED, q))
-            d.text((x + 36 * s, y + 34 * s), it.get('date', ''), font=fd, fill=A(GOLD if last else WHITE, q), anchor='lm')
+            d.rounded_rectangle((x, y, x + cw, y + 110 * k * s), 14 * s, fill=(8, 16, 34, int(200 * q)))
+            d.rectangle((x, y, x + 12 * s, y + 110 * k * s), fill=A(GOLD if last else RED, q))
+            d.text((x + 36 * s, y + 34 * k * s), it.get('date', ''), font=fd, fill=A(GOLD if last else WHITE, q), anchor='lm')
             txt = it.get('text', '')
             while tw(txt, fl) > cw - 60 * s and len(txt) > 4:
                 txt = txt[:-2]
-            d.text((x + 36 * s, y + 80 * s), txt, font=fl, fill=A(WHITE, q), anchor='lm')
+            d.text((x + 36 * s, y + 80 * k * s), txt, font=fl, fill=A(WHITE, q), anchor='lm')
 
     def g_timeline(self, im, d, t, a, b, sc):
+        self.low_map(im, d, t, a, b, self.box[1] + (120 + 190 * len(sc['items'][:3])) * self.s)
         self.timeline_chips(d, t, a, b, sc)
 
     def g_poll(self, im, d, t, a, b, sc):
