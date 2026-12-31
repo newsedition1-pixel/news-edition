@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { istTime, alreadyPosted, captionFor, clipSlug, hookFor, listItems, looksThirdParty, marker, postedToday, readClip, score, splitQuote, ytDescription, ytTitle } from './pick.mjs'
+import { istTime, alreadyPosted, captionFor, clipSlug, hookFor, listItems, looksThirdParty, marker, postedToday, readClip, score, splitQuote, unpostedFirst, ytDescription, ytTitle } from './pick.mjs'
 
 const item = {
   id: 7,
@@ -162,4 +162,9 @@ test('a catch-up package run leaves the slot alone only when the slot run ended 
   assert.equal(packageSlotTaken([run(1, 'IANS breaking', 15, 'completed', 'success')], 'pair', now, '9'), false)
   assert.equal(packageSlotTaken([run(1, 'IANS pair', 360, 'completed', 'success')], 'pair', now, '9'), false)
   assert.equal(packageSlotTaken([run(9, 'IANS pair', 0, 'in_progress', null)], 'pair', now, '9'), false)
+})
+
+test('unpostedFirst keeps already-posted clips but puts them last', () => {
+  const clips = [{ n: 1, p: true }, { n: 2, p: false }, { n: 3, p: true }, { n: 4, p: false }]
+  assert.deepEqual(unpostedFirst(clips, (c) => c.p).map((c) => c.n), [2, 4, 1, 3])
 })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyFacts, checkPlan, factPrompt, planPrompt } from './iansPlan'
+import { applyFacts, checkPlan, factPrompt, planPrompt, planSkip } from './iansPlan'
 
 const clips = [
   { id: 'a', title: 'गठबंधन पर अखिलेश यादव बोले, बिना क्लाइमेक्स के ऐंड नहीं होता' },
@@ -54,4 +54,11 @@ test('a bulletin plan takes 5 to 10 clips with a narrator line for each later cl
   assert.equal(ok?.links[0], 'अब खबर 1।')
   assert.equal(checkPlan('bulletin', { ids: ids.slice(0, 4), hook: 'आज UP की बड़ी खबरें', outro: 'आप?' }, many), null)
   assert.match(planPrompt('bulletin', many).system, /5 to 10 clips/)
+})
+
+test('planSkip tells a missing answer from a model that found no same-story pair', () => {
+  assert.equal(planSkip('pair', null, clips), 'ai-no-answer')
+  assert.equal(planSkip('pair', { ids: [] }, clips), 'no-group')
+  assert.equal(planSkip('pair', { ids: ['a', 'zz'] }, clips), 'too-few-clips-chosen')
+  assert.equal(planSkip('pair', { ids: ['a', 'b'], hook: 'Who?', outro: 'आप?' }, clips), 'hook-or-outro-failed-checks')
 })

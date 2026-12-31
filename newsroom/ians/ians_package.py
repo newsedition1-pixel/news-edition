@@ -4,7 +4,7 @@ NewsEdition short of at most about 58 seconds, made only of the clips and NewsEd
 
   ians_package.py plan.json out.mp4
 
-plan.json: {"kind": "pair" | "roundup", "hook": "...", "outro": "...",
+plan.json: {"kind": "pair" | "roundup" | "top", "hook": "...", "outro": "...",
             "clips": [{"file": "a.mp4", "headline": "...", "captions": "a-captions.json"}]}
 
 Each clip is framed by ians_reel.py with its own headline band and captions. The first opens on the package's hook question
@@ -27,7 +27,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOTAL_MAX = 58.0
 TOTAL_MAX_VO = 75.0  # with narration the package may run longer, so the bytes are not cut short
-LABEL = {'pair': 'आमने-सामने', 'roundup': 'आज UP में क्या हुआ'}
+LABEL = {'pair': 'आमने-सामने', 'roundup': 'आज UP में क्या हुआ', 'top': 'बड़ी खबरें'}
+NUMBERED = ('roundup', 'top')  # clips shown as 1/3, 2/3, ...
 
 
 def seconds(path):
@@ -89,7 +90,7 @@ def main():
         v = c.get('voice') or ''
         if i == 0 or not v or not os.path.exists(v):
             continue
-        head = c['headline'] if kind != 'roundup' else f'{i + 1}/{len(clips)}  {c["headline"]}'
+        head = c['headline'] if kind not in NUMBERED else f'{i + 1}/{len(clips)}  {c["headline"]}'
         try:
             narrated.append((i, vo_part(c['file'], v, c.get('voice_text', ''), head, f'{base}-vo{i}.mp4')))
         except (subprocess.CalledProcessError, OSError, ValueError) as e:
@@ -106,7 +107,7 @@ def main():
     for i, (c, l) in enumerate(zip(clips, lens)):
         most = min(l, each + extra if l > each else l)
         head = c['headline']
-        if kind == 'roundup':
+        if kind in NUMBERED:
             head = f'{i + 1}/{len(clips)}  {head}'
         part = f'{base}-part{i}.mp4'
         cmd = [sys.executable, os.path.join(HERE, 'ians_reel.py'), c['file'], head, part, '--max', f'{most:.2f}', '--no-bar']

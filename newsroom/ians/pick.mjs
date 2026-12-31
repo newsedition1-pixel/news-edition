@@ -112,6 +112,9 @@ const norm = (t) => String(t ?? '').replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 30)
 /** Already on the channel: its marker is in a description, or (for Shorts posted by hand before markers) the same title. */
 export const alreadyPosted = (uploads, name, title = '') => uploads.some((it) => String(it?.snippet?.description ?? '').includes(marker(name)) || (norm(title).length >= 12 && norm(it?.snippet?.title) === norm(title)))
 
+/** The same clips with those not yet posted first, each group keeping its order (packages, 31 Dec 2026). */
+export const unpostedFirst = (clips, posted) => [...clips.filter((c) => !posted(c)), ...clips.filter((c) => posted(c))]
+
 const UP_TAG = /(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा|मायावती|बसपा|आजम)/
 
 /**
