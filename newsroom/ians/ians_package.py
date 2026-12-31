@@ -10,6 +10,9 @@ plan.json: {"kind": "pair" | "roundup", "hook": "...", "outro": "...",
 Each clip is framed by ians_reel.py with its own headline band and captions. The first opens on the package's hook question
 (with the label "आमने-सामने" or "आज UP में क्या हुआ"), the last ends on the package's closing question and "फॉलो करें".
 A roundup numbers its clips (1/4, 2/4 …) in the headline band. No agency credit on screen (owner 30 Dec 2026).
+
+Walking anchor (owner 31 Dec 2026): plan "anchor_before" / "anchor_after" are finished 1080x1920 anchor parts (ians/anchor.mjs)
+put before and after the clips; the clips then share what is left of the time. A public-reaction clip has its own headline.
 """
 import json
 import os
@@ -37,7 +40,11 @@ def main():
     if not 2 <= len(clips) <= 4:
         raise SystemExit('a package takes 2 to 4 clips')
     lens = [seconds(c['file']) for c in clips]
-    each = TOTAL_MAX / len(clips)
+    before = [p for p in plan.get('anchor_before', []) if os.path.exists(p)]
+    after = [p for p in plan.get('anchor_after', []) if os.path.exists(p)]
+    anchor_len = sum(seconds(p) for p in before + after)
+    budget = max(30.0, TOTAL_MAX - anchor_len)
+    each = budget / len(clips)
     # Short clips give their unused time to the longer ones.
     spare = sum(max(0.0, each - l) for l in lens)
     longer = [l for l in lens if l > each]
@@ -63,19 +70,23 @@ def main():
             cmd += ['--no-cta']
         subprocess.check_call(cmd)
         parts.append(part)
-    lst = f'{base}-parts.txt'
-    with open(lst, 'w', encoding='utf-8') as fh:
-        for p in parts:
-            fh.write(f"file '{os.path.abspath(p)}'\n")
-    # Re-encoded once more so the joins are clean and the file stays near 23 MB for X.
-    total = sum(seconds(p) for p in parts)
+    order = before + parts + after
+    # Joined in one pass (every part brought to 1080x1920, 30 fps, 44.1 kHz stereo), so the joins are clean and the file
+    # stays near 23 MB for X.
+    total = sum(seconds(p) for p in order)
     kbps = max(900, min(4000, int(23 * 8 * 1024 / max(total, 1)) - 160))
-    subprocess.check_call(['ffmpeg', '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', lst,
+    inputs, chain = [], ''
+    for i, p in enumerate(order):
+        inputs += ['-i', p]
+        chain += (f'[{i}:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1,format=yuv420p[v{i}];'
+                  f'[{i}:a]aresample=44100,aformat=channel_layouts=stereo[a{i}];')
+    chain += ''.join(f'[v{i}][a{i}]' for i in range(len(order))) + f'concat=n={len(order)}:v=1:a=1[v][a]'
+    subprocess.check_call(['ffmpeg', '-y', '-v', 'error'] + inputs + ['-filter_complex', chain, '-map', '[v]', '-map', '[a]',
                            '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-maxrate', f'{kbps}k', '-bufsize', f'{kbps * 2}k',
                            '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-movflags', '+faststart', out])
-    for p in parts + [lst]:
+    for p in parts:
         os.remove(p)
-    print(json.dumps({'out': out, 'seconds': round(seconds(out), 1), 'clips': len(parts)}))
+    print(json.dumps({'out': out, 'seconds': round(seconds(out), 1), 'clips': len(parts), 'anchor_parts': len(before + after)}))
 
 
 if __name__ == '__main__':
