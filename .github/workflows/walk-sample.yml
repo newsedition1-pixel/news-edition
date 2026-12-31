@@ -32,7 +32,24 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
           LIPSYNC_MODE: precision
+          REUSE_WALK_ID: 2d2e875fc5b14608903513a0fd12628d
+          FETCH_LIPSYNC_ID: fee9bae6e3154b638d68cba5b641700e
         run: node pipeline/walk-sample.mjs
+      - name: Sync check and trim to the spoken part (no paid call)
+        if: always()
+        run: |
+          cd out
+          [ -f walk-lipsync.mp4 ] || exit 0
+          echo "AUDIO RMS per 0.25 s (dB):"
+          ffmpeg -hide_banner -i walk-lipsync.mp4 -vn -af "asetnsamples=11025,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level" -f null - 2>&1 | grep -o "RMS_level=[-0-9.inf]*" | awk '{printf "%s%s", (NR>1?" ":""), substr($0,11)} END{print ""}'
+          ffmpeg -hide_banner -i walk-lipsync.mp4 -vn -af silencedetect=noise=-38dB:d=0.25 -f null - 2>&1 | grep -o "silence_\(start\|end\): [0-9.]*" | tee sil.txt
+          S=$(grep silence_end sil.txt | head -1 | awk '{print $2}'); E=$(grep silence_start sil.txt | tail -1 | awk '{print $2}')
+          S=${S:-0}; E=${E:-9}
+          A=$(awk -v s=$S 'BEGIN{v=s-0.12; if(v<0)v=0; print v}'); B=$(awk -v e=$E 'BEGIN{print e+0.2}')
+          echo "speech from $S to $E, trim $A..$B"
+          ffmpeg -loglevel error -y -ss $A -to $B -i walk-lipsync.mp4 -c:v libx264 -crf 17 -c:a aac -b:a 192k walk-trimmed.mp4
+          ffmpeg -loglevel error -y -i walk-trimmed.mp4 -vf "crop=ih*9/16:ih:iw*0.56-ih*9/32:0,scale=1080:1920:flags=lanczos" -c:a copy -c:v libx264 -crf 18 walk-trimmed-9x16.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 walk-trimmed.mp4
       - name: Mouth close-ups (every 0.25 s)
         if: always()
         run: |
