@@ -14,7 +14,7 @@ mkdirSync(OUT, { recursive: true })
 const log = (...a) => console.log('[walk]', ...a)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const LINE = 'नमस्कार, न्यूज़ एडिशन में आपका स्वागत है। मैं आपको बताऊँगी दिन की सबसे बड़ी ख़बरें, सीधे उत्तर प्रदेश से। चलिए, शुरू करते हैं।'
-const PROMPT = 'The news anchor walks slowly and confidently toward the camera across the glossy studio floor, holding the tablet in one hand, looking straight into the lens with a calm, warm, professional expression, as if starting a live bulletin. The camera dollies backward smoothly to keep her framed from the knees up. Natural walking motion, realistic body weight, steady face, no talking, mouth relaxed and closed. Quiet studio ambience only, no music, no voice.'
+const PROMPT = 'The news anchor walks slowly and confidently toward the camera across the glossy studio floor while speaking to the viewers, presenting the news in Hindi in a natural, calm, professional way: her lips and jaw move clearly as she talks, with small natural head movements and blinks, looking straight into the lens. She holds a plain matte grey tablet with a blank back, no logo, no camera bump, no brand mark of any kind. The camera dollies backward smoothly to keep her framed from the knees up, her face well lit and sharp. Realistic walking, realistic body weight. Studio ambience, no music.'
 
 async function heygen(path, init = {}) {
   const res = await fetch(`https://api.heygen.com${path}`, { ...init, headers: { 'x-api-key': HG, ...(init.headers ?? {}) } })
