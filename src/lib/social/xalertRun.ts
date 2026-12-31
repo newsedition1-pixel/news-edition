@@ -25,6 +25,7 @@ import { AI_RATINGS_PER_RUN, parseViralRating, ratingPoints, viralAiPrompt } fro
 import { xDailyCap, xDay, xModeOf } from './xplan'
 import { flashMaxAgeMin, flashVerdict, OLD_EVENT_WINDOW_HOURS, type EarlierStory } from './xflash'
 import { originalAlertCap } from './xoriginal'
+import { reachCap, reachKind, reachOn, withReach, type ReachKind } from './xreach'
 import { careKinds } from './xcare'
 import { VIRAL_TOP_SCORE, alertHourlyCap, budgetAllows, sensitiveReason, viralMinScore, viralScore, type ViralScore } from './xviral'
 import { istDay, istHours } from './policy'
@@ -140,9 +141,13 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     // The day's budget: the alert cap, and X_DAILY_CAP over article tweets and alerts together. The five-state election lane (Hindi
     // alerts, xelection.ts) has its own budget on top, so it never waits for, or uses up, the ordinary one (owner 22 Dec 2026).
     // The original-posts plan (xoriginal.ts, 31 Dec 2026) lowers the English limit so hand-written posts get more of the reach.
+    // Stories of a kind that did well on X (xreach.ts, 31 Dec 2026) may use the places between that limit and X_ALERT_DAILY_CAP.
     const alertCap = originalAlertCap(alertDailyCap(process.env.X_ALERT_DAILY_CAP), process.env)
+    const reachMix = reachOn(process.env.X_REACH_MIX)
+    const fullCap = reachMix ? Math.max(alertCap, alertDailyCap(process.env.X_ALERT_DAILY_CAP)) : alertCap
+    const kindOfStory = (titles: string[], lang: AlertLang): ReachKind | null => (reachMix && lang !== 'hi' ? reachKind(titles) : null)
     const sentToday = alertsToday(records, now, dry, 'general')
-    const room = Math.min(alertCap - sentToday, xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts - sentToday, ALERTS_PER_RUN)
+    const room = Math.min(fullCap - sentToday, xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts - sentToday, ALERTS_PER_RUN)
     const electionToday = alertsToday(records, now, dry, 'election')
     const electionCap = electionDailyCap(process.env.X_ELECTION_DAILY_CAP)
     const electionRoom = Math.min(electionCap - electionToday, ELECTION_ALERTS_PER_RUN)
@@ -155,7 +160,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const laneHasRoom = (lane: AlertLane) => (lane === 'election' ? sentElection < electionRoom : sent < room)
     // Only fresh flashes that can spread (owner 18 Dec 2026, xflash.ts and xviral.ts): the score decides the order and the bar, the
     // hourly cap and the evening reserve decide whether one more alert may go out now.
-    const dailyCap = Math.min(alertCap, xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts)
+    const dailyCap = (kind: ReachKind | null) => Math.min(reachCap(alertCap, fullCap, kind), xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts)
     const hourlyCap = alertHourlyCap(process.env.X_ALERT_HOURLY_CAP)
     const minScore = viralMinScore(process.env.X_VIRAL_MIN_SCORE)
     const maxAgeMin = flashMaxAgeMin(process.env.X_FLASH_MAX_AGE_MIN)
@@ -179,7 +184,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const held: string[] = []
     const notFlash: string[] = []
     /** May this story go out now? Writes why not into the notes. */
-    const mayAlert = (label: string, score: ViralScore, lane: AlertLane = 'general', group: StateGroup = 'up'): boolean => {
+    const mayAlert = (label: string, score: ViralScore, lane: AlertLane = 'general', group: StateGroup = 'up', kind: ReachKind | null = null): boolean => {
       if (score.score < minScore) {
         held.push(`${label.slice(0, 50)} (score ${score.score} < ${minScore})`)
         return false
@@ -196,7 +201,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
               score: score.score,
               topScore: VIRAL_TOP_SCORE,
             })
-          : budgetAllows({ sentToday: sentToday + sent, sentLastHour: sentRecently + sent, dailyCap, hourlyCap, istHour: istHours(now), score: score.score })
+          : budgetAllows({ sentToday: sentToday + sent, sentLastHour: sentRecently + sent, dailyCap: dailyCap(kind), hourlyCap, istHour: istHours(now), score: score.score })
       if (!budget.ok) {
         held.push(`${label.slice(0, 50)} (score ${score.score}; ${budget.reason})`)
         return false
@@ -309,7 +314,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const candidates = [...strict, ...election, ...viralLane]
     // A story we already wrote about is covered by its own article tweet.
     const open = candidates.length ? (await dropCoveredStories(candidates)).filter((s) => !isAlerted(records, s.items.map((i) => i.title), dry)) : []
-    const ready: { story: Story; score: ViralScore; lang: AlertLang; group: StateGroup; statement: boolean }[] = []
+    const ready: { story: Story; score: ViralScore; lang: AlertLang; group: StateGroup; statement: boolean; kind: ReachKind | null }[] = []
     for (const story of open) {
       const titles = [story.lead.title, ...story.items.map((i) => i.title).filter((t) => t !== story.lead.title)]
       const verdict = flashVerdict({ titles, times: story.items.map((i) => i.publishedAt), sources: story.items.map((i) => orgOfPublisher(i.publisherKey)) }, await withOwn(), now.getTime(), maxAgeMin)
@@ -327,14 +332,15 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       const group = stateGroupOf(text)
       const base = viralScore({ titles, summary: story.lead.summary, publisherCount: story.publisherCount, times: story.items.map((i) => i.publishedAt), now: now.getTime(), electionLane: lang === 'hi' })
       const rating = await aiRating(titles, story.lead.summary)
-      const raw = withViralSignals(base, trendPoints(story), { points: ratingPoints(rating), rating })
-      ready.push({ story, score: lang === 'hi' ? withElectionPoints(raw, group) : raw, lang, group, statement: lang === 'hi' && isStatementStory(titles) })
+      const kind = kindOfStory(titles, lang)
+      const raw = withReach(withViralSignals(base, trendPoints(story), { points: ratingPoints(rating), rating }), kind)
+      ready.push({ story, score: lang === 'hi' ? withElectionPoints(raw, group) : raw, lang, group, statement: lang === 'hi' && isStatementStory(titles), kind })
     }
     ready.sort((a, b) => b.score.score - a.score.score)
-    for (const { story, score, lang, group, statement } of ready) {
+    for (const { story, score, lang, group, statement, kind } of ready) {
       const lane: AlertLane = lang === 'hi' ? 'election' : 'general'
       if (!laneHasRoom(lane)) continue
-      if (!mayAlert(story.lead.title, score, lane, group)) continue
+      if (!mayAlert(story.lead.title, score, lane, group, kind)) continue
       const key = alertKeyOf(story.lead.title, dry)
       const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles: story.items.map((i) => i.title), source: 'feeds', score: score.score, lang, ...(lane === 'election' ? { lane, group } : {}) }
       if (!(await reserve(key, base))) continue
@@ -412,13 +418,14 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
             continue
           }
           const postRating = await aiRating([post.text, ...titles], evidence[0]?.summary)
-          const rawScore = withViralSignals(
+          const kind = kindOfStory([post.text, ...titles], lang)
+          const rawScore = withReach(withViralSignals(
             viralScore({ titles, publisherCount: evidence.length, times, now: now.getTime(), officialMark: !!post.marked, electionLane: lang === 'hi' }),
             { points: 0, reason: null },
             { points: ratingPoints(postRating), rating: postRating },
-          )
+          ), kind)
           const score = lang === 'hi' ? withElectionPoints(rawScore, group) : rawScore
-          if (!mayAlert(post.text, score, lane, group)) {
+          if (!mayAlert(post.text, score, lane, group, kind)) {
             // A weak story may get stronger as more organisations confirm it: it keeps waiting while it is fresh.
             if (score.score < minScore) stillWaiting.push(post)
             continue
