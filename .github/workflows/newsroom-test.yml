@@ -10,7 +10,7 @@ concurrency:
   group: haryana-preview
   cancel-in-progress: false
 permissions:
-  contents: read
+  contents: write
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -31,6 +31,7 @@ jobs:
         run: |
           f="preview/$(basename "$SPEC")"
           case "$f" in *.sh) sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; bash "$f" ;; *) node "$f" ;; esac
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: preview, path: newsroom/out/pv/, if-no-files-found: ignore, retention-days: 5 }
+      - name: Hand the preview files over (encrypted, public repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash preview/deliver.sh claude/haryana-preview-files
