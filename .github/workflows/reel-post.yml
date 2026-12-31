@@ -6,6 +6,8 @@ name: Reel post (site, no Metricool)
 # MP4 in the site's Blob store, waits for the slot and posts it as an Instagram Reel and a Facebook Reel through the site.
 # One run per story (its own concurrency group), so Reels for different slots wait side by side.
 # Repository variable REEL_POST=off stops the runs. A run started by hand with "test" ticked posts nothing anywhere.
+# A finished news package the owner has seen and approved (Haryana packages, 31 Dec 2026) is started by hand with the file
+# "package:<name>.mp4", which lies on the branch package-files of this repository, and "x" ticked for X as well.
 # IANS clips (30 Dec 2026: IANS gave NewsEdition video access and, the owner says, permission to post): with "ians" ticked the
 # Drive file is a clip downloaded from the IANS video wire; ians/ians_reel.py frames it as a 1080x1920 NewsEdition Reel with
 # no agency credit on screen or in the text (owner 30 Dec 2026: "Phir bhi hata do"), and the Reel goes to X
@@ -18,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       slug: { description: 'Article slug', required: true, type: string }
-      file: { description: 'Google Drive file id of the Reel MP4 (with "ians": or the IANS clip address)', required: true, type: string }
+      file: { description: 'Google Drive file id of the Reel MP4 (with "ians": or the IANS clip address), or package:<name>.mp4 for a package the owner approved (branch package-files)', required: true, type: string }
       title: { description: 'YouTube title', required: true, type: string }
       description: { description: 'YouTube description', required: false, type: string, default: '' }
       caption: { description: 'Instagram and Facebook caption', required: true, type: string }
@@ -26,6 +28,7 @@ on:
       youtube: { description: 'false = no YouTube upload (no checked Hindi title)', required: false, type: string, default: 'true' }
       test: { description: 'Test: download, check, Blob and an Instagram container that is never published; nothing posted', required: false, type: boolean, default: false }
       ians: { description: 'IANS clip: frame the Drive MP4 as a NewsEdition Reel, and post it on X too (needs repository variable IANS_VIDEO=on)', required: false, type: boolean, default: false }
+      x: { description: 'Post it on X too (always so for an IANS clip)', required: false, type: boolean, default: false }
 
 concurrency:
   group: reel-post-${{ inputs.slug }}
@@ -87,6 +90,7 @@ jobs:
           REEL_CAPTION: ${{ inputs.caption }}
           REEL_PUBLISH_AT: ${{ inputs.publish_at }}
           REEL_YOUTUBE: ${{ inputs.youtube }}
+          REEL_X: ${{ (inputs.x || env.REEL_X == '1') && '1' || '' }}
           REEL_TEST: ${{ inputs.test && '1' || '' }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}

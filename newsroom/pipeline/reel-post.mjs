@@ -2,7 +2,7 @@
 /**
  * One daily Reel posted by the site itself, without Metricool (reel-post.yml; owner 26 Dec 2026: "Metri cool ka another option
  * dekho jo free me ho jaye", then "Haan, bana do"). Started by the site's /api/reel-youtube with social=1.
- * Inputs (env): REEL_SLUG, REEL_FILE (Google Drive file id, shared "anyone with the link"), REEL_TITLE (YouTube), REEL_DESCRIPTION
+ * Inputs (env): REEL_SLUG, REEL_FILE (Google Drive file id, shared "anyone with the link", or package:<name>.mp4, reelfile.mjs), REEL_TITLE (YouTube), REEL_DESCRIPTION
  * (YouTube), REEL_CAPTION (Instagram and Facebook), REEL_PUBLISH_AT (ISO UTC slot, or '' for at once), REEL_YOUTUBE ('false' =
  * no YouTube upload), REEL_TEST=1 (download, check, Blob, an Instagram container that is processed but never published; nothing
  * is posted anywhere).
@@ -13,6 +13,7 @@
  * the Reel (NewsEdition look, inside the Instagram grid's 3:4); it is the Instagram cover and the Facebook thumbnail. No cover, no
  * problem: the Reel still goes out with Instagram's own first frame.
  */
+import { fileUrl } from './reelfile.mjs'
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -129,18 +130,18 @@ function makeCover(path) {
 const line = (r) => (r?.ok ? `posted (${r.ref ?? ''})${r.thumb ? `, thumbnail: ${r.thumb}` : ''}${r.skipped ? `: ${r.skipped}` : ''}` : r?.skipped ? `skipped: ${r.skipped}` : `failed: ${r?.error ?? 'no answer'}`)
 
 async function main() {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !(LOCAL || /^[A-Za-z0-9_-]{20,100}$/.test(file)) || !title || caption.trim().length < 20) throw new Error('missing or bad inputs')
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !(LOCAL || fileUrl(file)) || !title || caption.trim().length < 20) throw new Error('missing or bad inputs')
   if (publishAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(publishAt)) throw new Error(`bad publish_at: ${publishAt}`)
 
   let buf
   if (LOCAL) buf = readFileSync(LOCAL)
   else {
-    const res = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(file)}&export=download&confirm=t`, { redirect: 'follow', signal: AbortSignal.timeout(120_000) })
+    const res = await fetch(fileUrl(file), { redirect: 'follow', signal: AbortSignal.timeout(120_000) })
     if (!res.ok) throw new Error(`download failed (${res.status})`)
     buf = Buffer.from(await res.arrayBuffer())
   }
   if (buf.length > MAX_BYTES) throw new Error(`file too large (${buf.length} bytes)`)
-  if (buf.subarray(4, 8).toString('latin1') !== 'ftyp') throw new Error('the Drive file is not an MP4 (is it shared "anyone with the link"?)')
+  if (buf.subarray(4, 8).toString('latin1') !== 'ftyp') throw new Error('the file is not an MP4 (is it shared "anyone with the link"?)')
   mkdirSync('out', { recursive: true })
   const path = 'out/reel.mp4'
   if (LOCAL !== path) writeFileSync(path, buf)
