@@ -122,7 +122,8 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
   // Facebook budget (fbBudget.ts): IANS statement Reels (slug ians-…) have their own 3 places a day, ahead of the text-card Reels
   // (2 a day since 30 Dec 2026), within 10 Facebook items a day in all.
   // A breaking IANS Reel (ians-brk-…) skips only the gap between two IANS Reels.
-  const slot = await fbReserve(input.slug.startsWith('ians-') ? 'ians' : 'reel', new Date(), { skipIansGap: input.slug.startsWith('ians-brk-') })
+  // An IANS news package (ians-pkg-…) has its own 3 places a day outside the total (1 Jan 2027).
+  const slot = await fbReserve(input.slug.startsWith('ians-pkg-') ? 'package' : input.slug.startsWith('ians-') ? 'ians' : 'reel', new Date(), { skipIansGap: input.slug.startsWith('ians-brk-') })
   if (!slot.ok) {
     const r = { ok: false, skipped: slot.reason }
     await save('facebook-reel', r)
