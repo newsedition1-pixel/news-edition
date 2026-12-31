@@ -38,6 +38,12 @@ export interface ClipStatement {
   keywords: string[]
   /** A named person speaking on the record (not crowd scenes, not a reporter's voice-over only). */
   isStatement: boolean
+  /**
+   * statement: a named person speaks on the record (a leader, official, police officer, actor, player); event: nobody named speaks
+   * but the video shows news (a fire, an accident, weather, a protest, an arrest, a match); none: a celebrity sighting, promotion or
+   * filler with no news. Older translations have no kind: read from isStatement.
+   */
+  kind?: 'statement' | 'event' | 'none'
   /** How much an Indian English news site's readers would want this, 0-100. */
   newsValue: number
   up: boolean
@@ -169,14 +175,37 @@ export function expireClips(queue: ClipEntry[], now: number, maxAgeMs: number): 
   )
 }
 
+/** The ready clips that may be tried now, newest first. */
+export function readyClips(queue: ClipEntry[], now: number, maxAgeMs: number): ClipEntry[] {
+  return queue
+    .filter((e) => e.status === 'ready' && e.video && ageMs(e, now) <= maxAgeMs && e.tries < MAX_TRIES)
+    .filter((e) => !e.lastTryAt || now - Date.parse(e.lastTryAt) >= RETRY_GAP_MS)
+    .sort((a, b) => Date.parse(b.readyAt ?? b.at) - Date.parse(a.readyAt ?? a.at))
+}
+
 /** The newest ready clip that may be tried now, or null. */
 export function nextReadyClip(queue: ClipEntry[], now: number, maxAgeMs: number): ClipEntry | null {
-  return (
-    queue
-      .filter((e) => e.status === 'ready' && e.video && ageMs(e, now) <= maxAgeMs && e.tries < MAX_TRIES)
-      .filter((e) => !e.lastTryAt || now - Date.parse(e.lastTryAt) >= RETRY_GAP_MS)
-      .sort((a, b) => Date.parse(b.readyAt ?? b.at) - Date.parse(a.readyAt ?? a.at))[0] ?? null
-  )
+  return readyClips(queue, now, maxAgeMs)[0] ?? null
+}
+
+export function clipKind(st: Pick<ClipStatement, 'kind' | 'isStatement'>): 'statement' | 'event' | 'none' {
+  return st.kind ?? (st.isStatement ? 'statement' : 'none')
+}
+
+/**
+ * Why a translated clip cannot become an article, or null when it can (owner 31 Dec 2026: "entertainment ya others section bhi le
+ * sakte ho ... jo growth k liye ho"): a statement by any named person, or a news event the publishers report; never a sighting or
+ * filler, never a clip under the news-value bar.
+ */
+export function clipNotEligible(st: Pick<ClipStatement, 'kind' | 'isStatement' | 'newsValue'>, minValue: number): string | null {
+  if (clipKind(st) === 'none') return 'no statement and no news event (a sighting or filler)'
+  if (st.newsValue < minValue) return `news value ${st.newsValue} under ${minValue}`
+  return null
+}
+
+/** How the clips are ordered for an article: the readership score of their best story (0-100+) and half their news value. */
+export function clipRank(newsValue: number, storyScore: number): number {
+  return Math.round((storyScore + newsValue / 2) * 10) / 10
 }
 
 /** Clip articles published since dayStart. */

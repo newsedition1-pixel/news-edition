@@ -116,3 +116,21 @@ test('a story on the matter the speaker reacts to counts too, without the speake
   ]
   assert.deepEqual(clipStoryCandidates(st, stories).map((x) => x.story.id), [2])
 })
+
+test('any named speaker or a news event may become an article; sightings never (owner 31 Dec 2026)', async () => {
+  const { clipNotEligible, clipKind, clipRank, readyClips } = await import('./clipQueue')
+  assert.equal(clipNotEligible({ kind: 'statement', isStatement: true, newsValue: 55 }, 40), null) // e.g. an actor or a player speaking
+  assert.equal(clipNotEligible({ kind: 'event', isStatement: false, newsValue: 50 }, 40), null) // e.g. a fire with reports on it
+  assert.match(clipNotEligible({ kind: 'none', isStatement: false, newsValue: 70 }, 40)!, /sighting/)
+  assert.match(clipNotEligible({ kind: 'event', isStatement: false, newsValue: 30 }, 40)!, /news value 30/)
+  // Translations saved before kinds existed.
+  assert.equal(clipKind({ isStatement: true }), 'statement')
+  assert.equal(clipKind({ isStatement: false }), 'none')
+  assert.ok(clipRank(40, 80) > clipRank(90, 30))
+  const now = Date.parse('2026-12-31T14:00:00Z')
+  const q = [
+    { slug: 'ians-a', title: 't', at: '2026-12-31T12:00:00Z', readyAt: '2026-12-31T12:00:00Z', tries: 0, status: 'ready' as const, video: BLOB },
+    { slug: 'ians-b', title: 't', at: '2026-12-31T13:00:00Z', readyAt: '2026-12-31T13:00:00Z', tries: 0, status: 'ready' as const, video: BLOB },
+  ]
+  assert.deepEqual(readyClips(q, now, 6 * 3_600_000).map((e) => e.slug), ['ians-b', 'ians-a'])
+})
