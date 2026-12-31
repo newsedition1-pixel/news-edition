@@ -25,6 +25,7 @@ import { toVoiceBulletin, voiceDisclosure } from './bulletin.mjs'
 import { makeThumbnail, setYouTubeThumbnail } from './thumbnail.mjs'
 import { addAiPictures } from './aipictures.mjs'
 import { addClips, slugQuery } from './pexels.mjs'
+import { QUALITY_EXIT, qualityGate } from './quality.mjs'
 
 const SITE = (process.env.SITE_URL || 'https://newsedition.in').replace(/\/$/, '')
 const LANG = process.env.NEWSROOM_LANG === 'en' ? 'en' : 'hi'
@@ -198,6 +199,22 @@ if (MODE === 'off') {
 }
 
 const privacy = MODE === 'public' ? 'public' : 'private'
+// The quality check (owner 1 Jan 2027): every file is checked on its own before anything goes out; one that fails is left out. The
+// site lets this story's posts through once one of its files has passed.
+let pass = null
+let longOk = MODE !== 'public'
+if (MODE === 'public') {
+  const segs = (ids) => (story.script.spec.segments ?? []).filter((x) => !ids || ids.includes(x.id)).map((x) => ({ headline: String(x.strap ?? ''), narration: String(x.text ?? '') }))
+  const check = async (file, kind, w, ids) => {
+    const q = await qualityGate(file, { id: `newsroom-${story.articleId}`, kind, title: w.youtube?.title ?? story.words.youtube.title, description: w.youtube?.description ?? '', caption: w.caption ?? '', subject: story.script.title, script: segs(ids), source: '' })
+    if (q.pass) pass = q.token
+    return q.pass
+  }
+  longOk = await check(made.long, 'package-wide', story.words)
+  for (const c of [...clips]) if (!(await check(c.file, 'package3d', c.words, c.words.segments))) clips.splice(clips.indexOf(c), 1)
+  log(`quality check: 16:9 ${longOk ? 'passed' : 'left out'}, ${clips.length} shorts passed`)
+  if (!pass) { summary('**Not published:** nothing passed the quality check.'); process.exit(QUALITY_EXIT) }
+}
 // YouTube's default API quota (10,000 units a day) allows 6 uploads a day. Owner 23 Dec 2026: the channel's subscribers
 // came for Hindi news, so YouTube gets the Hindi slots only (NEWSROOM_YT_LANGS, default 'hi'; 'hi,en' brings English
 // back). Each slot sends ONE upload for its story (youtubePick: the first Short by default, the 16:9 video when the
@@ -219,7 +236,8 @@ if (!YT_THIS_SLOT) {
 }
 if (YT_THIS_SLOT && (youtubeConfigured() || ytToken)) {
   try {
-    if (YT_PICK === 'short') {
+    if (YT_PICK === 'short' ? !clips.length : !longOk) log('YouTube: skipped, its file did not pass the quality check')
+    else if (YT_PICK === 'short') {
       const c = clips[0]
       const r = await uploadToYouTube(c.file, { ...c.words.youtube, lang: LANG, privacy, token: ytToken ?? undefined, source: 'newsroom' })
       youtube[`youtube-short-${c.n}`] = r
@@ -250,7 +268,7 @@ if (YT_THIS_SLOT && (youtubeConfigured() || ytToken)) {
   }
 }
 
-const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: LANG, ...body }) })
+const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: LANG, pass, ...body }) })
 const report = (key, r) => {
   const line = `${key}: ${r?.ok ? `posted ${r.ref ?? ''}` : r?.skipped ?? r?.error ?? 'not posted'}`
   log(line)
@@ -261,7 +279,7 @@ for (const [k, v] of Object.entries(youtube)) report(k, { ok: true, ref: `${v.id
 
 if (MODE === 'public') {
   const base = `newsroom/${istDate()}/${story.slug.slice(0, 100)}-${LANG}`
-  try {
+  if (longOk) try {
     const url = await toBlob(made.long, `${base}-long.mp4`)
     const r = await publish({ target: 'facebook', key: 'facebook', url, title: story.words.youtube.title, caption: story.words.caption })
     report('facebook', r.result)

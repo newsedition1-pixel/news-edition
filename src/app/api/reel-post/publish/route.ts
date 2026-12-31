@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { authoriseAnyCron } from '@/lib/news/cronGate'
 import { reelPublish } from '@/lib/reel/post'
 import { REEL_POST_TARGETS, type ReelPostTarget } from '@/lib/reel/postPure'
+import { hasPass, NO_PASS } from '@/lib/video/pass'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -23,6 +24,8 @@ export async function POST(request: NextRequest) {
   const slug = str(body.slug, 200)?.trim()
   const target = body.target as ReelPostTarget
   if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !REEL_POST_TARGETS.includes(target)) return NextResponse.json({ error: 'slug and target are required' }, { status: 400 })
+  // Only a video that passed the quality gate is posted (owner 1 Jan 2027, /api/video-check); a test run posts nothing.
+  if (body.test !== true && !hasPass(slug, body.pass)) return NextResponse.json({ result: { ok: false, skipped: NO_PASS }, state: {} })
   try {
     return NextResponse.json(await reelPublish({ slug, target, url: str(body.url, 500), container: str(body.container, 64), caption: str(body.caption, 2400), cover: str(body.cover, 500), test: body.test === true }))
   } catch (error) {

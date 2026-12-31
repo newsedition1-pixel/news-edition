@@ -9,7 +9,7 @@ name: IANS auto clips
 #
 # IANS news packages (30 Dec 2026 growth plan, owner "haan krdo"; ians/package.mjs): at 11:30 AM and 5:30 PM IST an
 # "आमने-सामने" short (2-3 clips of one story, different speakers), at 9:30 PM IST "आज UP में क्या हुआ" (the day's 4 biggest UP
-# clips), each at most about 58 s, posted like a Reel. IANS_PACKAGES=off stops them; IANS_CAPTIONS=off stops the captions.
+# clips), each at most about 58 s, posted like a Reel. Held since 1 Jan 2027 until the quality check is live (IANS_PACKAGES=on brings them back); IANS_CAPTIONS=off stops the captions.
 # Walking anchor (owner 31 Dec 2026, "code bnado and live krdo"): each package opens with the NewsEdition anchor walking and
 # speaking (intro + the hook); the sign-off is her voice over the last clip (owner: no anchor at the end), plus a
 # public-reaction clip when IANS has one on the story
@@ -133,7 +133,8 @@ jobs:
           IANS_AUTO: ${{ vars.IANS_AUTO }}
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
-          IANS_PACKAGES: ${{ vars.IANS_PACKAGES }}
+          IANS_PACKAGES: ${{ vars.IANS_PACKAGES }} # off = no packages
+          IANS_3D_FALLBACK: ${{ vars.IANS_3D_FALLBACK }} # off = an empty slot stays empty instead of a 3D package (1 Jan 2027)
           IANS_BULLETIN: ${{ vars.IANS_BULLETIN || 'off' }} # off unless the variable is set (owner 1 Jan 2027: off until he passes a new sample); IANS_BULLETIN=on brings it back
           IANS_VOICEOVER: ${{ vars.IANS_VOICEOVER }} # off = packages without the Hindi voice-over narration (31 Dec 2026)
           IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
