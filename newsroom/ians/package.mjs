@@ -156,7 +156,9 @@ async function main() {
   const slug = `ians-pkg-${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60_000).getUTCHours()}`
   const post = spawnSync('node', ['pipeline/reel-post.mjs'], {
     stdio: 'inherit',
-    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: 'out/reel.mp4', REEL_TITLE: title, REEL_DESCRIPTION: description.slice(0, 4900), REEL_CAPTION: caption.slice(0, 2000), REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '' },
+    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: 'out/reel.mp4', REEL_TITLE: title, REEL_DESCRIPTION: description.slice(0, 4900), REEL_CAPTION: caption.slice(0, 2000), REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '',
+      // IANS footage with a generic AI narrator: not declared "altered or synthetic"; with an AI anchor it is (owner 1 Jan 2027).
+      REEL_SYNTHETIC: anchor?.before?.length || anchor?.after?.length ? 'true' : 'false' },
   })
   log(post.status === 0 ? `posted: ${title}` : 'posting failed (see the log above)')
   if (post.status !== 0) process.exitCode = 1

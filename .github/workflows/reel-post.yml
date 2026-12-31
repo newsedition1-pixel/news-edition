@@ -81,6 +81,8 @@ jobs:
           python3 ians/ians_reel.py out/ians-clip.mp4 "$headline" out/reel.mp4 --captions out/captions.json
           echo "REEL_LOCAL=out/reel.mp4" >> "$GITHUB_ENV"
           echo "REEL_X=1" >> "$GITHUB_ENV"
+          # A single IANS clip is real footage and the speaker's own voice: not declared "altered or synthetic" on YouTube (owner 1 Jan 2027).
+          echo "REEL_SYNTHETIC=false" >> "$GITHUB_ENV"
       - name: Post the Reel
         env:
           REEL_SLUG: ${{ inputs.slug }}
