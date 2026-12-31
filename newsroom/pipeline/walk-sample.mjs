@@ -80,7 +80,7 @@ const audio = await upload(`${OUT}/line-padded.mp3`, 'line-padded.mp3', 'audio/m
 const l = await heygen('/v3/lipsyncs', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `walk-lipsync-${process.env.GITHUB_SHA}` },
-  body: JSON.stringify({ video: { type: 'url', url: walk.video_url }, audio: { type: 'asset_id', asset_id: audio }, mode: 'precision', title: 'walk sample', disable_music_track: true }),
+  body: JSON.stringify({ video: { type: 'url', url: walk.video_url }, audio: { type: 'asset_id', asset_id: audio }, mode: process.env.LIPSYNC_MODE || 'precision', title: 'walk sample', disable_music_track: true }),
 })
 const lid = l.data.lipsync_id
 log('lipsync', lid)
