@@ -268,15 +268,14 @@ if (MODE === 'public') {
     process.exit(q.stopped ? 0 : QUALITY_EXIT)
   }
   pass = q.token
-  if (nowIst().getUTCHours() >= 18) {
+  if (!DESK && nowIst().getUTCHours() >= 18) {
     levelSound(longFile)
     longPass = (await qualityGate(longFile, { ...meta, kind: 'package-wide' })).pass
     if (!longPass) log('the 16:9 video did not pass the quality check and is left out')
   }
 }
 // The evening slot (from 6 PM IST) also sends the 16:9 video to YouTube and Facebook.
-const evening = nowIst().getUTCHours() >= 18 && (MODE !== 'public' || longPass)
-const evening = !DESK && nowIst().getUTCHours() >= 18
+const evening = !DESK && nowIst().getUTCHours() >= 18 && (MODE !== 'public' || longPass)
 const report = (key, r) => {
   const line = `${key}: ${r?.ok ? `posted ${r.ref ?? ''}${r.thumb ? ` (thumbnail: ${r.thumb})` : ''}` : r?.skipped ?? r?.error ?? 'not posted'}`
   log(line)
