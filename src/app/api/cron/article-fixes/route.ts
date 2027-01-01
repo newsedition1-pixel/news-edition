@@ -45,7 +45,7 @@ function swap(text: string, pairs: [string, string][]): string | null {
  * drone programme, and a file name stops showing as the Cuba photo's caption; unrelated "More on this story" links, a link inside a
  * quote, an unnamed "experts have indicated" line, a broken heading and repeating sections and FAQs go. The old text, FAQs and
  * status are saved first in the night fix's backup list (`night-fix.yml`, restore=<slug>); old headlines and descriptions are in
- * this file's git history. Preview builds run only on branches ending in -preview. The Starc seasons fix of 1 Jan (PR 244) ran once and is done; its text is not touched here.
+ * this file's git history. Preview builds run only on branches ending in -preview, and only for a commit pushed there first. The Starc seasons fix of 1 Jan (PR 244) ran once and is done; its text is not touched here.
  * GitHub OIDC (`article-fixes.yml`, master only). GET ?apply=1 makes the changes.
  */
 type Faqs = NonNullable<Row['faqs']>
