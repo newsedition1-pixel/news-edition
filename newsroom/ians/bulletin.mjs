@@ -3,9 +3,11 @@
  * The daily UP bulletin, v2 (1 Jan 2027). The first one (31 Dec) looked unprofessional to the owner ("Bhut hi bakwaas banaya hai
  * bulletin … poora unprofessional lag rha hai"): 3.5 minutes, two stories from other states, one narrated line per story then
  * long raw bytes, 50 seconds with no narration, a welcome promising a story that never came and a byte replayed after the
- * sign-off. v2 is built like a TV bulletin (ians_bulletin.py): opening titles, a welcome and headlines rundown, then for every
- * story a story card, a written Hindi script read over the clip's own pictures, the speaker's byte trimmed at a pause with a
- * lower third (name and post), and a closing card over music only. Sound at one loudness throughout.
+ * sign-off. v2 is built like a TV bulletin (ians_bulletin.py): it opens on fast cuts of the night's top three stories (their
+ * own pictures, headline in big type), then a moving title with the welcome, then for every story a sting over its own
+ * pictures, a written Hindi script read over them in changing shots, the speaker's byte trimmed at a pause (name, then the
+ * quote), and a moving close. The clips' own sound plays only in the bytes, never under the narrator; the music bed sits
+ * 20 LU under a voice (owner 1 Jan 2027: "background music thoda tez hai ... voice over ... kisi neta ki awaaj nhi aani chahiye").
  *
  * Stories: the site's /api/reel-post/ians-plan (kind "bulletin", lib/reel/bulletinPlan.ts) keeps only clips ABOUT Uttar Pradesh,
  * writes each script (what happened, who said what, why it matters), fact-checks every script against its clip and drops a
@@ -42,7 +44,8 @@ const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(proc
 const MAX_AGE_H = 18
 const MIN_STORIES = 6
 const MIN_SECONDS = 300
-const WELCOME = 'नमस्कार, न्यूज़ एडिशन के यूपी बुलेटिन में आपका स्वागत है। पहले देखिए आज की बड़ी खबरें।'
+// Read after the opening headlines (1 Jan 2027: the bulletin opens on the night's top stories, then the title).
+const WELCOME = 'नमस्कार, न्यूज़ एडिशन के यूपी बुलेटिन में आपका स्वागत है। अब खबरें विस्तार से।'
 export const PLAYLIST = { title: 'UP चुनाव बुलेटिन', description: 'हर रात उत्तर प्रदेश की बड़ी खबरें और नेताओं के बयान, एक वीडियो में। News Edition' }
 
 async function recentRuns() {

@@ -68,7 +68,7 @@ export function bulletinPrompt(clips: BulletinClip[], note = '', articles: Bulle
       ...(note ? [`An earlier version of this bulletin was rejected by the producer for these reasons, so choose and write differently: ${note.replace(/\s+/g, ' ').slice(0, 500)}`] : []),
       'Also write:',
       '- "rundown": the ids of the 3 or 4 biggest picks, in order.',
-      '- "intro": a short welcome of at most 16 Hindi words, starting "नमस्कार।" (the headlines are read after it, so name no story).',
+      '- "intro": a short welcome of at most 16 Hindi words, starting "नमस्कार," (it is read after the opening headlines, just before the first story, so name no story).',
       '- "outro": a short Hindi question to the viewer, at most 10 words.',
       ...(alist ? [`ARTICLES are the channel's own published UP stories (ids starting "a"). Use clips first. Only if fewer than ${MIN_STORIES} clips qualify, add up to ${MAX_BRIEFS} ARTICLES to reach ${MIN_STORIES}, each a different story from every clip; for those, speaker and quote are "" unless the article names who said what, and the script uses only the article's facts.`] : []),
       'Answer JSON only: {"stories":[{"id":"","headline":"","place":"","speaker":"","post":"","points":[""],"quote":"","script":""}],"rundown":[""],"intro":"","outro":""}.',
