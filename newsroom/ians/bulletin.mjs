@@ -21,6 +21,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, addToPlaylist, latestUploads, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
@@ -76,22 +77,47 @@ async function candidates() {
 }
 
 /**
- * True when the clip's pictures carry a Hindi headline of their own (a finished Short with a title card, seen in the 1 Jan 2027
- * sample): the top and bottom fifth of three frames, enlarged and in grey, read by OCR. Never fails the run.
+ * True when the clip's pictures carry a Hindi headline of their own (a finished Short with a title card, as in the 1 Jan 2027
+ * sample): the top fifth of the picture stays still through the clip (a card, not footage) AND reads as 20 or more Hindi letters.
+ * Measured on that sample: the framed clip's top moved 0.6 on average between frames, real footage 5 to 46; rally banners and
+ * mic flags move with the camera, so they do not count. Never fails the run.
  */
 export function burnedTitle(path, dur) {
-  let dev = 0
-  for (const f of [0.2, 0.5, 0.8]) {
-    for (const [name, crop] of [['top', 'iw:ih*0.22:0:0'], ['bottom', 'iw:ih*0.22:0:ih*0.78']]) {
-      const png = `out/burn-${name}.png`
-      try {
-        execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', (dur * f).toFixed(2), '-i', path, '-frames:v', '1', '-vf', `crop=${crop},scale=iw*2:-1,format=gray`, png])
-        const txt = execFileSync('tesseract', [png, '-', '-l', 'hin', '--psm', '6'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString()
-        dev = Math.max(dev, (txt.match(/[\u0900-\u097F]/g) ?? []).length)
-      } catch { /* a frame that cannot be read counts as clean */ }
-    }
+  try {
+    const W = 180, H = 320
+    const frames = [0.2, 0.5, 0.8].map((f) => execFileSync('ffmpeg', ['-v', 'error', '-ss', (dur * f).toFixed(2), '-i', path, '-frames:v', '1', '-vf', `scale=${W}:${H},format=gray`, '-f', 'rawvideo', '-']))
+    const top = Math.floor(H * 0.2) * W
+    if (frames.some((b) => b.length < top)) return false
+    if (topMotion(frames, top) >= 3) return false
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', (dur * 0.5).toFixed(2), '-i', path, '-frames:v', '1', '-vf', 'crop=iw:ih*0.22:0:0,scale=iw*2:-1,format=gray', 'out/burn-top.png'])
+    const txt = execFileSync('tesseract', ['out/burn-top.png', '-', '-l', 'hin', '--psm', '6'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString()
+    return (txt.match(/[\u0900-\u097F]/g) ?? []).length >= 20
+  } catch {
+    return false
   }
-  return dev >= 20 // mic flags and signs read as 3-10 letters; a title card as 40+
+}
+
+/** Mean change of the first `n` grey pixels between consecutive frames (0 to 255). */
+export function topMotion(frames, n) {
+  let sum = 0
+  let count = 0
+  for (let k = 1; k < frames.length; k++) for (let p = 0; p < n; p++) { sum += Math.abs(frames[k][p] - frames[k - 1][p]); count++ }
+  return count ? sum / count : 0
+}
+
+/** Versions of one day's bulletin before the day is left without one. */
+const TRIES = 2
+
+/**
+ * The common quality gate (pipeline/quality.mjs, owner 1 Jan 2027), which every NewsEdition video passes before it is public. It is
+ * loaded when the run starts to check, so this file works with or without it: where the gate is not in the code yet, the answer is
+ * a fail and nothing is uploaded (the bulletin never goes public unchecked).
+ */
+export async function qualityCheck(file, meta, load = () => import('../pipeline/quality.mjs')) {
+  let gate
+  try { gate = (await load()).qualityGate } catch { gate = null }
+  if (typeof gate !== 'function') return { pass: false, missing: true, reasons: [{ code: 'no-gate', what: 'the common quality check (pipeline/quality.mjs) is not in this code, so nothing is uploaded' }] }
+  return gate(file, meta)
 }
 
 /** Downloads a clip and runs the single-Reel checks; returns { path, dur } or null. */
@@ -225,29 +251,43 @@ async function daily() {
   log(`candidate clips: ${clips.length}`)
   if (clips.length < MIN_STORIES) return log('too few fresh clips for a bulletin')
   const r = await site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind: 'bulletin', clips: clips.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 600) })) }) })
-  if (!r.plan) return log(`no bulletin: ${r.skip ?? 'no plan'}`)
-  log(`plan: ${r.plan.stories.length} UP stories: ${r.plan.stories.map((s) => s.headline).join(' || ')}`)
-  if (MODE === 'dry') return log('dry run: nothing rendered or uploaded')
+  // Made, checked by the common quality gate, and made again when it is not good enough (owner 1 Jan 2027: "pahle tum check
+  // kroge ki accha bna hai … to hi pass krk auto publish kroge … dubara accha banake"): at most TRIES versions, then nothing.
+  let note = ''
+  let passed = null
+  for (let attempt = 1; attempt <= TRIES && !passed; attempt++) {
+    const r = await site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind: 'bulletin', note, clips: clips.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 600) })) }) })
+    if (!r.plan) return log(`no bulletin: ${r.skip ?? 'no plan'}`)
+    log(`plan ${attempt}: ${r.plan.stories.length} UP stories: ${r.plan.stories.map((s) => s.headline).join(' || ')}`)
+    if (MODE === 'dry') return log('dry run: nothing rendered or uploaded')
 
-  mkdirSync('out', { recursive: true })
-  const files = {}
-  for (const s of r.plan.stories) {
-    const c = clips[Number(s.id)]
-    s.place = placeOf(c.text)
-    s.quote = quoteOf(c.title)
-    const got = await fetchClip(c, Number(s.id))
-    if (got) files[s.id] = got.path
+    mkdirSync('out', { recursive: true })
+    const files = {}
+    for (const s of r.plan.stories) {
+      const c = clips[Number(s.id)]
+      s.place = placeOf(c.text)
+      s.quote = quoteOf(c.title)
+      const got = await fetchClip(c, Number(s.id))
+      if (got) files[s.id] = got.path
+    }
+    const made = await voiceAndRender(r.plan, files, day)
+    if (!made) return
+    const why = bulletinReady(made.info, made.stories)
+    if (why) return log(`not uploaded: ${why}`)
+
+    const title = bulletinTitle(day, made.stories[0].headline)
+    const description = bulletinDescription({ day, intro: r.plan.intro, chapters: made.info.chapters, outro: r.plan.outro })
+    const q = await qualityCheck(made.file, { id: `bulletin-${day}`, kind: 'bulletin', title, description, script: made.stories.map((s) => ({ headline: s.headline, narration: s.script })), source: 'bulletin', attempt })
+    if (q.pass) { passed = { made, title, description }; break }
+    if (q.error || q.stopped || q.missing) return log(`not uploaded: ${q.reasons.map((x) => x.what).join('; ')}`)
+    note = q.reasons.map((x) => x.what).join('; ').slice(0, 500)
+    log(`version ${attempt} did not pass the quality check: ${note}`)
   }
-  const made = await voiceAndRender(r.plan, files, day)
-  if (!made) return
-  const why = bulletinReady(made.info, made.stories)
-  if (why) return log(`not uploaded: ${why}`)
-
-  const title = bulletinTitle(day, made.stories[0].headline)
-  const description = bulletinDescription({ day, intro: r.plan.intro, chapters: made.info.chapters, outro: r.plan.outro })
+  if (!passed) return log(`not uploaded: no version passed the quality check in ${TRIES} tries`)
+  const { made, title, description } = passed
   let up
   try {
-    up = await uploadToYouTube(made.file, { title, description, tags: ['NewsEdition', 'UP News', 'Uttar Pradesh', 'UP Election', 'Hindi News', 'यूपी समाचार'], lang: 'hi', privacy: 'public', synthetic: true, token, source: 'bulletin' })
+    up = await uploadToYouTube(made.file, { title, description, tags: ['NewsEdition', 'UP News', 'Uttar Pradesh', 'UP Election', 'Hindi News', 'यूपी समाचार'], lang: 'hi', privacy: 'public', synthetic: String(process.env.REEL_SYNTHETIC ?? '').trim().toLowerCase() !== 'false', token, source: 'bulletin' })
   } catch (e) {
     if (!e.graphicSkip) throw e
     return log(`kept off YouTube by the graphic filter: ${e.message}`)
@@ -261,5 +301,8 @@ async function daily() {
   }
 }
 
-const job = ARG === '--collect' ? collect() : ARG === '--render' ? renderSample(process.argv[3]) : daily()
-job.then(summary).catch((e) => { log(`IANS bulletin failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })
+// Runs only as a script, so the tests can load the file's helpers.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const job = ARG === '--collect' ? collect() : ARG === '--render' ? renderSample(process.argv[3]) : daily()
+  job.then(summary).catch((e) => { log(`IANS bulletin failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })
+}

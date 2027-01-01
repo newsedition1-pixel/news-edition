@@ -20,9 +20,11 @@ export async function POST(request: NextRequest) {
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
   let kind: IansPlanKind | 'bulletin'
   let clips: IansPlanClip[]
+  let note = ''
   try {
-    const body = (await request.json()) as { kind?: unknown; clips?: unknown }
+    const body = (await request.json()) as { kind?: unknown; clips?: unknown; note?: unknown }
     kind = body.kind === 'roundup' || body.kind === 'bulletin' ? body.kind : 'pair'
+    note = typeof body.note === 'string' ? body.note.slice(0, 500) : ''
     clips = (Array.isArray(body.clips) ? body.clips : [])
       .map((c) => c as Record<string, unknown>)
       .filter((c) => typeof c.id === 'string' && typeof c.title === 'string')
@@ -32,7 +34,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Send JSON.' }, { status: 400 })
   }
   if (clips.length < 2) return NextResponse.json({ skip: 'too few clips' })
-  if (kind === 'bulletin') return bulletin(clips)
+  if (kind === 'bulletin') return bulletin(clips, note)
   const p = planPrompt(kind, clips)
   const raw = await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 600)
   let parsed: unknown = null
@@ -66,8 +68,9 @@ const parse = (raw: string | null): unknown => {
 }
 
 /** The evening UP bulletin: stories with scripts, then a fact check that drops any story whose script its clip does not support. */
-async function bulletin(clips: IansPlanClip[]) {
-  const p = bulletinPrompt(clips)
+/** `note`: why the quality check rejected the last version (pipeline/quality.mjs), so the next one differs. */
+async function bulletin(clips: IansPlanClip[], note = '') {
+  const p = bulletinPrompt(clips, note)
   const plan = checkBulletin(parse(await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 3000, 75_000)), clips)
   if (!plan) return NextResponse.json({ skip: 'fewer than 6 good UP stories' }, { headers: { 'Cache-Control': 'no-store' } })
   const f = bulletinFactPrompt(plan, clips)
