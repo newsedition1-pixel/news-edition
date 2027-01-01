@@ -91,7 +91,7 @@ export function burnedTitle(path, dur) {
       } catch { /* a frame that cannot be read counts as clean */ }
     }
   }
-  return dev >= 10
+  return dev >= 20 // mic flags and signs read as 3-10 letters; a title card as 40+
 }
 
 /** Downloads a clip and runs the single-Reel checks; returns { path, dur } or null. */
