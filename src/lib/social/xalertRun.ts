@@ -17,6 +17,8 @@ import { searchPosts } from './xread'
 import { confirmPost, orgOfPublisher, parsePostState, POST_STATE_KEY, postCandidates, postQueries, postSources, readTooSoon, stillPending, type FeedClaim, type PostCandidate } from './xposts'
 import { parseLog, scrub } from './log'
 import { askJson } from './xwriter'
+import { askSecondReader } from '@/lib/ai/secondReader'
+import { secondReaderOn } from './secondReader'
 import { sendFacebookPhoto } from '@/lib/newsroom/meta'
 import { FB_QUESTION, fbQuestionsOn, fbReserve, withFbQuestion } from './fbBudget'
 import { postersOn, storeBreakingPoster } from './breakingPosterStore'
@@ -226,12 +228,29 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       const writerInput: AlertInput = fbHindi ? { ...input, withHindi: true } : input
       const why = `score ${score.score}: ${score.reasons.join(', ')}${input.care?.length ? `; care: ${input.care.join(', ')}` : ''}${input.lang === 'hi' ? '; Hindi only' : ''}`
       // A Hindi alert carries the English line and its Hindi translation in one answer: more room for the Devanagari, still one call.
-      const { line, hindi, tags, issues } = await writeAlertLine((messages) => askJson(messages, wantsHindi(writerInput) ? 700 : 300), writerInput, names)
+      const { line, hindi: written, tags, issues } = await writeAlertLine((messages) => askJson(messages, wantsHindi(writerInput) ? 700 : 300), writerInput, names)
       if (!line) {
         const reason = issues.join(' ').slice(0, 300)
         await save(key, { ...base, status: 'skipped', reason })
         notes.push(`${label.slice(0, 60)}: no alert (${reason})`)
         return false
+      }
+      // The social desk (owner 1 Jan 2027, secondReader.ts): somebody who did not write the line says whether it means what the reports
+      // mean. No clear yes, no alert; the story is looked at again after 15 minutes like any story without a safe line.
+      let hindi = written
+      if (secondReaderOn(process.env.SOCIAL_SECOND_READER)) {
+        const verdict = await askSecondReader({ kind: 'alert', line, hindi, reports: input.reports.map((r) => ({ title: r.title, summary: r.summary })) })
+        const stop = !verdict ? 'the second reader gave no answer' : !verdict.pass ? verdict.why || 'the second reader said no' : input.lang === 'hi' && !verdict.hindiOk ? `Hindi: ${verdict.why}` : null
+        if (stop) {
+          await save(key, { ...base, status: 'skipped', reason: `second reader: ${stop}`.slice(0, 300) })
+          notes.push(`${label.slice(0, 60)}: stopped by the second reader (${stop}): ${line}`)
+          return false
+        }
+        // Only the Hindi copy for Facebook is off: the English line goes out alone, as when the Hindi fails its code checks.
+        if (hindi && !verdict!.hindiOk) {
+          notes.push(`second reader refused the Hindi copy (${verdict!.why}): ${hindi}`)
+          hindi = null
+        }
       }
       // Keywords as hashtags (owner 28 Nov 2026): the writer's checked keywords, the desk tag when there are fewer than two, #NewsEdition.
       const desk = deskOf({ titles: input.reports.map((r) => r.title), summary: input.reports[0]?.summary })
