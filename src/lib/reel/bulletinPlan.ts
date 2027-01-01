@@ -64,7 +64,7 @@ export function bulletinPrompt(clips: BulletinClip[], note = '', articles: Bulle
       '- "place": the district or city where it happened, as the source names it (for example "मुरादाबाद"); "" if not named.',
       '- "points": 2 or 3 key points for the screen, each at most 9 Hindi words, in the order the script says them, only facts in the source.',
       '- "quote": the speaker\'s most telling words COPIED EXACTLY from the clip\'s headline or text (at most 14 words, no quote marks); "" if the source gives none.',
-      '- "script": what a TV narrator reads before the clip, 45 to 80 Hindi words, in three parts: what happened (where, when if given), who said what (in your words, short), and why it matters for people in UP. Use ONLY names, places, numbers and claims in that clip\'s headline and text. The "why it matters" part may only explain plainly, never add a fact, a number, a date or an opinion. No agency name, no "AI", no exaggeration, no insult.',
+      '- "script": what a TV narrator reads before the clip, 45 to 80 Hindi words, in three parts: what happened (where, when if given), who said what (in your words, short), and why it matters for people in UP. Use ONLY names, places, numbers and claims in that clip\'s headline and text. The "why it matters" part may only explain plainly, never add a fact, a number, a date or an opinion. No agency name, no "AI", no exaggeration, no insult. The narrator reads digits badly after a decimal point, so write a number with a decimal point in Hindi words as it is said (91.76 प्रतिशत → इक्यानवे दशमलव सात छह प्रतिशत), and abbreviations read letter by letter with hyphens (पीआरवी → पी-आर-वी); years and whole numbers stay in digits.',
       ...(note ? [`An earlier version of this bulletin was rejected by the producer for these reasons, so choose and write differently: ${note.replace(/\s+/g, ' ').slice(0, 500)}`] : []),
       'Also write:',
       '- "rundown": the ids of the 3 or 4 biggest picks, in order.',
@@ -137,7 +137,7 @@ export function bulletinFactPrompt(plan: BulletinPlan, clips: BulletinClip[], ar
     return `${i}: SOURCE: ${c?.title ?? ''}${c?.text ? ` | ${c.text.replace(/\s+/g, ' ').slice(0, 700)}` : ''}\n   SCRIPT: ${s.script}\n   POINTS: ${s.points.join(' / ')}\n   SPEAKER: ${s.speaker} (${s.post})`
   }).join('\n')
   return {
-    system: 'You check a Hindi news bulletin. For each numbered item, answer true only if every fact in its SCRIPT and POINTS (who, what, where, any number or date) and its SPEAKER and post are stated in its SOURCE; plain explanation of why it matters is fine if it adds no fact. Answer JSON only: {"supported": [true, false, ...]} with one value per item, in order.',
+    system: 'You check a Hindi news bulletin. For each numbered item, answer true only if every fact in its SCRIPT and POINTS (who, what, where, any number or date) and its SPEAKER and post are stated in its SOURCE; plain explanation of why it matters is fine if it adds no fact. A number written in Hindi words is the same as the number in digits. Answer JSON only: {"supported": [true, false, ...]} with one value per item, in order.',
     user: items,
   }
 }
