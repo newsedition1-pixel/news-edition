@@ -22,7 +22,7 @@ export default function PrivacyPage() {
         <div className={styles.body}>
           <p>
             NewsEdition (&quot;we&quot;, &quot;our&quot;, or &quot;us&quot;) is an independent digital news platform
-            operated from New Delhi, India. Our website is{' '}
+            operated from Noida, Uttar Pradesh, India. Our website is{' '}
             <a href="https://newsedition.in" target="_blank" rel="noopener noreferrer">newsedition.in</a>.
             For privacy-related queries, contact us at{' '}
             <a href="mailto:editor@newsedition.in">editor@newsedition.in</a>.
