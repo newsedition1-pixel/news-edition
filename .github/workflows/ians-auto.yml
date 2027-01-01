@@ -27,7 +27,7 @@ name: IANS auto clips
 #
 # Daily UP bulletin (owner 31 Dec 2026, YouTube monetization plan, "Taiyaar karo"; ians/bulletin.mjs): at 10:15 PM IST (catch-up
 # 10:30 PM) the day's 5 to 10 biggest UP clips become one long 16:9 Hindi video with a narrator and chapters, for YouTube only,
-# because YouTube pays only after long-video watch hours. Off by default since 1 Jan 2027 (owner, until he passes a new sample): set IANS_BULLETIN=on to bring it back.
+# because YouTube pays only after long-video watch hours. On by default again from 1 Jan 2027 (the owner passed the redesigned sample and chose "Code se chalu karo"): set IANS_BULLETIN=off to stop it.
 # Haryana packages (owner 31 Dec 2026: "Daily 2 Haryana k news package add krdo"; ians/haryana-package.mjs): at 7:30 AM and
 # 2:15 PM IST (catch-up 15 minutes later) the best Haryana story IANS filmed, told by the narrator with the people's own voices.
 # No Haryana story with footage = a 3D package from one of the site's own Haryana articles (newsroom.yml, desk haryana;
@@ -112,7 +112,7 @@ jobs:
           # The package renderer (ians_reel.py, ians_package.py) and the Reel cover: Pillow with raqm for Hindi text.
           if [ "$MODE" = pair ] || [ "$MODE" = roundup ] || [ "$MODE" = bulletin ] || [ "$MODE" = haryana ]; then python3 -m pip install --quiet pillow numpy; fi
           # The speaker's face, to frame them without other channels' microphones (ians_face.py; version 5 has no face finder).
-          if [ "$MODE" = haryana ]; then python3 -m pip install --quiet "opencv-python-headless>=4.9,<5" || echo "no face finder: speakers are shown uncropped"; fi
+          if [ "$MODE" = haryana ]; then python3 -m pip install --quiet "opencv-python-headless>=4.9,<5" || echo "no face finder: speakers are shown uncropped and crime stories are skipped"; fi
       # The walking anchor's shots and fixed lines (ians/anchor.mjs), kept between package runs. Each run saves its own copy
       # (key with the run id) and the next one restores the newest, so shots made in one run are never paid for again.
       - name: Anchor cache (restore)
@@ -135,6 +135,7 @@ jobs:
           IANS_BREAKING_MIN_SCORE: ${{ vars.IANS_BREAKING_MIN_SCORE }}
           IANS_BREAKING_MAX_AGE_MIN: ${{ vars.IANS_BREAKING_MAX_AGE_MIN }}
           IANS_BREAKING_EXTRA: ${{ vars.IANS_BREAKING_EXTRA }}
+          IANS_MIX: ${{ vars.IANS_MIX }} # off = no entertainment clip first in the afternoon (1 Jan 2027)
           IANS_BREAKING_GAP_MIN: ${{ vars.IANS_BREAKING_GAP_MIN }}
           IANS_AUTO: ${{ vars.IANS_AUTO }}
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
@@ -143,7 +144,7 @@ jobs:
           IANS_3D_FALLBACK: ${{ vars.IANS_3D_FALLBACK }} # off = an empty slot stays empty instead of a 3D package (1 Jan 2027)
           HARYANA_3D: ${{ vars.HARYANA_3D }} # off = an empty Haryana slot stays empty
           IANS_HARYANA: ${{ vars.IANS_HARYANA }} # off = no Haryana packages (1 Jan 2027)
-          IANS_BULLETIN: ${{ vars.IANS_BULLETIN || 'off' }} # off unless the variable is set (owner 1 Jan 2027: off until he passes a new sample); IANS_BULLETIN=on brings it back
+          IANS_BULLETIN: ${{ vars.IANS_BULLETIN || 'on' }} # on unless the variable says otherwise (owner 1 Jan 2027: passed sample 6, "Live karo", "Code se chalu karo"); IANS_BULLETIN=off stops it
           IANS_VOICEOVER: ${{ vars.IANS_VOICEOVER }} # off = packages without the Hindi voice-over narration (31 Dec 2026)
           IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
           IANS_SITE_ARTICLES: ${{ vars.IANS_SITE_ARTICLES }} # off = the clip is not sent to the site for an article (31 Dec 2026)

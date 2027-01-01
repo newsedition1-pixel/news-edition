@@ -403,6 +403,10 @@ A new video maker calls `qualityGate(file, meta)` (or posts through `reel-post.m
 
 Admin > IANS Video lists every verdict with each desk's mark and reasons (setting `videoQualityLog`) and has the stop switch (`videoPublish` = off stops all automatic videos; it never skips the check). There is no switch that publishes unchecked videos. Repository variable `IANS_3D_FALLBACK=off`: no 3D package in place of a failed IANS package.
 
+## YouTube: one daily limit for all Shorts (weekly improvement round, 1 Jan 2027)
+
+`newsroom/pipeline/shortsbudget.mjs`: at most 10 Shorts per IST day on YouTube across all makers (IANS clips, statement cards), 2 of them kept for after 5 PM; breaking clips and news packages always go; the text-card daily Reels no longer go to YouTube. Why: on 29-31 Dec 2026 the first ten uploads of a day could still get 546-1,100 views; none after the tenth passed 42. Only the YouTube copy is left out, the other handles get everything. Variables: `YT_SHORTS_PER_DAY` (4-40, `off`), `YT_TEXT_REELS=on`. `ians/category.mjs` `withEntertainment`: 12-5 PM IST, every second hour, an entertainment clip may come before UP clips (3 a day; `IANS_MIX=off`).
+
 ## Monetization (Google AdSense)
 
 Nothing ad-related is live until the owner sets `ADSENSE_PUBLISHER_ID` in Vercel (production) and redeploys. Then: `/ads.txt` (`src/app/ads.txt/route.ts`) serves `google.com, pub-..., DIRECT, f08c47fec0942fa0`; the root layout adds `<meta name="google-adsense-account">`; `AdSenseScript` (in the `(public)` layout only, so never on admin or login screens) loads the AdSense library. Helpers and tests: `lib/ads.ts`, `lib/ads.test.ts`. Article pages also have three optional manual units (`components/ads/AdSlot.tsx`): in-article after the 2nd paragraph (stories with 4+ paragraphs), after the article, and the desktop sidebar. Each renders only when its env var (`ADSENSE_SLOT_IN_ARTICLE`, `ADSENSE_SLOT_AFTER_ARTICLE`, `ADSENSE_SLOT_SIDEBAR`) holds a numeric slot ID; unfilled units collapse. Keep Auto ads on alongside them, and exclude `/search*` and `/settings/*` in AdSense > Sites > Auto ads. For visitors in the EEA, UK and Switzerland Google requires a certified consent banner: create it in AdSense > Privacy & messaging (Google serves it through the same script). Policy risks that code cannot fix (rewritten publisher reports published at volume, publisher photos, sensitive-topic stories) are listed in `newsedition-monetization-readiness-2026-11-22.md` in the project docs.
@@ -439,6 +443,23 @@ All public pages emit JSON-LD:
 Sitemap: `src/app/sitemap.ts` — auto-generates from DB. A category with no published story is left out until its first story (`categorySitemapEntries()` in `lib/sitemapPure.ts`; Karnataka, Tamil Nadu and Kerala were listed empty until 27 Dec 2026). `/news-sitemap.xml` is rendered per request and CDN-cached for 5 minutes (`newsSitemapHeaders()`); a database failure is a 503 with `no-store`, never an empty urlset (it was ISR with `revalidate = 300` and cached an empty urlset on failure, the pattern fixed for `/llms.txt` and `/feed.xml`).
 Share image: a page that sets its own `openGraph` loses the inherited `/opengraph-image`, so category and author pages list `DEFAULT_OG_IMAGE` (`src/lib/seo.ts`). Author names go through `cleanName()` everywhere they are shown (all-capitals "GAURAV" -> "Gaurav"; the URL slug is unchanged).
 Robots: `src/app/robots.ts`.
+
+---
+
+## UP election page and service stories (weekly improvement round, 1 Jan 2027)
+
+`/up-election-2027` (`lib/upElection.ts`, pure): every UP election story of the last 90 days, a few dated facts and how to check the voter list on the Election Commission's sites. Facts that move (voter list date, polling dates) disappear 14 days after `STATUS_CHECKED_ON`, so **when the Commission announces the dates, change `MOVING_FACTS` and `STATUS_CHECKED_ON`**. The page is `noindex` and out of the sitemap with fewer than 4 stories. UP articles link to it. `GoogleFavorite` is a plain link to Google's "add to favorites" page (no script). The UP desk gives service stories (schemes, exams, ration, voter list, weather warnings) `SERVICE_POINTS` and `SERVICE_RULES`. The byline shows the time in IST (`formatIstDateTime`), and an illustrated cover has no caption.
+
+## Vercel builds: what builds and what does not (1 Jan 2027)
+
+Every Vercel build is paid (4 cores x minutes; about $0.06 for a full one). On 31 Dec 2026 - 1 Jan 2027, 189 of 226 builds in 24 hours were previews, most of them of branches that change no page of the site.
+
+- **Live site:** every commit on `master` builds, as before. Merge with squash as always: a new commit is what starts the build.
+- **Branches:** no Vercel build (`git.deploymentEnabled` in `vercel.json`). Do not wait for a "Vercel" status on a pull request: there is none.
+- **The check on a pull request** is the GitHub workflow "Site check" (`.github/workflows/site-check.yml`, free on a public repository): tests, type check and the compile half of `next build`, in about 2 minutes. It runs when site files change; read it with `gh api repos/newsedition1-pixel/news-edition/commits/<sha>/check-runs`. It does not render pages from the database, so look at the production build after a merge; when that build fails, the old version stays live.
+- **Need a working preview URL** (a test route, a look at a page)? Push to a branch whose name ends in `-preview`. Each push there is a paid build, so push once, not after every commit. It needs a commit of its own: one that was already pushed to another branch started no build there (tested 1 Jan 2027). A preview renders only the 20 newest articles at build time.
+- **Branches without the site** (sample videos, pictures, files only) have no `vercel.json` of their own and would still start a build that fails: put `{"git":{"deploymentEnabled":false}}` in a `vercel.json` there.
+- A branch cut before this change still builds until `master` is merged into it.
 
 ---
 

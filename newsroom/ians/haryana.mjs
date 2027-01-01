@@ -47,6 +47,13 @@ const POLITICS = /(मुख्यमंत्री|सीएम|\bCM\b|मं�
 /** Haryana politics (owner 1 Jan 2027: "political news package bhi rakhna hai"): a leader of the state, or its politics in the headline. A crime is police news even when the victim is a politician. */
 export const isPolitics = (clip) => (LEADERS.test(`${clip.title}\n${String(clip.text ?? '').slice(0, 300)}`) || POLITICS.test(clip.title)) && !/हत्या|मर्डर|फायरिंग|गोली मार|गिरफ्तार/.test(clip.title)
 
+/**
+ * A crime or police story: the people filmed around it (bystanders, customers, a crowd at the gate) are not the accused, but can be
+ * taken for them, so their faces are blurred (owner's Karnal package, 1 Jan 2027; ians_blur.py).
+ */
+const CRIME = /पुलिस|गिरफ्तार|फायरिंग|गोली|गोलियां|बदमाश|गैंग|लूट|चोरी|ठगी|साइबर|तस्कर|एनकाउंटर|मुठभेड़|हत्या|मर्डर|आरोपी|फरार|हमला|मारपीट|अवैध|जब्त|हथियार|छापे|छापा|एसपी|थाना|\bFIR\b/
+export const isCrime = (clip) => !isPolitics(clip) && CRIME.test(`${clip?.title ?? ''}\n${clip?.text ?? ''}`)
+
 /** Stories an automatic package never tells: children, sexual violence, suicide, religious violence, gore, the film world. */
 const NEVER = /(दुष्कर्म|बलात्कार|रेप(?![\p{L}\p{M}])|छेड़छाड़|यौन|पॉक्सो|pocso|नाबालिग|मासूम|किशोरी|बच्ची|आत्महत्या|खुदकुशी|सुसाइड|फांसी लगा|दंगा|दंगे|सांप्रदायिक|साम्प्रदायिक|मॉब लिंचिंग|गला रेत|सिर काट|टुकड़े-टुकड़े|शव के टुकड़े|अश्लील)/iu
 const FILM = /(entertainment|bollywood|cinema|मनोरंजन)/i
@@ -115,6 +122,38 @@ export function otherSide(story, pool, now = Date.now()) {
   }) ?? null
 }
 
+/** Words that say a clip holds ordinary people's views, looked for in its headline only ("परिवार के 4 लोगों की मौत" is no reaction). */
+const VIEWS = /(प्रतिक्रिया|जनता (?:की राय|बोली|ने कहा)|लोगों (?:की राय|ने (?:कहा|बताया|जताई|जताया|उठाए|रखी))|स्थानीय (?:लोग|लोगों|निवासी|निवासियों)|राहगीर|प्रत्यक्षदर्शी|चश्मदीद|vox ?pop|public reaction|people react|locals)/i
+/**
+ * Ordinary people speaking about this very story, or null: their views are in the headline, it is the same event, fresh, and
+ * nobody has died in it unless the story itself says so. (1 Jan 2027: the looser test of the other packages, two words in common,
+ * offered a fatal car accident as the "public reaction" to a shooting in Karnal.)
+ */
+export function peopleOn(story, pool, now = Date.now()) {
+  return pool.find((c) => c.name !== story.name && c.at && now - c.at <= 40 * 3_600_000 && VIEWS.test(c.title) && !neverTell(c)
+    && (!DEATHS.test(c.title) || DEATHS.test(story.title)) && sameStory(c.title, `${story.title} ${story.text ?? ''}`)) ?? null
+}
+
+/** Shortest quote worth showing, and the longest pause a viewer should sit through in one. */
+const QUOTE_MIN_S = 3
+const PAUSE_MAX_S = 2
+/**
+ * A quote cut to where the person really speaks. The transcript's times come from pieces of sound cut at pauses, so a quote can
+ * start with seconds of silence (1 Jan 2027: 3.5 s before Karnal's police chief spoke; the quality check refused the package).
+ * quiet = the clip's silent stretches [[from, to]]. Returns the quote with its captions moved along, or null when too little is
+ * left or a long pause sits in the middle.
+ */
+export function tightQuote(b, quiet, air = 0.15) {
+  let { start, end } = b
+  for (const [x, y] of quiet) if (x <= start + 0.3 && y > start) start = Math.min(end, Math.max(start, y - air))
+  for (const [x, y] of [...quiet].reverse()) if (y >= end - 0.3 && x < end) end = Math.max(start, Math.min(end, x + air))
+  if (end - start < QUOTE_MIN_S || quiet.some(([x, y]) => x > start && y < end && y - x > PAUSE_MAX_S)) return null
+  const r = (n) => Math.round(n * 100) / 100
+  const moved = start - b.start
+  const captions = (b.captions ?? []).map((c) => ({ ...c, start: r(Math.max(0, c.start - moved)), end: r(Math.min(end - start, c.end - moved)) })).filter((c) => c.end - c.start > 0.05)
+  return { ...b, start: r(start), end: r(end), captions }
+}
+
 /** A mark of its own for each story's post, so one clip can never be posted twice, whatever slot asks. */
 export const storySlug = (name) => `ians-pkg-haryana-${createHash('sha1').update(String(name)).digest('hex').slice(0, 10)}`
 
@@ -175,8 +214,8 @@ const PLACE_TAG = { गुरुग्राम: '#Gurugram', फरीदाब
  * no parts at all is declared, so whatever is added to the package later stays labelled until it is listed here on purpose.
  */
 const REAL_PARTS = new Set(['vo', 'byte'])
-const PART_KEYS = new Set(['kind', 'voice', 'text', 'pictures', 'clip', 'start', 'end', 'headline', 'captions', 'crop'])
-const STORY_KEYS = new Set(['hook', 'label', 'headline', 'outro', 'clip', 'parts', 'signoff_voice'])
+const PART_KEYS = new Set(['kind', 'voice', 'text', 'pictures', 'clip', 'start', 'end', 'headline', 'captions', 'crop', 'card'])
+const STORY_KEYS = new Set(['hook', 'label', 'headline', 'outro', 'clip', 'parts', 'signoff_voice', 'blur'])
 export function hasAiScene(story) {
   const parts = story?.parts
   if (!Array.isArray(parts) || !parts.length) return true

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyStoryFacts, checkStory, readSource, storyFactPrompt, storyPrompt, strayNumbers, type StorySource } from './haryanaPlan'
+import { applyStoryFacts, checkStory, readCard, readSource, roundSpoken, storyFactPrompt, storyPrompt, strayNumbers, type StorySource } from './haryanaPlan'
 
 const seg = (i: number, start: number, end: number, text: string, clip = 0) => ({ i, clip, start, end, text })
 const src: StorySource = {
@@ -96,4 +96,34 @@ test('the statement rules: no religious group or caste in any story, no call to 
   assert.match(checkStory({ ...polGood, lines: [...polGood.lines.slice(0, 2), 'नेता ने कहा गोली मार दो।'] }, pol).issues.join(), /violence/)
   // A police story may say that someone was shot.
   assert.deepEqual(checkStory({ ...good, lines: [...good.lines.slice(0, 2), 'पुलिस के मुताबिक हमलावर गोली मारकर भागे।'] }, src).issues, [])
+})
+
+test('large sums are said rounded, small figures keep their decimals', () => {
+  assert.equal(roundSpoken('पहली किस्त में 576.32 करोड़ और दूसरी में 903.94 करोड़ रुपये, कुल 1,480.26 करोड़ रुपये।'), 'पहली किस्त में करीब 576 करोड़ और दूसरी में करीब 904 करोड़ रुपये, कुल करीब 1,480 करोड़ रुपये।')
+  assert.equal(roundSpoken('लगभग ₹1,00,250.75 करोड़'), 'लगभग ₹1,00,251 करोड़')
+  for (const same of ['2.5 लाख रुपये', '7.3 प्रतिशत', '99.5 करोड़', '904 करोड़', '150.5 किलोमीटर']) assert.equal(roundSpoken(same), same)
+})
+
+test('the number card: political stories only, figures of its own line and of the source, checked with the script', () => {
+  const pol: StorySource = { ...src, politics: true, title: 'मुख्यमंत्री सैनी: पंचायतों को दो किस्तों में पैसा', text: 'पहली किस्त 576.32 करोड़ रुपये और दूसरी किस्त 903.94 करोड़ रुपये की है, मुख्यमंत्री ने कहा।' }
+  const lines = ['मुख्यमंत्री ने कहा कि पंचायतों को पैसा मिला।', 'पहली किस्त 576.32 करोड़ और दूसरी 903.94 करोड़ रुपये की है।', 'विपक्ष का जवाब आना बाकी है।']
+  const card = { line: 2, items: [{ label: 'पहली किस्त', value: '576.32 करोड़ रुपये' }, { label: 'दूसरी किस्त', value: '903.94 करोड़ रुपये' }] }
+  assert.deepEqual(readCard(card, lines, pol), { line: 1, items: [{ label: 'पहली किस्त', value: '576.32 करोड़' }, { label: 'दूसरी किस्त', value: '903.94 करोड़' }] })
+  assert.equal(readCard(card, lines, { ...pol, politics: false }), null)
+  assert.equal(readCard({ ...card, line: 1 }, lines, pol), null)
+  assert.equal(readCard({ ...card, items: [card.items[0]] }, lines, pol), null)
+  assert.equal(readCard({ ...card, items: [card.items[0], { label: 'कुल', value: '1480.26 करोड़' }] }, lines, pol), null)
+  assert.equal(readCard(null, lines, pol), null)
+  const { plan, issues } = checkStory({ hook: 'पंचायतों को कितना पैसा मिला?', headline: 'सैनी: पंचायतों को दो किस्तें', lines, bytes: [], outro: 'क्या आपकी पंचायत में काम हुआ?', card }, pol)
+  assert.deepEqual(issues, [])
+  assert.match(storyFactPrompt(plan!, pol).user, /5: On-screen figures: पहली किस्त: 576.32 करोड़/)
+  assert.match(storyPrompt(pol).system, /"card"/)
+  assert.doesNotMatch(storyPrompt(src).system, /"card"/)
+  const all = [true, true, true, true, true]
+  const shown = applyStoryFacts(plan!, { lines: [...all, true], bytes: [] }).plan!
+  assert.deepEqual(shown.card!.items[1], { label: 'दूसरी किस्त', value: '903.94 करोड़' })
+  assert.match(shown.lines[1], /करीब 904 करोड़/)
+  // Not confirmed, or its line dropped: the video goes without a card.
+  assert.equal(applyStoryFacts(plan!, { lines: all, bytes: [] }).plan!.card, undefined)
+  assert.equal(applyStoryFacts(plan!, { lines: [true, true, true, false, true, true], bytes: [] }).plan!.card, undefined)
 })

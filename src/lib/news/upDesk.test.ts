@@ -7,6 +7,9 @@ import {
   UP_DAILY_CAP_DEFAULT,
   UP_MAX_AGE_DEFAULT_MIN,
   isControversialStatement,
+  isServiceStory,
+  SERVICE_POINTS,
+  SERVICE_RULES,
   parseUpDailyCap,
   parseUpMaxAgeMin,
   rankUpStories,
@@ -114,4 +117,19 @@ test('statement and sensitive stories get the care rules in the writing prompt',
   assert.ok(upStoryRules(communal).some((r) => /religious or caste group/.test(r)))
   const plain = story(['Kanpur: new flyover opens to traffic'])
   assert.deepEqual(upStoryRules(plain), [])
+})
+
+test('a story readers can act on gets points and its own writing rules (1 Jan 2027)', () => {
+  const service = 'UP board exam dates 2027 announced, admit card from January 20'
+  assert.ok(isServiceStory([service]))
+  assert.ok(isServiceStory(['UP schools closed till January 5 as cold wave continues']))
+  assert.ok(!isServiceStory(['Two held in Kanpur robbery case']))
+  assert.ok(!isServiceStory(['Akhilesh Yadav says BJP stopped the laptop scheme']))
+  const plain = 'UP board meets in Prayagraj to review its work'
+  const [a] = rankUpStories([story([service])], NOW)
+  assert.ok(a.reasons.some((r) => r.includes(`service story +${SERVICE_POINTS}`)))
+  const [b] = rankUpStories([story([plain])], NOW)
+  assert.ok(!b.reasons.some((r) => r.includes('service story')))
+  assert.ok(upStoryRules(story([service])).includes(SERVICE_RULES[0]))
+  assert.ok(!upStoryRules(story([plain])).includes(SERVICE_RULES[0]))
 })

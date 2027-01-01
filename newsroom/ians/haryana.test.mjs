@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasAiScene, haryanaPlace, haryanaScore, haryanaStories, haryanaTexts, isPolitics, neverTell, otherSide, privateText, sameStory, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
-import { gateMeta, refusal, storyFile } from './haryana-package.mjs'
+import { hasAiScene, isCrime, haryanaPlace, haryanaScore, haryanaStories, haryanaTexts, isPolitics, neverTell, otherSide, peopleOn, privateText, sameStory, sharePictures, shotsFrom, storySlug, tightQuote } from './haryana.mjs'
+import { plainFault, gateMeta, refusal, storyFile } from './haryana-package.mjs'
 import { kindOfSlug } from '../pipeline/quality.mjs'
 
 const now = Date.parse('2026-12-31T02:00:00Z')
@@ -136,4 +136,48 @@ test('the check gets every narrated line, the headlines of the voices and the ag
   assert.deepEqual(m.script, [{ headline: 'किसान: बात', narration: 'एक' }, { headline: '', narration: 'दो' }])
   assert.ok(m.source.length <= 5000 && m.source.includes('U: y'))
   assert.equal(kindOfSlug(storySlug('abc')), 'package')
+})
+
+test('a quote starts and ends where the person speaks, and its captions move along', () => {
+  const b = { clip: 0, start: 12, end: 22, headline: 'एसपी', captions: [{ start: 0, end: 5, text: 'एक' }, { start: 5, end: 10, text: 'दो' }] }
+  const t = tightQuote(b, [[11.5, 15.5], [21.4, 30]])
+  assert.deepEqual([t.start, t.end], [15.35, 21.55])
+  assert.deepEqual(t.captions, [{ start: 0, end: 1.65, text: 'एक' }, { start: 1.65, end: 6.2, text: 'दो' }])
+  assert.deepEqual(tightQuote(b, []), b)
+  assert.deepEqual(tightQuote(b, [[16, 17]]), b) // a short breath stays
+  assert.equal(tightQuote(b, [[15, 18]]), null) // a long pause in the middle
+  assert.equal(tightQuote(b, [[11, 20]]), null) // hardly anything said
+  assert.equal(tightQuote(b, [[11, Infinity]]), null)
+})
+
+test('public reaction: people on this very event, never another accident', () => {
+  const a = clip('करनाल में बेखौफ बदमाश, शराब के ठेके के बाहर ताबड़तोड़ फायरिंग, दहशत में लोग', 'करनाल पुलिस मौके पर पहुंची, स्थानीय लोगों में दहशत')
+  const crash = clip('ट्रक को बचाने के चक्कर में पेड़ से टकराई कार, परिवार के 4 लोगों की दर्दनाक मौत', 'करनाल पुलिस मौके पर पहुंची, स्थानीय लोगों ने बताया')
+  const views = clip('करनाल में ठेके के बाहर फायरिंग पर स्थानीय लोगों ने जताई चिंता', 'लोग बोले')
+  assert.equal(peopleOn(a, [a, crash], now), null)
+  assert.equal(peopleOn(a, [a, crash, views], now), views)
+})
+
+test('a fault that can be measured is found before a check is paid for', () => {
+  const ok = { duration: 50, hasAudio: true, black: [], frozen: [[3, 6]], silent: [[10, 12]] }
+  assert.equal(plainFault(ok), '')
+  assert.match(plainFault({ ...ok, silent: [[25, 28.5]] }), /silence from 25/)
+  assert.match(plainFault({ ...ok, silent: [[46, null]] }), /silence/)
+  assert.match(plainFault({ ...ok, hasAudio: false }), /silence/)
+  assert.match(plainFault({ ...ok, frozen: [[3, 9]] }), /standing/)
+})
+
+test('a crime story is blurred, a political one is not; neither makes the package an AI scene', () => {
+  assert.equal(isCrime(clip('करनाल में शराब के ठेके के बाहर फायरिंग', 'पुलिस की टीमें लगी हैं')), true)
+  assert.equal(isCrime(clip('सोनीपत में बेखौफ थार सवार, ASI का पैर कुचला', 'पुलिस ने केस दर्ज किया')), true)
+  assert.equal(isCrime(clip('मुख्यमंत्री नायब सैनी बोले: पंचायतों को 904 करोड़ रुपये मिले')), false)
+  assert.equal(isCrime(clip('हरियाणा में कोहरे का कहर, स्कूल बंद')), false)
+  const plan = { hook: 'h', headline: 'H', lines: ['क', 'ख'], bytes: [null, null], outro: 'o?' }
+  const card = { line: 1, items: [{ label: 'पहली किस्त', value: '576 करोड़' }, { label: 'दूसरी किस्त', value: '904 करोड़' }] }
+  const f = storyFile(plan, [{ file: 'a', seconds: 4 }, { file: 'b', seconds: 4 }], [[0, 20]], ['a.mp4'], 'हरियाणा', '', { blur: true, card })
+  assert.equal(f.blur, true)
+  assert.deepEqual([f.parts[0].card, f.parts[1].card], [undefined, card.items])
+  assert.equal(hasAiScene(f), false)
+  const plain = storyFile(plan, [{ file: 'a', seconds: 4 }, { file: 'b', seconds: 4 }], [[0, 20]], ['a.mp4'], 'हरियाणा')
+  assert.equal('blur' in plain || plain.parts.some((p) => 'card' in p), false)
 })

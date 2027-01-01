@@ -5,15 +5,17 @@ the narrator tells it over the story's own pictures, the person concerned speaks
   ians_story.py story.json out.mp4
 
 story.json: {"hook": "...", "label": "हरियाणा", "headline": "...", "outro": "question", "clip": "a.mp4",
-             "parts": [{"kind": "vo", "voice": "a.mp3", "text": "...", "pictures": [[start, end], ...], "clip": "b.mp4"?},
+             "parts": [{"kind": "vo", "voice": "a.mp3", "text": "...", "pictures": [[start, end], ...], "clip": "b.mp4"?,
+                        "card": [{"label": "...", "value": "904 करोड़"}]?},
                        {"kind": "byte", "start": 41.5, "end": 58.8, "headline": "...", "captions": [{"start", "end", "text"}],
                         "crop": [x, y, w, h]?, "clip": "b.mp4"?}],
-             "signoff_voice": "s.mp3"?}
+             "signoff_voice": "s.mp3"?, "blur": true?}
 
 An IANS package often already carries the agency's own narrator, so the clip's sound is off under our narrator and on only while
 the person speaks. Pictures are ranges of the clip in seconds, joined and repeated until the line is over. "crop" is in shares of
 the picture (0-1). The narrator's text and the speaker's words show as Hindi captions (ians_reel.py). A quiet news bed runs under
-the narrator only. No agency credit on screen (owner 30 Dec 2026). At most 90 seconds.
+the narrator only. "card": figures shown big while the narrator says them (ians_numbers.py). "blur": a crime story, so every face in
+the pictures and everybody behind a speaker is made unrecognisable (ians_blur.py); without that the story is not made. No agency credit on screen (owner 30 Dec 2026). At most 90 seconds.
 """
 import json
 import os
@@ -184,8 +186,17 @@ def main():
             need = max(need, 4.8 if i == 0 else 3.2)
             vo_source(clip, fill(p.get('pictures'), need, seconds(clip)), p['voice'], need, src)
             caps = phrases(p.get('text', ''), GAP, GAP + voice)
+        if plan.get('blur'):
+            soft = f'{base}-s{i}-soft.mp4'
+            subprocess.check_call([sys.executable, os.path.join(HERE, 'ians_blur.py'), src, soft] + (['--speaker'] if p['kind'] == 'byte' else []))
+            os.replace(soft, src)
         frame(src, head, caps, framed, f'{base}-s{i}', extra)
         os.remove(src)
+        if p.get('card') and p['kind'] == 'vo':
+            from ians_numbers import card_over
+            carded = f'{base}-s{i}-card.mp4'
+            print(json.dumps({'card': card_over(framed, p['card'], caps, carded, seconds(framed), 1.7 if i == 0 else 0.0)}))
+            os.replace(carded, framed)
         return framed
 
     with ThreadPoolExecutor(3) as pool:  # the parts do not depend on each other

@@ -33,7 +33,7 @@ const FORMAT: Record<VideoKind, string> = {
   'package-wide': 'The 16:9 version of a narrated Hindi news package made of graphics, maps, numbers and real photos.',
   textcard: 'A short vertical text Reel: a headline and a few facts on designed cards, perhaps with a voice-over. Still text pictures are the format, not a fault, and so is an empty lower third, where the app shows its own buttons and caption lie. Its text may be English or Hindi.',
   card: "A statement card: a leader's exact words with the leader's photo, name and post, moving slightly for about 6 seconds with music, perhaps read out. A still picture is the format, not a fault.",
-  bulletin: 'A long 16:9 Hindi TV news bulletin of 8 to 14 minutes: opening, headlines, then story after story, each explained by a narrator or presenter with short bytes, name straps and clean cuts.',
+  bulletin: 'A long 16:9 Hindi TV news bulletin of 4 to 14 minutes: opening, headlines, then story after story, each explained by a narrator or presenter with short bytes, name straps and clean cuts.',
   xvideo: 'A short news video for X: a photo, a headline and a few points with music or a voice-over.',
 }
 
