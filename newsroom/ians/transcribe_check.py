@@ -9,8 +9,14 @@ src, plan_path, out_dir = sys.argv[1], sys.argv[2], sys.argv[3]
 
 from faster_whisper import WhisperModel  # noqa: E402
 
+import numpy as np  # noqa: E402
+
+# the audio decoded by ffmpeg, not by faster-whisper's own reader (its PyAV call breaks on the runner's PyAV)
+raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', src, '-vn', '-ac', '1', '-ar', '16000', '-f', 's16le', '-'],
+                     capture_output=True, check=True).stdout
+audio = np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
 model = WhisperModel('small', device='cpu', compute_type='int8')
-segs, _ = model.transcribe(src, language='hi', beam_size=5, vad_filter=False)
+segs, _ = model.transcribe(audio, language='hi', beam_size=5, vad_filter=False)
 with open(f'{out_dir}/transcript.txt', 'w') as f:
     for s in segs:
         f.write(f'{s.start:7.2f} {s.end:7.2f}  {s.text.strip()}\n')
