@@ -4,6 +4,8 @@ import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import { getSetting, getSocialMode, setSetting } from '@/lib/settings'
 import { loadChannelConfig, sendLinkedIn, sendTelegramMedia, sendX, sendXVideo } from '@/lib/social/channels'
 import { askJson } from '@/lib/social/xwriter'
+import { askSecondReader } from '@/lib/ai/secondReader'
+import { secondReaderOn } from '@/lib/social/secondReader'
 import { parseTuning, statementPlan, TUNING_KEY } from '@/lib/youtube/tuning'
 import { fetchText } from '@/lib/news/feeds'
 import { parseFeed } from '@/lib/news/feedParse'
@@ -145,6 +147,15 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
       tried.push(`${e.feed}: carded recently`)
       await reject(e.link)
       continue
+    }
+    // The social desk (owner 1 Jan 2027, lib/social/secondReader.ts): do these words, alone on a card, mean what the report means?
+    if (secondReaderOn(process.env.SOCIAL_SECOND_READER)) {
+      const verdict = await askSecondReader({ kind: 'quote', quote, name: x.speakerHi, role: x.roleHi, report: `${e.title}\n${text}` })
+      if (!verdict?.pass) {
+        tried.push(`${e.feed}: second reader: ${verdict ? verdict.why || 'no' : 'no answer'}`)
+        if (verdict) await reject(e.link)
+        continue
+      }
     }
     const at = e.publishedAt ? Date.parse(e.publishedAt) : now
     const card: QuoteCard = {
