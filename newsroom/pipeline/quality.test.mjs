@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { assertPassed, cutPoints, frameTimesFor, kindOfSlug, qualityGate } from './quality.mjs'
+import { assertPassed, cutPoints, frameTimesFor, kindOfSlug, qualityGate, quietestOf } from './quality.mjs'
 
 test('a file the gate has not passed may not be uploaded', () => {
   const f = join(mkdtempSync(join(tmpdir(), 'q-')), 'a.mp4')
@@ -37,4 +37,16 @@ test('frames run from the opening to the last second', () => {
   const t = frameTimesFor(60, 12)
   assert.equal(t.length, 12)
   assert.ok(t[0] <= 1 && t[11] >= 59)
+})
+
+test('with no silence the cut goes to the gap between two words, not into a word', () => {
+  // A crowd that never falls silent, loud words over it and one gap from 4.5 to 4.7 s.
+  const rate = 8000
+  const pcm = new Int16Array(rate * 12)
+  for (let i = 0; i < pcm.length; i++) pcm[i] = Math.sin(i * 0.3) * (i / rate > 4.5 && i / rate < 4.7 ? 1500 : 12000)
+  const quietest = quietestOf(pcm, rate)
+  const at = quietest(3, 7)
+  assert.ok(at >= 4.5 && at <= 4.7, String(at))
+  assert.equal(cutPoints(12, [], 5, quietest)[1], at)
+  assert.equal(quietestOf(new Int16Array(0), rate)(3, 7), null)
 })

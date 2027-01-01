@@ -21,11 +21,12 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { QUALITY_EXIT } from '../pipeline/quality.mjs'
+import { QUALITY_EXIT, quietPoints } from '../pipeline/quality.mjs'
 import { alreadyPosted, unpostedFirst, looksThirdParty, marker, packageSlotTaken, readClip, score, splitQuote } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { pickReaction } from './reaction.mjs'
+import { kindOfClip, takeCaptions, takeEdges } from './take.mjs'
 import { anchorParts, signoffVoice, speak } from './anchor.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
@@ -148,42 +149,57 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
 
   mkdirSync('out', { recursive: true })
   const parts = []
+  const unfit = [] // clips with nothing to use: not chosen again in the next version
   for (const [i, c] of chosen.entries()) {
     let file = null
     for (const u of c.files) if (await fileOk(u).catch(() => false)) { file = u; break }
-    if (!file) { log(`skip (no RAW file): ${c.title}`); continue }
+    if (!file) { unfit.push(c); log(`skip (no RAW file): ${c.title}`); continue }
     const path = `out/pkg-clip${i}.mp4`
     const res = await fetch(file, { signal: AbortSignal.timeout(180_000) })
     writeFileSync(path, Buffer.from(await res.arrayBuffer()))
     const { dur, ocr } = inspect(path)
-    if (!(dur >= 3 && dur <= 140)) { log(`skip (${dur.toFixed(0)} s): ${c.title}`); continue }
-    if (looksThirdParty(ocr)) { log(`skip (other channel's footage, "Source" on screen): ${c.title}`); continue }
+    if (!(dur >= 3 && dur <= 140)) { unfit.push(c); log(`skip (${dur.toFixed(0)} s): ${c.title}`); continue }
+    if (looksThirdParty(ocr)) { unfit.push(c); log(`skip (other channel's footage, "Source" on screen): ${c.title}`); continue }
     const q = splitQuote(c.title)
     let headline = c.reaction ? `जनता की राय: ${q ? q.words : c.title}` : q ? `${q.speaker}: “${q.words}”` : c.title
     const caps = `out/pkg-clip${i}-captions.json`
     spawnSync('node', ['ians/captions.mjs', path, caps, headline], { stdio: 'inherit' })
     // The part of the clip that is one complete statement, with a headline from the words really said (owner 1 Jan 2027: no clip
     // cut off in the middle of a sentence, no quote that nobody speaks). A clip with speech but no such part is left out.
-    const said = JSON.parse(readFileSync(caps, 'utf8'))
+    const heard = JSON.parse(readFileSync(`${caps}.all`, 'utf8'))
     const most = TAKE_SECONDS[Math.min(4, chosen.length)] ?? 24
-    if (said.length) {
-      const t = await site('/api/reel-post/ians-take', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text.slice(0, 700), segments: said, maxSeconds: most }) })
-      if (!t.take) { log(`skip (${t.why ?? 'no answer'}): ${c.title}`); continue }
-      const { start, end } = t.take
-      const cut = `out/pkg-take${i}.mp4`
-      execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(Math.max(0, start - 0.1)), '-t', String(end - start + 0.3), '-i', path, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', cut])
-      copyFileSync(cut, path)
-      writeFileSync(caps, JSON.stringify(said.filter((x) => x.start >= start - 0.05 && x.end <= end + 0.05).map((x) => ({ ...x, start: x.start - start + 0.1, end: x.end - start + 0.1 }))))
+    const kind = kindOfClip(heard, dur)
+    if (kind === 'unheard') { unfit.push(c); log(`skip (its words could not be heard, so nobody knows where to cut it): ${c.title}`); continue }
+    if (kind === 'scenes' && q && !c.reaction) { unfit.push(c); log(`skip (a quote in the headline, but nobody speaks): ${c.title}`); continue }
+    const quietest = quietPoints(path)
+    let cutAt = { start: 0, end: dur }
+    if (kind === 'speech') {
+      const t = await site('/api/reel-post/ians-take', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text.slice(0, 700), segments: heard, maxSeconds: most }) })
+      if (!t.take) { unfit.push(c); log(`skip (${t.why ?? 'no answer'}): ${c.title}`); continue }
+      cutAt = takeEdges(t.take, quietest, dur)
+      writeFileSync(caps, JSON.stringify(takeCaptions(t.take, heard, cutAt)))
       if (!c.reaction) headline = t.take.headline
-      log(`clip ${i + 1}: ${start.toFixed(1)} to ${end.toFixed(1)} s of ${dur.toFixed(0)} s, "${headline}"`)
+    } else {
+      // Scenes without speech: their first part, no longer than a statement would be, and no captions.
+      if (dur > most) cutAt.end = quietest(most - 2, most) ?? most
+      writeFileSync(caps, '[]')
     }
+    if (cutAt.start > 0 || cutAt.end < dur) {
+      const cut = `out/pkg-take${i}.mp4`
+      const long = cutAt.end - cutAt.start
+      // A soft edge instead of extra sound: a tenth of a second more would bring in the next word.
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', cutAt.start.toFixed(2), '-t', long.toFixed(2), '-i', path, '-af', `afade=t=in:d=0.05,afade=t=out:st=${Math.max(0, long - 0.08).toFixed(2)}:d=0.08`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', cut])
+      copyFileSync(cut, path)
+    }
+    log(`clip ${i + 1} (${kind}): ${cutAt.start.toFixed(1)} to ${cutAt.end.toFixed(1)} s of ${dur.toFixed(0)} s, "${headline}"`)
     if (env('IANS_CAPTIONS') === 'off') writeFileSync(caps, '[]')
     // The narrator's line before this clip: the plan's link for it, or the public-reaction line.
     const ci = r.plan.ids.indexOf(String(clips.indexOf(c)))
     const say = c.reaction ? REACTION_LINE : ci > 0 ? (r.plan.links?.[ci - 1] ?? '') : ''
     parts.push({ file: path, headline, captions: caps, name: c.name, title: c.title, say, clip: c })
   }
-  if (parts.length < 2) return { skip: 'fewer than 2 clips passed the checks: no package' }
+  // Another choice of clips, where there is one (before 1 Jan 2027 the slot was given up here).
+  if (parts.length < 2) return attempt < TRIES && clips.length - unfit.length >= 2 ? { reasons: ['fewer than 2 of the chosen clips had a complete statement or usable scenes'], drop: unfit } : { skip: 'fewer than 2 clips passed the checks: no package' }
   if (MODE === 'dry') { log(`would post (dry run): ${parts.length} clips`); return { done: true } }
 
   // The walking anchor (owner 31 Dec 2026): intro and the hook before the clips; none if it fails. The sign-off is a voice-over
@@ -231,7 +247,7 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
     const q = JSON.parse(readFileSync('out/quality.json', 'utf8'))
     // A check that could not run, or publishing stopped in Admin: another version would not change that.
     if (q.error || q.stopped) { log(`not published: ${q.reasons.map((x) => x.what).join('; ')}`); return { done: true } }
-    return { reasons: q.reasons.map((x) => x.what), drop: (q.fixes.dropStories ?? []).map((i) => parts[i]?.clip).filter(Boolean) }
+    return { reasons: q.reasons.map((x) => x.what), drop: [...unfit, ...(q.fixes.dropStories ?? []).map((i) => parts[i]?.clip).filter(Boolean)] }
   }
   log(post.status === 0 ? `posted: ${title}` : 'posting failed (see the log above)')
   if (post.status !== 0) process.exitCode = 1
