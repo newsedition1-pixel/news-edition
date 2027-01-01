@@ -11,9 +11,10 @@ import { CLIP_QUEUE_KEY, parseQueue } from '@/lib/ians/clipQueue'
 import { loadChannelConfig, secretsOf } from './channels'
 import { scrub } from './log'
 import { istDay } from './policy'
-import { breakingStoryCard, coverStoryCard } from './storyCard'
+import { breakingStoryCard, coverStoryCard, packageStoryCard } from './storyCard'
 import { finishInstagramStory, lookAtPost, sendFacebookStory, sendInstagramStory, type StoryMedia } from './storyMeta'
 import {
+  isSitePackage,
   igStoryRoom, itemIssue, mergeStoryItem, needsCaption, openSlot, parseStoryItem, parseStoryLog, planStory, putStoryEntry, storiesOn, storyForm, storyKindOf, storyScore,
   STORY_ITEM_PREFIX, STORY_LOG_KEY, STORY_NETS, type StoryEntry, type StoryFacts, type StoryItem, type StoryNet,
 } from './stories'
@@ -69,6 +70,7 @@ async function makePicture(item: StoryItem, now: Date): Promise<{ url: string } 
   try {
     let jpg: Buffer
     if (item.kind === 'breaking') jpg = await breakingStoryCard({ line: item.title, desk: item.desk, at: new Date(item.at) })
+    else if (!isSitePackage(item.id)) jpg = await packageStoryCard({ title: item.title })
     else {
       const res = await fetch(item.cover!, { signal: AbortSignal.timeout(20_000) })
       if (!res.ok) return { error: `cover not fetched (${res.status})` }

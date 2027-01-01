@@ -36,12 +36,13 @@ test('only agency clips and packages are used, and never a post whose caption ca
   assert.ok(!needsCaption('एआई समिट में PM मोदी ने क्या कहा?'))
 })
 
-test('a video up to 60 seconds goes out itself; a longer package as its cover; a longer clip not at all', () => {
+test('a video up to 60 seconds goes out itself; a longer package as a picture; a longer clip not at all', () => {
   assert.equal(storyForm(item({ id: 'a', seconds: 59.5 })), 'video')
   assert.equal(storyForm(item({ id: 'a', seconds: 60 })), null)
   assert.equal(storyForm(item({ id: 'a', seconds: undefined })), null)
-  assert.equal(storyForm(item({ id: 'p', kind: 'package', seconds: 76, cover: 'https://c' })), 'picture')
-  assert.equal(storyForm(item({ id: 'p', kind: 'package', seconds: 76 })), null)
+  assert.equal(storyForm(item({ id: 'ians-pkg-1', kind: 'package', seconds: 76 })), 'picture')
+  assert.equal(storyForm(item({ id: 'newsroom-1', kind: 'package', seconds: 76, cover: 'https://c' })), 'picture')
+  assert.equal(storyForm(item({ id: 'newsroom-1', kind: 'package', seconds: 76 })), null)
   assert.equal(storyForm({ id: 'b', kind: 'breaking', title: 'x', at: '', posts: {} }), 'picture')
 })
 

@@ -5,8 +5,8 @@
  *
  * What can become a story: only something the site has already posted on that same handle and that passed its check there.
  *  - clip: an agency clip's Reel (slug ians-…), as the same vertical video;
- *  - package: a news package's Reel, as the same video; over 60 seconds (the limit of both handles) its cover instead, with a line
- *    that the whole video is on the profile;
+ *  - package: a news package's Reel, as the same video; over 60 seconds (the limit of both handles) a picture instead, with
+ *    a line that the whole video is on the profile (a 3D package's own cover; an agency package's headline on a plain ground);
  *  - breaking: a breaking flash in Hindi, drawn as a full-height picture. Facebook only, because Instagram gets no flashes.
  * Not used: statement cards and article photos (their photo credit stands in the caption, and a story has no caption), and anything
  * whose caption carries an AI or photo note, for the same reason.
@@ -104,11 +104,15 @@ export function needsCaption(caption: string): boolean {
   return /(फ़ोटो|फोटो|photo|image|तस्वीर)\s*[:：]|wikimedia|\bCC (BY|0)|AI[- ]generated|AI tools?\b|AI text-to-speech|AI से (बन|तैयार)/iu.test(caption)
 }
 
+/** A 3D package made from a website article (`newsroom-<article id>`), not an agency one. */
+export const isSitePackage = (id: string) => id.startsWith('newsroom-')
+
 /** As what the post goes out: the video itself when it is short enough, else a picture; null when there is neither. */
 export function storyForm(item: StoryItem): 'video' | 'picture' | null {
   if (item.kind === 'breaking') return 'picture'
   if (item.video && item.seconds !== undefined && item.seconds >= STORY_MIN_SECONDS && item.seconds <= STORY_MAX_SECONDS) return 'video'
-  return item.kind === 'package' && item.cover ? 'picture' : null
+  // An agency package's picture is drawn from its title; a 3D package's is its own cover.
+  return item.kind === 'package' && (item.cover || !isSitePackage(item.id)) ? 'picture' : null
 }
 
 /** Hours a post may still become a story. */
