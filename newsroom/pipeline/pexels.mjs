@@ -26,6 +26,7 @@ async function search(query, orientation) {
       id: `pb-${h.id}`,
       duration: h.duration,
       user: h.user,
+      about: `${h.tags ?? ''} ${h.pageURL ?? ''}`,
       // Portrait clips suit the Shorts but not the wide video, so they are left out of a landscape search.
       files: ['medium', 'small', 'large'].map((k) => h.videos?.[k]).filter((f) => f?.url && f.width && (orientation !== 'landscape' || f.width >= f.height)).map((f) => ({ link: f.url, width: f.width, height: f.height })),
     }))
@@ -37,6 +38,7 @@ async function search(query, orientation) {
     id: `px-${v.id}`,
     duration: v.duration,
     user: v.user?.name,
+    about: v.url ?? '',
     files: (v.video_files ?? []).filter((f) => f.file_type === 'video/mp4').map((f) => ({ link: f.link, width: f.width, height: f.height })),
   }))
 }
@@ -51,9 +53,10 @@ function bestFile(v, orientation) {
 
 /**
  * Finds and downloads up to `count` clips for the terms, skipping videos already used in this video.
+ * `must`: a pattern the clip's own title or tags have to match (the 3D package: only clips that really show the thing).
  * Returns [{ src (path under public/), duration (s), credit, term }].
  */
-export async function findClips(terms, { used, count = 2, minSeconds = 5, orientation = 'landscape', dir = 'public/broll' } = {}) {
+export async function findClips(terms, { used, count = 2, minSeconds = 5, orientation = 'landscape', dir = 'public/broll', must = null } = {}) {
   if (!pexelsConfigured()) return []
   const source = clipSource()
   mkdirSync(dir, { recursive: true })
@@ -64,7 +67,7 @@ export async function findClips(terms, { used, count = 2, minSeconds = 5, orient
     try { videos = await search(term, orientation) } catch (e) { log(`${source} "${term}": ${e.message}`); continue }
     for (const v of videos) {
       if (out.length >= count) break
-      if (used.has(v.id) || (v.duration ?? 0) < minSeconds) continue
+      if (used.has(v.id) || (v.duration ?? 0) < minSeconds || (must && !must.test(v.about ?? ''))) continue
       const f = bestFile(v, orientation)
       if (!f) continue
       try {

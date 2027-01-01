@@ -84,10 +84,16 @@ export function creditLine(meta, lang = 'hi') {
   return `${lang === 'hi' ? 'फ़ोटो' : 'Photo'}: ${artist}${licence ? ` (${licence})` : ''}, Wikimedia Commons`
 }
 
+/** One API call; a busy search or a rate limit (both seen on 1 Jan 2027) is asked again after a pause. */
 async function getJson(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) })
-  if (!res.ok) throw new Error(`${new URL(url).host} ${res.status}`)
-  return res.json()
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) })
+    const body = res.ok ? await res.json() : null
+    const busy = res.status === 429 || res.status === 503 || /too-busy|ratelimited|maxlag/.test(String(body?.error?.code ?? ''))
+    if (body && !busy) return body
+    if (!busy || attempt >= 4) throw new Error(`${new URL(url).host} ${res.ok ? body?.error?.code : res.status}`)
+    await new Promise((done) => setTimeout(done, attempt * 4000))
+  }
 }
 
 const claimIds = (entity, prop) => (entity?.claims?.[prop] ?? []).map((c) => c?.mainsnak?.datavalue?.value).filter(Boolean)
@@ -206,6 +212,42 @@ export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi'
     log(`photo search failed for ${name}: ${err instanceof Error ? err.message : err}`)
     return null
   }
+}
+
+const PLACE_NOT_RE = /\b(logo|map|plan|stamp|seal|emblem|coat of arms|flag|coin|drawing|painting|sketch|poster|diagram|model|replica|interior|inside|plaque|sign ?board|protest|visit\w*|minister|president \w+|pm|cm|addressing|inaugurat\w*|rangoli|statue)\b/i
+const PLACE_STOP = new Set(['the', 'of', 'in', 'at', 'and', 'building', 'india', 'new', 'state'])
+const placeWords = (s) => String(s).toLowerCase().replace(/[^a-z ]+/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !PLACE_STOP.has(w))
+
+/** May this Commons file stand for the place? Its name carries every word of the place's, and it is not a map, a stamp or an event. */
+export function isPlaceFile(file, nameEn) {
+  const want = placeWords(nameEn)
+  const have = new Set(placeWords(file))
+  return want.length > 0 && want.every((w) => have.has(w)) && !PLACE_NOT_RE.test(file.replace(/[_-]+/g, ' ')) && !GROUP_FILE_RE.test(file.replace(/_/g, ' '))
+}
+
+/**
+ * A reuse-allowed photo of a building or place on Wikimedia Commons, wide and sharp enough to fill the screen, or null.
+ * Returns { url, file, licence, credit } like findPhoto. Files in `skip` were already tried.
+ */
+export async function findPlace({ nameEn, lang = 'hi', width = 1920, skip = [], maxAgeYears = 15 }) {
+  try {
+    const s = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=40&gsrsearch=${encodeURIComponent(`${nameEn} filetype:bitmap`)}&prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=${width}`)
+    for (const p of Object.values(s.query?.pages ?? {}).sort((a, b) => a.index - b.index)) {
+      const file = String(p.title ?? '').replace(/^File:/, '')
+      const info = p.imageinfo?.[0]
+      if (!info || skip.includes(file) || !/^image\/(jpeg|png|webp)$/.test(info.mime ?? '') || !isPlaceFile(file, nameEn)) continue
+      const ratio = info.width / Math.max(1, info.height)
+      if (info.width < 1200 || info.height < 800 || ratio < 1.2 || ratio > 2.4) continue
+      if (tooOld(info.extmetadata?.DateTimeOriginal?.value, maxAgeYears)) continue
+      const meta = Object.fromEntries(Object.entries(info.extmetadata ?? {}).map(([k, v]) => [k, v?.value]))
+      if (!isReusable(meta)) continue
+      return { url: info.thumburl || info.url, file, licence: String(meta.LicenseShortName), credit: creditLine(meta, lang) }
+    }
+    log(`no reusable photo of the place ${nameEn}`)
+  } catch (err) {
+    log(`place photo search failed for ${nameEn}: ${err instanceof Error ? err.message : err}`)
+  }
+  return null
 }
 
 /** Downloads the photo to `dest`; returns true on success. */

@@ -50,6 +50,7 @@ export function haryanaRules(row: Pick<NewsroomRow, 'title'>): string {
     isHaryanaPolitics(row)
       ? 'This is POLITICAL news. Give every claim, charge and promise to the leader or party that made it, never as fact, in the title, hook and ticker too. If the story has two sides, give both the same room. Never say or hint why something happened when the story gives no reason: say that no reason was given. No praise, no mockery, no prediction. The poll asks for the viewer\'s view, never whom to vote for.'
       : '',
+    isHaryanaPolitics(row) ? 'For a story about the state government, a post in it or its parties, one of the "places" is {"name": "विधानसभा परिसर, चंडीगढ़", "name_en": "Palace of Assembly Chandigarh"}.' : '',
     'If someone is accused, arrested or under investigation: do not name them, say what the police or the agency says, never that they are guilty.',
   ].filter(Boolean).join('\n')
 }
