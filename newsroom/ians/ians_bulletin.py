@@ -35,6 +35,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'package'))
 from render4 import F, tw, RED, GOLD, NAVY, NAVY2, WHITE  # noqa: E402
+import upmap  # noqa: E402
 
 W, H = 1920, 1080
 FPS = 30
@@ -207,8 +208,8 @@ def bug_png(png, label):
 
 # Upright (9:16) clips are not stretched over a blurred copy of themselves: they sit in a framed window on the right of a
 # studio backdrop, and the left of the screen carries the story's text, as TV channels show phone videos.
-CW, CH = 540, 960
-CX, CY = W - 110 - CW, 60
+CW, CH = 536, 952
+CX, CY = W - 60 - CW, 30
 
 
 def upright(w, h):
@@ -246,6 +247,129 @@ def stage_png(png, label, kicker, big, sub='', quote=''):
         for k, ln in enumerate(gs):
             d.text((x, y + k * ls), ln, font=fs, fill=(200, 210, 230))
     img.save(png)
+
+
+# ---------------------------------------------------------------- the studio (v4, 1 Jan 2027)
+# After the third sample looked like slides (a small window on an empty navy screen): every story is now a full TV screen.
+# Left, the headline and the place; under them a 3D map of Uttar Pradesh turning slowly with the district pinned (upmap.py),
+# and a card whose key points change as the narrator says them (during the byte: the speaker's words, name and post).
+# Right, the clip in a tall frame. At the bottom, a ticker with all of the night's headlines runs all through.
+TK_Y, TK_H, TK_L = H - 72, 72, 300          # ticker: top, height, width of its label box
+MAP_BOX = (20, 340, 650, 990)                # map panel (x0, y0, x1, y1) beside an upright clip
+KEY_BOX = (670, 360, 1270, 960)              # key points card
+BRIEF_MAP = (760, 190, 1900, 1000)           # map panel of a story with no clip (graphics story)
+BRIEF_KEY = (60, 360, 740, 960)
+WEL_MAP = (640, 120, 1900, 1000)             # map panel of the welcome
+
+
+def ticker_strip(png, headlines):
+    """The ticker's moving text: all of the night's headlines, one after another with a red mark between them, repeated so
+    it loops without a gap. Returns the width of one round."""
+    f = F('h', 38)
+    items = [' '.join(h.split()) for h in headlines if h]
+    gap = 70
+    unit = max(1, int(sum(tw(t, f) + gap for t in items)))
+    reps = max(2, (W - TK_L) // unit + 2)
+    img = Image.new('RGBA', (unit * reps, TK_H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    x = 0
+    for _ in range(reps):
+        for t in items:
+            d.text((x, TK_H / 2), t, font=f, fill=(12, 22, 48), anchor='lm')
+            x += tw(t, f)
+            d.rectangle((x + gap / 2 - 7, TK_H / 2 - 7, x + gap / 2 + 7, TK_H / 2 + 7), fill=RED + (255,))
+            x += gap
+    img.save(png)
+    return unit
+
+
+def ticker_base(d):
+    d.rectangle((0, TK_Y, W, H), fill=(255, 255, 255, 255))
+    d.rectangle((0, TK_Y, TK_L, H), fill=RED + (255,))
+    d.text((TK_L / 2, TK_Y + TK_H / 2), 'UP बुलेटिन', font=F('h', 38), fill=WHITE, anchor='mm')
+    d.rectangle((0, TK_Y - 6, W, TK_Y), fill=GOLD + (255,))
+
+
+def mark(d, day):
+    d.rounded_rectangle((44, 30, 404, 94), 10, fill=(8, 16, 34, 220))
+    wordmark(d, 66, 38, 42)
+    fl = F('h', 30)
+    t = hindi_date(day)
+    if t:
+        d.rounded_rectangle((418, 30, 418 + tw(t, fl) + 40, 94), 10, fill=(205, 18, 38, 230))
+        d.text((438, 62), t, font=fl, fill=WHITE, anchor='lm')
+
+
+def card_frame(d, box):
+    x0, y0, x1, y1 = box
+    d.rectangle(box, fill=(6, 12, 28, 200))
+    d.rectangle((x0, y0, x0 + 10, y1), fill=RED + (255,))
+    d.rectangle((x0, y0, x1, y0 + 4), fill=(255, 255, 255, 60))
+
+
+def studio_base(png, day, place, headline, layout='clip'):
+    """The still layer of a story screen: backdrop, marks, place and headline, the card, the clip's frame and the ticker bar."""
+    img = backdrop()
+    d = ImageDraw.Draw(img)
+    mark(d, day)
+    x = 60
+    maxw = (CX - 110) if layout == 'clip' else (W - 120)
+    y = 122
+    if place:
+        fk = F('h', 34)
+        d.rectangle((x, y, x + min(tw(place, fk) + 40, maxw), y + 54), fill=RED + (255,))
+        d.text((x + 20, y + 27), place, font=fk, fill=WHITE, anchor='lm')
+    y = 196
+    font, got, lh = fit(headline, (62, 56, 50, 46), maxw, 2)
+    for k, ln in enumerate(got):
+        d.text((x, y + k * lh), ln, font=font, fill=GOLD if k == 0 else WHITE)
+    card_frame(d, KEY_BOX if layout == 'clip' else BRIEF_KEY)
+    if layout == 'clip':
+        d.rectangle((CX - 8, CY - 8, CX + CW + 8, CY + CH + 8), fill=(255, 255, 255, 255))
+        d.rectangle((CX - 8, CY + CH + 8, CX + CW + 8, CY + CH + 16), fill=RED + (255,))
+    ticker_base(d)
+    img.save(png)
+
+
+def key_png(png, box, label, text, foot=''):
+    """What the card says at one moment: a small gold label, the point in large type, and a footer line (who said it)."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.text((44, 40), label, font=F('h', 32), fill=GOLD)
+    d.rectangle((44, 92, 164, 98), fill=GOLD + (255,))
+    maxw = w - 80
+    font, got, lh = fit(text, (58, 52, 48, 44, 40, 36), maxw, 6 if not foot else 5)
+    y = 128
+    for ln in got:
+        d.text((44, y), ln, font=font, fill=WHITE)
+        y += lh
+    if foot:
+        ff, gf, lf = fit(foot, (34, 30, 28), maxw, 2)
+        fy = h - 40 - lf * len(gf)
+        d.rectangle((44, fy - 22, w - 36, fy - 20), fill=(255, 255, 255, 70))
+        for k, ln in enumerate(gf):
+            d.text((44, fy + k * lf), ln, font=ff, fill=(205, 215, 235))
+    img.save(png)
+
+
+def welcome_base(png, day):
+    img, d = solid()
+    mark(d, day)
+    d.text((90, 330), 'UP बुलेटिन', font=F('h', 118), fill=WHITE)
+    d.text((94, 500), hindi_date(day), font=F('h', 56), fill=GOLD)
+    d.rectangle((94, 600, 380, 612), fill=RED + (255,))
+    d.text((94, 650), 'उत्तर प्रदेश की बड़ी खबरें', font=F('h', 46), fill=(210, 220, 240))
+    ticker_base(d)
+    img.save(png)
+
+
+def key_times(n, start, dur):
+    """n equal spans for the key points between start and start+dur."""
+    n = max(1, n)
+    step = dur / n
+    return [(start + i * step, step) for i in range(n)]
 
 
 def backdrop():
@@ -465,6 +589,81 @@ def part_byte(clip, start, end, png, out, bug_png_path=None):
     return out
 
 
+def part_studio(out, base, dur, place='', map_box=MAP_BOX, keys=(), key_box=KEY_BOX, ticker=None, clip=None, cuts=None,
+                voice=None, clip_audio=False, music=None, intro_map=False, clip_level=0.07):
+    """One story screen (see "the studio"): the still base, the moving map, key points fading in one after another, the ticker
+    moving, and the clip in its frame. Sound: the narrator over the clip's sound kept low (voice), the clip's own sound
+    (clip_audio, for a byte), or the narrator over the music bed (no clip)."""
+    mx0, my0, mx1, my1 = map_box
+    mdir = f'{os.path.splitext(out)[0]}-map'
+    mfps = 15
+    upmap.frames(mdir, mx1 - mx0, my1 - my0, int(dur * mfps) + 3, mfps, place=place, intro=intro_map)
+    cmd = ['-loop', '1', '-t', f'{dur:.2f}', '-i', base, '-framerate', str(mfps), '-i', os.path.join(mdir, '%04d.png')]
+    idx = 2
+    fc = [f'[0:v]scale=1920:1080,setsar=1,fps={FPS},format=yuv420p[b0]',
+          f'[1:v]fps={FPS},format=rgba[mp]', f'[b0][mp]overlay={mx0}:{my0}:eof_action=repeat[b1]']
+    last = 'b1'
+    if ticker:
+        strip, unit = ticker
+        cmd += ['-loop', '1', '-t', f'{dur:.2f}', '-i', strip]
+        fc.append(f"[{idx}:v]format=rgba,crop={W - TK_L}:{TK_H}:x='mod(t*130\\,{unit})':y=0[tk]")
+        fc.append(f'[{last}][tk]overlay={TK_L}:{TK_Y}[b2]')
+        last, idx = 'b2', idx + 1
+    kx0, ky0 = key_box[0], key_box[1]
+    for k, (png, at, length) in enumerate(keys):
+        cmd += ['-loop', '1', '-t', f'{length:.2f}', '-i', png]
+        fc.append(f'[{idx}:v]format=rgba,fade=t=in:d=0.3:alpha=1,fade=t=out:st={max(0.0, length - 0.2):.2f}:d=0.2:alpha=1,'
+                  f'setpts=PTS+{at:.2f}/TB[k{k}]')
+        fc.append(f'[{last}][k{k}]overlay={kx0}:{ky0}:eof_action=pass[c{k}]')
+        last, idx = f'c{k}', idx + 1
+    ai = []
+    if clip:
+        w, h, _, has_a = probe(clip)
+        total = sum(c[1] for c in cuts)
+        if total < dur:
+            s0, l0 = cuts[-1]
+            cuts = cuts[:-1] + [(s0, l0 + dur - total)]
+        first = idx
+        for s0, l0 in cuts:
+            cmd += ['-ss', f'{s0:.2f}', '-t', f'{l0:.2f}', '-i', clip]
+            idx += 1
+        n = len(cuts)
+        for i in range(n):
+            fc.append(window_chain(first + i) + f',fps={FPS},format=yuv420p,setpts=PTS-STARTPTS[v{i}]')
+            if has_a:
+                fc.append(f'[{first + i}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[a{i}]')
+            else:
+                fc.append(f'anullsrc=r=48000:cl=stereo,atrim=0:{cuts[i][1]:.2f}[a{i}]')
+        fc.append(''.join(f'[v{i}][a{i}]' for i in range(n)) + f'concat=n={n}:v=1:a=1[vc][ac]')
+        fc.append(f'[{last}][vc]overlay={CX}:{CY}:eof_action=repeat[vv]')
+        last = 'vv'
+        ai.append('ac')
+    fc.append(f'[{last}]trim=0:{dur:.2f},setpts=PTS-STARTPTS,format=yuv420p,fade=t=in:d=0.2[v]')
+    if voice:
+        cmd += ['-i', voice]
+        vi = idx
+        idx += 1
+    if clip and voice:
+        fc.append(f'[ac]volume={clip_level},apad,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS[bed]')
+        fc.append(f'[{vi}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=350|350[n]')
+        fc.append(f'[bed][n]amix=inputs=2:duration=first:normalize=0,{LOUD}[a]')
+    elif clip:
+        fc.append(f'[ac]apad,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS,afade=t=in:d=0.12,'
+                  f'afade=t=out:st={max(0, dur - 0.25):.2f}:d=0.25,{LOUD}[a]')
+    else:
+        cmd += music_input(music, dur)
+        mi = idx
+        fc.append(f'[{mi}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.16[m]')
+        if voice:
+            fc.append(f'[{vi}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=400|400[n]')
+            fc.append(f'[m][n]amix=inputs=2:duration=first:normalize=0,{LOUD}[a]')
+        else:
+            fc.append(f'[m]{LOUD}[a]')
+    run(cmd + ['-filter_complex', ';'.join(fc), '-map', '[v]', '-map', '[a]', '-t', f'{dur:.2f}'] + ENC + [out])
+    subprocess.call(['rm', '-rf', mdir])
+    return out
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -479,7 +678,9 @@ def main():
     music = plan.get('music') or None
     whoosh = make_whoosh(f'{base}-whoosh.wav')
     # Only stories with a clip and a voiced script go in: nothing without narration.
-    stories = [s for s in plan['stories'] if os.path.exists(s.get('file', '')) and s.get('voice') and os.path.exists(s['voice'])]
+    # A graphics story (kind 'brief', from the site's own reporting on a day with few clips) has no clip: map and key points.
+    stories = [s for s in plan['stories'] if s.get('voice') and os.path.exists(s['voice'])
+               and (s.get('kind') == 'brief' or os.path.exists(s.get('file', '')))]
     if len(stories) < 3:
         raise SystemExit('fewer than 3 narrated stories: no bulletin')
     parts, chapters, tmp = [], [], []
@@ -496,6 +697,9 @@ def main():
         tmp.append(p)
         return p
 
+    strip = png('ticker')
+    ticker = (strip, ticker_strip(strip, [s['headline'] for s in stories]))
+
     # 1. Opening titles.
     band = png('band')
     band_png(band)
@@ -507,11 +711,13 @@ def main():
     iv = plan.get('intro_voice') or ''
     if iv and os.path.exists(iv):
         wp = png('welcome')
-        welcome_png(wp, day, plan.get('intro_text', ''))
-        add(part_voice_over_card(wp, iv, f'{base}-p01-welcome.mp4', music=music))
+        welcome_base(wp, day)
+        add(part_studio(f'{base}-p01-welcome.mp4', wp, seconds(iv) + 1.0, map_box=WEL_MAP, ticker=ticker, voice=iv,
+                        music=music, intro_map=True))
     in_plan = {id(s): s for s in stories}
     run_items = [r for r in plan.get('rundown', []) if r.get('voice') and os.path.exists(r['voice'])
-                 and 0 <= r.get('story', -1) < len(plan['stories']) and id(plan['stories'][r['story']]) in in_plan]
+                 and 0 <= r.get('story', -1) < len(plan['stories']) and id(plan['stories'][r['story']]) in in_plan
+                 and plan['stories'][r['story']].get('kind') != 'brief']
     n_all = len(stories)
 
     def is_up(f):
@@ -532,40 +738,68 @@ def main():
 
     # 3. The stories.
     for i, s in enumerate(stories):
-        clip = s['file']
-        dur = seconds(clip)
-        up = is_up(clip)
         speaker = (s.get('speaker') or '').strip()
         who = f'{speaker}, {s["post"]}' if speaker and s.get('post') else speaker
+        place = s.get('place') or ''
+        points = [p for p in (s.get('points') or []) if p] or [s['headline']]
         cp = png(f'card{i}')
         story_card_png(cp, day, i, s['headline'])
         add(part_card(cp, 2.6, f'{base}-p1{i:02d}a-card.mp4', music=music, whoosh=whoosh), s['headline'])
-        b0, b1 = pick_byte(clip, dur)
         need = seconds(s['voice']) + 0.9
-        sp = png(f'strap{i}')
+        if s.get('kind') == 'brief':
+            sb = png(f'studio{i}')
+            studio_base(sb, day, place, s['headline'], layout='brief')
+            keys = []
+            for k, (at, length) in enumerate(key_times(len(points), 0.4, need - 0.4)):
+                kp = png(f'key{i}-{k}')
+                key_png(kp, BRIEF_KEY, 'मुख्य बातें', points[k])
+                keys.append((kp, at, length))
+            add(part_studio(f'{base}-p1{i:02d}b-vo.mp4', sb, need, place=place, map_box=BRIEF_MAP, keys=keys, key_box=BRIEF_KEY,
+                            ticker=ticker, voice=s['voice'], music=music))
+            continue
+        clip = s['file']
+        dur = seconds(clip)
+        up = is_up(clip)
+        b0, b1 = pick_byte(clip, dur)
         if up:
-            stage_png(sp, label, s.get('place') or f'खबर {i + 1}/{n_all}', s['headline'], sub=who)
+            sb = png(f'studio{i}')
+            studio_base(sb, day, place, s['headline'])
+            keys = []
+            for k, (at, length) in enumerate(key_times(len(points), 0.4, need - 0.4)):
+                kp = png(f'key{i}-{k}')
+                key_png(kp, KEY_BOX, 'मुख्य बातें', points[k], foot=who)
+                keys.append((kp, at, length))
+            add(part_studio(f'{base}-p1{i:02d}b-vo.mp4', sb, need, place=place, keys=keys, ticker=ticker, clip=clip,
+                            cuts=pick_cuts(dur, need, avoid=(b0, b1), each=4.5), voice=s['voice']))
         else:
+            sp = png(f'strap{i}')
             strap_png(sp, label, s['headline'])
-        add(part_pictures(clip, pick_cuts(dur, need, avoid=(b0, b1)), sp, s['voice'], f'{base}-p1{i:02d}b-vo.mp4'))
+            add(part_pictures(clip, pick_cuts(dur, need, avoid=(b0, b1)), sp, s['voice'], f'{base}-p1{i:02d}b-vo.mp4'))
         bp = png(f'bug{i}')
         bug_png(bp, label)
         if not speaker:
-            # No one speaks (pictures only): a few seconds of the place's own sound, no name strap.
+            # No one speaks (pictures only): a few seconds of the place's own sound.
             n0 = max(0.0, min(dur * 0.6, dur - 7.0))
-            np_ = png(f'nat{i}')
+            n1 = min(dur, n0 + 7.0)
             if up:
-                stage_png(np_, label, s.get('place') or '', s['headline'])
+                kp = png(f'natkey{i}')
+                key_png(kp, KEY_BOX, 'तस्वीरें', s['headline'], foot=place)
+                add(part_studio(f'{base}-p1{i:02d}c-nat.mp4', sb, n1 - n0, place=place, keys=[(kp, 0.0, n1 - n0)], ticker=ticker,
+                                clip=clip, cuts=[(n0, n1 - n0)], clip_audio=True))
             else:
-                bug_png(np_, label)
-            add(part_byte(clip, n0, min(dur, n0 + 7.0), np_, f'{base}-p1{i:02d}c-nat.mp4'))
+                add(part_byte(clip, n0, n1, bp, f'{base}-p1{i:02d}c-nat.mp4'))
         elif b1 - b0 >= 4.0:
-            npng = png(f'name{i}')
             if up:
-                stage_png(npng, label, s.get('post') or '', speaker, quote=s.get('quote', ''), sub='' if s.get('quote') else s['headline'])
+                kp = png(f'bytekey{i}')
+                quote = s.get('quote') or ''
+                key_png(kp, KEY_BOX, f'{speaker} ने कहा' if quote else speaker, f'“{quote}”' if quote else (points[-1] if points else s['headline']),
+                        foot=s.get('post') or '')
+                add(part_studio(f'{base}-p1{i:02d}c-byte.mp4', sb, b1 - b0, place=place, keys=[(kp, 0.0, b1 - b0)], ticker=ticker,
+                                clip=clip, cuts=[(b0, b1 - b0)], clip_audio=True))
             else:
+                npng = png(f'name{i}')
                 name_png(npng, label, speaker, s.get('post', ''))
-            add(part_byte(clip, b0, b1, npng, f'{base}-p1{i:02d}c-byte.mp4', bug_png_path=bp))
+                add(part_byte(clip, b0, b1, npng, f'{base}-p1{i:02d}c-byte.mp4', bug_png_path=bp))
 
     # 4. Closing card, music only.
     cl = png('closing')

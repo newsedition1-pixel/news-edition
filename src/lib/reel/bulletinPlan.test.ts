@@ -33,3 +33,24 @@ test('unsupported scripts are dropped, and the welcome goes when a rundown story
   assert.doesNotMatch(bulletinPrompt(up).system, /rejected by the producer/)
   assert.match(bulletinPrompt(up, 'two stories from one press meet').system, /rejected by the producer for these reasons, so choose and write differently: two stories from one press meet/)
 })
+
+test('a quote is kept only when the source has those words; points are checked', () => {
+  const src = up.map((c) => ({ ...c, text: 'समाजवादी पार्टी के अध्यक्ष अखिलेश यादव ने लखनऊ में कहा, “गठबंधन पर फैसला सही समय पर होगा।”' }))
+  const raw = { stories: src.map((c, i) => ({ ...story(c.id), quote: i === 0 ? 'गठबंधन पर फैसला सही समय पर होगा' : 'यह बात कभी नहीं कही गई', points: ['अखिलेश यादव का बयान', 'IANS की खबर'] })) }
+  const p = checkBulletin(raw, src)!
+  assert.equal(p.stories[0].quote, 'गठबंधन पर फैसला सही समय पर होगा')
+  assert.equal(p.stories[1].quote, '')
+  assert.deepEqual(p.stories[0].points, ['अखिलेश यादव का बयान'])
+})
+
+test('site stories fill only the gap, at most two, never in the rundown', () => {
+  const own = [0, 1, 2].map((i) => ({ id: `a${i}`, title: `लखनऊ में नई योजना ${i}`, text: 'उत्तर प्रदेश सरकार ने लखनऊ में योजना शुरू की' }))
+  const raw = { stories: [...up.slice(0, 4).map((c) => story(c.id)), ...own.map((a) => story(a.id))], rundown: ['a0', '0', '1', '2'] }
+  const p = checkBulletin(raw, up, own)!
+  assert.equal(p.stories.length, MIN_STORIES)
+  assert.equal(p.stories.filter((s) => s.kind === 'brief').length, 2)
+  assert.deepEqual(p.rundown, ['0', '1', '2'])
+  const full = checkBulletin({ stories: [...up.slice(0, 7).map((c) => story(c.id)), story('a0')] }, up, own)!
+  assert.equal(full.stories.some((s) => s.kind === 'brief'), false)
+  assert.match(bulletinPrompt(up, '', own).user, /ARTICLES/)
+})
