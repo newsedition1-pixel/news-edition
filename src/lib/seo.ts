@@ -385,9 +385,10 @@ export function staticPageMetadata(title: string, description: string, path: str
 // Office and phone exactly as the Contact, Grievance and Privacy pages print them (seoEntity.test.ts compares them),
 // so the structured data, the page and any directory listing say the same thing.
 export const PUBLISHER_ADDRESS = {
-  streetAddress: 'C-43, Regal Building, Connaught Place',
-  addressLocality: 'New Delhi',
-  postalCode: '110001',
+  streetAddress: 'Studio No. 8, 1st Floor, H Block 183, Sector-63',
+  addressLocality: 'Noida',
+  addressRegion: 'Uttar Pradesh',
+  postalCode: '201301',
   addressCountry: 'IN',
 }
 export const PUBLISHER_PHONE = '+91 92206 36200'
