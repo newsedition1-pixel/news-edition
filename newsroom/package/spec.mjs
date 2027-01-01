@@ -21,6 +21,25 @@ export function wordsFrom(al) {
   return out.map(([w, a, b]) => [w, Number(a.toFixed(3)), Number(b.toFixed(3))])
 }
 
+/**
+ * What moves behind each scene: the clip or place its writer chose, when it was found; otherwise the found picture used least, never
+ * the one before. A scene keeps the drawn background when nothing was found.
+ */
+export function backgrounds(scenes, photos) {
+  const all = Object.keys(photos ?? {}).filter((k) => /^(b\d$|c_)/.test(k))
+  const used = Object.fromEntries(all.map((k) => [k, 0]))
+  let prev = ''
+  return scenes.map((s) => {
+    const own = [s.clip ? `c_${s.clip}` : '', s.bg ?? ''].find((k) => k && all.includes(k) && k !== prev)
+    // Only places stand in for a missing choice: a clip belongs to the scene it was chosen for.
+    const spare = all.filter((k) => k !== prev && k.startsWith('b')).sort((a, b) => used[a] - used[b])[0]
+    const pick = own ?? spare ?? (all.includes(s.bg) ? s.bg : '') ?? ''
+    if (pick) used[pick]++
+    prev = pick
+    return pick
+  })
+}
+
 const offset = (type) => (type === 'hook' ? 0.12 : 0.2)
 const MIN = { hook: 6.5, teaser: 6.0, poll: 6.5 }
 
@@ -28,10 +47,11 @@ export function buildSpec(pkg, voiced, photos, now) {
   const name = Object.fromEntries((pkg.people ?? []).map((p) => [p.key, p]))
   // A person's own photo first; where there is none, the government photo of the event (photos.g1) fills the hook and teaser.
   const photo = (k, gov = false) => (k && photos[k] ? k : gov && photos.g1 ? 'g1' : undefined)
+  const bgs = backgrounds(pkg.scenes, photos)
   const scenes = pkg.scenes.map((s, i) => {
     const { len, words } = voiced[i]
     const dur = Math.max(MIN[s.type] ?? 4.0, len + offset(s.type) + 0.3)
-    const base = { type: s.type, dur: Number(dur.toFixed(2)), words, ...(s.strap ? { strap: s.strap } : {}) }
+    const base = { type: s.type, dur: Number(dur.toFixed(2)), words, ...(s.strap ? { strap: s.strap } : {}), ...(bgs[i] ? { bg: bgs[i] } : {}) }
     const at = (frac) => Number((len * frac).toFixed(2))
     switch (s.type) {
       case 'hook':
@@ -52,14 +72,18 @@ export function buildSpec(pkg, voiced, photos, now) {
         return { ...base, kicker: s.kicker || '', value: s.value || '', label: s.label || '', lines: s.lines ?? [], line_times: [1.2, at(0.6)] }
       case 'quote': {
         const p = name[s.photo] ?? {}
-        return { ...base, photo: photo(s.photo), name: p.name || '', title: p.role || '', quote: s.quote || '', kicker: s.kicker || (s.exact ? 'बयान' : 'दावा'), exact: !!s.exact }
+        return { ...base, photo: photo(s.photo), name: p.name || '', title: p.role || '', quote: s.quote || '', ...(s.more ? { more: s.more } : {}), kicker: s.kicker || (s.exact ? 'बयान' : 'दावा'), exact: !!s.exact }
       }
       case 'person': {
         const p = name[s.photo] ?? {}
         return { ...base, photo: photo(s.photo), name: p.name || '', title: p.role || '', lines: s.lines ?? [] }
       }
+      case 'change': {
+        const who = (k) => ({ name: name[k]?.name || '', role: name[k]?.role || '' })
+        return { ...base, title: s.title || '', from: photo(s.out), to: photo(s.in), from_label: s.out_label || '', to_label: s.in_label || '', from_info: who(s.out), to_info: who(s.in) }
+      }
       default: {
-        const { vo: _v, say: _s, ...rest } = s
+        const { vo: _v, say: _s, bg: _b, clip: _c, ...rest } = s
         return { ...rest, ...base }
       }
     }

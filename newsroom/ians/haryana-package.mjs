@@ -14,7 +14,8 @@
  * clip or by event. The transcript and IANS's text go to the site, which writes the script and checks every line against them
  * (/api/reel-post/haryana-plan, src/lib/reel/haryanaPlan.ts). Public reaction (owner: "news package me public reaction bhi mil
  * jaaye to best rhega"): an ordinary person speaking in the clip, or IANS's own reaction clip on the same story; never a staged
- * or made-up voice. With no Haryana story left, the slot stays empty: nothing else is dressed up as Haryana news.
+ * or made-up voice. With no Haryana story left, a 3D package tells one of the site's own Haryana
+ * articles (threeD); with none of those the slot stays empty: nothing else is dressed up as Haryana news.
  * The finished file goes to reel-post.mjs, where the quality gate (owner 1 Jan 2027) checks it before anything is uploaded. When only
  * its title is refused, the same video is tried once more with the title the check wrote; when the video is refused, one more story is made.
  * IANS_HARYANA=off stops these packages; IANS_PACKAGES=off stops all packages; IANS_AUTO=dry only writes the script in the run.
@@ -151,6 +152,23 @@ export function gateMeta(plan, c, second) {
   }
 }
 
+/**
+ * A slot without footage (owner 1 Jan 2027: "visual nhi mil rhe hai to 3D ka bhi use kr sakte ho"): newsroom.yml makes a 3D package
+ * from one of the site's own checked Haryana articles, or nothing when there is none. HARYANA_3D=off leaves the slot empty.
+ */
+async function threeD() {
+  if (env('HARYANA_3D').toLowerCase() === 'off') return log('the slot stays empty (HARYANA_3D is "off")')
+  if (MODE === 'dry') return log('would start a 3D package (dry run)')
+  const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/newsroom.yml/dispatches`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ref: 'master', inputs: { desk: 'haryana', scheduled: 'true', format: 'package' } }),
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (!res.ok) throw new Error(`the 3D package was not started (${res.status})`)
+  log('3D package started from a Haryana article (newsroom.yml, desk haryana)')
+}
+
 async function main() {
   if (MODE !== 'on' && MODE !== 'dry') return log('off (repository variable IANS_AUTO is not "on" or "dry")')
   if (env('IANS_PACKAGES') === 'off') return log('off (repository variable IANS_PACKAGES is "off")')
@@ -175,7 +193,7 @@ async function main() {
   }
   log(`Haryana stories left to tell: ${stories.length}`)
   for (const c of stories.slice(0, 6)) log(`  ${c.score} ${c.place}: ${c.title} (${c.reasons.join(', ')})`)
-  if (!stories.length) return log('no package: no fresh Haryana story with our own footage; the slot stays empty')
+  if (!stories.length) { log('no fresh Haryana story with our own footage'); return threeD() }
 
   mkdirSync('out', { recursive: true })
   let refused = 0
@@ -235,9 +253,11 @@ async function main() {
     if (sent.ok) return
     log(`not published, the quality check refused it: ${sent.reasons.join('; ').slice(0, 400)}`)
     // One more story at most: every version costs a voice and a check.
-    if (sent.stop || ++refused >= 2) return log('no package: the slot stays empty')
+    if (sent.stop) return log('no package: the slot stays empty')
+    if (++refused >= 2) break
   }
-  log('no package: none of the best stories passed the checks; the slot stays empty')
+  log('no story with footage passed the checks')
+  return threeD()
 }
 
 if (process.argv[1]?.endsWith('haryana-package.mjs')) main().then(summary).catch((e) => { log(`Haryana package failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })

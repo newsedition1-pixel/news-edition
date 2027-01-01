@@ -84,10 +84,16 @@ export function creditLine(meta, lang = 'hi') {
   return `${lang === 'hi' ? 'फ़ोटो' : 'Photo'}: ${artist}${licence ? ` (${licence})` : ''}, Wikimedia Commons`
 }
 
+/** One API call; a busy search or a rate limit (both seen on 1 Jan 2027) is asked again after a pause. */
 async function getJson(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) })
-  if (!res.ok) throw new Error(`${new URL(url).host} ${res.status}`)
-  return res.json()
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) })
+    const body = res.ok ? await res.json() : null
+    const busy = res.status === 429 || res.status === 503 || /too-busy|ratelimited|maxlag/.test(String(body?.error?.code ?? ''))
+    if (body && !busy) return body
+    if (!busy || attempt >= 4) throw new Error(`${new URL(url).host} ${res.ok ? body?.error?.code : res.status}`)
+    await new Promise((done) => setTimeout(done, attempt * 4000))
+  }
 }
 
 const claimIds = (entity, prop) => (entity?.claims?.[prop] ?? []).map((c) => c?.mainsnak?.datavalue?.value).filter(Boolean)
@@ -97,7 +103,17 @@ const claimIds = (entity, prop) => (entity?.claims?.[prop] ?? []).map((c) => c?.
  * licence allows reuse. `qid` skips the search when the caller already knows the person.
  * Returns { url, file, credit, licence, qid } or null.
  */
-export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi', width = 1200, skip = [] }) {
+/**
+ * Is a photo too old to show someone as they look today? Commons gives the date as free text or HTML: the latest year in it counts,
+ * and a photo without a year is kept.
+ */
+export function tooOld(date, maxAgeYears, now = new Date()) {
+  const years = (strip(String(date ?? '')).match(/\b(?:19|20)\d\d\b/g) ?? []).map(Number)
+  return maxAgeYears > 0 && years.length > 0 && now.getUTCFullYear() - Math.max(...years) > maxAgeYears
+}
+
+/** maxAgeYears: photos taken longer ago are left out (the 3D package, 1 Jan 2027: a leader's 2006 photo looked unprofessional). */
+export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi', width = 1200, skip = [], maxAgeYears = 0 }) {
   const name = bareName(asked)
   const nameEn = askedEn ? bareName(askedEn) : askedEn
   try {
@@ -168,6 +184,7 @@ export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi'
       const info = page?.imageinfo?.[0]
       if (!info || !/^image\/(jpeg|png|webp)$/.test(info.mime ?? '')) continue
       // A group or meeting photo would put someone else in the frame; a tiny one looks blurred on a 1080 px card.
+      if (tooOld(info.extmetadata?.DateTimeOriginal?.value, maxAgeYears)) { log(`photo of ${person.id} not used: more than ${maxAgeYears} years old (${file})`); continue }
       if (GROUP_FILE_RE.test(file)) { log(`photo of ${person.id} not used: looks like a group photo (${file})`); continue }
       if ((info.width ?? 0) < 400) {
         // Kept aside: a small real photo is still used when no larger one is found (never under 240 px).
@@ -195,6 +212,79 @@ export async function findPhoto({ name: asked, nameEn: askedEn, qid, lang = 'hi'
     log(`photo search failed for ${name}: ${err instanceof Error ? err.message : err}`)
     return null
   }
+}
+
+const PLACE_NOT_RE = /\b(logo|map|plan|stamp|seal|emblem|coat of arms|flag|coin|drawing|painting|sketch|poster|diagram|model|replica|interior|inside|hall|museum|gallery|exhibit\w*|artefact|garden|kitchen|guard|parade|plaque|sign ?board|protest|visit\w*|minister|president \w+|pm|cm|addressing|inaugurat\w*|rangoli|statue|bust|bird|flower|tree|car|stairs?|ceiling|door|window|detail|close ?up|18\d\d|19\d\d)\b/i
+const PLACE_STOP = new Set(['the', 'of', 'in', 'at', 'and', 'building', 'india', 'new', 'state'])
+const placeWords = (s) => String(s).toLowerCase().replace(/\.(jpe?g|png|webp)$/, '').replace(/[^a-z ]+/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !PLACE_STOP.has(w))
+
+/** May this Commons file stand for the place? Its name carries every word of the place's, and it is not a map, an exhibit or an event. */
+export function isPlaceFile(file, nameEn) {
+  const want = placeWords(nameEn)
+  const have = new Set(placeWords(file))
+  return want.length > 0 && want.every((w) => have.has(w)) && !PLACE_NOT_RE.test(file.replace(/[_-]+/g, ' ')) && !GROUP_FILE_RE.test(file.replace(/_/g, ' '))
+}
+/** How much else a file's name says: "Rashtrapati Bhavan.jpg" shows the building, a long name often a part of it or something in it. */
+export const placeExtra = (file, nameEn) => placeWords(file).length - placeWords(nameEn).length
+
+/** Wikidata's picture of these shows something else than today's viewer knows (the old Parliament House, seen 1 Jan 2027). */
+const PLACE_SKIP_RE = /\bparliament\b/i
+
+/**
+ * A reuse-allowed photo of a building or institution on Wikimedia Commons, wide and sharp enough to fill the screen, or null: the
+ * picture Wikidata lists for it, then a Commons file named exactly after it. Towns and districts get none: their pictures show
+ * whatever somebody photographed there (a trial on 1 Jan 2027 gave a pigeon for Gurgaon and a shrine for Panipat).
+ * Returns { url, file, licence, credit } like findPhoto. Files in `skip` were already tried.
+ */
+export async function findPlace({ nameEn, lang = 'hi', width = 1920, skip = [], maxAgeYears = 15 }) {
+  const usable = (p, named) => {
+    const file = String(p?.title ?? '').replace(/^File:/, '')
+    const info = p?.imageinfo?.[0]
+    if (!info || skip.includes(file) || !/^image\/(jpeg|png|webp)$/.test(info.mime ?? '') || (!named && !isPlaceFile(file, nameEn))) return null
+    const ratio = info.width / Math.max(1, info.height)
+    if (info.width < 1200 || info.height < 800 || ratio < 1.15 || ratio > 2.6) return null
+    if (!named && tooOld(info.extmetadata?.DateTimeOriginal?.value, maxAgeYears)) return null
+    const meta = Object.fromEntries(Object.entries(info.extmetadata ?? {}).map(([k, v]) => [k, v?.value]))
+    if (!isReusable(meta)) return null
+    return { url: info.thumburl || info.url, file, licence: String(meta.LicenseShortName), credit: creditLine(meta, lang) }
+  }
+  if (PLACE_SKIP_RE.test(nameEn)) return null
+  const IMAGE = `prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=${width}`
+  try {
+    const s = await getJson(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&type=item&limit=5&language=en&uselang=en&search=${encodeURIComponent(nameEn)}`)
+    const ids = (s.search ?? []).map((r) => r.id)
+    if (ids.length) {
+      const e = await getJson(`https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims|labels|aliases&languages=en&ids=${ids.join('|')}`)
+      for (const id of ids) {
+        const ent = e.entities?.[id]
+        const key = (x) => placeWords(x).sort().join(' ')
+        const same = [ent?.labels?.en?.value, ...(ent?.aliases?.en ?? []).map((a) => a.value)].filter(Boolean).some((l) => key(l) === key(nameEn))
+        if (!same) continue
+        // A town has a population; a building does not.
+        if ((ent.claims?.P1082?.length ?? 0) > 0) return null
+        const file = claimIds(ent, 'P18')[0]
+        if (!file || claimIds(ent, 'P31').some((v) => v.id === 'Q5') || PLACE_NOT_RE.test(String(file).replace(/[_-]+/g, ' '))) continue
+        const c = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&${IMAGE}&titles=${encodeURIComponent(`File:${file}`)}`)
+        const found = usable(Object.values(c.query?.pages ?? {})[0], true)
+        if (found) return found
+      }
+    }
+  } catch (err) {
+    log(`Wikidata picture of ${nameEn} not read: ${err instanceof Error ? err.message : err}`)
+  }
+  try {
+    const s = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=50&gsrsearch=${encodeURIComponent(`${nameEn} filetype:bitmap`)}&${IMAGE}`)
+    const pages = Object.values(s.query?.pages ?? {}).map((p) => ({ p, extra: placeExtra(String(p.title ?? '').replace(/^File:/, ''), nameEn) }))
+    for (const { p, extra } of pages.sort((a, b) => a.extra - b.extra || a.p.index - b.p.index)) {
+      if (extra > 0 || placeWords(nameEn).length < 2) break
+      const found = usable(p, false)
+      if (found) return found
+    }
+    log(`no reusable photo of the place ${nameEn}`)
+  } catch (err) {
+    log(`place photo search failed for ${nameEn}: ${err instanceof Error ? err.message : err}`)
+  }
+  return null
 }
 
 /** Downloads the photo to `dest`; returns true on success. */

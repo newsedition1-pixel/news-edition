@@ -68,7 +68,9 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
   // IANS statement Reels are logged once, so the still statement cards step aside (iansLog.ts). A failure here never stops a post.
   if (!input.test && input.slug.startsWith('ians-') && caption) {
     try {
-      const title = caption.split('\n').find((l) => l.trim())?.trim().slice(0, 200) ?? ''
+      // A Haryana package keeps its first lines too, so a later 3D package can tell whether the event was already covered.
+      const heads = caption.split('\n').map((l) => l.trim()).filter(Boolean)
+      const title = (input.slug.startsWith('ians-pkg-haryana-') ? heads.slice(0, 2).join(' ') : heads[0] ?? '').slice(0, 200)
       const log = parseIansLog(await getSetting(IANS_LOG_KEY))
       const next = addIansEntry(log, { slug: input.slug, title, at: new Date().toISOString() })
       if (next !== log) await setSetting(IANS_LOG_KEY, JSON.stringify(next))

@@ -30,7 +30,8 @@ name: IANS auto clips
 # because YouTube pays only after long-video watch hours. Off by default since 1 Jan 2027 (owner, until he passes a new sample): set IANS_BULLETIN=on to bring it back.
 # Haryana packages (owner 31 Dec 2026: "Daily 2 Haryana k news package add krdo"; ians/haryana-package.mjs): at 7:30 AM and
 # 2:15 PM IST (catch-up 15 minutes later) the best Haryana story IANS filmed, told by the narrator with the people's own voices.
-# No Haryana story = no package. IANS_HARYANA=off stops them.
+# No Haryana story with footage = a 3D package from one of the site's own Haryana articles (newsroom.yml, desk haryana;
+# HARYANA_3D=off stops that), and with none of those an empty slot. IANS_HARYANA=off stops them all.
 run-name: IANS ${{ inputs.mode || 'clip' }}
 on:
   workflow_dispatch:
@@ -140,6 +141,7 @@ jobs:
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
           IANS_PACKAGES: ${{ vars.IANS_PACKAGES }} # off = no packages
           IANS_3D_FALLBACK: ${{ vars.IANS_3D_FALLBACK }} # off = an empty slot stays empty instead of a 3D package (1 Jan 2027)
+          HARYANA_3D: ${{ vars.HARYANA_3D }} # off = an empty Haryana slot stays empty
           IANS_HARYANA: ${{ vars.IANS_HARYANA }} # off = no Haryana packages (1 Jan 2027)
           IANS_BULLETIN: ${{ vars.IANS_BULLETIN || 'off' }} # off unless the variable is set (owner 1 Jan 2027: off until he passes a new sample); IANS_BULLETIN=on brings it back
           IANS_VOICEOVER: ${{ vars.IANS_VOICEOVER }} # off = packages without the Hindi voice-over narration (31 Dec 2026)
