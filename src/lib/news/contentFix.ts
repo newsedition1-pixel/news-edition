@@ -553,12 +553,16 @@ export function hasAiCoverLabel(html: string | null | undefined): boolean {
   return /Cover image:\s*AI-generated illustration/i.test(html ?? '')
 }
 
-/** A cover caption without file-name leftovers: "File:", a numbered copy "(2)" or an extension (seen 24 Dec 2026). */
+/**
+ * A cover caption without file-name leftovers: "File:", a numbered copy "(2)" or an extension (seen 24 Dec 2026), or a file's
+ * running number at the end, as in "US Interest section Havana 4495" (1 Jan 2027). A trailing year ("Havana 2019") stays.
+ */
 export function cleanCaption(alt: string | null | undefined): string {
   return String(alt ?? '')
     .replace(/^\s*File:\s*/i, '')
     .replace(/\.(?:jpe?g|png|webp|gif|tiff?)\s*$/i, '')
     .replace(/\s*\(\d{1,3}\)\s*$/, '')
+    .replace(/([A-Za-z])[\s_-]+(?!(?:19|20)\d{2}\s*$)\d{3,}\s*$/, '$1')
     .replace(/\s+/g, ' ')
     .trim()
 }
