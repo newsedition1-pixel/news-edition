@@ -227,6 +227,19 @@ export function isPlaceFile(file, nameEn) {
 /** How much else a file's name says: "Rashtrapati Bhavan.jpg" shows the building, a long name often a part of it or something in it. */
 export const placeExtra = (file, nameEn) => placeWords(file).length - placeWords(nameEn).length
 
+/**
+ * Pictures somebody has looked at (1 Jan 2027), asked for by file name: no search, which was busy in two of three trials. focus: how
+ * far down the picture what matters is (0 top, 1 bottom), for a wide crop. Their licences are still read at run time.
+ */
+const KNOWN_PLACES = {
+  'rashtrapati bhavan': { file: 'Rashtrapati Bhavan-2.jpg', focus: 0.95 },
+  'palace of assembly chandigarh': { file: 'Palace of Assembly Chandigarh.jpg', focus: 0.35 },
+  'supreme court of india': { file: 'Supreme Court of India 01.jpg', focus: 0.5 },
+  'constitution of india': { file: 'Constitution of India (31667825533).jpg', focus: 0.5 },
+  'kurukshetra university': { file: 'Kurukshetra University1.jpg', focus: 0.5 },
+  'indira gandhi international airport': { file: 'Delhi airport terminal 3 (cropped).jpg', focus: 0.4 },
+}
+
 /** Wikidata's picture of these shows something else than today's viewer knows (the old Parliament House, seen 1 Jan 2027). */
 const PLACE_SKIP_RE = /\bparliament\b/i
 
@@ -250,6 +263,16 @@ export async function findPlace({ nameEn, lang = 'hi', width = 1920, skip = [], 
   }
   if (PLACE_SKIP_RE.test(nameEn)) return null
   const IMAGE = `prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=${width}`
+  const known = KNOWN_PLACES[String(nameEn).toLowerCase().replace(/^the /, '').trim()]
+  if (known) {
+    try {
+      const c = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&${IMAGE}&titles=${encodeURIComponent(`File:${known.file}`)}`)
+      const found = usable(Object.values(c.query?.pages ?? {})[0], true)
+      if (found) return { ...found, focus: known.focus }
+    } catch (err) {
+      log(`known picture of ${nameEn} not read: ${err instanceof Error ? err.message : err}`)
+    }
+  }
   try {
     const s = await getJson(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&type=item&limit=5&language=en&uselang=en&search=${encodeURIComponent(nameEn)}`)
     const ids = (s.search ?? []).map((r) => r.id)

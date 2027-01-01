@@ -186,6 +186,8 @@ class Tall:
         return im
 
     def photo_tex(self, key, w, h, border=GOLD, bw=10, grey=False, focus=0.3, zoom=1.0):
+        focus = (self.spec.get('photos', {}).get(key) or {}).get('focus', focus) if key[0] == 'b' else focus
+
         def make():
             ph = self.photo_fit(key, w - 2 * bw, h - 2 * bw, zoom, focus).convert('RGB')
             if grey:
