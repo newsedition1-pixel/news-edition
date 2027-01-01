@@ -31,7 +31,7 @@ import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip } fr
 import { fileOk, inspect, listHaryana, listShorts, setLog, signIn } from './wire.mjs'
 import { pickReaction } from './reaction.mjs'
 import { signoffVoice, speak } from './anchor.mjs'
-import { hasByte, haryanaStories, haryanaTexts, otherSide, privateText, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
+import { hasAiScene, hasByte, haryanaStories, haryanaTexts, otherSide, privateText, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const MODE = env('IANS_AUTO')
@@ -118,10 +118,10 @@ export function storyFile(plan, voices, shots, clips, place, signoff = '') {
 }
 
 /** Posts a finished package on YouTube, Instagram, Facebook and X (the same steps as every Reel). Nothing is uploaded before this. */
-function postReel({ slug, file, title, description, caption }) {
+function postReel({ slug, file, title, description, caption, synthetic = true }) {
   const post = spawnSync('node', ['pipeline/reel-post.mjs'], {
     stdio: 'inherit',
-    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: file, REEL_TITLE: title, REEL_DESCRIPTION: description, REEL_CAPTION: caption, REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '' },
+    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: file, REEL_TITLE: title, REEL_DESCRIPTION: description, REEL_CAPTION: caption, REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '', REEL_SYNTHETIC: synthetic ? 'true' : 'false' },
   })
   log(post.status === 0 ? `posted: ${title}` : 'posting failed (see the log above)')
   if (post.status !== 0) process.exitCode = 1
@@ -212,12 +212,13 @@ async function main() {
       log(`left out for length: ${plan.bytes[k].headline}`)
       plan.bytes[k] = null
     }
-    writeFileSync('out/hr-story.json', JSON.stringify(storyFile(plan, voices, shots, [main.path, extra?.path ?? ''], c.place, existsSync(signoff) ? signoff : '')))
+    const story = storyFile(plan, voices, shots, [main.path, extra?.path ?? ''], c.place, existsSync(signoff) ? signoff : '')
+    writeFileSync('out/hr-story.json', JSON.stringify(story))
     execFileSync('python3', ['ians/ians_story.py', 'out/hr-story.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
     const refs = [marker(c.name), ...(spoken.some((b) => b.clip) ? [marker(second.name)] : [])]
     const t = haryanaTexts(plan, c.place, refs)
-    return postReel({ slug: storySlug(c.name), file: 'out/reel.mp4', ...t })
+    return postReel({ slug: storySlug(c.name), file: 'out/reel.mp4', ...t, synthetic: hasAiScene(story) })
   }
   log('none of the best stories with footage passed the checks')
   return threeD()

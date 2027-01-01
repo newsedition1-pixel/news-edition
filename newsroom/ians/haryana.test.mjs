@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { haryanaPlace, haryanaScore, haryanaStories, haryanaTexts, isPolitics, neverTell, otherSide, privateText, sameStory, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
+import { hasAiScene, haryanaPlace, haryanaScore, haryanaStories, haryanaTexts, isPolitics, neverTell, otherSide, privateText, sameStory, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
 import { storyFile } from './haryana-package.mjs'
 
 const now = Date.parse('2026-12-31T02:00:00Z')
@@ -103,4 +103,21 @@ test('the other side: another leader on the same matter, or nobody', () => {
   const c = clip('सड़क योजना पर मंत्री', 'सड़क योजना का ऐलान। बाइट - मंत्री')
   assert.equal(otherSide(a, [a, c, b], now), b)
   assert.equal(otherSide(a, [a, c], now), null)
+})
+
+test('YouTube AI declaration: only footage, text and the narrator go undeclared; anything new or unknown is declared', () => {
+  const plan = { hook: 'h', headline: 'x', outro: 'o', lines: ['a', 'b'], bytes: [{ clip: 0, start: 1, end: 8, headline: 'q', captions: [], crop: [0, 0, 9, 9] }, null] }
+  const story = () => storyFile(plan, plan.lines.map((_, i) => ({ file: `v${i}.mp3`, seconds: 4 })), [[0, 5], [6, 10]], ['a.mp4', 'b.mp4'], 'सोनीपत', 's.mp3')
+  assert.equal(hasAiScene(story()), false)
+  assert.equal(hasAiScene({ ...story(), anchor: 'anchor.mp4' }), true)
+  assert.equal(hasAiScene({ ...story(), parts: [...story().parts, { kind: 'anchor', clip: 'anchor.mp4' }] }), true)
+  assert.equal(hasAiScene({ ...story(), parts: [{ ...story().parts[0], ai_picture: 'p.png' }] }), true)
+  assert.equal(hasAiScene({ ...story(), parts: [{ ...story().parts[1], spoken_as: 'नेता' }] }), true)
+  assert.equal(hasAiScene({}), true)
+  assert.equal(hasAiScene(undefined), true)
+})
+
+test('no Haryana caption or description mentions AI', () => {
+  const t = haryanaTexts({ hook: 'h', lines: ['a', 'b'], outro: 'o' }, 'सोनीपत', ['Ref: 0123456789'])
+  assert.doesNotMatch(`${t.title}\n${t.description}\n${t.caption}`, /\bAI\b|एआई/)
 })
