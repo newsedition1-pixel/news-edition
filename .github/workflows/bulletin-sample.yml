@@ -41,6 +41,7 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           BULLETIN_PRESET: medium
           BULLETIN_VOICES: out/voices
+          BULLETIN_STEMS: out/stems
         run: |
           mkdir -p out
           # Voice files of the last sample, reused by their text so a re-render does not pay for the same narration again.
@@ -61,6 +62,7 @@ jobs:
           if [ -f ians/sample/VOICES_ONLY ]; then python3 ians/transcribe_check.py voices out/keep/bul-plan.json out/voices out 2>&1 | tail -5; exit 0; fi
           [ -f out/bulletin.mp4 ] || exit 0
           python3 ians/transcribe_check.py all out/bulletin.mp4 out/bulletin.json out 2>&1 | tail -5
+          [ -d out/stems ] && python3 ians/stems_check.py out/stems > out/stems.txt 2>&1 || true
           python3 ians/transcribe_check.py voices out/bul-plan.json out/voices out 2>&1 | tail -5
       - name: Save to media/bulletin-sample
         if: always()
@@ -71,7 +73,7 @@ jobs:
           [ -d out/keep ] && cp -r out/keep/. "$dest/" && rm -rf "$dest/.git" || true
           cp out/run.log out/feed.xml "$dest/" 2>/dev/null || true
           cp out/candidates.json "$dest/" 2>/dev/null || true
-          cp out/bulletin.json out/bulletin-words.txt out/bul-plan.json out/transcript.txt out/levels.txt out/voices-transcript.txt "$dest/" 2>/dev/null || true
+          cp out/bulletin.json out/bulletin-words.txt out/bul-plan.json out/transcript.txt out/levels.txt out/voices-transcript.txt out/stems.txt "$dest/" 2>/dev/null || true
           [ -d out/voices ] && cp -r out/voices "$dest/" || true
           if [ -f out/bulletin.mp4 ]; then split -b 90m -d out/bulletin.mp4 "$dest/bulletin.mp4.part"; sha256sum out/bulletin.mp4 > "$dest/bulletin.sha256"; fi
           cd "$dest"
