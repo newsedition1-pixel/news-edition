@@ -611,9 +611,12 @@ def part_studio(out, base, dur, place='', map_box=MAP_BOX, keys=(), key_box=KEY_
         last, idx = 'b2', idx + 1
     kx0, ky0 = key_box[0], key_box[1]
     for k, (png, at, length) in enumerate(keys):
-        cmd += ['-loop', '1', '-t', f'{length:.2f}', '-i', png]
-        fc.append(f'[{idx}:v]format=rgba,fade=t=in:d=0.3:alpha=1,fade=t=out:st={max(0.0, length - 0.2):.2f}:d=0.2:alpha=1,'
-                  f'setpts=PTS+{at:.2f}/TB[k{k}]')
+        # Each point stays until the next has faded in over it (no empty card between them); the first of a part that
+        # follows another on the same screen (a byte after the narration) is there from its first frame.
+        hold = length + (0.35 if k + 1 < len(keys) else 0.0)
+        fade_in = '' if (k == 0 and at <= 0.05) else 'fade=t=in:d=0.3:alpha=1,'
+        cmd += ['-loop', '1', '-t', f'{hold:.2f}', '-i', png]
+        fc.append(f'[{idx}:v]format=rgba,{fade_in}setpts=PTS+{at:.2f}/TB[k{k}]')
         fc.append(f'[{last}][k{k}]overlay={kx0}:{ky0}:eof_action=pass[c{k}]')
         last, idx = f'c{k}', idx + 1
     ai = []
@@ -728,13 +731,18 @@ def main():
         s = plan['stories'][r['story']]
         dur = seconds(s['file'])
         rp = png(f'rundown{k}')
+        need = seconds(r['voice']) + 0.9
+        cut = [(max(0.0, min(dur * 0.5, dur - need)), need)]
         if is_up(s['file']):
-            stage_png(rp, label, f'आज की बड़ी खबरें  {k + 1}/{len(run_items)}', r.get('text') or s['headline'], sub=s.get('place', ''))
+            studio_base(rp, day, s.get('place') or '', 'आज की बड़ी खबरें')
+            kp = png(f'runkey{k}')
+            key_png(kp, KEY_BOX, f'हेडलाइन {k + 1}/{len(run_items)}', r.get('text') or s['headline'], foot=s.get('place') or '')
+            add(part_studio(f'{base}-p02-run{k}.mp4', rp, need, place=s.get('place') or '', keys=[(kp, 0.0, need)], ticker=ticker,
+                            clip=s['file'], cuts=cut, voice=r['voice'], clip_level=0.05), 'आज की बड़ी खबरें' if k == 0 else None)
         else:
             rundown_png(rp, label, k, len(run_items), r.get('text') or s['headline'])
-        need = seconds(r['voice']) + 0.9
-        add(part_pictures(s['file'], [(max(0.0, min(dur * 0.5, dur - need)), need)], rp, r['voice'], f'{base}-p02-run{k}.mp4',
-                          clip_level=0.05), 'आज की बड़ी खबरें' if k == 0 else None)
+            add(part_pictures(s['file'], cut, rp, r['voice'], f'{base}-p02-run{k}.mp4', clip_level=0.05),
+                'आज की बड़ी खबरें' if k == 0 else None)
 
     # 3. The stories.
     for i, s in enumerate(stories):
