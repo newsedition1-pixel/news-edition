@@ -7,6 +7,7 @@ import { eq, and, desc, inArray, or } from 'drizzle-orm'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import styles from './page.module.scss'
 import type { ArticleWithRelations } from '@/types'
+import { UP_ELECTION_PATH } from '@/lib/upElection'
 import {
   siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, DEFAULT_OG_IMAGE, pageAlternates, categoryTitle, categoryDescription,
   breadcrumbJsonLd,
@@ -168,6 +169,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           <h1 className={styles.title}>{cat.name}</h1>
         </div>
         {cat.description && <p className={styles.description}>{cat.description}</p>}
+        {cat.slug === 'uttar-pradesh-news' && (
+          <Link href={UP_ELECTION_PATH} className={styles.breadcrumbLink}>UP election 2027: all stories, dates and voter list →</Link>
+        )}
       </div>
 
       {subcategories.length > 0 && (

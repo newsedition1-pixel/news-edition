@@ -52,6 +52,8 @@ export interface ClipLaneContext {
   wordLength: number
   autoPublish: boolean
   faqCount: number
+  /** When (ms) this run must be done, for the final desks. */
+  deadline?: number
 }
 
 async function saveQueue(q: ClipEntry[]) {
@@ -214,14 +216,14 @@ export async function runClipLane(ctx: ClipLaneContext): Promise<ScheduleOutcome
       { statement: st, videoUrl: clip.video!, frameUrl: frame, portrait: true },
     )
     if (slug === UP_SLUG && notUpStory(built.title, `${built.excerpt ?? ''}\n${htmlToText(built.content)}`)) throw new SkipStory('not a UP story')
-    const saved = await saveBuiltArticle(built, target.authorId, ctx.autoPublish, { strength: story.publisherCount, publishers: story.publisherCount })
+    const saved = await saveBuiltArticle(built, target.authorId, ctx.autoPublish, { strength: story.publisherCount, publishers: story.publisherCount, deadline: ctx.deadline })
     await attachVideo(saved.id, saved.slug, clip, st.headline)
     const done = new Date().toISOString()
     await patchClip(clip.slug, { status: saved.published ? 'published' : 'draft', tries, lastTryAt: tryAt, doneAt: done, articleSlug: saved.slug, result: saved.published ? `article /article/${saved.slug}` : `draft (${saved.holdReason ?? 'auto-publish is off'})` })
     log(saved.published ? `published /article/${saved.slug}` : `draft: ${saved.holdReason}`)
     return {
-      status: saved.published ? 'published' : 'draft',
-      message: saved.published ? 'Published from an IANS clip.' : `Saved as a draft from an IANS clip: ${saved.holdReason ?? 'auto-publish is off'}.`,
+      status: saved.published ? 'published' : saved.waiting ? 'waiting' : 'draft',
+      message: saved.waiting ? 'Written from an IANS clip; goes live when the final desks pass it.' : saved.published ? 'Published from an IANS clip.' : `Saved as a draft from an IANS clip: ${saved.holdReason ?? 'auto-publish is off'}.`,
       category: target.name,
       author: target.authorName,
       title: saved.title,

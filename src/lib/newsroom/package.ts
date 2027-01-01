@@ -147,7 +147,7 @@ PICTURES: every scene needs a real picture. "people": every well-known public fi
 
 Every scene adds something new: never repeat a fact or a quote in two scenes. The poll question is one natural Hindi sentence.
 
-LENGTH: all vo together about 520 to 640 Hindi characters (about 13 characters a second). Each vo 1 or 2 short sentences, 50 to 140 characters. On-screen text is short: strap label up to 14 characters, strap headline up to 34, points up to 38 characters each, ticker lines up to 45.
+LENGTH: all vo together about 520 to 600 Hindi characters, counted as spoken: a number counts as its words ("88,000" is "अट्ठासी हज़ार"), about 13 characters a second. So with 7 scenes each vo is about 80 characters: one short sentence, two only when both are very short, never over 110. On-screen text is short: strap label up to 14 characters, strap headline up to 34, points up to 38 characters each, ticker lines up to 45.
 
 Answer JSON only:
 {
@@ -328,6 +328,12 @@ export function packageTexts(p: NewsPackage): string[] {
 
 const digitsOf = (s: string) => s.replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d))).replace(/,/g, '')
 
+/** What to cut when the voice is too long (1 Jan 2027: told only "too long", the writer kept sending more than 720 characters for two stories, and the slot stayed empty). */
+function tooLong(p: NewsPackage, chars: number): string {
+  const longest = p.scenes.map((s) => ({ type: s.type, n: s.say.length })).sort((a, b) => b.n - a.n).slice(0, 3)
+  return `the voice is too long (${chars} spoken characters; the limit is ${PACKAGE_MAX_CHARS}): cut at least ${chars - PACKAGE_MAX_CHARS + 70} characters, drop a middle scene if needed, and shorten the longest vo first (${longest.map((l) => `${l.type} ${l.n}`).join(', ')})`
+}
+
 /** What is wrong with a package: an empty list means it may be voiced and rendered. */
 export function checkPackage(p: NewsPackage, story: { text: string }): string[] {
   const issues: string[] = []
@@ -339,7 +345,7 @@ export function checkPackage(p: NewsPackage, story: { text: string }): string[] 
   const ti = types.indexOf('teaser')
   if (ti >= 0 && !types.slice(ti + 1).some((t) => t === 'quote' || t === 'number' || t === 'points' || t === 'person' || t === 'timeline')) issues.push('the teaser question needs a later scene that answers it')
   const chars = p.scenes.reduce((n, s) => n + s.say.length, 0)
-  if (chars > PACKAGE_MAX_CHARS) issues.push(`the voice is too long (${chars} spoken characters; keep all vo under ${PACKAGE_MAX_CHARS - 60})`)
+  if (chars > PACKAGE_MAX_CHARS) issues.push(tooLong(p, chars))
   if (chars < PACKAGE_MIN_CHARS) issues.push(`the voice is too short (${chars} spoken characters; write about 560)`)
   const hook = p.scenes[0]
   if (hook && !(hook.from && hook.to) && !hook.number && !((hook.lines as string[]) ?? []).length) issues.push('the hook needs "from" and "to", a "number", or 2 short "lines"')

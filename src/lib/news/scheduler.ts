@@ -31,6 +31,8 @@ import { BREAKING_LANE_MAX_ATTEMPTS, BREAKING_LANE_MAX_TRIES, BREAKING_MIN_GAP_M
 const MIN_GAP_MS = 20 * 60 * 1000
 /** Do not start another attempt after this long; one attempt can take about two minutes. */
 const START_BUDGET_MS = 120_000
+/** The function may run 300 seconds; the breaking watch has spent some of them before it calls this. */
+const RUN_MS = 250_000
 /** Stories written by the model (and rejected) in one run before it gives up. Unreadable pages cost no model call and do not count. */
 const MAX_ATTEMPTS = 4
 /**
@@ -155,7 +157,8 @@ export async function getScheduleStatus(): Promise<ScheduleStatus> {
 }
 
 export interface ScheduleOutcome {
-  status: 'published' | 'draft' | 'skipped' | 'disabled' | 'failed'
+  /** 'waiting' = written, and read by the final desks in the next 2-minute run (finalDeskRun.ts). */
+  status: 'published' | 'waiting' | 'draft' | 'skipped' | 'disabled' | 'failed'
   message: string
   category?: string
   author?: string
@@ -391,14 +394,15 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         publishers: story.publisherCount,
         ...(breaking ? { breaking: true } : {}),
         flash,
+        deadline: startedAt + RUN_MS,
       })
-      attempt.result = (saved.published ? 'published' : `draft (${saved.holdReason ?? 'auto-publish is off'})`) + (target !== planned ? ` (moved from ${planned.slug} to ${target.slug})` : '') + ` (news ${age.oldestMin} min old)`
+      attempt.result = (saved.published ? 'published' : saved.waiting ? 'written, waiting for the final desks' : `draft (${saved.holdReason ?? 'auto-publish is off'})`) + (target !== planned ? ` (moved from ${planned.slug} to ${target.slug})` : '') + ` (news ${age.oldestMin} min old)`
       const lane = breaking ? ' through the breaking lane' : ''
       return {
         outcome: {
           ...out,
-          status: saved.published ? 'published' : 'draft',
-          message: saved.published ? `Published${lane}${placementLabel(saved.placement)}.` : `Saved as a draft${lane}: ${saved.holdReason ?? 'auto-publish is off'}.`,
+          status: saved.published ? 'published' : saved.waiting ? 'waiting' : 'draft',
+          message: saved.waiting ? `Written${lane}; goes live when the final desks pass it.` : saved.published ? `Published${lane}${placementLabel(saved.placement)}.` : `Saved as a draft${lane}: ${saved.holdReason ?? 'auto-publish is off'}.`,
           category: target.name,
           author: target.authorName,
           title: saved.title,
@@ -429,7 +433,7 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
       looked++
       const r = await tryStory(story, slug, target, true)
       if ('outcome' in r) {
-        if (r.outcome.status === 'published') return r.outcome
+        if (r.outcome.status !== 'draft') return r.outcome
         draft ??= r.outcome
         modelAttempts++
       } else if (!r.cheap) modelAttempts++
@@ -444,7 +448,7 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
   // ahead of the UP lane and the normal flow but inside their budgets (a UP clip takes a UP slot, any other clip a normal one).
   if (!opts.force && Date.now() - startedAt < START_BUDGET_MS) {
     const upBlocked = upTarget && upToday ? upLaneBlocked({ now: new Date(), cap: upCap, publishedToday: upToday.today, lastUpAt: upToday.lastAt }) : 'the UP section is not available'
-    const clipOut = await runClipLane({ usable, normalBlocked: blocked, upBlocked, stories: notCovered, wordLength, autoPublish, faqCount: SCHEDULE_FAQS }).catch((err) => {
+    const clipOut = await runClipLane({ usable, normalBlocked: blocked, upBlocked, stories: notCovered, wordLength, autoPublish, faqCount: SCHEDULE_FAQS, deadline: startedAt + RUN_MS }).catch((err) => {
       console.error('IANS clip lane error:', err)
       return null
     })
@@ -471,7 +475,7 @@ export async function runScheduledArticle(opts: { force?: boolean; breakingOnly?
         upTries++
         const r = await tryStory(c.story, UP_SLUG, upTarget, false, { extraRules: upStoryRules(c.story), maxAgeMin: upMaxAge })
         if ('outcome' in r) {
-          if (r.outcome.status === 'published') return r.outcome
+          if (r.outcome.status !== 'draft') return r.outcome
           upDraft ??= r.outcome
           upAttempts++
         } else if (!r.cheap) upAttempts++

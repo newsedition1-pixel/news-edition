@@ -10,6 +10,7 @@
  *   report is at most UP_MAX_AGE_MIN (40) minutes old, and writes the one most likely to be read. UP articles have their own daily
  *   budget (UP_DAILY_CAP, default 6) on top of NEWS_DAILY_CAP, so they never take the place of the other sections' articles, and
  *   the normal rotation leaves UP stories to this lane.
+ * - Service stories (schemes, exams, ration, voter list, weather warnings) get points too since 1 Jan 2027 (SERVICE_POINTS).
  * - Trending and controversial remarks first: the readership score (viewership.ts) plus points for a leader's statement, attack or
  *   row (the kind of remark that goes viral), and for a story that is still gathering reports fast.
  * - Statements are written with care: who said it, when and where; the claim is theirs, never stated as fact; no added judgement,
@@ -75,6 +76,24 @@ export const STATEMENT_POINTS = 12
 export const GROWING_POINTS = 8
 export const GROWING_MIN_REPORTS = 3
 
+/**
+ * Points for a service story: one a reader in UP can act on (a scheme's status or last date, ration, pension, exam or result, school
+ * closure, voter list, weather warning). Weekly improvement round, 1 Jan 2027: the UP bulletins that grow fastest open with these,
+ * other news sites write a guide for each, and we had two stories on the state's women's scheme and none on how to check it.
+ */
+export const SERVICE_POINTS = 14
+const SERVICE_RE = /\b(yojana|scheme|ration|pension|scholarship|last date|deadline to apply|apply online|application status|registration|admit card|result declared|results? (?:out|declared)|exam (?:date|dates|schedule|postponed)|recruitment|vacanc(?:y|ies)|school(?:s)? (?:closed|shut|timings?|holiday)|winter vacation|voter list|electoral roll|power cut|helpline|e-?kyc|ayushman|free (?:electricity|gas|cylinder|tablet|smartphone)|orange alert|red alert|cold wave|dense fog|traffic (?:advisory|diversion))\b/i
+
+export function isServiceStory(titles: string[]): boolean {
+  return !isStatementStory(titles) && titles.some((t) => SERVICE_RE.test(t))
+}
+
+/** Writing rules for a service story: what the reader has to do, only as official sources give it. */
+export const SERVICE_RULES: string[] = [
+  'This is a service story: a reader in Uttar Pradesh should be able to act on it. Near the top say in plain words who it applies to, what changed, from or until when, and what to do.',
+  'Where the official document or the reports give steps, write them as a short numbered list, and name the official department or portal. Give a fee, an amount, a date or a helpline number only as the material prints it; where it is not given, leave it out and never guess.',
+]
+
 /** Words that mark a remark as controversial or viral in a headline (on top of the plain statement words). */
 const CONTROVERSY_RE = /\b(controvers(?:y|ial)|row|backlash|outrage|uproar|viral|remark|remarks|jibe|dig|barb|swipe|slur|apolog(?:y|i[sz]es?)|fir against|notice to|sparks?|triggers?)\b/i
 
@@ -109,6 +128,10 @@ export function rankUpStories(stories: Story[], now: number, appetite = 1): UpCa
       score += pts
       reasons.push(`leader's statement or row +${pts}`)
     }
+    if (isServiceStory(titles)) {
+      score += SERVICE_POINTS
+      reasons.push(`service story +${SERVICE_POINTS}`)
+    }
     if (story.publisherCount >= GROWING_MIN_REPORTS) {
       score += GROWING_POINTS
       reasons.push(`${story.publisherCount} reports in the window +${GROWING_POINTS}`)
@@ -130,5 +153,5 @@ export const STATEMENT_RULES: string[] = [
 export function upStoryRules(story: Story): string[] {
   const titles = story.items.map((i) => i.title)
   const text = `${titles.join(' ')} ${story.lead.summary ?? ''}`
-  return [...(isStatementStory(titles) ? STATEMENT_RULES : []), ...carePrompt(careKinds(text))]
+  return [...(isStatementStory(titles) ? STATEMENT_RULES : []), ...(isServiceStory(titles) ? SERVICE_RULES : []), ...carePrompt(careKinds(text))]
 }

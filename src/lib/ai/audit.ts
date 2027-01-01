@@ -1,9 +1,9 @@
 import 'server-only'
 import type { LlmFindings } from '@/lib/news/audit'
 import { buildAuditSystemPrompt, buildAuditUserPrompt, parseAuditJson, type AuditPromptInput } from './auditPrompt'
-import { isReasoningModel } from './openai'
+import { isReasoningModel, textModel } from './textModels'
 
-const AUDIT_MODEL = process.env.OPENAI_AUDIT_MODEL || process.env.OPENAI_TEXT_MODEL || 'gpt-4o-mini'
+const AUDIT_MODEL = textModel('writer', process.env.OPENAI_AUDIT_MODEL, process.env.OPENAI_TEXT_MODEL)
 const TIMEOUT_MS = 45_000
 /** Reports are long; the audit needs the facts, not every word of a very long page. */
 const MAX_REPORT_CHARS = 9000

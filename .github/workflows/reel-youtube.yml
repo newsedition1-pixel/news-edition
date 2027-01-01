@@ -58,5 +58,7 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YT_SHORTS_PER_DAY: ${{ vars.YT_SHORTS_PER_DAY }} # all kinds of Shorts together, default 10; off = no common limit (1 Jan 2027)
+          YT_TEXT_REELS: ${{ vars.YT_TEXT_REELS }} # on = text-card Reels go to YouTube again (1 Jan 2027)
           YT_GRAPHIC_FILTER: ${{ vars.YT_GRAPHIC_FILTER }} # off = no graphic-visuals check before YouTube uploads (31 Dec 2026)
         run: node pipeline/reel-youtube.mjs

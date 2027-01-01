@@ -72,6 +72,7 @@ jobs:
         env:
           QUOTE_CARDS_TEST: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           QUOTE_CARDS_YT_PER_DAY: ${{ vars.QUOTE_CARDS_YT_PER_DAY }}
+          YT_SHORTS_PER_DAY: ${{ vars.YT_SHORTS_PER_DAY }} # all kinds of Shorts together, default 10; off = no common limit (1 Jan 2027)
           QUOTE_CARDS_YT_VOICE: ${{ vars.QUOTE_CARDS_YT_VOICE }} # off = YouTube copy without the Hindi narrator (31 Dec 2026)
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}

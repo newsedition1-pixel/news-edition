@@ -5,7 +5,7 @@ import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import { db } from '@/lib/db'
 import { articles, categories, users } from '@/lib/db/schema'
 import { htmlToText } from '@/lib/seo'
-import { isReasoningModel } from '@/lib/ai/openai'
+import { isReasoningModel, textModel } from '@/lib/ai/textModels'
 import { getSetting, setSetting } from '@/lib/settings'
 import {
   addIssue, checkPhotoSlot, checkStory, issueMeta, isMagazineCoverPath, isMagazinePath, MAGAZINE_ISSUES_KEY, monthWindow, normalise, parseIssues,
@@ -13,7 +13,7 @@ import {
 } from './issue'
 
 /** The writer. The magazine is read in print, so a stronger model can be set here (MAGAZINE_MODEL) without touching the site's articles. */
-const MODEL = process.env.MAGAZINE_MODEL || process.env.OPENAI_TEXT_MODEL || 'gpt-4o-mini'
+const MODEL = textModel('writer', process.env.MAGAZINE_MODEL, process.env.OPENAI_TEXT_MODEL)
 
 type Msg = { role: 'system' | 'user'; content: string }
 
@@ -225,14 +225,20 @@ export async function listIssues(): Promise<MagazineIssue[]> {
   return parseIssues(await getSetting(MAGAZINE_ISSUES_KEY).catch(() => null))
 }
 
-/** Records the issue for the admin page and mails the download link to the site's owner account(s). */
-export async function publishIssue(issue: MagazineIssue): Promise<{ saved: true; mailed: number }> {
-  await setSetting(MAGAZINE_ISSUES_KEY, JSON.stringify(addIssue(await listIssues(), issue)))
+/** Who gets the magazine mail (and the Admin test mail): MAGAZINE_EMAIL, else the site's owner account(s). Never typed in. */
+export async function magazineRecipients(): Promise<string[]> {
   const to = (process.env.MAGAZINE_EMAIL || '').split(',').map((s) => s.trim()).filter(Boolean)
   if (!to.length) {
     const owners = await db.select({ email: users.email }).from(users).where(eq(users.role, 'owner')).limit(3)
     to.push(...owners.map((o) => o.email).filter(Boolean))
   }
+  return to
+}
+
+/** Records the issue for the admin page and mails the download link to the site's owner account(s). */
+export async function publishIssue(issue: MagazineIssue): Promise<{ saved: true; mailed: number }> {
+  await setSetting(MAGAZINE_ISSUES_KEY, JSON.stringify(addIssue(await listIssues(), issue)))
+  const to = await magazineRecipients()
   let mailed = 0
   if (to.length && process.env.SMTP_HOST) {
     const t = nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT) || 587, secure: process.env.SMTP_SECURE === 'true', auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } })

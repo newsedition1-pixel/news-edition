@@ -6,6 +6,7 @@ import { getNewsScheduleEnabled } from '@/lib/settings'
 import { runXAlerts } from '@/lib/social/xalertRun'
 import { runXDigest } from '@/lib/social/xdigestRun'
 import { runXStats } from '@/lib/social/xstatsRun'
+import { runWaitingDesks } from '@/lib/news/finalDeskRun'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -39,7 +40,16 @@ function alertsOnly(request: NextRequest): boolean {
 }
 
 async function watch(onlyAlerts = false) {
-  if (!(await getNewsScheduleEnabled())) return { status: 'disabled' as const, message: 'The schedule is paused in Admin → News Automation.', alerts: 'not run' }
+  const startedAt = Date.now()
+  /** Articles that wait for the final desks (lib/news/finalDeskRun.ts): one or two in each 2-minute run, after the alert. */
+  const waiting = async () => {
+    const line = await runWaitingDesks({ deadline: startedAt + 280_000 })
+    if (line) console.log('Final desks, waiting list:', line)
+  }
+  if (!(await getNewsScheduleEnabled())) {
+    if (onlyAlerts) await waiting()
+    return { status: 'disabled' as const, message: 'The schedule is paused in Admin → News Automation.', alerts: 'not run' }
+  }
   const { stories } = await discoverStories('')
   const alerts = await runXAlerts({ stories })
   if (alerts.ran) console.log('X alerts:', alerts.message)
@@ -49,7 +59,10 @@ async function watch(onlyAlerts = false) {
   // The account's progress towards X's Original Content Rewards (lib/social/xstatsRun.ts): one small read a day.
   const stats = await runXStats()
   if (stats.startsWith('stats')) console.log('X', stats)
-  if (onlyAlerts) return { status: 'alerts-only' as const, message: 'Alert check only.', alerts: alerts.message }
+  if (onlyAlerts) {
+    await waiting()
+    return { status: 'alerts-only' as const, message: 'Alert check only.', alerts: alerts.message }
+  }
   const outcome = await runScheduledArticle({ breakingOnly: true, stories })
   console.log('Breaking watch:', outcome.status, outcome.message)
   for (const a of outcome.attempts) console.log(`Breaking attempt [${a.category}] ${a.title.slice(0, 90)} -> ${a.result.slice(0, 300)}`)
