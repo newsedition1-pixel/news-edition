@@ -279,7 +279,9 @@ def ticker_bar(d):
 
 def frame_for(d, placement):
     x, y, w, h = placement
+    # a white edge and a dark inside: for a frame where the picture is not on yet, the window is never a white box
     d.rectangle((x - 8, y - 8 if y > 0 else 0, x + w + 8, y + h + 8), fill=(255, 255, 255, 255))
+    d.rectangle((x, y, x + w, y + h), fill=(8, 14, 30, 255))
     d.rectangle((x - 8, y + h, x + w + 8, y + h + 8), fill=RED + (255,))
 
 

@@ -696,6 +696,9 @@ def part_shots(out, dur, shots, ctx, clip=None, cuts=None, voice=None, vdelay=0.
     ticker, and the sound: narrator over the clip kept low (voice), the clip's own sound (clip_audio), or narrator over
     the music (no clip). The first seconds of a story (whoosh) get a soft whoosh and the music bed under them."""
     base = os.path.splitext(out)[0]
+    # shot changes on the graphics layer's own frames, so the picture and its window always change on the same frame
+    q = lambda v: round(v * studio.LFPS) / studio.LFPS  # noqa: E731
+    shots = [(q(a0), q(a1) if a1 < dur else a1, kind, spec) for a0, a1, kind, spec in shots]
     layer = studio.render_layer(f'{base}-layer.mov', dur, shots, ctx)
     cmd = ['-i', layer]
     fc = [f'[0:v]fps={FPS},format=rgba[g0]']
@@ -731,7 +734,7 @@ def part_shots(out, dur, shots, ctx, clip=None, cuts=None, voice=None, vdelay=0.
             for k, pl in enumerate(places):
                 chain = clip_chain(0, pl, push=push, dur=dur).replace('[0:v]', f'[vs{k}]')
                 fc.append(chain + f'[vp{k}]')
-                en = '+'.join(f'between(t,{a0:.2f},{a1 - 0.001:.3f})' for a0, a1 in spans[pl])
+                en = '+'.join(f'between(t,{max(0.0, a0 - 0.04):.3f},{a1 + 0.04:.3f})' for a0, a1 in spans[pl])
                 fc.append(f"[{last}][vp{k}]overlay={pl[0]}:{pl[1]}:enable='{en}'[o{k}]")
                 last = f'o{k}'
         else:
