@@ -30,6 +30,7 @@ on:
       ians: { description: 'IANS clip: frame the Drive MP4 as a NewsEdition Reel, and post it on X too (needs repository variable IANS_VIDEO=on)', required: false, type: boolean, default: false }
       x: { description: 'Post it on X too (always so for an IANS clip)', required: false, type: boolean, default: false }
       real: { description: 'Every picture is real footage and the only AI is a generic narrator: no "altered or synthetic" label on YouTube (owner 1 Jan 2027). Leave off when unsure', required: false, type: boolean, default: false }
+      only_youtube: { description: 'YouTube only: nothing goes to Instagram, Facebook or X in this run', required: false, type: boolean, default: false }
 
 concurrency:
   group: reel-post-${{ inputs.slug }}
@@ -96,6 +97,7 @@ jobs:
           REEL_X: ${{ (inputs.x || env.REEL_X == '1') && '1' || '' }}
           REEL_TEST: ${{ inputs.test && '1' || '' }}
           REEL_SYNTHETIC: ${{ inputs.real && 'false' || env.REEL_SYNTHETIC }}
+          REEL_ONLY: ${{ inputs.only_youtube && 'youtube' || '' }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}

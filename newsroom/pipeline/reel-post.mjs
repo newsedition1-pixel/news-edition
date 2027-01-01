@@ -5,7 +5,7 @@
  * Inputs (env): REEL_SLUG, REEL_FILE (Google Drive file id, shared "anyone with the link", or package:<name>.mp4, reelfile.mjs), REEL_TITLE (YouTube), REEL_DESCRIPTION
  * (YouTube), REEL_CAPTION (Instagram and Facebook), REEL_PUBLISH_AT (ISO UTC slot, or '' for at once), REEL_YOUTUBE ('false' =
  * no YouTube upload), REEL_TEST=1 (download, check, Blob, an Instagram container that is processed but never published; nothing
- * is posted anywhere).
+ * is posted anywhere), REEL_ONLY=youtube (YouTube and nothing else: a Short that replaces an older one, 1 Jan 2027).
  * Steps: download and check the MP4 (1080x1920, at most 3 minutes); YouTube Short uploaded scheduled for the slot (skipped when the
  * channel already has an upload with this article's link); the MP4 in the site's Blob store; wait for the slot; Instagram Reel and
  * Facebook Reel through the site (/api/reel-post/publish), which checks the social mode and Instagram's 24-hour limit.
@@ -45,6 +45,7 @@ const TEST = env('REEL_TEST') === '1'
 // Such a Reel also goes to X as a video post (REEL_X=1).
 const LOCAL = env('REEL_LOCAL')
 const WANT_X = env('REEL_X') === '1'
+const ONLY_YOUTUBE = env('REEL_ONLY') === 'youtube'
 // REEL_SYNTHETIC=false: real footage or plain text with at most a generic AI narrator, so YouTube's AI label is not declared (1 Jan 2027).
 const SYNTHETIC = syntheticFromEnv(env('REEL_SYNTHETIC'))
 let description = (process.env.REEL_DESCRIPTION ?? '').trim()
@@ -240,6 +241,7 @@ async function main() {
 
   dur = seconds(path) // a remade clip can be shorter
   await youtubePart(path)
+  if (ONLY_YOUTUBE) return log('instagram, facebook, x: not wanted in this run (YouTube only)')
 
   const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
   const blobPath = `reels/${day}/${slug.slice(0, 75).replace(/-+$/, '')}${TEST ? '-test' : ''}.mp4`
