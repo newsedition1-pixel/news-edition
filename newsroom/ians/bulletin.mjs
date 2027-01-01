@@ -25,7 +25,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { accessToken, addToPlaylist, latestUploads, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
+import { accessToken, addToPlaylist, latestUploads, syntheticFromEnv, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
 import { makeBed } from '../pipeline/musicbed.mjs'
 import { CLIP_HOST, looksThirdParty, packageSlotTaken, readClip, score, splitQuote } from './pick.mjs'
@@ -43,7 +43,8 @@ setLog(log)
 const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### IANS bulletin ${ARG || ''} (${MODE || 'off'})\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`) }
 const MAX_AGE_H = 18
 const MIN_STORIES = 6
-const MIN_SECONDS = 300
+// Sample 6, which the owner passed on 1 Jan 2027, runs 4:43: the floor sits under it, so a bulletin like the one he passed goes out.
+const MIN_SECONDS = 240
 // Read after the opening headlines (1 Jan 2027: the bulletin opens on the night's top stories, then the title).
 const WELCOME = 'नमस्कार, न्यूज़ एडिशन के यूपी बुलेटिन में आपका स्वागत है। अब खबरें विस्तार से।'
 export const PLAYLIST = { title: 'UP चुनाव बुलेटिन', description: 'हर रात उत्तर प्रदेश की बड़ी खबरें और नेताओं के बयान, एक वीडियो में। News Edition' }
@@ -160,7 +161,7 @@ export function quoteOf(title) {
  */
 async function voiceAndRender(plan, files, day) {
   if (!env('ELEVENLABS_API_KEY')) { log('no narrator key: no bulletin'); return null }
-  const reuse = env('BULLETIN_VOICES') // samples only: a folder of voice files from an earlier sample run, reused by their text
+  const reuse = env('BULLETIN_VOICES') // a folder of voice files reused by their text: an earlier sample's, or this run's for a remake
   const voiced = async (text, file) => {
     if (!text) return ''
     const key = reuse ? `${reuse}/${createHash('sha1').update(text).digest('hex').slice(0, 16)}.mp3` : ''
@@ -202,6 +203,39 @@ async function voiceAndRender(plan, files, day) {
   const info = JSON.parse(readFileSync('out/bulletin.json', 'utf8'))
   log(`rendered: ${info.seconds} s, ${info.stories} stories`)
   return { file: 'out/bulletin.mp4', info, stories }
+}
+
+/** Characters one voicing of a plan costs: every story's script, the welcome and the headlines read in the opening. */
+export function voiceNeed(plan) {
+  const byId = new Map((plan.stories ?? []).map((s) => [s.id, s]))
+  let n = (plan.intro || WELCOME).length
+  for (const s of plan.stories ?? []) n += String(s.script ?? '').length
+  for (const id of plan.rundown ?? []) n += String(byId.get(id)?.headline ?? '').length
+  return n
+}
+
+/** What the other voiced videos (packages, Haryana packages, statement Shorts, newsroom) use a day, by estimate (1 Jan 2027). */
+const OTHERS_PER_DAY = Number(env('BULLETIN_VOICE_OTHERS_PER_DAY')) || 3000
+
+/**
+ * Whether tonight's bulletin fits in the narrator's monthly credits without taking the voice from the other videos: what is
+ * left after it must still cover their daily use until the credits reset. sub: ElevenLabs' /v1/user/subscription answer.
+ */
+export function voiceBudget(sub, need, now = Date.now(), perDay = OTHERS_PER_DAY) {
+  const left = Number(sub.character_limit) - Number(sub.character_count)
+  const days = Math.max(0, (Number(sub.next_character_count_reset_unix) * 1000 - now) / 86_400_000)
+  const keep = Math.ceil(days * perDay)
+  return { left, keep, ok: Number.isFinite(left) && left - need >= keep }
+}
+
+/** The narrator account's credits, or null when they cannot be read (the bulletin then goes ahead as before). */
+async function voiceCredits() {
+  try {
+    const res = await fetch('https://api.elevenlabs.io/v1/user/subscription', { headers: { 'xi-api-key': env('ELEVENLABS_API_KEY') }, signal: AbortSignal.timeout(20_000) })
+    if (!res.ok) { log(`voice credits: ElevenLabs answered ${res.status}`); return null }
+    const j = await res.json()
+    return Number.isFinite(Number(j.character_limit)) && Number.isFinite(Number(j.character_count)) ? j : null
+  } catch (e) { log(`voice credits: ${String(e.message ?? e).slice(0, 80)}`); return null }
 }
 
 /** The bulletin's own checks before any upload (the common quality check for every video is added on top when it lands). */
@@ -257,7 +291,8 @@ async function daily() {
   const clips = await candidates()
   log(`candidate clips: ${clips.length}`)
   if (clips.length < MIN_STORIES) return log('too few fresh clips for a bulletin')
-  const r = await site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind: 'bulletin', clips: clips.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 600) })) }) })
+  // A remade version reuses the voice of every line it keeps unchanged, so one remake does not pay for the same words twice.
+  process.env.BULLETIN_VOICES ||= 'out/voices-run'
   // Made, checked by the common quality gate, and made again when it is not good enough (owner 1 Jan 2027: "pahle tum check
   // kroge ki accha bna hai … to hi pass krk auto publish kroge … dubara accha banake"): at most TRIES versions, then nothing.
   let note = ''
@@ -267,6 +302,16 @@ async function daily() {
     if (!r.plan) return log(`no bulletin: ${r.skip ?? 'no plan'}`)
     log(`plan ${attempt}: ${r.plan.stories.length} UP stories: ${r.plan.stories.map((s) => s.headline).join(' || ')}`)
     if (MODE === 'dry') return log('dry run: nothing rendered or uploaded')
+    if (attempt === 1) {
+      const need = voiceNeed(r.plan)
+      const credit = await voiceCredits()
+      if (!credit) log(`voice credits not read: going ahead (about ${need} characters)`)
+      else {
+        const b = voiceBudget(credit, need)
+        log(`voice credits: ${b.left} left, about ${need} for this bulletin, ${b.keep} kept for the other videos until the monthly reset`)
+        if (!b.ok) return log('no bulletin tonight: the voice credits left are kept for the other videos until the monthly reset')
+      }
+    }
 
     mkdirSync('out', { recursive: true })
     const files = {}
@@ -293,9 +338,11 @@ async function daily() {
   }
   if (!passed) return log(`not uploaded: no version passed the quality check in ${TRIES} tries`)
   const { made, title, description } = passed
+  // Real news footage, plain graphics and a generic narrator voice, no AI person or altered scene: not declared "altered or
+  // synthetic" (owner 1 Jan 2027, "Sabhi jagah hta do"; the rule in pipeline/youtube.mjs). BULLETIN_SYNTHETIC=true labels it again.
   let up
   try {
-    up = await uploadToYouTube(made.file, { title, description, tags: ['NewsEdition', 'UP News', 'Uttar Pradesh', 'UP Election', 'Hindi News', 'यूपी समाचार'], lang: 'hi', privacy: 'public', synthetic: String(process.env.REEL_SYNTHETIC ?? '').trim().toLowerCase() !== 'false', token, source: 'bulletin' })
+    up = await uploadToYouTube(made.file, { title, description, tags: ['NewsEdition', 'UP News', 'Uttar Pradesh', 'UP Election', 'Hindi News', 'यूपी समाचार'], lang: 'hi', privacy: 'public', synthetic: syntheticFromEnv(env('BULLETIN_SYNTHETIC') || 'false'), token, source: 'bulletin' })
   } catch (e) {
     if (!e.graphicSkip) throw e
     return log(`kept off YouTube by the graphic filter: ${e.message}`)

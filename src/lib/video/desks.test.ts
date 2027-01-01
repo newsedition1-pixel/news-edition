@@ -128,3 +128,8 @@ test('the story desk sees the frames when the screen, not the voice, tells the s
   assert.equal(needsFrames('story', 'textcard', talk), true)
   assert.equal(needsFrames('look', 'package', talk), true)
 })
+
+test('a bulletin as long as the passed sample 6 (4:43) is not too short', () => {
+  const m = { ...measured, duration: 283, audioDuration: 283, width: 1920, height: 1080 }
+  assert.deepEqual(checkMeasured('bulletin', m).reasons.map((r) => r.code), [])
+})

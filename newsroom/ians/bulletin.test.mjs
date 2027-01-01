@@ -38,3 +38,29 @@ test('bulletin sound: no clip sound under the narrator, music under the voice, b
   const r = spawnSync('python3', ['-m', 'unittest', 'test_bulletin_audio'], { cwd: new URL('.', import.meta.url).pathname, encoding: 'utf8', timeout: 180_000 })
   assert.equal(r.status, 0, r.stderr)
 })
+
+test('a bulletin as long as the passed sample 6 (4:43) is long enough', async () => {
+  const { bulletinReady } = await import('./bulletin.mjs')
+  const stories = Array.from({ length: 7 }, (_, i) => ({ id: String(i), kind: i === 6 ? 'brief' : 'clip' }))
+  assert.equal(bulletinReady({ seconds: 283 }, stories), '')
+  assert.match(bulletinReady({ seconds: 200 }, stories), /200 s/)
+  assert.match(bulletinReady({ seconds: 283 }, stories.slice(0, 5)), /only 5 stories/)
+})
+
+test('voice credits: the bulletin counts its characters and leaves the other videos theirs until the reset', async () => {
+  const { voiceBudget, voiceNeed } = await import('./bulletin.mjs')
+  const plan = { intro: 'नमस्कार', rundown: ['a', 'x'], stories: [{ id: 'a', headline: 'एक', script: 'पहली खबर' }, { id: 'b', headline: 'दो', script: 'दूसरी' }] }
+  assert.equal(voiceNeed(plan), 'नमस्कार'.length + 'पहली खबर'.length + 'दूसरी'.length + 'एक'.length)
+  const now = Date.UTC(2027, 0, 1, 12)
+  const reset = (days) => (now + days * 86_400_000) / 1000
+  // 68,000 left, 10 days to the reset at 3,000 a day: 30,000 kept, a 2,500-character bulletin fits.
+  let b = voiceBudget({ character_limit: 128000, character_count: 60000, next_character_count_reset_unix: reset(10) }, 2500, now, 3000)
+  assert.deepEqual(b, { left: 68000, keep: 30000, ok: true })
+  // 20,000 left with 10 days to go: the other videos need all of it, so no bulletin.
+  b = voiceBudget({ character_limit: 128000, character_count: 108000, next_character_count_reset_unix: reset(10) }, 2500, now, 3000)
+  assert.equal(b.ok, false)
+  // A reset already passed keeps nothing back.
+  b = voiceBudget({ character_limit: 128000, character_count: 125000, next_character_count_reset_unix: reset(-1) }, 2500, now, 3000)
+  assert.equal(b.ok, true)
+  assert.equal(voiceBudget({}, 10, now, 3000).ok, false)
+})
