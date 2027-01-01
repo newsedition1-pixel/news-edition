@@ -39,7 +39,9 @@ const MODE = env('IANS_AUTO')
 const MAX_CLIP_S = 240 // these packages run 1 to 3 minutes; the 140 s limit of the statement Reels would lose half of them
 const TRIES = 3
 /** Seconds of speech turned into text in one run, all clips together: with the script, the picture check and the X post a package stays near ₹3.5, so two a day stay within the ₹7 the owner agreed to on 1 Jan 2027. */
-const LISTEN_S = 150
+const LISTEN_S = 180
+/** The most one clip gets of it, so a long first clip leaves enough for the next story (1 Jan 2027: it did not). */
+const LISTEN_CLIP_S = 90
 let listened = 0
 const lines = []
 const log = (s) => { console.log(s); lines.push(s) }
@@ -123,7 +125,7 @@ async function fetchClip(c, path) {
   if (looksThirdParty(ocr)) { log(`skip (another channel's footage, "Source" on screen): ${c.title}`); return null }
   const left = LISTEN_S - listened
   if (left < 15) { log(`skip (this run's ${LISTEN_S} s of listening are used up): ${c.title}`); return null }
-  const part = Math.min(dur, left)
+  const part = Math.min(dur, left, LISTEN_CLIP_S)
   listened += part
   const caps = `${path}.json`
   spawnSync('node', ['ians/captions.mjs', path, caps, c.title, String(Math.ceil(part))], { stdio: 'inherit' })
