@@ -81,25 +81,25 @@ async function askDesk(desk: Desk, a: DeskArticle, ctx: DeskContext, verdicts: D
 /**
  * The team reads one article: the three desks side by side, then the final editor when none of them stopped it. What they stop is
  * corrected where the code allows the correction, and the desks that stopped it and the final editor read it again, MAX_ROUNDS
- * times at most. A correction that could not be made is not waved through: its desk reads the same fault again. Still not right:
+ * times at most; then the final editor alone may pass a last set of corrections. A correction that could not be made is not waved through: its desk reads the same fault again. Still not right:
  * `held`; a desk without an answer: `error`, never a pass.
  */
 export async function reviewArticle(article: DeskArticle, ctx: DeskContext, opts: ReviewOptions = {}): Promise<Review> {
   const tokens: Review['tokens'] = {}
-  const last = new Map<Desk, DeskVerdict>()
-  const look = async (a: DeskArticle, desks: readonly Desk[], earlier: Problem[] = []): Promise<{ failure: string; failed: DeskVerdict[] }> => {
+  const verdictOf = new Map<Desk, DeskVerdict>()
+  const look = async (a: DeskArticle, desks: readonly Desk[], earlier: Problem[] = [], finalOnly = false): Promise<{ failure: string; failed: DeskVerdict[] }> => {
     const answers = await Promise.all(desks.map((d) => askDesk(d, a, ctx, [], opts, tokens, earlier.filter((p) => p.desk === d))))
-    for (const x of answers) if (x.verdict) last.set(x.verdict.desk, x.verdict)
+    for (const x of answers) if (x.verdict) verdictOf.set(x.verdict.desk, x.verdict)
     const failure = answers.find((x) => !x.verdict)?.failure ?? ''
     if (failure) return { failure, failed: [] }
-    const failed = TEXT_DESKS.flatMap((d) => last.get(d) ?? []).filter((v) => !v.pass)
+    const failed = finalOnly ? [] : TEXT_DESKS.flatMap((d) => verdictOf.get(d) ?? []).filter((v) => !v.pass)
     if (failed.length) return { failure: '', failed }
-    const final = await askDesk('final', a, ctx, [...last.values()].filter((v) => v.desk !== 'final'), opts, tokens)
+    const final = await askDesk('final', a, ctx, [...verdictOf.values()].filter((v) => v.desk !== 'final'), opts, tokens)
     if (!final.verdict) return { failure: final.failure, failed: [] }
-    last.set('final', final.verdict)
+    verdictOf.set('final', final.verdict)
     return { failure: '', failed: final.verdict.pass ? [] : [final.verdict] }
   }
-  const done = (outcome: Review['outcome'], a: DeskArticle, reasons: string[], changes: string[]): Review => ({ outcome, article: a, verdicts: [...last.values()], reasons, changes, tokens })
+  const done = (outcome: Review['outcome'], a: DeskArticle, reasons: string[], changes: string[]): Review => ({ outcome, article: a, verdicts: [...verdictOf.values()], reasons, changes, tokens })
 
   let seen = await look(article, TEXT_DESKS)
   if (seen.failure) return done('error', article, [seen.failure], [])
@@ -121,6 +121,17 @@ export async function reviewArticle(article: DeskArticle, ctx: DeskContext, opts
     seen = await look(now, TEXT_DESKS.filter((d) => seen.failed.some((v) => v.desk === d)), named)
     if (seen.failure) return done('error', article, [seen.failure], [])
     if (!seen.failed.length) return done('corrected', now, reasons, changes)
+  }
+  // What is left after that is often one word ("allegedly"). When every fault has its correction and the code allows all of them,
+  // they are made and the final editor alone decides on the whole.
+  const blocks = seen.failed.flatMap((v) => v.problems.filter((p) => p.block))
+  const last = applyEdits(now, neededEdits(seen.failed), ctx)
+  if (blocks.length && blocks.every((p) => p.fix) && !last.refused.length && !tooThin(article, last.article)) {
+    reasons.push(...reasonsOf(seen.failed))
+    changes.push(...last.applied.map(changeLine))
+    seen = await look(last.article, [], [], true)
+    if (seen.failure) return done('error', article, [seen.failure], [])
+    if (!seen.failed.length) return done('corrected', last.article, reasons, changes)
   }
   return done('held', article, [...reasonsOf(seen.failed), 'still not right after the corrections'], changes)
 }
