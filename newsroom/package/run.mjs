@@ -26,6 +26,7 @@ import { accessToken, latestUploads, uploadToYouTube, youtubeConfigured } from '
 import { setYouTubeThumbnail } from '../pipeline/thumbnail.mjs'
 import { buildSpec, wordsFrom } from './spec.mjs'
 import { govPhotos } from './govsource.mjs'
+import { findBackgrounds } from './backgrounds.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const OUT = join(process.cwd(), 'out')
@@ -92,15 +93,23 @@ const credits = []
 for (const p of pkg.people ?? []) {
   // Up to three of the person's reuse-allowed photos are tried: the first one with a clear face is cropped around it
   // (facecrop.py); with none, the package shows the state map in its place.
+  // Photos of the last 12 years first; with none, an older one is cropped close and shown as a card marked "फ़ाइल फ़ोटो".
   const skip = []
-  for (let attempt = 0; attempt < 3 && !photos[p.key]; attempt++) {
-    const found = await findPhoto({ name: p.name, nameEn: p.nameEn, lang: 'hi', width: 900, skip, maxAgeYears: 12 })
+  let old = false
+  for (let attempt = 0; attempt < 5 && !photos[p.key]; attempt++) {
+    let found = await findPhoto({ name: p.name, nameEn: p.nameEn, lang: 'hi', width: 1200, skip, maxAgeYears: old ? 0 : 12 })
+    if (!found && !old) {
+      old = true
+      found = await findPhoto({ name: p.name, nameEn: p.nameEn, lang: 'hi', width: 1200, skip })
+    }
     if (!found) break
     const dest = join(WORK, `${p.key}-${attempt}.jpg`)
     const face = join(WORK, `${p.key}.png`)
-    const ok = (await downloadPhoto(found.url, dest, writeFileSync)) && spawnSync('python3', [join(HERE, 'facecrop.py'), dest, face], { stdio: 'inherit' }).status === 0
+    const ok = (await downloadPhoto(found.url, dest, writeFileSync)) && spawnSync('python3', [join(HERE, 'facecrop.py'), dest, face, ...(old ? ['1.5'] : [])], { stdio: 'inherit' }).status === 0
     if (ok) {
-      photos[p.key] = { file: face, name: p.name }
+      // Too small to fill the screen: a card as well.
+      const px = Number(spawnSync('python3', ['-c', 'import sys;from PIL import Image;print(Image.open(sys.argv[1]).width)', face]).stdout?.toString().trim())
+      photos[p.key] = { file: face, name: p.name, role: p.role, ...(old || !(px >= 420) ? { card: true } : {}), ...(old ? { old: true } : {}) }
       if (found.credit) credits.push(found.credit)
       log(`${p.key}: photo ${found.file} (${found.licence})`)
     } else {
@@ -110,6 +119,14 @@ for (const p of pkg.people ?? []) {
   }
   if (!photos[p.key]) log(`${p.key}: no usable photo of ${p.name}`)
 }
+
+// The places and clips that move behind the scenes of the vertical video. A photo with a large face in it is left out.
+const behind = await findBackgrounds(pkg, join(WORK, 'bg'), {
+  log,
+  noFace: (file) => spawnSync('python3', [join(HERE, 'facecrop.py'), file, '-'], { stdio: 'ignore' }).status === 2,
+})
+Object.assign(photos, behind.photos)
+credits.push(...behind.credits)
 
 // A photo of the same event from the story's own PIB or PMO source page (their policies allow reuse with the source
 // prominently acknowledged, govsource.mjs): it fills the hook or teaser when no person photo is there, with a small
