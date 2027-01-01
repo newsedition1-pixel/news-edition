@@ -30,7 +30,8 @@ export const LIMITS: Record<VideoKind, Limits> = {
   'package-wide': { min: 30, max: 200, shape: 'wide', frozen: 5, speechGap: 12, silence: 3 },
   textcard: { min: 6, max: 60, shape: 'vertical', frozen: 0, speechGap: 0, silence: 5 },
   card: { min: 4.5, max: 45, shape: 'vertical', frozen: 0, speechGap: 0, silence: 7 },
-  bulletin: { min: 480, max: 900, shape: 'wide', frozen: 6, speechGap: 25, silence: 4 },
+  // A bulletin from 4 minutes: the one the owner passed on 1 Jan 2027 (sample 6) runs 4:43 with seven stories.
+  bulletin: { min: 240, max: 900, shape: 'wide', frozen: 6, speechGap: 25, silence: 4 },
   xvideo: { min: 6, max: 140, shape: 'any', frozen: 0, speechGap: 0, silence: 5 },
 }
 
