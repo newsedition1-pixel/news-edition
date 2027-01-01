@@ -42,13 +42,27 @@ export const MIN_STORIES = 6
 export const MAX_STORIES = 10
 /** At most this many graphics stories from the site, and only on a day with too few clips. */
 export const MAX_BRIEFS = 2
+/** What one edition of the bulletin allows. */
+export interface BulletinLimits {
+  min: number
+  max: number
+  /** Graphics stories from the site's own reports. */
+  briefs: number
+  /** true: graphics stories only fill up to `min`; false: they stand beside the clips up to `briefs`. */
+  briefsOnlyToFill: boolean
+  /** Words a story's script may have. */
+  words: [number, number]
+}
+export const EVENING: BulletinLimits = { min: MIN_STORIES, max: MAX_STORIES, briefs: MAX_BRIEFS, briefsOnlyToFill: true, words: [35, 95] }
+
 /** Ids of the site's own stories start with this letter. */
 export const BRIEF_ID = /^a\d+$/
 
 const DEV = /[\u0900-\u097F]/
 const BAD = /(साबित|सच्चाई|झूठा|गद्दार|देशद्रोही|मार\s*डाल|खत्म\s*कर\s*दो|IANS|आईएएनएस|एजेंसी|AI\b|https?:)/i
-/** Places, parties and leaders that tie a story to Uttar Pradesh (a check on top of the model's own judgement). */
-export const UP_WORDS = /(उत्तर प्रदेश|यूपी|\bUP\b|लखनऊ|अयोध्या|वाराणसी|काशी|प्रयागराज|कानपुर|मेरठ|गोरखपुर|आगरा|मथुरा|बरेली|अलीगढ़|गाजियाबाद|ग़ाज़ियाबाद|नोएडा|मुरादाबाद|सहारनपुर|झांसी|रामपुर|आजमगढ़|बलिया|गोंडा|बस्ती|अमेठी|रायबरेली|सुल्तानपुर|फिरोजाबाद|इटावा|मैनपुरी|कन्नौज|शाहजहांपुर|लखीमपुर|सीतापुर|हरदोई|उन्नाव|बाराबंकी|फैजाबाद|मिर्जापुर|जौनपुर|गाजीपुर|देवरिया|कुशीनगर|महाराजगंज|संभल|बदायूं|बिजनौर|मुजफ्फरनगर|शामली|बागपत|हापुड़|बुलंदशहर|एटा|कासगंज|हाथरस|ललितपुर|महोबा|बांदा|चित्रकूट|फतेहपुर|प्रतापगढ़|कौशांबी|भदोही|सोनभद्र|चंदौली|योगी|आदित्यनाथ|अखिलेश|मायावती|केशव (प्रसाद )?मौर्य|ब्रजेश पाठक|राजभर|आजम खान|डिंपल|शिवपाल|अजय राय|चंद्रशेखर|अनुप्रिया|जयंत चौधरी|समाजवादी|सपा\b|बसपा|रालोद|सुभासपा|विधानसभा चुनाव 2027|यूपी चुनाव)/
+/** (English names too since the morning edition: the site's own stories are in English, and only those with "UP" in capitals were found.)
+ *  Places, parties and leaders that tie a story to Uttar Pradesh (a check on top of the model's own judgement). */
+export const UP_WORDS = /(उत्तर प्रदेश|यूपी|\bUP\b|लखनऊ|अयोध्या|वाराणसी|काशी|प्रयागराज|कानपुर|मेरठ|गोरखपुर|आगरा|मथुरा|बरेली|अलीगढ़|गाजियाबाद|ग़ाज़ियाबाद|नोएडा|मुरादाबाद|सहारनपुर|झांसी|रामपुर|आजमगढ़|बलिया|गोंडा|बस्ती|अमेठी|रायबरेली|सुल्तानपुर|फिरोजाबाद|इटावा|मैनपुरी|कन्नौज|शाहजहांपुर|लखीमपुर|सीतापुर|हरदोई|उन्नाव|बाराबंकी|फैजाबाद|मिर्जापुर|जौनपुर|गाजीपुर|देवरिया|कुशीनगर|महाराजगंज|संभल|बदायूं|बिजनौर|मुजफ्फरनगर|शामली|बागपत|हापुड़|बुलंदशहर|एटा|कासगंज|हाथरस|ललितपुर|महोबा|बांदा|चित्रकूट|फतेहपुर|प्रतापगढ़|कौशांबी|भदोही|सोनभद्र|चंदौली|योगी|आदित्यनाथ|अखिलेश|मायावती|केशव (प्रसाद )?मौर्य|ब्रजेश पाठक|राजभर|आजम खान|डिंपल|शिवपाल|अजय राय|चंद्रशेखर|अनुप्रिया|जयंत चौधरी|समाजवादी|सपा\b|बसपा|रालोद|सुभासपा|विधानसभा चुनाव 2027|यूपी चुनाव|Uttar Pradesh|Lucknow|Ayodhya|Varanasi|Prayagraj|Kanpur|Meerut|Gorakhpur|\bAgra\b|Mathura|Bareilly|Aligarh|Ghaziabad|Noida|Moradabad|Saharanpur|Jhansi|\bRampur\b|Azamgarh|Adityanath|Akhilesh|Mayawati|Samajwadi|Azam Khan|Keshav (?:Prasad )?Maurya|Brajesh Pathak)/
 
 export function bulletinPrompt(clips: BulletinClip[], note = '', articles: BulletinClip[] = []): { system: string; user: string } {
   const list = clips.map((c) => `${c.id}: ${c.title}${c.text ? ` | ${c.text.replace(/\s+/g, ' ').slice(0, 400)}` : ''}`).join('\n')
@@ -86,7 +100,7 @@ export const fold = (t: string) => t.replace(/\u093c/g, '').replace(/[“”"'�
 
 /** The model's plan, checked: known ids, UP stories only (by the source's own words), scripts of the right length, clean text,
  * quotes that the source really has, at most MAX_BRIEFS graphics stories and never more of them than needed. */
-export function checkBulletin(raw: unknown, clips: BulletinClip[], articles: BulletinClip[] = []): BulletinPlan | null {
+export function checkBulletin(raw: unknown, clips: BulletinClip[], articles: BulletinClip[] = [], limits: BulletinLimits = EVENING): BulletinPlan | null {
   const v = raw as { stories?: unknown; rundown?: unknown; intro?: unknown; outro?: unknown }
   const byId = new Map([...clips, ...articles].map((c) => [c.id, c]))
   const seen = new Set<string>()
@@ -106,17 +120,21 @@ export function checkBulletin(raw: unknown, clips: BulletinClip[], articles: Bul
       points, quote, place: hindi(place, 40) ? place : '' }
     if (!hindi(st.headline, 80) || !hindi(st.script, 700)) continue
     const n = words(st.script)
-    if (n < 35 || n > 95) continue
+    if (n < limits.words[0] || n > limits.words[1]) continue
     if (!UP_WORDS.test(source)) continue
     if (st.speaker.length > 60 || st.post.length > 80 || BAD.test(st.speaker) || BAD.test(st.post)) { st.speaker = ''; st.post = '' }
     if (!st.speaker) st.quote = ''
     seen.add(id)
     picked.push(st)
   }
-  const fromClips = picked.filter((s) => s.kind === 'clip').slice(0, MAX_STORIES)
-  const need = Math.max(0, MIN_STORIES - fromClips.length)
-  const stories = [...fromClips, ...picked.filter((s) => s.kind === 'brief').slice(0, Math.min(MAX_BRIEFS, need))]
-  if (stories.length < MIN_STORIES) return null
+  const fromClips = picked.filter((s) => s.kind === 'clip').slice(0, limits.max)
+  const need = Math.max(0, limits.min - fromClips.length)
+  // The evening edition puts its few graphics stories last; an edition that mixes them keeps the editor's order.
+  let briefs = 0
+  const stories = limits.briefsOnlyToFill
+    ? [...fromClips, ...picked.filter((s) => s.kind === 'brief').slice(0, Math.min(limits.briefs, need))]
+    : picked.filter((s) => s.kind === 'clip' || ++briefs <= limits.briefs).slice(0, limits.max)
+  if (stories.length < limits.min) return null
   const ids = new Set(stories.filter((s) => s.kind === 'clip').map((s) => s.id))
   const rundown = (Array.isArray(v?.rundown) ? v.rundown.map(String) : []).filter((id) => ids.has(id)).slice(0, 4)
   const intro = clean(v?.intro)
@@ -143,10 +161,10 @@ export function bulletinFactPrompt(plan: BulletinPlan, clips: BulletinClip[], ar
 }
 
 /** Drops the stories the check did not support, and the rundown entries and welcome that named them. */
-export function applyBulletinFacts(plan: BulletinPlan, raw: unknown): BulletinPlan | null {
+export function applyBulletinFacts(plan: BulletinPlan, raw: unknown, limits: BulletinLimits = EVENING): BulletinPlan | null {
   const sup = Array.isArray((raw as { supported?: unknown })?.supported) ? (raw as { supported: unknown[] }).supported : []
   const stories = plan.stories.filter((_, i) => sup[i] === true)
-  if (stories.length < MIN_STORIES) return null
+  if (stories.length < limits.min) return null
   const ids = new Set(stories.map((s) => s.id))
   const rundown = plan.rundown.filter((id) => ids.has(id))
   const lostRundown = rundown.length !== plan.rundown.length

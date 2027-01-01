@@ -56,3 +56,10 @@ test('the Haryana packages at 7:30 AM and 2:15 PM IST, each with a catch-up 15 m
   assert.equal(at('02:45'), 'breaking')
   assert.equal(at('09:15'), 'breaking')
 })
+
+test('the morning UP bulletin starts at 4:15 AM IST, with a catch-up at 4:30', () => {
+  assert.equal(at('22:45'), 'morning')
+  assert.equal(at('23:00'), 'morning')
+  assert.equal(at('22:30'), null)
+  assert.equal(at('23:15'), null)
+})

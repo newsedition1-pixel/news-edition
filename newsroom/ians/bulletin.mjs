@@ -36,16 +36,16 @@ const env = (k) => (process.env[k] ?? '').trim()
 const ARG = process.argv[2] ?? ''
 const MODE = env('IANS_AUTO')
 const lines = []
-const log = (s) => { console.log(s); lines.push(s) }
+export const log = (s) => { console.log(s); lines.push(s) }
 setLog(log)
-const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### IANS bulletin ${ARG || ''} (${MODE || 'off'})\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`) }
+export const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### IANS bulletin ${ARG || ''} (${MODE || 'off'})\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`) }
 const MAX_AGE_H = 18
 const MIN_STORIES = 6
 const MIN_SECONDS = 300
 const WELCOME = 'नमस्कार, न्यूज़ एडिशन के यूपी बुलेटिन में आपका स्वागत है। पहले देखिए आज की बड़ी खबरें।'
 export const PLAYLIST = { title: 'UP चुनाव बुलेटिन', description: 'हर रात उत्तर प्रदेश की बड़ी खबरें और नेताओं के बयान, एक वीडियो में। News Edition' }
 
-async function recentRuns() {
+export async function recentRuns() {
   try {
     const res = await fetchRetry(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/ians-auto.yml/runs?per_page=20`, {
       headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
@@ -57,7 +57,7 @@ async function recentRuns() {
 }
 
 /** The day's fresh IANS clips that are its own footage, best first (UP first). */
-async function candidates() {
+export async function candidates() {
   // One page of the wire holds only about 18 clips, of every state: read up to 4 pages for a day's worth of UP stories.
   const token = await signIn()
   const items = []
@@ -121,7 +121,7 @@ export async function qualityCheck(file, meta, load = () => import('../pipeline/
 }
 
 /** Downloads a clip and runs the single-Reel checks; returns { path, dur } or null. */
-async function fetchClip(c, i) {
+export async function fetchClip(c, i) {
   let file = null
   for (const u of c.files ?? [`${CLIP_HOST}videos/${c.name}-raw.mp4`, `${CLIP_HOST}videos/${c.name}.mp4`]) if (await fileOk(u).catch(() => false)) { file = u; break }
   if (!file) { log(`skip (no file): ${c.title}`); return null }
@@ -155,7 +155,7 @@ export function quoteOf(title) {
  * files: id -> local clip. Returns { file, info } or null when too little could be voiced. Every story needs its script voiced:
  * a story whose voice fails is left out (never shown without narration).
  */
-async function voiceAndRender(plan, files, day) {
+export async function voiceAndRender(plan, files, day, least = MIN_STORIES) {
   if (!env('ELEVENLABS_API_KEY')) { log('no narrator key: no bulletin'); return null }
   const reuse = env('BULLETIN_VOICES') // samples only: a folder of voice files from an earlier sample run, reused by their text
   const voiced = async (text, file) => {
@@ -178,7 +178,7 @@ async function voiceAndRender(plan, files, day) {
     if (!voice) { log(`story left out (no narration): ${s.headline}`); continue }
     stories.push(brief ? { ...s, voice } : { ...s, file: files[s.id], voice })
   }
-  if (stories.length < MIN_STORIES) { log(`only ${stories.length} narrated stories: no bulletin`); return null }
+  if (stories.length < least) { log(`only ${stories.length} narrated stories: no bulletin`); return null }
   const welcome = plan.intro || WELCOME
   const introVoice = await voiced(welcome, 'out/bul-intro.mp3')
   chars += welcome.length
