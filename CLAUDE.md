@@ -133,6 +133,8 @@ OPENAI_QUALITY_CARD_MODEL=  # the same for statement cards (default gpt-6-luna)
 OPENAI_QUALITY_EFFORT=      # its reasoning effort (default medium)
 OPENAI_QUALITY_LISTEN_MODEL= # speech-to-text of the finished video (default gpt-transcribe)
 OPENAI_X_MODEL=             # model for tweet, poll, reply and video-frame copy (default OPENAI_TEXT_MODEL, else gpt-6.1-terra)
+OPENAI_SECOND_READER_MODEL= # social desk (1 Jan 2027, lib/social/secondReader.ts): says yes or no to every breaking line and quote card before it is posted (default gpt-6-luna)
+SOCIAL_SECOND_READER=       # off = breaking lines and quote cards go out on the code checks alone
 X_REPLIES=                  # set to off to stop answer-back and the reply desk
 X_VIDEO_VOICE=              # hi (default: Hindi narration, English text on the frames) | en (reads the English frame text)
 OPENAI_TTS_MODEL=           # narrator of the daily X video (default gpt-realtime-2.1-mini, Realtime API; retired tts-1/gpt-4o-mini-tts names fall back to it)
