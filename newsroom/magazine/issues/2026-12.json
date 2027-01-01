@@ -347,6 +347,7 @@
  "stories": [
   {
    "id": "cover",
+   "article": "sp-demands-congress-candidate-names-for-up-polls-amid-seat-sharing-tussle",
    "section": "up",
    "kicker": "Cover story · Uttar Pradesh 2027",
    "photo": "up-assembly",
@@ -468,6 +469,7 @@
   },
   {
    "id": "nishad",
+   "article": "why-the-nishad-party-matters-for-bjps-power-play-in-uttar-pradesh",
    "section": "up",
    "kicker": "Uttar Pradesh · Caste and coalitions",
    "photo": "sangam",
@@ -554,6 +556,7 @@
   },
   {
    "id": "bioenergy",
+   "article": "up-unveils-bio-energy-policy-20-launches-portal-to-boost-farm-waste-fuels",
    "section": "up",
    "kicker": "Uttar Pradesh · Energy",
    "photo": "straw",
@@ -602,6 +605,7 @@
   },
   {
    "id": "goa",
+   "article": "congress-gfp-rgp-form-alliance-for-2027-goa-elections-after-shivakumar-visit",
    "section": "india",
    "kicker": "Goa · Elections 2027",
    "photo": "goa-assembly",
@@ -641,6 +645,7 @@
   },
   {
    "id": "chinakuri",
+   "article": "chinakuri-mine-blast-36-bodies-found-search-for-20-trapped-miners-continues",
    "section": "india",
    "kicker": "India · Tragedy",
    "photo": "coal",
@@ -796,6 +801,7 @@
   },
   {
    "id": "avalanche",
+   "article": "gurez-avalanche-over-60-missing-after-village-submerged-in-snow-in-jk",
    "section": "india",
    "kicker": "Jammu & Kashmir · Disaster",
    "photo": "gurez",
@@ -904,6 +910,7 @@
   },
   {
    "id": "bangladesh",
+   "article": "sheikh-hasina-sets-december-28-return-to-bangladesh-despite-death-sentence",
    "section": "world",
    "kicker": "World · Bangladesh",
    "photo": "padma",
@@ -1013,6 +1020,7 @@
   },
   {
    "id": "fta",
+   "article": "india-eu-fta-slashes-tariffs-on-most-goods-cheaper-cars-and-wine-likely",
    "section": "economy",
    "kicker": "Economy · Trade deal",
    "photo": "berlaymont",
@@ -1224,6 +1232,7 @@
   },
   {
    "id": "chess",
+   "article": "world-chess-championship-sindarov-one-draw-from-title-after-beating-gukesh",
    "section": "sport",
    "kicker": "Sport · Chess",
    "photo": "gukesh",
@@ -1440,6 +1449,7 @@
   },
   {
    "id": "jobs",
+   "article": "ai-adoption-and-silent-layoffs-reshape-indias-2026-job-market",
    "section": "technology",
    "kicker": "Technology · Work",
    "photo": "techpark",
@@ -1475,6 +1485,7 @@
   },
   {
    "id": "chips",
+   "article": "ai-chips-spark-global-controls-smuggling-probes-and-tech-power-shifts",
    "section": "technology",
    "kicker": "Technology · Chips",
    "photo": "gpu",
@@ -1508,6 +1519,7 @@
   },
   {
    "id": "screen",
+   "article": "shraddha-kapoor-on-eethas-100-crore-run-good-films-not-stars-win-viewers",
    "section": "culture",
    "kicker": "Screen · Box office and TV",
    "photo": "shraddha",
