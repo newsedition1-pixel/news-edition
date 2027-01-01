@@ -26,7 +26,7 @@ import { accessToken, latestUploads, uploadToYouTube, youtubeConfigured } from '
 import { setYouTubeThumbnail } from '../pipeline/thumbnail.mjs'
 import { buildSpec, wordsFrom } from './spec.mjs'
 import { govPhotos } from './govsource.mjs'
-import { levelSound, QUALITY_EXIT, qualityGate } from '../pipeline/quality.mjs'
+import { betterTitle, levelSound, QUALITY_EXIT, qualityGate } from '../pipeline/quality.mjs'
 import { findBackgrounds } from './backgrounds.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -257,8 +257,10 @@ if (MODE === 'public') {
   let q = await qualityGate(shortFile, meta)
   let checks = 1
   // Only the title was at fault: the same video with the title the story desk wrote, checked once more.
-  if (!q.pass && !(DESK && attempt > 1) && q.fixes.title && q.reasons.every((r) => r.desk === 'story' && ['title', 'quote'].includes(r.code))) {
-    story.words.youtube.title = `${q.fixes.title} #Shorts`.slice(0, 100)
+  const title = q.pass ? '' : betterTitle(q)
+  if (title && !(DESK && attempt > 1)) {
+    log(`same video, new title: ${title}`)
+    story.words.youtube.title = `${title} #Shorts`.slice(0, 100)
     q = await qualityGate(shortFile, { ...meta, title: story.words.youtube.title })
     checks++
   }

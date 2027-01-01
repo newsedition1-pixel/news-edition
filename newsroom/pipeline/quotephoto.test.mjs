@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isPlaceFile, placeExtra, tooOld } from './quotephoto.mjs'
+import { findPlace, isPlaceFile, placeExtra, tooOld } from './quotephoto.mjs'
 
 test('tooOld: the latest year in Commons\' date text counts; no year or no limit keeps the photo', () => {
   const now = new Date('2027-01-01T00:00:00Z')
@@ -23,4 +23,26 @@ test('isPlaceFile: every word of the place in the file name, no map, stamp, even
   assert.equal(isPlaceFile('Rashtrapati Bhavan Museum 5.jpg', 'Rashtrapati Bhavan'), false)
   assert.equal(placeExtra('Rashtrapati Bhavan.jpg', 'Rashtrapati Bhavan'), 0)
   assert.equal(placeExtra('Rashtrapati Bhavan seen from Kartavya Path.jpg', 'Rashtrapati Bhavan'), 4)
+})
+
+test('findPlace: with the Commons search busy, the picture comes from the place\'s category', async (t) => {
+  const page = { title: 'File:White House north side.jpg', imageinfo: [{ mime: 'image/jpeg', width: 3000, height: 2000, url: 'https://x/full.jpg', thumburl: 'https://x/w.jpg', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, Artist: { value: 'A' } } }] }
+  const exact = { ...page, title: 'File:Trade Office Building.jpg' }
+  const asked = []
+  let busy = true
+  t.mock.method(globalThis, 'setTimeout', (fn) => { queueMicrotask(fn); return 0 })
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const u = String(url)
+    asked.push(u.match(/generator=(\w+)/)?.[1] ?? 'wikidata')
+    const body = u.includes('wikidata') ? { search: [] } : u.includes('generator=search') ? (busy ? { error: { code: 'cirrussearch-too-busy-error' } } : { query: { pages: {} } }) : { query: { pages: { 1: page, 2: exact } } }
+    return { ok: true, status: 200, json: async () => body }
+  })
+  const found = await findPlace({ nameEn: 'Trade Office Building' })
+  assert.equal(found?.file, 'Trade Office Building.jpg')
+  assert.deepEqual(asked.filter((x) => x !== 'wikidata'), ['search', 'search', 'search', 'search', 'categorymembers'])
+  // A search that answers, with nothing in it, is an answer: no more calls.
+  busy = false
+  asked.length = 0
+  assert.equal(await findPlace({ nameEn: 'Trade Office Building' }), null)
+  assert.deepEqual(asked, ['wikidata', 'search'])
 })

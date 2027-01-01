@@ -194,6 +194,18 @@ const say = (s) => {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- quality check: ${s}\n`)
 }
 
+/**
+ * The new title for a video whose only fault is its title, or '': every reason comes from the story desk and is about the title or a
+ * quote in it, and the desk wrote a better one. The desk often says it twice, as its verdict and in words ("The title asks when
+ * signing will happen, but the video gives no timing"): on 1 Jan 2027 that threw away a package every other desk passed.
+ */
+export function betterTitle(q) {
+  const reasons = q?.reasons ?? []
+  const named = (r) => ['title', 'quote'].includes(r.code)
+  const fine = reasons.some(named) && reasons.every((r) => r.desk === 'story' && (named(r) || (r.code === 'story' && /\b(title|headline)\b/i.test(r.what ?? ''))))
+  return fine && !q.error && !q.stopped ? (q.fixes?.title ?? '') : ''
+}
+
 /** See the top of the file. Never throws: a check that cannot run is a fail. */
 export async function qualityGate(file, meta) {
   let r

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { kindOfClip, takeCaptions, takeEdges } from './take.mjs'
+import { hookOf, kindOfClip, takeCaptions, takeEdges } from './take.mjs'
 
 const w = (n) => Array.from({ length: n }, (_, i) => `शब्द${i}`).join(' ')
 
@@ -27,4 +27,11 @@ test('captions run from the first to the last moment of the cut and hold only th
   // A site that does not send the words yet: the pieces inside the take.
   const said = [{ start: 0, end: 5, text: 'क' }, { start: 5, end: 10, text: 'ख' }]
   assert.deepEqual(takeCaptions({ start: 5, end: 10 }, said, { start: 5, end: 10 }), [{ start: 0, end: 5, text: 'ख' }])
+})
+
+test('a whole title becomes the opening line: no series name, no hashtag, nothing too long', () => {
+  assert.equal(hookOf('बड़ी खबरें: यूसीसी और बुलडोजर पर किसने क्या कहा? #Shorts'), 'यूसीसी और बुलडोजर पर किसने क्या कहा?')
+  assert.equal(hookOf('आज UP में क्या हुआ: लखनऊ से मेरठ तक की खबरें'), 'लखनऊ से मेरठ तक की खबरें')
+  assert.equal(hookOf(''), '')
+  assert.equal(hookOf('क'.repeat(80)), '')
 })

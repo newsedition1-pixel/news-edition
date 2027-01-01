@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { assertPassed, cutPoints, frameTimesFor, kindOfSlug, qualityGate, quietestOf } from './quality.mjs'
+import { assertPassed, betterTitle, cutPoints, frameTimesFor, kindOfSlug, qualityGate, quietestOf } from './quality.mjs'
 
 test('a file the gate has not passed may not be uploaded', () => {
   const f = join(mkdtempSync(join(tmpdir(), 'q-')), 'a.mp4')
@@ -49,4 +49,18 @@ test('with no silence the cut goes to the gap between two words, not into a word
   assert.ok(at >= 4.5 && at <= 4.7, String(at))
   assert.equal(cutPoints(12, [], 5, quietest)[1], at)
   assert.equal(quietestOf(new Int16Array(0), rate)(3, 7), null)
+})
+
+test('a new title only when the title is the only fault, also when the desk says it twice', () => {
+  const title = { desk: 'story', code: 'title', what: 'the title promises something the video does not have' }
+  const words = { desk: 'story', code: 'story', what: 'The title asks when signing will happen, but the video gives no timing. (Title and 0:32)' }
+  const fixes = { title: 'भारत-अमेरिका व्यापार समझौता: 500 अरब डॉलर का लक्ष्य' }
+  assert.equal(betterTitle({ reasons: [title], fixes }), fixes.title)
+  assert.equal(betterTitle({ reasons: [words, title], fixes }), fixes.title)
+  assert.equal(betterTitle({ reasons: [words, title], fixes: {} }), '')
+  assert.equal(betterTitle({ reasons: [words], fixes }), '')
+  assert.equal(betterTitle({ reasons: [title, { desk: 'story', code: 'story', what: 'The speaker is not named.' }], fixes }), '')
+  assert.equal(betterTitle({ reasons: [title, { desk: 'edit', code: 'edit', what: 'A sentence is cut off; the title is fine.' }], fixes }), '')
+  assert.equal(betterTitle({ reasons: [title], fixes, error: true }), '')
+  assert.equal(betterTitle({ reasons: [], fixes }), '')
 })

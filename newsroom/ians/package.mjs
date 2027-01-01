@@ -14,19 +14,19 @@
  *
  * Voice-over (owner 31 Dec 2026, the 29 Dec Sheikh Hasina Short's format, no anchor): the plan's fact-checked "intro" is read by
  * the Hindi narrator (ElevenLabs, Mitali) over IANS's own pictures before the first clip, each "link" before its clip, "इस पर
- * लोगों का क्या कहना है, सुनिए।" before a public-reaction clip, and the sign-off over the last seconds. The speakers' bytes play
+ * लोगों का क्या कहना है, सुनिए।" before a public-reaction clip, and the sign-off after the last one. The speakers' bytes play
  * with their own voice. A line that fails is left out. IANS_VOICEOVER=off turns the narration off (the sign-off stays).
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { QUALITY_EXIT, quietPoints } from '../pipeline/quality.mjs'
+import { betterTitle, QUALITY_EXIT, quietPoints } from '../pipeline/quality.mjs'
 import { alreadyPosted, unpostedFirst, looksThirdParty, marker, packageSlotTaken, readClip, score, splitQuote } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { pickReaction } from './reaction.mjs'
-import { kindOfClip, takeCaptions, takeEdges } from './take.mjs'
+import { hookOf, kindOfClip, takeCaptions, takeEdges } from './take.mjs'
 import { anchorParts, signoffVoice, speak } from './anchor.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
@@ -43,6 +43,8 @@ const pkgLine = () => `Pkg: ${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60
 const TRIES = 3
 /** The longest part of one clip, by the number of clips: with the narration the package stays near 75 seconds and nothing is cut short. */
 const TAKE_SECONDS = { 2: 24, 3: 16, 4: 12 }
+/** One new title a slot: see makePackage. */
+let retitled = false
 const REACTION_LINE = 'इस पर लोगों का क्या कहना है, सुनिए।'
 const UP = /(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा|मायावती|बसपा|आजम|केशव|राजभर|वाराणसी|प्रयागराज|कानपुर|मेरठ|गोरखपुर)/
 
@@ -203,7 +205,7 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
   if (MODE === 'dry') { log(`would post (dry run): ${parts.length} clips`); return { done: true } }
 
   // The walking anchor (owner 31 Dec 2026): intro and the hook before the clips; none if it fails. The sign-off is a voice-over
-  // on the last clip's closing seconds (owner: "Anchor ka sign off Rhne do sirf visual chalte rhe and voice over sign off krde").
+  // on the last clip's pictures, after the last statement (owner: "Anchor ka sign off Rhne do sirf visual chalte rhe and voice over sign off krde").
   const anchor = await anchorParts(r.plan.hook, KIND)
   const signoff = await signoffVoice()
   // The narrator's lines (ElevenLabs only, a few hundred characters a package, inside the plan's monthly characters).
@@ -220,29 +222,42 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
     }
     log(`voice-over: intro ${introVoice ? 'yes' : 'no'}, links ${parts.filter((p) => p.voice).length}`)
   }
-  writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: shape, hook: r.plan.hook, outro: r.plan.outro, clips: parts.map(({ clip: _c, ...p }) => p), anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '', intro_voice: introVoice, intro_text: introVoice ? r.plan.intro : '' }))
-  execFileSync('python3', ['ians/ians_package.py', 'out/pkg-plan.json', 'out/reel.mp4'], { stdio: 'inherit' })
+  const finish = (hook, title) => {
+    writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: shape, hook, outro: r.plan.outro, clips: parts.map(({ clip: _c, ...p }) => p), anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '', intro_voice: introVoice, intro_text: introVoice ? r.plan.intro : '' }))
+    execFileSync('python3', ['ians/ians_package.py', 'out/pkg-plan.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
-  const hook = r.plan.hook.replace(/[?？]\s*$/, '')
-  const title = `${shape === 'roundup' ? 'आज UP में क्या हुआ: ' : shape === 'top' ? 'बड़ी खबरें: ' : ''}${hook}? #Shorts`.slice(0, 100)
-  const said = parts.map((p) => `• ${p.headline}`).join('\n')
-  const description = `${r.plan.hook}\n\n${said}\n\n${r.plan.outro} कमेंट में बताइए और रोज़ की ताज़ा खबरों के लिए News Edition को सब्सक्राइब करें।\n\nताज़ा खबरें: newsedition.in\n\n#NewsEdition #HindiNews #UttarPradesh #UPPolitics #Shorts\n\n${pkgLine()}\n${parts.map((p) => marker(p.name)).join('\n')}`
-  const caption = `${r.plan.hook}\n\n${said}\n\n${r.plan.outro} कमेंट में बताइए।\n\n#NewsEdition #HindiNews #UttarPradesh`
-  const slug = `ians-pkg-${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60_000).getUTCHours()}`
-  // What the check compares the video with: each story's headline, the narrator's line for it and the agency's own text.
-  const meta = {
-    kind: 'package',
-    attempt,
-    subject: shape === 'roundup' ? 'आज UP में क्या हुआ: सिर्फ़ उत्तर प्रदेश की ख़बरें' : shape === 'top' ? 'आज की बड़ी ख़बरें' : `${r.plan.hook} (एक ही ख़बर पर अलग-अलग पक्ष)`,
-    script: parts.map((p, i) => ({ headline: p.headline, narration: i === 0 ? (introVoice ? r.plan.intro : '') : p.voice_text ?? '' })),
-    source: parts.map((p, i) => `${i + 1}. ${p.clip.title}: ${p.clip.text.slice(0, 700)}`).join('\n'),
+    const said = parts.map((p) => `• ${p.headline}`).join('\n')
+    const description = `${hook}\n\n${said}\n\n${r.plan.outro} कमेंट में बताइए और रोज़ की ताज़ा खबरों के लिए News Edition को सब्सक्राइब करें।\n\nताज़ा खबरें: newsedition.in\n\n#NewsEdition #HindiNews #UttarPradesh #UPPolitics #Shorts\n\n${pkgLine()}\n${parts.map((p) => marker(p.name)).join('\n')}`
+    const caption = `${hook}\n\n${said}\n\n${r.plan.outro} कमेंट में बताइए।\n\n#NewsEdition #HindiNews #UttarPradesh`
+    const slug = `ians-pkg-${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60_000).getUTCHours()}`
+    // What the check compares the video with: each story's headline, the narrator's line for it and the agency's own text.
+    const meta = {
+      kind: 'package',
+      attempt,
+      subject: shape === 'roundup' ? 'आज UP में क्या हुआ: सिर्फ़ उत्तर प्रदेश की ख़बरें' : shape === 'top' ? 'आज की बड़ी ख़बरें' : `${hook} (एक ही ख़बर पर अलग-अलग पक्ष)`,
+      script: parts.map((p, i) => ({ headline: p.headline, narration: i === 0 ? (introVoice ? r.plan.intro : '') : p.voice_text ?? '' })),
+      source: parts.map((p, i) => `${i + 1}. ${p.clip.title}: ${p.clip.text.slice(0, 700)}`).join('\n'),
+    }
+    const post = spawnSync('node', ['pipeline/reel-post.mjs'], {
+      stdio: 'inherit',
+      env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: 'out/reel.mp4', REEL_TITLE: `${title} #Shorts`.slice(0, 100), REEL_DESCRIPTION: description.slice(0, 4900), REEL_CAPTION: caption.slice(0, 2000), REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '', REEL_META: JSON.stringify(meta),
+        // IANS footage with a generic AI narrator: not declared "altered or synthetic"; with an AI anchor it is (owner 1 Jan 2027).
+        REEL_SYNTHETIC: anchor?.before?.length || anchor?.after?.length ? 'true' : 'false' },
+    })
+    return { post, title }
   }
-  const post = spawnSync('node', ['pipeline/reel-post.mjs'], {
-    stdio: 'inherit',
-    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: 'out/reel.mp4', REEL_TITLE: title, REEL_DESCRIPTION: description.slice(0, 4900), REEL_CAPTION: caption.slice(0, 2000), REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '', REEL_META: JSON.stringify(meta),
-      // IANS footage with a generic AI narrator: not declared "altered or synthetic"; with an AI anchor it is (owner 1 Jan 2027).
-      REEL_SYNTHETIC: anchor?.before?.length || anchor?.after?.length ? 'true' : 'false' },
-  })
+  const prefix = shape === 'roundup' ? 'आज UP में क्या हुआ: ' : shape === 'top' ? 'बड़ी खबरें: ' : ''
+  let { post, title } = finish(r.plan.hook, `${prefix}${r.plan.hook.replace(/[?？]\s*$/, '')}?`)
+  // Only the title was at fault: the same clips and voices with the title the story desk wrote, on screen too, checked once more
+  // (once a slot, 1 Jan 2027).
+  if (post.status === QUALITY_EXIT && !retitled) {
+    const hook = hookOf(betterTitle(JSON.parse(readFileSync('out/quality.json', 'utf8'))))
+    if (hook) {
+      retitled = true
+      log(`same video, new title: ${hook}`)
+      ;({ post, title } = finish(hook, `${prefix}${hook}`))
+    }
+  }
   if (post.status === QUALITY_EXIT) {
     const q = JSON.parse(readFileSync('out/quality.json', 'utf8'))
     // A check that could not run, or publishing stopped in Admin: another version would not change that.
