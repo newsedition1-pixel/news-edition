@@ -30,7 +30,8 @@ export async function GET(request: NextRequest) {
   const why: { reason?: string } = {}
   const report = await fetchTrustedArticle(r.sourceUrl, why)
   if (!report) return NextResponse.json({ slug, error: `source not readable: ${why.reason ?? '?'}` }, { status: 502 })
-  if (q.get('material')) return NextResponse.json({ slug, words: report.wordCount, paywalled: report.paywalled })
+  const grep = q.get('grep')
+  if (q.get('material')) return NextResponse.json({ slug, words: report.wordCount, paywalled: report.paywalled, ...(grep ? { found: [...report.text.matchAll(new RegExp(`.{0,40}${grep.replace(/[^\w ,.]/g, '.')}.{0,40}`, 'gi'))].slice(0, 5).map((m) => m[0]) } : {}) })
   if (process.env.DESK_TEST_OFF === '1' || q.get('go') !== 'approved') return NextResponse.json({ error: 'paid test: needs the owner\'s yes' }, { status: 403 })
   const old = q.get('old') ? backups.find((b) => b.slug === slug) : undefined
   const [cat] = r.categoryId ? await db.select({ slug: categories.slug }).from(categories).where(eq(categories.id, r.categoryId)).limit(1) : []
@@ -40,5 +41,5 @@ export async function GET(request: NextRequest) {
   const started = Date.now()
   const day = dateInIndia(r.publishedAt ?? new Date())
   const review = await reviewArticle(deskArticleOf(row, section), { material: `${day}\n\n${report.text}\n\n${report.description ?? ''}`, sections, today: day }, { deadline: started + 280_000, model: q.get('model') ?? undefined, lightModel: q.get('light') ?? undefined, effort: q.get('effort') ?? undefined })
-  return NextResponse.json({ slug, old: !!old, title: row.title, ms: Date.now() - started, outcome: review.outcome, reasons: review.reasons, changes: review.changes, verdicts: review.verdicts, tokens: review.tokens })
+  return NextResponse.json({ slug, old: !!old, title: row.title, ms: Date.now() - started, outcome: review.outcome, reasons: review.reasons, changes: review.changes, verdicts: review.verdicts, tokens: review.tokens, usd: Object.entries(review.tokens).reduce((n, [m, [i, c, o]]) => n + (/luna/.test(m) ? (i - c) * 0.1 + c * 0.01 + o * 0.5 : (i - c) * 1 + c * 0.05 + o * 5) / 1e6, 0) })
 }
