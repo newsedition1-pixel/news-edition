@@ -29,4 +29,7 @@ test('unsupported scripts are dropped, and the welcome goes when a rundown story
   assert.equal(applyBulletinFacts(p, { supported: [true, true, false, false, false, true, true, true] }), null)
   assert.match(bulletinFactPrompt(p, up).user, /SCRIPT:/)
   assert.match(bulletinPrompt(up).system, /ABOUT UTTAR PRADESH/)
+  assert.match(bulletinPrompt(up).system, /DIFFERENT speaker/)
+  assert.doesNotMatch(bulletinPrompt(up).system, /rejected by the producer/)
+  assert.match(bulletinPrompt(up, 'two stories from one press meet').system, /rejected by the producer for these reasons, so choose and write differently: two stories from one press meet/)
 })

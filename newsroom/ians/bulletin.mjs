@@ -21,6 +21,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, addToPlaylist, latestUploads, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
@@ -92,6 +93,21 @@ export function burnedTitle(path, dur) {
     }
   }
   return dev >= 20 // mic flags and signs read as 3-10 letters; a title card as 40+
+}
+
+/** Versions of one day's bulletin before the day is left without one. */
+const TRIES = 2
+
+/**
+ * The common quality gate (pipeline/quality.mjs, owner 1 Jan 2027), which every NewsEdition video passes before it is public. It is
+ * loaded when the run starts to check, so this file works with or without it: where the gate is not in the code yet, the answer is
+ * a fail and nothing is uploaded (the bulletin never goes public unchecked).
+ */
+export async function qualityCheck(file, meta, load = () => import('../pipeline/quality.mjs')) {
+  let gate
+  try { gate = (await load()).qualityGate } catch { gate = null }
+  if (typeof gate !== 'function') return { pass: false, missing: true, reasons: [{ code: 'no-gate', what: 'the common quality check (pipeline/quality.mjs) is not in this code, so nothing is uploaded' }] }
+  return gate(file, meta)
 }
 
 /** Downloads a clip and runs the single-Reel checks; returns { path, dur } or null. */
@@ -225,29 +241,43 @@ async function daily() {
   log(`candidate clips: ${clips.length}`)
   if (clips.length < MIN_STORIES) return log('too few fresh clips for a bulletin')
   const r = await site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind: 'bulletin', clips: clips.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 600) })) }) })
-  if (!r.plan) return log(`no bulletin: ${r.skip ?? 'no plan'}`)
-  log(`plan: ${r.plan.stories.length} UP stories: ${r.plan.stories.map((s) => s.headline).join(' || ')}`)
-  if (MODE === 'dry') return log('dry run: nothing rendered or uploaded')
+  // Made, checked by the common quality gate, and made again when it is not good enough (owner 1 Jan 2027: "pahle tum check
+  // kroge ki accha bna hai … to hi pass krk auto publish kroge … dubara accha banake"): at most TRIES versions, then nothing.
+  let note = ''
+  let passed = null
+  for (let attempt = 1; attempt <= TRIES && !passed; attempt++) {
+    const r = await site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind: 'bulletin', note, clips: clips.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 600) })) }) })
+    if (!r.plan) return log(`no bulletin: ${r.skip ?? 'no plan'}`)
+    log(`plan ${attempt}: ${r.plan.stories.length} UP stories: ${r.plan.stories.map((s) => s.headline).join(' || ')}`)
+    if (MODE === 'dry') return log('dry run: nothing rendered or uploaded')
 
-  mkdirSync('out', { recursive: true })
-  const files = {}
-  for (const s of r.plan.stories) {
-    const c = clips[Number(s.id)]
-    s.place = placeOf(c.text)
-    s.quote = quoteOf(c.title)
-    const got = await fetchClip(c, Number(s.id))
-    if (got) files[s.id] = got.path
+    mkdirSync('out', { recursive: true })
+    const files = {}
+    for (const s of r.plan.stories) {
+      const c = clips[Number(s.id)]
+      s.place = placeOf(c.text)
+      s.quote = quoteOf(c.title)
+      const got = await fetchClip(c, Number(s.id))
+      if (got) files[s.id] = got.path
+    }
+    const made = await voiceAndRender(r.plan, files, day)
+    if (!made) return
+    const why = bulletinReady(made.info, made.stories)
+    if (why) return log(`not uploaded: ${why}`)
+
+    const title = bulletinTitle(day, made.stories[0].headline)
+    const description = bulletinDescription({ day, intro: r.plan.intro, chapters: made.info.chapters, outro: r.plan.outro })
+    const q = await qualityCheck(made.file, { id: `bulletin-${day}`, kind: 'bulletin', title, description, script: made.stories.map((s) => ({ headline: s.headline, narration: s.script })), source: 'bulletin', attempt })
+    if (q.pass) { passed = { made, title, description }; break }
+    if (q.error || q.stopped || q.missing) return log(`not uploaded: ${q.reasons.map((x) => x.what).join('; ')}`)
+    note = q.reasons.map((x) => x.what).join('; ').slice(0, 500)
+    log(`version ${attempt} did not pass the quality check: ${note}`)
   }
-  const made = await voiceAndRender(r.plan, files, day)
-  if (!made) return
-  const why = bulletinReady(made.info, made.stories)
-  if (why) return log(`not uploaded: ${why}`)
-
-  const title = bulletinTitle(day, made.stories[0].headline)
-  const description = bulletinDescription({ day, intro: r.plan.intro, chapters: made.info.chapters, outro: r.plan.outro })
+  if (!passed) return log(`not uploaded: no version passed the quality check in ${TRIES} tries`)
+  const { made, title, description } = passed
   let up
   try {
-    up = await uploadToYouTube(made.file, { title, description, tags: ['NewsEdition', 'UP News', 'Uttar Pradesh', 'UP Election', 'Hindi News', 'यूपी समाचार'], lang: 'hi', privacy: 'public', synthetic: true, token, source: 'bulletin' })
+    up = await uploadToYouTube(made.file, { title, description, tags: ['NewsEdition', 'UP News', 'Uttar Pradesh', 'UP Election', 'Hindi News', 'यूपी समाचार'], lang: 'hi', privacy: 'public', synthetic: String(process.env.REEL_SYNTHETIC ?? '').trim().toLowerCase() !== 'false', token, source: 'bulletin' })
   } catch (e) {
     if (!e.graphicSkip) throw e
     return log(`kept off YouTube by the graphic filter: ${e.message}`)
@@ -261,5 +291,8 @@ async function daily() {
   }
 }
 
-const job = ARG === '--collect' ? collect() : ARG === '--render' ? renderSample(process.argv[3]) : daily()
-job.then(summary).catch((e) => { log(`IANS bulletin failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })
+// Runs only as a script, so the tests can load the file's helpers.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const job = ARG === '--collect' ? collect() : ARG === '--render' ? renderSample(process.argv[3]) : daily()
+  job.then(summary).catch((e) => { log(`IANS bulletin failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })
+}
