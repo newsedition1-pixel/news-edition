@@ -18,7 +18,7 @@
  * articles (threeD); with none of those the slot stays empty: nothing else is dressed up as Haryana news.
  * The finished file goes to reel-post.mjs, where the quality gate (owner 1 Jan 2027) checks it before anything is uploaded. When only
  * its title is refused, the same video is tried once more with the title the check wrote; when the video is refused, one more story is made.
- * At most two checks a slot, because each one costs money.
+ * At most two checks a slot, because each one costs money; quotes are cut to where the person speaks and measured faults stop here, unpaid.
  * IANS_HARYANA=off stops these packages; IANS_PACKAGES=off stops all packages; IANS_AUTO=dry only writes the script in the run.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -27,13 +27,12 @@ import { fileURLToPath } from 'node:url'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { QUALITY_EXIT } from '../pipeline/quality.mjs'
+import { measure, QUALITY_EXIT } from '../pipeline/quality.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip } from './pick.mjs'
 import { fileOk, inspect, listHaryana, listShorts, setLog, signIn } from './wire.mjs'
-import { pickReaction } from './reaction.mjs'
 import { signoffVoice, speak } from './anchor.mjs'
-import { hasAiScene, hasByte, haryanaStories, haryanaTexts, otherSide, privateText, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
+import { hasAiScene, hasByte, haryanaStories, haryanaTexts, otherSide, peopleOn, privateText, sharePictures, shotsFrom, storySlug, tightQuote } from './haryana.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const MODE = env('IANS_AUTO')
@@ -62,6 +61,24 @@ export function cutsOf(path) {
   return [...String(r.stderr).matchAll(/pts_time:([\d.]+)/g)].map((m) => Number(m[1]))
 }
 
+/** The silent stretches of a clip, half a second or longer. */
+export function quietOf(path) {
+  const r = String(spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', path, '-vn', '-af', 'silencedetect=n=-40dB:d=0.5', '-f', 'null', '-'], { maxBuffer: 64 * 1024 * 1024 }).stderr ?? '')
+  const ends = [...r.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]))
+  return [...r.matchAll(/silence_start: (-?[\d.]+)/g)].map((m, i) => [Math.max(0, Number(m[1])), ends[i] ?? Infinity])
+}
+
+/** What the quality check would refuse for certain, found here for free (its limits for a package: src/lib/video/qualityPure.ts), or ''. */
+export function plainFault(m) {
+  const long = (list, most) => (list ?? []).find(([a, b]) => (b ?? m.duration) - a > most)
+  const silent = long(m.silent, 3)
+  if (!m.hasAudio || silent) return `silence${silent ? ` from ${silent[0].toFixed(1)} s` : ''}`
+  const black = long(m.black, 0.8)
+  if (black) return `black picture from ${black[0].toFixed(1)} s`
+  const frozen = long(m.frozen, 5)
+  return frozen ? `standing picture from ${frozen[0].toFixed(1)} s` : ''
+}
+
 /** Shots without another outlet's mark, a phone number or a readable number plate (tesseract reads the middle of each). */
 export function cleanShots(path, shots, base = 'out/hr-shot') {
   return shots.filter(([a, b], i) => {
@@ -80,6 +97,13 @@ const face = (...args) => { try { return JSON.parse(execFileSync('python3', [joi
 export function withoutHeads(path, shots, need = 8) {
   const { heads = [] } = shots.length ? face('heads', path, JSON.stringify(shots)) : {}
   const rest = shots.filter((_, i) => !heads[i])
+  return rest.reduce((s, [a, b]) => s + b - a, 0) >= need ? rest : shots
+}
+
+/** Shots without a readable number plate come first; the others stay only when less than 8 s would be left. */
+export function withoutPlates(path, shots, need = 8) {
+  const { plates = [] } = shots.length ? face('plates', path, JSON.stringify(shots)) : {}
+  const rest = shots.filter((_, i) => !plates[i])
   return rest.reduce((s, [a, b]) => s + b - a, 0) >= need ? rest : shots
 }
 
@@ -157,13 +181,13 @@ export function gateMeta(plan, c, second) {
  * A slot without footage (owner 1 Jan 2027: "visual nhi mil rhe hai to 3D ka bhi use kr sakte ho"): newsroom.yml makes a 3D package
  * from one of the site's own checked Haryana articles, or nothing when there is none. HARYANA_3D=off leaves the slot empty.
  */
-async function threeD() {
+async function threeD(lastCheck = false) {
   if (env('HARYANA_3D').toLowerCase() === 'off') return log('the slot stays empty (HARYANA_3D is "off")')
   if (MODE === 'dry') return log('would start a 3D package (dry run)')
   const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/newsroom.yml/dispatches`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ref: 'master', inputs: { desk: 'haryana', scheduled: 'true', format: 'package' } }),
+    body: JSON.stringify({ ref: 'master', inputs: { desk: 'haryana', scheduled: 'true', format: 'package', last_check: String(lastCheck) } }),
     signal: AbortSignal.timeout(20_000),
   })
   if (!res.ok) throw new Error(`the 3D package was not started (${res.status})`)
@@ -202,7 +226,7 @@ async function main() {
     const main = await fetchClip(c, `out/hr${n}-story.mp4`)
     if (!main) continue
     // A second voice: ordinary people on the story, or in politics the other side's own answer.
-    const vox = pickReaction(clips, [c])
+    const vox = peopleOn(c, clips)
     const reply = !vox && c.politics ? otherSide(c, [...clips, ...read(await listShorts(wire))]) : null
     const second = vox ?? reply
     const kind = vox ? 1 : 2
@@ -216,11 +240,20 @@ async function main() {
       continue
     }
     const plan = r.plan
+    // The whole stretch stays out of the pictures: its silent seconds show the same face, with the other channels' microphones.
+    const talking = plan.bytes.filter((b) => b && !b.clip).map((b) => [b.start, b.end])
+    const quiet = [quietOf(main.path), extra ? quietOf(extra.path) : []]
+    plan.bytes = plan.bytes.map((b) => {
+      const t = b && tightQuote(b, quiet[b.clip ? 1 : 0])
+      if (b && !t) log(`left out, too much silence in it: ${b.headline}`)
+      else if (t && t.start - b.start > 0.3) log(`${(t.start - b.start).toFixed(1)} s of silence cut before: ${b.headline}`)
+      return t || null
+    })
     const spoken = plan.bytes.filter(Boolean)
     log(`script: "${plan.hook}" | ${plan.lines.join(' | ')} | "${plan.outro}"`)
     log(`own voices: ${spoken.map((b) => `${b.headline} (${b.role}, ${(b.end - b.start).toFixed(0)} s)`).join('; ') || 'none'}${spoken.some((b) => b.role === 'public') ? '' : '; public reaction: none in our footage'}`)
     const cuts = cutsOf(main.path)
-    let shots = withoutHeads(main.path, cleanShots(main.path, shotsFrom(cuts, main.dur, spoken.filter((b) => b.clip === 0).map((b) => [b.start, b.end]))))
+    let shots = withoutPlates(main.path, withoutHeads(main.path, cleanShots(main.path, shotsFrom(cuts, main.dur, talking))))
     const seconds = () => shots.reduce((s, [a, b]) => s + b - a, 0)
     // A leader's statement is often one short shot: then the narrator introduces them over it, as in the other packages.
     if (seconds() < 8 && c.politics) shots = cleanShots(main.path, shotsFrom(cuts, main.dur))
@@ -243,6 +276,10 @@ async function main() {
     writeFileSync('out/hr-story.json', JSON.stringify(story))
     execFileSync('python3', ['ians/ians_story.py', 'out/hr-story.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
+    // A fault that can be measured here is not worth a paid check.
+    const fault = plainFault(measure('out/reel.mp4'))
+    if (fault) { log(`not sent to the quality check, ${fault}: ${c.title}`); continue }
+
     const refs = [marker(c.name), ...(spoken.some((b) => b.clip) ? [marker(second.name)] : [])]
     const t = haryanaTexts(plan, c.place, refs)
     const post = { slug: storySlug(c.name), file: 'out/reel.mp4', ...t, synthetic: hasAiScene(story), meta: gateMeta(plan, c, extra ? second : null) }
@@ -258,8 +295,8 @@ async function main() {
     if (sent.stop || ++refused >= 2) return log('no package: the slot stays empty')
   }
   log('no story with footage passed the checks')
-  // A refused version already cost one check; a 3D package could need two more.
-  return refused ? log('no 3D package either: the slot stays empty') : threeD()
+  // A refused version already cost one check, so the 3D package then gets one and no second try.
+  return threeD(refused > 0)
 }
 
 if (process.argv[1]?.endsWith('haryana-package.mjs')) main().then(summary).catch((e) => { log(`Haryana package failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })
