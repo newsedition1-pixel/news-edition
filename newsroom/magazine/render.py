@@ -398,6 +398,9 @@ def full_image(path: Path, fc):
 
 def render(issue_path: Path, photo_dir: Path, out_dir: Path) -> Path:
     from covers import make_covers
+    # Every picture goes into the HTML as a file:// address, which needs an absolute path: the workflow passes "out" (1 Jan 2027
+    # run failed with "relative path can't be expressed as a file URI").
+    issue_path, photo_dir, out_dir = issue_path.resolve(), photo_dir.resolve(), out_dir.resolve()
     issue = json.loads(issue_path.read_text())
     label = issue['label']
     photos = json.loads((photo_dir / 'photos.json').read_text()) if (photo_dir / 'photos.json').exists() else {}
