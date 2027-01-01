@@ -45,7 +45,7 @@ export async function findBackgrounds(pkg, dir, { log, noFace, seconds = 11 }) {
         log(`${p.key}: ${found.file} not used`)
         continue
       }
-      photos[p.key] = { file, name: p.name }
+      photos[p.key] = { file, name: p.name, ...(found.focus !== undefined ? { focus: found.focus } : {}) }
       credits.push(found.credit)
       log(`${p.key}: ${p.name}, photo ${found.file} (${found.licence})`)
     }
