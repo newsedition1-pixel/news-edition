@@ -562,7 +562,7 @@ def main():
         elif b1 - b0 >= 4.0:
             npng = png(f'name{i}')
             if up:
-                stage_png(npng, label, s.get('post') or '', speaker, quote=s.get('quote', ''))
+                stage_png(npng, label, s.get('post') or '', speaker, quote=s.get('quote', ''), sub='' if s.get('quote') else s['headline'])
             else:
                 name_png(npng, label, speaker, s.get('post', ''))
             add(part_byte(clip, b0, b1, npng, f'{base}-p1{i:02d}c-byte.mp4', bug_png_path=bp))

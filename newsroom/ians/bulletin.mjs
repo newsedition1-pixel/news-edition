@@ -20,7 +20,8 @@
  *   node ians/bulletin.mjs --render plan.json sample, step 2: a plan in the site's shape rendered to out/bulletin.mp4 (no upload)
  */
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, addToPlaylist, latestUploads, uploadToYouTube, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
 import { makeBed } from '../pipeline/musicbed.mjs'
@@ -74,6 +75,25 @@ async function candidates() {
     .slice(0, 40)
 }
 
+/**
+ * True when the clip's pictures carry a Hindi headline of their own (a finished Short with a title card, seen in the 1 Jan 2027
+ * sample): the top and bottom fifth of three frames, enlarged and in grey, read by OCR. Never fails the run.
+ */
+export function burnedTitle(path, dur) {
+  let dev = 0
+  for (const f of [0.2, 0.5, 0.8]) {
+    for (const [name, crop] of [['top', 'iw:ih*0.22:0:0'], ['bottom', 'iw:ih*0.22:0:ih*0.78']]) {
+      const png = `out/burn-${name}.png`
+      try {
+        execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', (dur * f).toFixed(2), '-i', path, '-frames:v', '1', '-vf', `crop=${crop},scale=iw*2:-1,format=gray`, png])
+        const txt = execFileSync('tesseract', [png, '-', '-l', 'hin', '--psm', '6'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString()
+        dev = Math.max(dev, (txt.match(/[\u0900-\u097F]/g) ?? []).length)
+      } catch { /* a frame that cannot be read counts as clean */ }
+    }
+  }
+  return dev >= 20 // mic flags and signs read as 3-10 letters; a title card as 40+
+}
+
 /** Downloads a clip and runs the single-Reel checks; returns { path, dur } or null. */
 async function fetchClip(c, i) {
   let file = null
@@ -88,7 +108,7 @@ async function fetchClip(c, i) {
   if (looksThirdParty(ocr)) { log(`skip (other channel's footage on screen): ${c.title}`); return null }
   // A clip with a headline already burned into its frames (a finished Short with someone's title card) would put another
   // package's graphics inside the bulletin: left out.
-  if ((ocr.match(/[\u0900-\u097F]/g) ?? []).length >= 15) { log(`skip (headline burned into the pictures): ${c.title}`); return null }
+  if ((ocr.match(/[\u0900-\u097F]/g) ?? []).length >= 15 || burnedTitle(path, dur)) { log(`skip (headline burned into the pictures): ${c.title}`); return null }
   return { path, dur }
 }
 
@@ -111,9 +131,16 @@ export function quoteOf(title) {
  */
 async function voiceAndRender(plan, files, day) {
   if (!env('ELEVENLABS_API_KEY')) { log('no narrator key: no bulletin'); return null }
+  const reuse = env('BULLETIN_VOICES') // samples only: a folder of voice files from an earlier sample run, reused by their text
   const voiced = async (text, file) => {
     if (!text) return ''
-    try { await speak(text, file); return existsSync(file) ? file : '' } catch (e) { log(`narrator line failed (${String(e.message).slice(0, 80)})`); return '' }
+    const key = reuse ? `${reuse}/${createHash('sha1').update(text).digest('hex').slice(0, 16)}.mp3` : ''
+    if (key && existsSync(key)) { copyFileSync(key, file); return file }
+    try {
+      await speak(text, file)
+      if (reuse && existsSync(file)) { mkdirSync(reuse, { recursive: true }); copyFileSync(file, key) }
+      return existsSync(file) ? file : ''
+    } catch (e) { log(`narrator line failed (${String(e.message).slice(0, 80)})`); return '' }
   }
   const stories = []
   let chars = 0
