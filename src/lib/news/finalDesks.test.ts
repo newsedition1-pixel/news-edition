@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addDeskEntry, applyEdits, articleText, bodyText, deskPrompt, editFault, finalDeskOn, MAX_TRIES, neededEdits, parseDeskLog, parsePending, pendingState, readDesk, reasonsOf, replaceInHtml,
+  addDeskEntry, applyEdits, articleText, bodyText, deskPrompt, editFault, finalDeskOn, MAX_TRIES, neededEdits, parseDeskLog, parsePending, pendingState, readDesk, reasonsOf, replaceInHtml, tooThin,
   type DeskArticle, type DeskContext, type Pending,
 } from './finalDesks'
 
@@ -96,13 +96,40 @@ test('headline, section, link and FAQ corrections', () => {
   assert.equal(ART.faqs.length, 1)
 })
 
-test('a second look only when every blocking fault has a correction', () => {
+test('the corrections asked for, each once; none when no fault has one', () => {
   const v = (fix: unknown) => readDesk('facts', ART, JSON.stringify({ problems: [{ severity: 'block', quote: 'Seven died in Gurez', what: 'the parts make 19, not 23', fix }], score: 4 }))!
-  assert.equal(neededEdits([v(null)]), null)
-  assert.equal(neededEdits([readDesk('reader', ART, ok(4))!]), null)
+  assert.deepEqual(neededEdits([v(null)]), [])
+  assert.deepEqual(neededEdits([readDesk('reader', ART, ok(4))!]), [])
   const e = { field: 'body', find: 'Seven died in Gurez', put: 'Seven of them died in Gurez' }
   assert.deepEqual(neededEdits([v(e), v(e)]), [e])
   assert.deepEqual(reasonsOf([v(e)]), ['facts: the parts make 19, not 23'])
+})
+
+test('corrections in an article whose related links stand in the middle', () => {
+  const a: DeskArticle = {
+    ...ART,
+    html: ['<p>The gang fired at police. Eight were held in Noida.</p>', '<h2>More on this story</h2><ul><li><a href="/article/a">A</a> (Delhi)</li><li><a href="/article/b">B</a></li></ul>', '<h2>What happens next</h2>', '<p>A case is registered. It is the first of its kind.</p>', '<div class="article-sources"><p>Cover</p></div>'].join('\n'),
+    faqs: [{ question: 'Who was held in Noida?', answer: 'Eight people were held, all of them confessed.' }],
+  }
+  const ctx = { material: 'Police alleged the gang fired. Eight held in Noida.', sections: [] }
+  const b = (find: string, put: string) => ({ field: 'body' as const, find, put })
+  const r = applyEdits(a, [
+    b('The gang fired at police.', 'Police alleged the gang fired.'), b('gang fired at police', 'gang allegedly fired'), b('## What happens next', ''),
+    // A figure the material does not have: the sentence goes instead.
+    b('It is the first of its kind.', 'It is one of 340 such cases.'),
+    { field: 'link', find: '/article/b', put: '' },
+    b('words that never stood there', 'x'),
+  ], ctx)
+  assert.equal(r.article.html, ['<p>Police alleged the gang fired. Eight were held in Noida.</p>', '<h2>More on this story</h2><ul><li><a href="/article/a">A</a> (Delhi)</li></ul>', '', '<p>A case is registered.</p>', '<div class="article-sources"><p>Cover</p></div>'].join('\n'))
+  assert.deepEqual(r.refused.map((x) => x.why), ['words not found'])
+  assert.equal(r.applied.length, 4)
+})
+
+test('corrections that leave too little stop the article', () => {
+  const long = { ...ART, html: `<p>${'word '.repeat(400)}</p>` }
+  assert.equal(tooThin(long, { ...ART, html: `<p>${'word '.repeat(200)}</p>` }), true)
+  assert.equal(tooThin(long, { ...ART, html: `<p>${'word '.repeat(300)}</p>` }), false)
+  assert.equal(tooThin({ ...ART, html: `<p>${'word '.repeat(240)}</p>` }, { ...ART, html: `<p>${'word '.repeat(220)}</p>` }), false)
 })
 
 test('the waiting list: one run at a time, three tries, 75 minutes', () => {

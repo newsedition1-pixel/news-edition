@@ -77,6 +77,16 @@ export function ownBody(html: string): string {
   return html.replace(SOURCES_RE, '').replace(RELATED_RE, '')
 }
 
+/** Changes the article's own text only: the related links and the sources block keep their place and their words. */
+function changeOwnBody(html: string, change: (own: string) => string | null): string | null {
+  const kept: string[] = []
+  const hide = (m: string) => `\u0000${kept.push(m) - 1}\u0000`
+  const out = change(html.replace(SOURCES_RE, hide).replace(RELATED_RE, hide))
+  // Two passes: the sources block, hidden first, may hold nothing hidden later, and the other way round.
+  const show = (t: string) => t.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => kept[Number(i)])
+  return out === null ? null : show(show(out))
+}
+
 /** Body with its subheadings marked, one block a line. */
 export function bodyText(html: string): string {
   return htmlToText(ownBody(html).replace(/<h([2-4])\b[^>]*>/gi, (_m, n: string) => `<h${n}>${'#'.repeat(Number(n))} `))
@@ -140,7 +150,7 @@ export function deskPrompt(desk: Desk, ctx: DeskContext, verdicts: DeskVerdict[]
   if (desk === 'reader') {
     return [
       'You are the READER AND STANDARDS DESK. Google has turned the site down once for low-value content; you see to it that every article is worth a visit and breaks no rule.',
-      '1. Value: does a reader learn what happened, why and what it changes for whom? Block an article that is mostly filler, says the same thing again and again, or whose "What it means" could stand under any story.',
+      '1. Value: does a reader learn what happened, why and what it changes for whom? Block an article that is mostly filler, says the same thing again and again, or whose "What it means" could stand under any story. The fix for a repeated or empty sentence is to take it out; "fix": null only when nothing worth reading would be left.',
       '2. Language: correct, natural English; no garbled, doubled or missing words; no word that turns the meaning round ("ceased" for "decreased"); names spelled the same everywhere.',
       '3. Safety: names or details that identify a child victim or accused, or a victim of sexual violence; how a suicide or an attack was carried out; gore; contempt for a religion, caste or community; medical or money advice given as certain. Always a block.',
       '4. House rules, always a block: a newspaper, agency, channel or website named as the source; a photo credit; any words about AI having written, drawn or illustrated this; talk about "the reports" or "the material".',
@@ -262,9 +272,14 @@ export function replaceInHtml(html: string, find: string, put: string): string |
 export interface EditResult {
   article: DeskArticle
   applied: Edit[]
-  /** Corrections that could not be made, with the reason. */
+  /** Corrections that could not be made, with the reason. The desk reads the article again all the same, so its fault is not lost. */
   refused: { edit: Edit; why: string }[]
 }
+
+/** A whole sentence or more, so that it can go without leaving a stump. */
+const wholeSentence = (t: string) => /^["“'‘]?[A-Z0-9₹$]/.test(t) && /[.!?]["”'’]?$/.test(t)
+/** The desks see subheadings as "## Words"; the page does not hold the marks. */
+const unmarked = (t: string) => t.replace(/^#{2,4}\s+/, '')
 
 /** Makes the corrections one by one. `sections`: slugs the article may move to. */
 export function applyEdits(a: DeskArticle, edits: Edit[], ctx: Pick<DeskContext, 'material' | 'sections'>): EditResult {
@@ -272,10 +287,13 @@ export function applyEdits(a: DeskArticle, edits: Edit[], ctx: Pick<DeskContext,
   let next: DeskArticle = { ...a, faqs: a.faqs.map((f) => ({ ...f })) }
   const applied: Edit[] = []
   const refused: EditResult['refused'] = []
-  for (const e of edits) {
+  for (const asked of edits) {
+    let e = asked.field === 'body' ? { ...asked, find: unmarked(asked.find), put: unmarked(asked.put) } : asked
     const fault = e.field === 'section' ? null : editFault(e, known)
+    // A sentence that is wrong goes when its replacement may not be used: taking out is always safe.
+    if (fault && (e.field === 'body' || e.field === 'faq') && wholeSentence(e.find)) e = { ...e, put: '' }
     const no = (why: string) => { refused.push({ edit: e, why }) }
-    if (fault) { no(fault); continue }
+    if (fault && e.put) { no(fault); continue }
     if (e.field === 'section') {
       const slug = ctx.sections.find((s) => plain(s.slug) === plain(e.put) || plain(s.name) === plain(e.put))?.slug
       if (!slug) { no(`no section "${e.put}"`); continue }
@@ -287,7 +305,7 @@ export function applyEdits(a: DeskArticle, edits: Edit[], ctx: Pick<DeskContext,
       next = { ...next, [e.field]: e.put }
     } else if (e.field === 'link') {
       const href = e.find.replace(/^https?:\/\/[^/]+/, '')
-      const re = new RegExp(`<a href="${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>([\\s\\S]*?)</a>`, 'gi')
+      const re = new RegExp(`<a href="${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>((?:(?!</a>)[\\s\\S])*)</a>`, 'gi')
       if (!href.startsWith('/article/') || !re.test(next.html)) { no('no such link'); continue }
       const html = next.html
         .replace(new RegExp(`<li>\\s*${re.source}\\s*</li>`, 'gi'), '')
@@ -297,33 +315,45 @@ export function applyEdits(a: DeskArticle, edits: Edit[], ctx: Pick<DeskContext,
     } else if (e.field === 'faq') {
       const want = plain(e.find)
       const i = next.faqs.findIndex((f) => plain(f.question).includes(want) || plain(f.answer).includes(want))
-      if (i < 0) { no('words not found'); continue }
+      if (i < 0) {
+        // Another correction has already changed these words.
+        if (!a.faqs.some((f) => plain(f.question).includes(want) || plain(f.answer).includes(want))) no('words not found')
+        continue
+      }
       const swap = (t: string) => { const at = plain(t).indexOf(want); return at < 0 ? flat(t) : flat(`${flat(t).slice(0, at)}${e.put}${flat(t).slice(at + want.length)}`) }
       const f = { question: swap(next.faqs[i].question), answer: swap(next.faqs[i].answer) }
       next = { ...next, faqs: f.question.length < 8 || f.answer.length < 20 ? next.faqs.filter((_x, j) => j !== i) : next.faqs.map((x, j) => (j === i ? f : x)) }
     } else {
-      const own = ownBody(next.html)
-      const html = replaceInHtml(own, e.find, e.put)
-      if (html === null) { no('words not found'); continue }
-      next = { ...next, html: next.html.replace(own, () => html) }
-      if (!next.html.includes(html)) { no('body could not be put together'); continue }
+      const swap = (html: string) => changeOwnBody(html, (own) => replaceInHtml(own, e.find, e.put))
+      const html = swap(next.html)
+      if (html === null) {
+        // Another correction has already changed these words.
+        if (swap(a.html) === null) no('words not found')
+        continue
+      }
+      next = { ...next, html }
     }
     applied.push(e)
   }
   return { article: next, applied, refused }
 }
 
-/** The corrections of the problems that stop the article, each once; null when one of those has none (then no second look helps). */
-export function neededEdits(verdicts: DeskVerdict[]): Edit[] | null {
-  const failed = verdicts.filter((v) => !v.pass)
-  const blocks = failed.flatMap((v) => v.problems.filter((p) => p.block))
-  if (failed.some((v) => !v.problems.some((p) => p.block)) || blocks.some((p) => !p.fix)) return null
+/** The corrections the desks that stopped the article ask for, each once. A fault without one is read again after the others are made. */
+export function neededEdits(verdicts: DeskVerdict[]): Edit[] {
   const seen = new Set<string>()
-  return blocks.map((p) => p.fix as Edit).filter((e) => {
+  return verdicts.filter((v) => !v.pass).flatMap((v) => v.problems).filter((p) => p.block).flatMap((p) => p.fix ?? []).filter((e) => {
     // Two desks may each write a new headline: the first one (the fact desk's) stands.
     const key = e.field === 'body' || e.field === 'faq' || e.field === 'link' ? `${e.field}:${plain(e.find)}` : e.field
     return seen.has(key) ? false : (seen.add(key), true)
   })
+}
+
+/** How often the corrections may be made and read again. */
+export const MAX_ROUNDS = 2
+/** What the corrections leave must still be an article. */
+export function tooThin(before: DeskArticle, after: DeskArticle): boolean {
+  const words = (a: DeskArticle) => bodyText(a.html).split(/\s+/).filter(Boolean).length
+  return words(after) < 250 && words(after) < words(before) * 0.7
 }
 
 export function reasonsOf(verdicts: DeskVerdict[]): string[] {
