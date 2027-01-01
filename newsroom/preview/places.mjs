@@ -24,5 +24,5 @@ const clips = async () => { for (const [w, [q, must]] of Object.entries(CLIPS)) 
     console.log('clip', w, id, c.duration, c.credit)
   }
 } }
-await Promise.all([places(), clips()])
+await clips()
 writeFileSync('out/pv/meta.json', JSON.stringify(meta, null, 1))
