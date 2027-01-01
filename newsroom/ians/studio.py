@@ -357,28 +357,46 @@ def shot_studio(img, d, s, t, ctx):
 
 
 def shot_byte(img, d, s, t, ctx):
-    ctx['map'].draw(img, (0, 120, BIG[0] - 20, TK_Y - 40), ctx['clock'], s.get('place', ''), zoom=0.2, alpha=0.15, labels=False)
-    x, maxw = 60, BIG[0] - 140
-    y = 150
-    fn = F('h', 80)
+    """The speaker's own words: name and post, then what they say in large type filling the left side (a quote copied
+    from the source), or, with no quote, what the story is about under a "बयान" label."""
+    ctx['map'].draw(img, (0, 120, BIG[0] - 20, TK_Y - 40), ctx['clock'], s.get('place', ''), zoom=0.2, alpha=0.12, labels=False)
+    x, maxw = 70, BIG[0] - 150
+    y = 140
     name = s.get('speaker') or ''
     if name:
-        nf, nl, nh = fit(name, (80, 72, 64), maxw, 1)
+        nf, nl, nh = fit(name, (92, 84, 76, 68), maxw, 1)
         d.text((x, y), nl[0], font=nf, fill=WHITE)
-        y += nh + 10
+        y += nh + 14
     if s.get('post'):
-        pf, pl, ph = fit(s['post'], (38, 34, 30), maxw - 40, 1)
-        d.rectangle((x, y, x + tw(pl[0], pf) + 40, y + ph + 16), fill=RED + (255,))
-        d.text((x + 20, y + 8), pl[0], font=pf, fill=WHITE)
-        y += ph + 60
-    d.rectangle((x, y, x + 180, y + 8), fill=GOLD + (255,))
-    y += 44
+        pf, pl, ph = fit(s['post'], (42, 38, 34), maxw - 40, 1)
+        d.rectangle((x, y, x + tw(pl[0], pf) + 40, y + ph + 18), fill=RED + (255,))
+        d.text((x + 20, y + 9), pl[0], font=pf, fill=WHITE)
+        y += ph + 70
     if s.get('quote'):
-        block(d, x, y, f'“{s["quote"]}”', (72, 66, 60, 54, 50), maxw, 4, GOLD, t=max(0.0, t - 0.2))
+        d.text((x - 10, y - 40), '“', font=F('h', 220), fill=RED)
+        block(d, x + 10, y + 110, s['quote'], (96, 88, 80, 72, 64), maxw - 10, 5, GOLD, t=max(0.0, t - 0.15))
     elif s.get('text'):
-        block(d, x, y, s['text'], (66, 60, 54, 48), maxw, 4, WHITE, t=t)
+        d.text((x, y), s.get('label', 'बयान'), font=F('h', 44), fill=GOLD)
+        d.rectangle((x, y + 70, x + 200, y + 80), fill=GOLD + (255,))
+        block(d, x, y + 120, s['text'], (84, 76, 68, 60), maxw, 4, WHITE, t=t)
     frame_for(d, BIG)
-    del fn
+
+
+def shot_hook(img, d, s, t, ctx):
+    """The opening's fast cuts: one top story's pictures large, its headline in big type, "बड़ी खबर k/n"."""
+    ctx['map'].draw(img, (0, 120, BIG[0] - 20, TK_Y - 40), ctx['clock'], s.get('place', ''), zoom=0.3, alpha=0.2, labels=False)
+    x, maxw = 70, BIG[0] - 150
+    kf = F('h', 46)
+    k = s.get('kicker', 'बड़ी खबर')
+    kx = int(x - (1 - ease(t * 4)) * 300)
+    d.rectangle((kx, 170, kx + tw(k, kf) + 50, 250), fill=RED + (255,))
+    d.text((kx + 25, 182), k, font=kf, fill=WHITE)
+    y = 300
+    if s.get('place'):
+        d.text((x, y), s['place'], font=F('h', 44), fill=GOLD)
+        y += 90
+    block(d, x, y, s['text'], (104, 96, 88, 80, 72), maxw, 4, WHITE, t=t, dy=80)
+    frame_for(d, BIG)
 
 
 def shot_points(img, d, s, t, ctx):
@@ -392,17 +410,57 @@ def shot_points(img, d, s, t, ctx):
     block(d, 60, y + 110, s['text'], (84, 76, 68, 60), 1140, 4, WHITE, t=t)
 
 
+def shot_fact(img, d, s, t, ctx):
+    """A story without pictures: one key point at a time as a large card, with its figure (a number in the point or
+    the headline) drawn big beside it, or the point's number."""
+    import re as _re
+    ctx['map'].draw(img, (0, 100, W, TK_Y - 20), ctx['clock'], s.get('place', ''), zoom=0.6, alpha=0.12, labels=False)
+    y = 130
+    if s.get('place'):
+        y = pill(d, 70, y, s['place'], 36) + 30
+    block(d, 70, y, s['headline'], (58, 52, 48), 1500, 2, GOLD, t=1)
+    fig = s.get('figure') or ''
+    if not fig:
+        m = _re.search(r'[0-9][0-9.,]*\s*(%|प्रतिशत|करोड़|लाख|हजार)?', s['text'])
+        fig = m.group(0).replace('प्रतिशत', '%').replace(' ', '') if m else ''
+    big = fig or s.get('n', '')
+    cx = int(70 - (1 - ease(t * 3)) * 500)
+    d.rectangle((cx, 400, cx + 560, 900), fill=RED + (255,))
+    bf, bl, bh = fit(big, (230, 200, 170, 140, 120), 500, 1)
+    d.text((cx + 280, 650), bl[0] if bl else big, font=bf, fill=WHITE, anchor='mm')
+    block(d, 700, 470, s['text'], (88, 80, 72, 64), 1150, 4, WHITE, t=t, dy=60)
+
+
+def shot_close(img, d, s, t, ctx):
+    """The end: the question to the viewer sliding in over the slowly turning map, and the subscribe line."""
+    ctx['map'].draw(img, (700, 110, 1900, 990), ctx['clock'], '', zoom=min(1.0, t / 8.0) * 0.3, alpha=0.5, labels=False)
+    x = int(90 - (1 - ease(t * 2.5)) * 600)
+    block(d, x, 300, s.get('text', 'आपके लिए आज की सबसे बड़ी खबर कौन सी है?'), (86, 78, 70), 1000, 3, GOLD, t=t)
+    d.text((x, 640), 'कमेंट में अपनी राय लिखिए', font=F('h', 50), fill=WHITE)
+    if t > 0.8:
+        sub = 'हर रात UP बुलेटिन: सब्सक्राइब करें News Edition'
+        sf = F('h', 44)
+        pulse = int(6 * math.sin(t * 5))
+        d.rectangle((x - pulse, 760 - pulse, x + tw(sub, sf) + 60 + pulse, 850 + pulse), fill=RED + (255,))
+        d.text((x + 30, 776), sub, font=sf, fill=WHITE)
+
+
 def shot_title(img, d, s, t, ctx):
     ctx['map'].draw(img, (640, 110, 1900, 990), ctx['clock'], '', intro=min(1.0, t / 1.6))
-    d.text((90, 330), 'UP बुलेटिन', font=F('h', 118), fill=WHITE)
-    d.text((94, 500), s.get('date', ''), font=F('h', 56), fill=GOLD)
-    d.rectangle((94, 600, 380, 612), fill=RED + (255,))
-    d.text((94, 650), 'उत्तर प्रदेश की बड़ी खबरें', font=F('h', 46), fill=SOFT)
+    x = int(90 - (1 - ease(t * 3)) * 500)
+    d.text((x, 330), 'UP बुलेटिन', font=F('h', 118), fill=WHITE)
+    if t > 0.25:
+        x2 = int(94 - (1 - ease((t - 0.25) * 3)) * 500)
+        d.text((x2, 500), s.get('date', ''), font=F('h', 56), fill=GOLD)
+        d.rectangle((x2, 600, x2 + int(286 * ease((t - 0.25) * 2)), 612), fill=RED + (255,))
+    if t > 0.5:
+        x3 = int(94 - (1 - ease((t - 0.5) * 3)) * 500)
+        d.text((x3, 650), 'उत्तर प्रदेश की बड़ी खबरें', font=F('h', 46), fill=SOFT)
 
 
 SHOTS = {'sting': shot_sting, 'map': shot_map, 'big': shot_big, 'studio': shot_studio, 'byte': shot_byte,
-         'points': shot_points, 'title': shot_title}
-PLACEMENT = {'sting': BIG, 'big': BIG, 'byte': BIG, 'studio': WIN}
+         'points': shot_points, 'title': shot_title, 'hook': shot_hook, 'fact': shot_fact, 'close': shot_close}
+PLACEMENT = {'sting': BIG, 'big': BIG, 'byte': BIG, 'studio': WIN, 'hook': BIG}
 
 
 def render_layer(path, dur, shots, ctx):

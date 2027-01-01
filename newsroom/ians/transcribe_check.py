@@ -65,6 +65,16 @@ def voices(plan_path, vdir, out):
                 continue
             segs, _ = model.transcribe(pcm(fp), language='hi', beam_size=5)
             f.write(f"SCRIPT: {t}\nHEARD:  {' '.join(s.text.strip() for s in segs)}\n\n")
+    # words the smaller model may mishear, heard again by the largest one (only the start of those files, to keep it quick)
+    doubt = [t for t in texts if t and 'नए' in t]
+    if doubt:
+        big = WhisperModel('large-v3', device='cpu', compute_type='int8')
+        with open(f'{out}/voices-transcript.txt', 'a') as f:
+            for t in doubt:
+                fp = os.path.join(vdir, hashlib.sha1(t.encode()).hexdigest()[:16] + '.mp3')
+                if os.path.exists(fp):
+                    segs, _ = big.transcribe(pcm(fp, 0.0, 6.0), language='hi', beam_size=5)
+                    f.write(f"LARGE, first 6 s of: {t[:60]}\nHEARD:  {' '.join(s.text.strip() for s in segs)}\n\n")
 
 
 if __name__ == '__main__':
