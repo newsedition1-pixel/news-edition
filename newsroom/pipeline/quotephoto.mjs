@@ -227,9 +227,13 @@ export function isPlaceFile(file, nameEn) {
 /** How much else a file's name says: "Rashtrapati Bhavan.jpg" shows the building, a long name often a part of it or something in it. */
 export const placeExtra = (file, nameEn) => placeWords(file).length - placeWords(nameEn).length
 
+/** Wikidata's picture of these shows something else than today's viewer knows (the old Parliament House, seen 1 Jan 2027). */
+const PLACE_SKIP_RE = /\bparliament\b/i
+
 /**
- * A reuse-allowed photo of a building or place on Wikimedia Commons, wide and sharp enough to fill the screen, or null: the picture
- * Wikidata lists for the place first, then the Commons file whose name says the least besides the place.
+ * A reuse-allowed photo of a building or institution on Wikimedia Commons, wide and sharp enough to fill the screen, or null: the
+ * picture Wikidata lists for it, then a Commons file named exactly after it. Towns and districts get none: their pictures show
+ * whatever somebody photographed there (a trial on 1 Jan 2027 gave a pigeon for Gurgaon and a shrine for Panipat).
  * Returns { url, file, licence, credit } like findPhoto. Files in `skip` were already tried.
  */
 export async function findPlace({ nameEn, lang = 'hi', width = 1920, skip = [], maxAgeYears = 15 }) {
@@ -244,6 +248,7 @@ export async function findPlace({ nameEn, lang = 'hi', width = 1920, skip = [], 
     if (!isReusable(meta)) return null
     return { url: info.thumburl || info.url, file, licence: String(meta.LicenseShortName), credit: creditLine(meta, lang) }
   }
+  if (PLACE_SKIP_RE.test(nameEn)) return null
   const IMAGE = `prop=imageinfo&iiprop=url|extmetadata|mime|size&iiurlwidth=${width}`
   try {
     const s = await getJson(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&type=item&limit=5&language=en&uselang=en&search=${encodeURIComponent(nameEn)}`)
@@ -254,8 +259,11 @@ export async function findPlace({ nameEn, lang = 'hi', width = 1920, skip = [], 
         const ent = e.entities?.[id]
         const key = (x) => placeWords(x).sort().join(' ')
         const same = [ent?.labels?.en?.value, ...(ent?.aliases?.en ?? []).map((a) => a.value)].filter(Boolean).some((l) => key(l) === key(nameEn))
+        if (!same) continue
+        // A town has a population; a building does not.
+        if ((ent.claims?.P1082?.length ?? 0) > 0) return null
         const file = claimIds(ent, 'P18')[0]
-        if (!same || !file || claimIds(ent, 'P31').some((v) => v.id === 'Q5') || PLACE_NOT_RE.test(String(file).replace(/[_-]+/g, ' '))) continue
+        if (!file || claimIds(ent, 'P31').some((v) => v.id === 'Q5') || PLACE_NOT_RE.test(String(file).replace(/[_-]+/g, ' '))) continue
         const c = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&${IMAGE}&titles=${encodeURIComponent(`File:${file}`)}`)
         const found = usable(Object.values(c.query?.pages ?? {})[0], true)
         if (found) return found
@@ -268,7 +276,7 @@ export async function findPlace({ nameEn, lang = 'hi', width = 1920, skip = [], 
     const s = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=50&gsrsearch=${encodeURIComponent(`${nameEn} filetype:bitmap`)}&${IMAGE}`)
     const pages = Object.values(s.query?.pages ?? {}).map((p) => ({ p, extra: placeExtra(String(p.title ?? '').replace(/^File:/, ''), nameEn) }))
     for (const { p, extra } of pages.sort((a, b) => a.extra - b.extra || a.p.index - b.p.index)) {
-      if (extra > 3) break
+      if (extra > 0 || placeWords(nameEn).length < 2) break
       const found = usable(p, false)
       if (found) return found
     }

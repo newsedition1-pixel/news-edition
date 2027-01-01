@@ -48,6 +48,12 @@ class Tall:
     """Mixed in front of Pkg for the vertical video (pkg_render.py main)."""
 
     # ---------- backgrounds ----------
+    _label = ''
+
+    def frame(self, t):
+        self._label = ''
+        return super().frame(t)
+
     def _cover(self, key, w, h, zoom=1.0):
         """The photo scaled to cover w x h (times zoom), kept for the next frame."""
         c = self.__dict__.setdefault('_covers', {})
@@ -81,7 +87,7 @@ class Tall:
             im.paste(Image.open(os.path.join(info['frames'], f'{k + 1:04d}.jpg')).convert('RGB').resize((self.W, self.H), Image.BILINEAR), (0, 0))
             tint, m = self._shade(min(0.5, dark))
             im.paste(tint, (0, 0), m)
-            self.label(ImageDraw.Draw(im, 'RGBA'), 'प्रतीकात्मक दृश्य')
+            self.label('प्रतीकात्मक दृश्य')
             return True
         if self.has(key):
             W, H = self.W, self.H
@@ -95,7 +101,7 @@ class Tall:
             tint, m = self._shade(dark)
             im.paste(tint, (0, 0), m)
             if label and info.get('name'):
-                self.label(ImageDraw.Draw(im, 'RGBA'), f"फ़ाइल फ़ोटो: {info['name']}")
+                self.label(f"फ़ाइल फ़ोटो: {info['name']}")
             return True
         d = ImageDraw.Draw(im, 'RGBA')
         for i in range(5):                                       # broad light bands, slowly turning
@@ -103,10 +109,14 @@ class Tall:
             d.polygon([(x, 0), (x + 190, 0), (x - 420, self.H), (x - 610, self.H)], fill=(60, 110, 210, 20 if i % 2 else 34))
         return False
 
-    def label(self, d, txt):
-        """What the picture behind is, small under the logo: nobody should take it for a picture of this event."""
-        f = F('b', 26)
-        d.text((X1 + 4, 219), txt, font=f, fill=(226, 232, 244, 235), anchor='rm', stroke_width=2, stroke_fill=(0, 0, 0, 200))
+    def label(self, txt):
+        """What the picture behind is, small above the ticker: nobody should take it for a picture of this event."""
+        self._label = txt
+
+    def chrome(self, im, d, t):
+        super().chrome(im, d, t)
+        if self._label:
+            d.text((X1 + 4, 1537), self._label, font=F('b', 27), fill=(226, 232, 244, 235), anchor='rm', stroke_width=2, stroke_fill=(0, 0, 0, 200))
 
     def placard(self, im, key, t, a, q, cx, cy, w, h, edge=(150, 92, 0), border=GOLD):
         """A person's photo as a turning 3D card, marked as a file photo (a small or an old one, which would look poor full screen)."""
@@ -115,7 +125,7 @@ class Tall:
         d = ImageDraw.Draw(im, 'RGBA')
         f = F('b', 30)
         txt = 'फ़ाइल फ़ोटो'
-        x, y = cx - w / 2 + 30, cy + h / 2 - 60
+        x, y = cx - w / 2 + 26, cy - h / 2 + 30
         d.rectangle((x, y, x + tw(txt, f) + 32, y + 46), fill=(0, 0, 0, int(170 * q)))
         d.text((x + 16, y + 23), txt, font=f, fill=A(WHITE, q), anchor='lm')
 
@@ -149,7 +159,11 @@ class Tall:
             # an edge faces the viewer when its corners run the other way round on the screen
             if sum(q[k][0] * q[(k + 1) % 4][1] - q[(k + 1) % 4][0] * q[k][1] for k in range(4)) < 0:
                 d.polygon(q, fill=A(col, alpha))
-        self.paste_quad(im, tex, f, alpha)
+        # A clear rim of 3 px around the card: its edges are then blended, not stepped.
+        face = Image.new('RGBA', (tex.width + 6, tex.height + 6), tex.getpixel((tex.width // 2, 2))[:3] + (0,))
+        face.paste(tex.convert('RGBA'), (3, 3))
+        m = 3 * scale
+        self.paste_quad(im, face, [P(-w - m, -h - m, 0), P(w + m, -h - m, 0), P(w + m, h + m, 0), P(-w - m, h + m, 0)], alpha)
 
     def _tex(self, key, make):
         c = self.__dict__.setdefault('_texs', {})
@@ -171,15 +185,23 @@ class Tall:
             d.rectangle((0, 0, 16, h), fill=bar + (255,))
         return im
 
-    def photo_tex(self, key, w, h, border=GOLD, bw=10, grey=False, focus=0.3):
+    def photo_tex(self, key, w, h, border=GOLD, bw=10, grey=False, focus=0.3, zoom=1.0):
         def make():
-            ph = self.photo_fit(key, w - 2 * bw, h - 2 * bw, 1.0, focus).convert('RGB')
+            ph = self.photo_fit(key, w - 2 * bw, h - 2 * bw, zoom, focus).convert('RGB')
             if grey:
                 ph = Image.blend(ph.convert('L').convert('RGB'), ph, 0.12)
             out = Image.new('RGBA', (w, h), border + (255,))
             out.paste(ph, (bw, bw))
             return out
-        return self._tex(('ph', key, w, h, border, grey), make)
+        return self._tex(('ph', key, w, h, border, grey, zoom), make)
+
+    def flip(self, t, at, dur=0.55):
+        """A card turning over at `at`: (extra yaw, True once its other side shows)."""
+        u = prog(t, at, dur)
+        if u <= 0 or u >= 1:
+            return 0.0, u >= 1
+        e = u * u * (3 - 2 * u)
+        return (e * math.pi if e < 0.5 else (e - 1) * math.pi), e >= 0.5
 
     def heading(self, im, d, txt, y, q, col=GOLD, size=58):
         """A scene's small title: a red tab with the words, sliding in."""
@@ -220,9 +242,9 @@ class Tall:
         h = bottom
         ph = self._cover(key, self.W, h, 1.12)
         u = clamp((t - a) / max(0.1, b - a))
-        z = 1.0 - 0.07 * u
+        z = 1.0 - 0.05 * u - (0.13 * eo(prog(t, a + (b - a) * 0.55, 0.3)) if b - a > 4 else 0)  # the camera jumps closer half way
         w_, h_ = self.W * 1.10 * z, h * 1.10 * z
-        ox, oy = (ph.width - w_) / 2, max(0.0, min((ph.height - h_) * 0.10, ph.height - h_))
+        ox, oy = (ph.width - w_) / 2, max(0.0, min((ph.height - h_) * (0.10 + 1.4 * (1 - z)), ph.height - h_))
         pic = ph.resize((self.W, h), Image.BILINEAR, (ox, oy, ox + w_, oy + h_))
         m = self._tex(('hero', h), lambda: Image.fromarray(np.repeat((np.clip((1 - np.linspace(0, 1, h)[:, None]) / 0.34, 0, 1) * np.clip(np.linspace(0, 1, h)[:, None] / 0.10 + 0.35, 0, 1) * 255).astype(np.uint8), self.W, 1), 'L'))
         if q < 1:
@@ -302,11 +324,12 @@ class Tall:
         y = 560
         if key:
             w, h = (930, 560) if key[0] in 'bcg' else (560, 660)
-            tex = self.photo_tex(key, w, h, WHITE, 12)
+            turned, back = self.flip(t, a + (b - a) * 0.52) if key[0] == 'b' else (0.0, False)
+            tex = self.photo_tex(key, w, h, WHITE, 12, focus=0.55 if back else 0.3, zoom=1.9 if back else 1.0)  # a close-up on its other side
             y = TOP + h / 2 + 24
-            self.slab(im, tex, 540, y - (1 - p) * 500, yaw=0.34 * (1 - p) + 0.20 * math.cos((t - a) * 0.55), pitch=0.04, depth=44, alpha=p, edge=(200, 206, 220))
+            self.slab(im, tex, 540, y - (1 - p) * 500, yaw=turned + 0.34 * (1 - p) + 0.20 * math.cos((t - a) * 0.55), pitch=0.04, depth=44, alpha=p, edge=(200, 206, 220))
             d = ImageDraw.Draw(im, 'RGBA')
-            if key.startswith('b'):
+            if key.startswith('b') and not turned:
                 self.note(d, key, X0 + 40, y + h / 2 - 84, p)
             y += h / 2 + 54
         else:
@@ -352,7 +375,7 @@ class Tall:
             yaw = (0.10 + 0.30 * turn) if side == 0 else (-0.62 * (1 - q) - 0.12)
             self.slab(im, tex, cx + (0 if side == 0 else (1 - q) * 500), 690, yaw=yaw + 0.03 * math.sin(t * 1.1 + side), depth=40, scale=sc_, alpha=q, edge=(110, 116, 132) if side == 0 else (150, 92, 0))
             d = ImageDraw.Draw(im, 'RGBA')
-            f, ls = lines_of(info.get('name', ''), 'h', 54, 470, 2, 34)
+            f, ls = lines_of(info.get('name', '') if self.has(k) else info.get('role', ''), 'h' if self.has(k) else 'b', 54, 470, 2, 34)
             for i, l in enumerate(ls):
                 d.text((cx, 1050 + i * f.size * 1.25), l, font=f, fill=A(WHITE, q), anchor='mm', stroke_width=4, stroke_fill=(0, 0, 0, int(255 * q)))
             yl = 1050 + len(ls) * f.size * 1.25 + 28
@@ -458,15 +481,18 @@ class Tall:
         """The facts on slabs under a picture of the place or thing they are about."""
         self._im = im
         al = fadein_out(t, a, b, 0.3, 0.25)
-        bg = self.backdrop(im, t, a, b, sc, 0.5, label=False)
+        bg = self.backdrop(im, t, a, b, sc, 0.74 if len(sc.get('points', [])) <= 2 and self.has(sc.get('bg')) else 0.5, label=False)
         bg = bg and not ((self.spec.get('photos') or {}).get(sc.get('bg')) or {}).get('frames')
         pts = sc.get('points', [])[:4]
         y = TOP + 20
         if bg and len(pts) <= 2:
             p = eo(prog(t, a, 0.55)) * al
-            tex = self.photo_tex(sc['bg'], 960, 430, WHITE, 10, focus=0.42)
-            self.slab(im, tex, 540, TOP + 222 - (1 - p) * 420, yaw=-0.10 + 0.14 * math.sin((t - a) * 0.5), depth=40, alpha=p, edge=(200, 206, 220))
-            self.note(ImageDraw.Draw(im, 'RGBA'), sc['bg'], X0 + 44, TOP + 24, p)
+            tm = sc.get('times') or []
+            turned, back = self.flip(t, a + (tm[1] if len(tm) > 1 else (b - a) * 0.5))
+            tex = self.photo_tex(sc['bg'], 960, 430, WHITE, 10, focus=0.55 if back else 0.42, zoom=1.8 if back else 1.0)
+            self.slab(im, tex, 540, TOP + 222 - (1 - p) * 420, yaw=turned - 0.10 + 0.14 * math.sin((t - a) * 0.5), depth=40, alpha=p, edge=(200, 206, 220))
+            if not turned:
+                self.note(ImageDraw.Draw(im, 'RGBA'), sc['bg'], X0 + 44, TOP + 24, p)
             y = TOP + 470
         d = ImageDraw.Draw(im, 'RGBA')
         self.heading(im, d, sc.get('title', ''), y, eo(prog(t, a + 0.1, 0.4)) * al)
@@ -568,6 +594,11 @@ class Tall:
         h = -14 if side else self.name_bar(d, sc.get('name', ''), sc.get('title', ''), ny, eo(prog(t, a + 0.1, 0.4)) * al, WHITE)
         self.heading(im, d, sc.get('kicker', ''), TOP + 6, eo(prog(t, a, 0.4)) * al)
         top = ny + h + 44
+        # The second thing they said takes the slab over when the narrator gets there.
+        turn = a + (b - a) * 0.56
+        part = 0
+        if sc.get('more') and t >= turn:
+            part, txt = 1, f"“{sc['more']}”" if exact else str(sc['more'])
         room = BOT - top
         big = 104
         while True:
@@ -575,7 +606,7 @@ class Tall:
             if len(ls) * f.size * 1.3 + 70 <= room or big <= 44:
                 break
             big -= 6
-        q = eo(prog(t, a + 0.35, 0.55)) * al
+        q = eo(prog(t, turn if part else a + 0.35, 0.55)) * al
 
         def make():
             hh = int(max(len(ls) * f.size * 1.3 + 70, min(room - 10, 300)))
@@ -588,14 +619,106 @@ class Tall:
         self.slab(im, tex, 540, top + tex.height / 2 + (1 - q) * 300, yaw=0.08 * math.sin((t - a) * 0.7), pitch=-0.5 * (1 - q), depth=46, alpha=q, edge=(120, 14, 28) if exact else (150, 92, 0))
 
     def g_map(self, im, d, t, a, b, sc):
-        if sc.get('bg'):
-            self.backdrop(im, t, a, b, sc, 0.74)
-        return super().g_map(im, ImageDraw.Draw(im, 'RGBA'), t, a, b, sc)
+        """The state as a thick 3D plate across the screen; each place drops in as a large pin when it is named."""
+        if not self.region:
+            return self.g_points(im, d, t, a, b, {**sc, 'points': [p.get('hi', '') for p in sc.get('places', [])]})
+        self._im = im
+        al = fadein_out(t, a, b, 0.3, 0.25)
+        self.backdrop(im, t, a, b, sc, 0.70)
+        d = ImageDraw.Draw(im, 'RGBA')
+        ring = [self.to3(lo, la) for lo, la in self.map3d_geom()[0]]
+        xs, zs = [p[0] for p in ring], [p[1] for p in ring]
+        span = max(max(xs) - min(xs), (max(zs) - min(zs)) * 0.92) or 1
+        mx, mz = (max(xs) + min(xs)) / 2, (max(zs) + min(zs)) / 2
+        intro = eo(prog(t, a, 1.1))
+        D = 3.4
+        P0 = self.cam(540, 800, 860 / span * D, D, -0.22 + 0.34 * clamp((t - a) / max(0.1, b - a)), 0.35 + 0.72 * intro)
+
+        def P(x, y, z):
+            return P0(x - mx, y, z - mz)
+
+        hgt = 0.11 * span * intro
+        top = [P(x, hgt, z) for x, z in ring]
+        bot = [P(x, 0, z) for x, z in ring]
+        aa = int(255 * al * min(1, intro * 2))
+        quads = []
+        for i in range(len(ring)):
+            j = (i + 1) % len(ring)
+            ex, ez = ring[j][0] - ring[i][0], ring[j][1] - ring[i][1]
+            n = math.hypot(ex, ez) or 1
+            lg = 0.55 + 0.45 * max(0, (-ez / n * 0.5 + ex / n * 0.85))
+            quads.append(((top[i][2] + top[j][2]) / 2, lg, (top[i][:2], top[j][:2], bot[j][:2], bot[i][:2])))
+        for _, lg, q in sorted(quads, key=lambda q: -q[0]):
+            d.polygon(q, fill=(int(150 * lg), int(18 * lg), int(34 * lg), aa))
+        tp = [p[:2] for p in top]
+        d.polygon(tp, fill=(30, 70, 148, aa))
+        d.line(tp + [tp[0]], fill=(255, 210, 120, aa), width=5, joint='curve')
+        self.heading(im, d, sc.get('title', ''), TOP + 10, eo(prog(t, a, 0.4)) * al)
+        places = [(pl, self.gaz.get(str(pl.get('en', '')).lower())) for pl in sc.get('places', [])[:6]]
+        places = [(pl, g) for pl, g in places if g]
+        step = max(0.5, (b - a - 1.8) / max(1, len(places)))
+        boxes, tags = [], []
+        for i, (pl, g) in enumerate(places):
+            q = eo(prog(t, a + 0.7 + i * step, 0.4)) * al
+            if q <= 0.01:
+                continue
+            x, z = self.to3(g[0], g[1])
+            fx, fy, _ = P(x, hgt, z)
+            col = RED if i % 2 == 0 else GOLD
+            f = F('h', 62)
+            w = tw(pl['hi'], f) + 52
+            by = fy - 130 - (1 - q) * 160
+            lx = min(max(fx - w / 2, 40), 1040 - w)
+            while any(lx < bx1 and lx + w > bx0 and by - 100 < b1 and by > b0 for bx0, b0, bx1, b1 in boxes):
+                by -= 108
+            boxes.append((lx, by - 100, lx + w, by))
+            tags.append((lx, by, w, col, f, pl['hi'], q))
+            rr = 26 + 10 * math.sin(t * 4 + i)
+            d.ellipse((fx - rr, fy - rr * 0.5, fx + rr, fy + rr * 0.5), outline=A(WHITE, q), width=5)
+            d.line((fx, by, fx, fy), fill=A(WHITE, q), width=7)
+        for lx, by, w, col, f, name, q in tags:                  # the labels over all the pins
+            for o in range(10, -1, -2):
+                d.rectangle((lx + o, by - 100 + o, lx + w + o, by + o), fill=A(tuple(int(c * 0.5) for c in col) if o else col, q))
+            d.text((lx + w / 2, by - 50), name, font=f, fill=A(WHITE if col == RED else INK, q), anchor='mm')
 
     def g_bars(self, im, d, t, a, b, sc):
-        if sc.get('bg'):
-            self.backdrop(im, t, a, b, sc, 0.76)
-        return super().g_bars(im, ImageDraw.Draw(im, 'RGBA'), t, a, b, sc)
+        """The comparison as thick 3D columns from the lower edge to the title, values exactly as in the story."""
+        self._im = im
+        al = fadein_out(t, a, b, 0.3, 0.25)
+        self.backdrop(im, t, a, b, sc, 0.62)
+        d = ImageDraw.Draw(im, 'RGBA')
+        self.heading(im, d, sc.get('title', ''), TOP + 10, eo(prog(t, a, 0.4)) * al)
+        items = sc.get('items', [])[:4]
+        if not items:
+            return
+        mx = max(float(i['value']) for i in items) or 1
+        n = len(items)
+        slot = 960 / n
+        w = min(250, slot * 0.62)
+        base, full, dep = 1200, 640, 60
+        sway = 0.5 + 0.35 * math.sin((t - a) * 0.8)
+        d.polygon([(40, base), (1040, base), (1000, base - dep), (80, base - dep)], fill=(255, 255, 255, int(36 * al)))
+        d.rectangle((40, base, 1040, base + 14), fill=(255, 255, 255, int(70 * al)))
+        for i, it in enumerate(items):
+            q = eo(prog(t, a + 0.3 + i * 0.45, 0.9))
+            if q <= 0.01:
+                continue
+            col = RED if it.get('hi') else (46, 104, 206)
+            h = max(16, full * float(it['value']) / mx) * q
+            x = 60 + slot * (i + 0.5) - w / 2 - dep * 0.3
+            dx, dy = dep * sway, dep * 0.6
+            lt = tuple(min(255, int(c * 1.0 + 50)) for c in col)
+            dk = tuple(int(c * 0.55) for c in col)
+            d.polygon([(x + w, base), (x + w + dx, base - dy), (x + w + dx, base - h - dy), (x + w, base - h)], fill=A(dk, al))
+            d.polygon([(x, base - h), (x + dx, base - h - dy), (x + w + dx, base - h - dy), (x + w, base - h)], fill=A(lt, al))
+            d.rectangle((x, base - h, x + w, base), fill=A(col, al))
+            d.rectangle((x, base - h, x + 10, base), fill=A(lt, al * 0.7))
+            cx = x + w / 2 + dx / 2
+            f, ls = lines_of(str(it.get('show') or it['value']), 'h', 104, slot - 16, 1, 44)
+            d.text((cx, base - h - dy - 66), ls[0], font=f, fill=A(GOLD if it.get('hi') else WHITE, al * q), anchor='mm', stroke_width=5, stroke_fill=(0, 0, 0, int(255 * al * q)))
+            f, ls = lines_of(it.get('label', ''), 'h', 60, slot - 20, 2, 34)
+            for j_, l in enumerate(ls):
+                d.text((x + w / 2, base + 62 + j_ * f.size * 1.2), l, font=f, fill=A(WHITE, al * q), anchor='mm')
 
     def g_poll(self, im, d, t, a, b, sc):
         """The question on a slab over the place, two 3D buttons, then comment and subscribe."""
