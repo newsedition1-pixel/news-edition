@@ -129,25 +129,54 @@ export function contactSheets(file, m, kind) {
 }
 
 /** Where the sound is cut for the transcript: at a pause nearest to every `step` seconds, so no word is broken. */
-export function cutPoints(duration, pauses, step) {
+export function cutPoints(duration, pauses, step, quietest = () => null) {
   const cuts = [0]
   while (duration - cuts[cuts.length - 1] > step * 1.5) {
     const want = cuts[cuts.length - 1] + step
     const near = pauses.map(([a, b]) => (a + b) / 2).filter((t) => Math.abs(t - want) < step * 0.4).sort((x, y) => Math.abs(x - want) - Math.abs(y - want))[0]
-    cuts.push(Math.round((near ?? want) * 100) / 100)
+    cuts.push(Math.round((near ?? quietest(want - step * 0.4, want + step * 0.4) ?? want) * 100) / 100)
   }
   return [...cuts, Math.round(duration * 100) / 100]
 }
 
 /**
+ * quietest(from, to): the quietest moment of a stretch, which is a gap between two words even where a crowd or a bazaar leaves no
+ * silence. 1 Jan 2027: clips from press scrums were cut at 5.0, 10.0, 15.0 s, in the middle of a word or a question.
+ */
+export function quietPoints(file) {
+  const raw = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-vn', '-af', 'highpass=f=150,lowpass=f=3400', '-ac', '1', '-ar', '8000', '-f', 's16le', '-'], { maxBuffer: 256 * 1024 * 1024 }).stdout
+  return quietestOf(raw?.length > 320 ? new Int16Array(raw.buffer, raw.byteOffset, raw.length >> 1) : new Int16Array(0), 8000)
+}
+
+/** As quietPoints, from the samples. Loudness over 0.12 s, every 0.02 s. */
+export function quietestOf(pcm, rate) {
+  const hop = Math.round(rate * 0.02)
+  const e = []
+  for (let i = 0; i + hop <= pcm.length; i += hop) {
+    let sum = 0
+    for (let j = i; j < i + hop; j++) sum += pcm[j] * pcm[j]
+    e.push(sum / hop)
+  }
+  return (from, to) => {
+    let best = null
+    for (let i = Math.max(3, Math.ceil(from / 0.02)); i <= Math.min(e.length - 4, Math.floor(to / 0.02)); i++) {
+      const loud = e[i - 3] + e[i - 2] + e[i - 1] + e[i] + e[i + 1] + e[i + 2]
+      if (!best || loud < best.loud) best = { loud, t: i * 0.02 }
+    }
+    return best ? Math.round(best.t * 100) / 100 : null
+  }
+}
+
+/**
  * The sound in short pieces ({ start, end, mp3 }): the transcript of each piece is right, and the piece says when it was said
  * (OpenAI's current speech-to-text gives no times). About `step` seconds each: 8, or 15 in a bulletin; [] when the file has no sound.
+ * `quiet` (quietPoints of the file) finds a gap between two words where there is no pause; the check itself works without it.
  */
-export function soundParts(file, m, step = m.duration > 200 ? 15 : 8) {
+export function soundParts(file, m, step = m.duration > 200 ? 15 : 8, quiet = undefined) {
   if (!m.hasAudio) return []
   const log = String(spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'silencedetect=n=-30dB:d=0.18', '-f', 'null', '-'], { maxBuffer: 64 * 1024 * 1024 }).stderr ?? '')
   const pauses = pairs(log, /silence_start: (-?[\d.]+)/g, /silence_end: ([\d.]+)/g).filter((p) => p[1] !== null)
-  const cuts = cutPoints(m.duration, pauses, step)
+  const cuts = cutPoints(m.duration, pauses, step, quiet)
   const dir = mkdtempSync(join(tmpdir(), 'quality-'))
   try {
     return cuts.slice(0, -1).map((start, i) => {

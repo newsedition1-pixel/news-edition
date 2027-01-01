@@ -16,7 +16,7 @@
  * Short gets none: the Shorts feed shows the video itself, and its first frame is already the hook.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { put } from '@vercel/blob/client'
@@ -32,6 +32,8 @@ import { findBackgrounds } from './backgrounds.mjs'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const OUT = join(process.cwd(), 'out')
 const WORK = join(OUT, 'package')
+// Empty at the start: a second version runs in the same folder, and on 1 Jan 2027 the first one's last voice line was heard in it.
+rmSync(WORK, { recursive: true, force: true })
 mkdirSync(WORK, { recursive: true })
 const TEST = process.env.NEWSROOM_TEST === '1'
 const ASKED = ['off', 'private', 'public'].includes(process.env.NEWSROOM_PUBLISH) ? process.env.NEWSROOM_PUBLISH : 'off'

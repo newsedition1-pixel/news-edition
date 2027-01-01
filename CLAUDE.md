@@ -401,6 +401,8 @@ Owner: "pahle tum check kroge ki accha bna hai ... to hi pass krk auto publish k
 
 A new video maker calls `qualityGate(file, meta)` (or posts through `reel-post.mjs` with `REEL_META`) and sends `pass` to the publish route. `meta`: `{ id, kind, title, description, caption, subject, script: [{ headline, narration }], source, attempt }`; kinds: clip, package, package3d, package-wide, textcard, card, bulletin (needs its script), xvideo. By hand: `node newsroom/pipeline/quality.mjs video.mp4 meta.json out.json`.
 
+How packages are made so that they pass (1 Jan 2027, after five versions failed in one slot): an IANS clip is cut by every word heard in it (`captions.mjs` writes `*.json.all`; `ians/take.mjs`), at a gap in the voice, and a clip with speech but no complete statement, or one that could not be listened to, is left out and not chosen again; a 3D package starts with an empty `out/package`, so a second version never plays the first one's voice; a person's photo is used only when most of the face detectors agree (`package/facecrop.py`).
+
 Admin > IANS Video lists every verdict with each desk's mark and reasons (setting `videoQualityLog`) and has the stop switch (`videoPublish` = off stops all automatic videos; it never skips the check). There is no switch that publishes unchecked videos. Repository variable `IANS_3D_FALLBACK=off`: no 3D package in place of a failed IANS package.
 
 ## YouTube: one daily limit for all Shorts (weekly improvement round, 1 Jan 2027)
