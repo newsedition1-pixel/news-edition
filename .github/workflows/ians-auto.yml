@@ -133,7 +133,8 @@ jobs:
           IANS_AUTO: ${{ vars.IANS_AUTO }}
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
-          IANS_PACKAGES: ${{ vars.IANS_PACKAGES || 'off' }} # off unless the variable is set (owner 1 Jan 2027: no more packages like the 31 Dec one; held until the quality check is live); IANS_PACKAGES=on brings them back
+          IANS_PACKAGES: ${{ vars.IANS_PACKAGES }} # off = no packages
+          IANS_3D_FALLBACK: ${{ vars.IANS_3D_FALLBACK }} # off = an empty slot stays empty instead of a 3D package (1 Jan 2027)
           IANS_BULLETIN: ${{ vars.IANS_BULLETIN || 'off' }} # off unless the variable is set (owner 1 Jan 2027: off until he passes a new sample); IANS_BULLETIN=on brings it back
           IANS_VOICEOVER: ${{ vars.IANS_VOICEOVER }} # off = packages without the Hindi voice-over narration (31 Dec 2026)
           IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}

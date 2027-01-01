@@ -83,7 +83,7 @@ FB_BUDGET=                  # Facebook Page budget (25 Dec 2026, lib/social/fbBu
 FB_DAILY_CAPS=              # Facebook posts a day per kind, default "article=1,quote=1,breaking=2,reel=2,video=1,ians=3" (30 Dec 2026: IANS statement Reels first; was quote=2,reel=4)
 FB_IANS_GAP_MIN=            # minutes between two IANS Reels on Facebook (default 150)
 QUOTE_CARDS_CAP_WITH_IANS=  # still statement cards a day while IANS Reels go out (default 8; full cap again after 24 h with no IANS Reel)
-REEL_CAPTIONS=              # off = no Hindi captions on IANS Reels (speech-to-text, whisper-1, about $0.006 a minute)
+REEL_CAPTIONS=              # off = no Hindi captions on IANS Reels (speech-to-text, gpt-transcribe, $0.0045 a minute)
 IANS_ARTICLES=              # off = no website articles from IANS clips (31 Dec 2026, lib/ians/clipLane.ts); the workflows' switch is the repository variable IANS_SITE_ARTICLES=off
 IANS_ARTICLE_DAILY_CAP=     # clip articles a day, inside NEWS_DAILY_CAP + UP_DAILY_CAP (default 6, 0-14)
 IANS_ARTICLE_MAX_AGE_MIN=   # a clip stays news this long (default 360, 60-720)
@@ -124,6 +124,10 @@ OPENAI_IMAGE_MODEL=          # AI cover illustration (default gpt-image-2.5-flar
 NEWS_COVER_LOGO_CHECK=      # set to off to stop the vision check for a media brand's logo/watermark on publisher cover photos (default on)
 OPENAI_LOGO_MODEL=          # vision model for that check (default OPENAI_TEXT_MODEL, else gpt-4o-mini; must accept image input)
 OPENAI_GRAPHIC_MODEL=       # YouTube graphic-visuals filter (31 Dec 2026, /api/reel-post/graphic-check): vision model that looks at 6-8 frames of every video before a YouTube upload (default OPENAI_LOGO_MODEL, then OPENAI_TEXT_MODEL, else gpt-4o-mini). Blood, injured people, dead bodies, clear violence, or unsure: not uploaded to YouTube (FB, IG, X still post). Skips listed in Admin > IANS Video. Off: GitHub repository variable YT_GRAPHIC_FILTER=off
+OPENAI_QUALITY_MODEL=       # the quality team's model for every finished video (1 Jan 2027, /api/video-check; default gpt-6.1-terra)
+OPENAI_QUALITY_CARD_MODEL=  # the same for statement cards (default gpt-6-luna)
+OPENAI_QUALITY_EFFORT=      # its reasoning effort (default medium)
+OPENAI_QUALITY_LISTEN_MODEL= # speech-to-text of the finished video (default gpt-transcribe)
 OPENAI_X_MODEL=             # model for tweet, poll, reply and video-frame copy (default OPENAI_TEXT_MODEL, else gpt-4o-mini)
 X_REPLIES=                  # set to off to stop answer-back and the reply desk
 X_VIDEO_VOICE=              # hi (default: Hindi narration, English text on the frames) | en (reads the English frame text)
@@ -381,6 +385,19 @@ Owner: "jo video / visual/bytes IANS se aa rhi hai ... iska to article hona chah
 4. The video is stored per article as settings row `articleVideo:<id>`; the article page shows it in place of the cover picture (`preload="none"`, poster, links to the YouTube Short and /videos) with a `VideoObject` JSON-LD. No agency credit on screen or in text (owner 30 Dec 2026).
 
 Admin > IANS Video lists the clips and what became of each (setting `iansClipQueue`). Off: repository variable `IANS_SITE_ARTICLES=off` (nothing sent), or `IANS_ARTICLES=off` on Vercel (lane and route stop).
+
+## Quality team: every video is checked before it is published (owner 1 Jan 2027)
+
+Owner: "pahle tum check kroge ki accha bna hai ... to hi pass krk auto publish kroge ... dubara accha banake", then "tumko ek team banani chahiye ... satisfy ho jaao to final output publish kro". No automatic video goes to any handle without a pass.
+
+1. The workflow measures the finished file (`newsroom/pipeline/quality.mjs`: length, shape, black or frozen picture, silence, loudness, frames, sound in short pieces) and sends it to `POST /api/video-check` (`listen`, then `review`).
+2. The site applies the machine's rules (`lib/video/qualityPure.ts`: limits per kind, unnarrated stretches, repeated lines, words after the sign-off, agency names in the text) and asks the desks (`lib/video/desks.ts`): **story**, **edit**, **language**, **look**, each of which can stop the video with a written reason, then the **final editor**, asked only when nobody stopped it. A desk with no readable answer, or any error, means no pass.
+3. A pass is a signed token for that video's id (`lib/video/pass.ts`, 8 hours). The publish routes (`reel-post/publish`, `newsroom/publish`, `quotes/publish`, `social/x-video`) refuse a video without it, and `uploadToYouTube` refuses a public upload of a file the gate has not passed.
+4. A fail is made again with the reasons: IANS clips up to 3 tries (title, captions, length, sound), IANS packages up to 3 versions with other stories, then a 3D package; a 3D package once more from another story. Still failing: nothing is posted.
+
+A new video maker calls `qualityGate(file, meta)` (or posts through `reel-post.mjs` with `REEL_META`) and sends `pass` to the publish route. `meta`: `{ id, kind, title, description, caption, subject, script: [{ headline, narration }], source, attempt }`; kinds: clip, package, package3d, package-wide, textcard, card, bulletin (needs its script), xvideo. By hand: `node newsroom/pipeline/quality.mjs video.mp4 meta.json out.json`.
+
+Admin > IANS Video lists every verdict with each desk's mark and reasons (setting `videoQualityLog`) and has the stop switch (`videoPublish` = off stops all automatic videos; it never skips the check). There is no switch that publishes unchecked videos. Repository variable `IANS_3D_FALLBACK=off`: no 3D package in place of a failed IANS package.
 
 ## Monetization (Google AdSense)
 

@@ -3,6 +3,7 @@ import { authoriseCron } from '@/lib/news/cronGate'
 import { isSlug } from '@/lib/reel/asset'
 import { isMp4, X_VIDEO_MAX_UPLOAD } from '@/lib/social/xvideo'
 import { publishVideo, videoCandidate } from '@/lib/social/xvideoRun'
+import { hasPass, NO_PASS } from '@/lib/video/pass'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -36,6 +37,8 @@ export async function POST(request: NextRequest) {
   const slug = form.get('slug')
   const file = form.get('video')
   if (typeof slug !== 'string' || !isSlug(slug) || !(file instanceof File)) return NextResponse.json({ error: 'Fields "slug" and "video" are required.' }, { status: 400 })
+  // Only a video that passed the quality gate is posted (owner 1 Jan 2027, /api/video-check).
+  if (!hasPass(`xvideo-${slug}`, form.get('pass'))) return NextResponse.json({ ok: false, message: NO_PASS }, { status: 409 })
   if (file.size > X_VIDEO_MAX_UPLOAD) return NextResponse.json({ error: 'The video is larger than 4 MB.' }, { status: 413 })
   const bytes = new Uint8Array(await file.arrayBuffer())
   if (!isMp4(bytes)) return NextResponse.json({ error: 'The file is not an MP4.' }, { status: 400 })

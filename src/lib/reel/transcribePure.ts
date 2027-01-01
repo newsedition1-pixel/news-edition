@@ -1,6 +1,6 @@
 /**
  * Hindi captions for IANS statement Reels (30 Dec 2026 growth plan, owner "haan krdo" to about ₹6 a day for captions): the
- * speaker's words come from OpenAI speech-to-text (whisper-1, about $0.006 a minute). Pure helpers, unit-tested.
+ * speaker's words come from OpenAI speech-to-text (gpt-transcribe, $0.0045 a minute). Pure helpers, unit-tested.
  */
 export interface CaptionSegment {
   start: number
@@ -8,15 +8,12 @@ export interface CaptionSegment {
   text: string
 }
 
-/** Audio sent by the workflow: base64 MP3, at most about 1.5 MB (a 3-minute clip at 64 kbit/s). */
-export const MAX_AUDIO_BYTES = 1_600_000
-
 const DEV = /[\u0900-\u097F]/g
 const LETTER = /\p{L}/gu
 
 /**
- * The segments worth showing: Devanagari text (Hindi as the speaker said it; a segment written in another script, as whisper
- * sometimes does, is left out), ordered, trimmed, without repeats (whisper's loops on silence).
+ * The segments worth showing: Devanagari text (Hindi as the speaker said it; a segment written in another script, as speech-to-text
+ * sometimes does, is left out), ordered, trimmed, without repeats (loops on silence).
  */
 export function captionSegments(raw: unknown, maxSeconds = 180): CaptionSegment[] {
   const list = Array.isArray((raw as { segments?: unknown })?.segments) ? (raw as { segments: unknown[] }).segments : []
