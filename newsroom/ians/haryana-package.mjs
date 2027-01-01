@@ -15,8 +15,8 @@
  * (/api/reel-post/haryana-plan, src/lib/reel/haryanaPlan.ts). Public reaction (owner: "news package me public reaction bhi mil
  * jaaye to best rhega"): an ordinary person speaking in the clip, or IANS's own reaction clip on the same story; never a staged
  * or made-up voice. With no Haryana story left, the slot stays empty: nothing else is dressed up as Haryana news.
- * The finished file (out/reel.mp4) and its texts are ready before anything is uploaded; posting is a step of its own (postReel), so a
- * check of the finished video can stand between the two.
+ * The finished file goes to reel-post.mjs, where the quality gate (owner 1 Jan 2027) checks it before anything is uploaded. When only
+ * its title is refused, the same video is tried once more with the title the check wrote; when the video is refused, one more story is made.
  * IANS_HARYANA=off stops these packages; IANS_PACKAGES=off stops all packages; IANS_AUTO=dry only writes the script in the run.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
+import { QUALITY_EXIT } from '../pipeline/quality.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip } from './pick.mjs'
 import { fileOk, inspect, listHaryana, listShorts, setLog, signIn } from './wire.mjs'
@@ -99,7 +100,7 @@ async function fetchClip(c, path) {
   const part = Math.min(dur, left)
   listened += part
   const caps = `${path}.json`
-  spawnSync('node', ['ians/captions.mjs', path, caps, String(Math.ceil(part))], { stdio: 'inherit' })
+  spawnSync('node', ['ians/captions.mjs', path, caps, c.title, String(Math.ceil(part))], { stdio: 'inherit' })
   return { path, dur, segments: JSON.parse(readFileSync(caps, 'utf8')) }
 }
 
@@ -116,14 +117,38 @@ export function storyFile(plan, voices, shots, clips, place, signoff = '') {
   return { hook: plan.hook, label: place === 'हरियाणा' ? place : `${place}, हरियाणा`, headline: plan.headline, outro: plan.outro, clip: clips[0], parts, signoff_voice: signoff }
 }
 
-/** Posts a finished package on YouTube, Instagram, Facebook and X (the same steps as every Reel). Nothing is uploaded before this. */
-function postReel({ slug, file, title, description, caption, synthetic = true }) {
+/**
+ * Posts a finished package on YouTube, Instagram, Facebook and X (the same steps as every Reel). reel-post.mjs runs the quality gate
+ * on the file first and posts nothing when it fails. Returns { ok }, or { reasons, title?, stop? } for a video the gate refused.
+ */
+function postReel({ slug, file, title, description, caption, synthetic = true, meta = {} }) {
   const post = spawnSync('node', ['pipeline/reel-post.mjs'], {
     stdio: 'inherit',
-    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: file, REEL_TITLE: title, REEL_DESCRIPTION: description, REEL_CAPTION: caption, REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '', REEL_SYNTHETIC: synthetic ? 'true' : 'false' },
+    env: { ...process.env, REEL_SLUG: slug, REEL_FILE: '', REEL_LOCAL: file, REEL_TITLE: title, REEL_DESCRIPTION: description, REEL_CAPTION: caption, REEL_PUBLISH_AT: '', REEL_YOUTUBE: 'true', REEL_X: '1', REEL_TEST: '', REEL_SYNTHETIC: synthetic ? 'true' : 'false', REEL_META: JSON.stringify(meta) },
   })
+  if (post.status === QUALITY_EXIT) return refusal(JSON.parse(readFileSync('out/quality.json', 'utf8')))
   log(post.status === 0 ? `posted: ${title}` : 'posting failed (see the log above)')
   if (post.status !== 0) process.exitCode = 1
+  return { ok: true }
+}
+
+/** What a refused package can do next: a better title for the same video when only the title was wrong, another story, or nothing. */
+export function refusal(q) {
+  const reasons = (q.reasons ?? []).map((x) => x.what)
+  // A check that could not run, or publishing stopped in Admin: another story would not change that.
+  if (q.error || q.stopped) return { reasons, stop: true }
+  const title = q.fixes?.title && (q.reasons ?? []).every((x) => x.desk === 'story' && ['title', 'quote'].includes(x.code)) ? q.fixes.title : ''
+  return { reasons, ...(title ? { title } : {}) }
+}
+
+/** What the quality gate compares the video with: every line of the narrator, every voice, and the agency's own text. */
+export function gateMeta(plan, c, second) {
+  return {
+    kind: 'package',
+    subject: `${plan.hook} (हरियाणा की एक ही ख़बर)`,
+    script: plan.lines.map((narration, i) => ({ headline: plan.bytes[i]?.headline ?? '', narration })),
+    source: [c, ...(second ? [second] : [])].map((x) => `${x.title}: ${x.text}`.slice(0, 2400)).join('\n\n'),
+  }
 }
 
 async function main() {
@@ -153,6 +178,7 @@ async function main() {
   if (!stories.length) return log('no package: no fresh Haryana story with our own footage; the slot stays empty')
 
   mkdirSync('out', { recursive: true })
+  let refused = 0
   for (const [n, c] of stories.slice(0, TRIES).entries()) {
     const main = await fetchClip(c, `out/hr${n}-story.mp4`)
     if (!main) continue
@@ -200,7 +226,16 @@ async function main() {
 
     const refs = [marker(c.name), ...(spoken.some((b) => b.clip) ? [marker(second.name)] : [])]
     const t = haryanaTexts(plan, c.place, refs)
-    return postReel({ slug: storySlug(c.name), file: 'out/reel.mp4', ...t, synthetic: hasAiScene(story) })
+    const post = { slug: storySlug(c.name), file: 'out/reel.mp4', ...t, synthetic: hasAiScene(story), meta: gateMeta(plan, c, extra ? second : null) }
+    let sent = postReel(post)
+    if (sent.title) {
+      log(`only the title was at fault: once more as "${sent.title}"`)
+      sent = postReel({ ...post, title: `${sent.title} #Shorts`.slice(0, 100), caption: t.caption.replace(plan.hook.trim(), sent.title), description: t.description.replace(plan.hook.trim(), sent.title), meta: { ...post.meta, attempt: 2 } })
+    }
+    if (sent.ok) return
+    log(`not published, the quality check refused it: ${sent.reasons.join('; ').slice(0, 400)}`)
+    // One more story at most: every version costs a voice and a check.
+    if (sent.stop || ++refused >= 2) return log('no package: the slot stays empty')
   }
   log('no package: none of the best stories passed the checks; the slot stays empty')
 }

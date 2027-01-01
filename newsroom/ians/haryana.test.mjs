@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { hasAiScene, haryanaPlace, haryanaScore, haryanaStories, haryanaTexts, isPolitics, neverTell, otherSide, privateText, sameStory, sharePictures, shotsFrom, storySlug } from './haryana.mjs'
-import { storyFile } from './haryana-package.mjs'
+import { gateMeta, refusal, storyFile } from './haryana-package.mjs'
+import { kindOfSlug } from '../pipeline/quality.mjs'
 
 const now = Date.parse('2026-12-31T02:00:00Z')
 const clip = (title, text = '', at = now - 3_600_000, more = {}) => ({ title, text, at, name: title.slice(0, 20), fields: '', files: [], ...more })
@@ -120,4 +121,19 @@ test('YouTube AI declaration: only footage, text and the narrator go undeclared;
 test('no Haryana caption or description mentions AI', () => {
   const t = haryanaTexts({ hook: 'h', lines: ['a', 'b'], outro: 'o' }, 'सोनीपत', ['Ref: 0123456789'])
   assert.doesNotMatch(`${t.title}\n${t.description}\n${t.caption}`, /\bAI\b|एआई/)
+})
+
+test('a refused package: a new title, another story, or stop', () => {
+  assert.deepEqual(refusal({ reasons: [{ desk: 'story', code: 'title', what: 't' }], fixes: { title: 'नया शीर्षक' } }), { reasons: ['t'], title: 'नया शीर्षक' })
+  assert.deepEqual(refusal({ reasons: [{ desk: 'story', code: 'title', what: 't' }, { desk: 'look', code: 'look', what: 'dark' }], fixes: { title: 'x' } }), { reasons: ['t', 'dark'] })
+  assert.equal(refusal({ error: true, reasons: [{ what: 'could not run' }] }).stop, true)
+  assert.equal(refusal({ stopped: true, reasons: [] }).stop, true)
+})
+
+test('the check gets every narrated line, the headlines of the voices and the agency text', () => {
+  const m = gateMeta({ hook: 'हुक', lines: ['एक', 'दो'], bytes: [{ headline: 'किसान: बात' }, null] }, { title: 'T', text: 'x'.repeat(4000) }, { title: 'U', text: 'y' })
+  assert.equal(m.kind, 'package')
+  assert.deepEqual(m.script, [{ headline: 'किसान: बात', narration: 'एक' }, { headline: '', narration: 'दो' }])
+  assert.ok(m.source.length <= 5000 && m.source.includes('U: y'))
+  assert.equal(kindOfSlug(storySlug('abc')), 'package')
 })
