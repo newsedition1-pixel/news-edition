@@ -17,6 +17,7 @@
  * or made-up voice. With no Haryana story left, the slot stays empty: nothing else is dressed up as Haryana news.
  * The finished file goes to reel-post.mjs, where the quality gate (owner 1 Jan 2027) checks it before anything is uploaded. When only
  * its title is refused, the same video is tried once more with the title the check wrote; when the video is refused, one more story is made.
+ * At most two checks a slot, because each one costs money.
  * IANS_HARYANA=off stops these packages; IANS_PACKAGES=off stops all packages; IANS_AUTO=dry only writes the script in the run.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -230,11 +231,12 @@ async function main() {
     let sent = postReel(post)
     if (sent.title) {
       log(`only the title was at fault: once more as "${sent.title}"`)
+      refused++
       sent = postReel({ ...post, title: `${sent.title} #Shorts`.slice(0, 100), caption: t.caption.replace(plan.hook.trim(), sent.title), description: t.description.replace(plan.hook.trim(), sent.title), meta: { ...post.meta, attempt: 2 } })
     }
     if (sent.ok) return
     log(`not published, the quality check refused it: ${sent.reasons.join('; ').slice(0, 400)}`)
-    // One more story at most: every version costs a voice and a check.
+    // Two checks a slot at most (about ₹8 to ₹12 each, estimated 1 Jan 2027): a new title or one more story, not both.
     if (sent.stop || ++refused >= 2) return log('no package: the slot stays empty')
   }
   log('no package: none of the best stories passed the checks; the slot stays empty')
