@@ -23,7 +23,7 @@ const FONT_DIR = path.join(process.cwd(), 'src/assets/fonts')
 const BOLD = path.join(FONT_DIR, 'NotoSansDevanagari_800ExtraBold.ttf')
 const SEMI = path.join(FONT_DIR, 'NotoSansDevanagari_600SemiBold.ttf')
 
-const C = { red: '#E11D2E', redDark: '#9F1020', white: '#FFFFFF', navy: '#0B1120', grey: '#AAB4C8', gold: '#F5B83D' }
+export const C = { red: '#E11D2E', redDark: '#9F1020', white: '#FFFFFF', navy: '#0B1120', grey: '#AAB4C8', gold: '#F5B83D' }
 const PAD = 80
 
 export interface PosterInput {
@@ -37,9 +37,9 @@ export interface PosterInput {
   helpline?: boolean
 }
 
-type TextImage = { input: Buffer; width: number; height: number }
+export type TextImage = { input: Buffer; width: number; height: number }
 
-async function text(markup: string, opts: { size: number; bold?: boolean; width?: number; align?: 'left' | 'centre'; spacing?: number }): Promise<TextImage> {
+export async function text(markup: string, opts: { size: number; bold?: boolean; width?: number; align?: 'left' | 'centre'; spacing?: number }): Promise<TextImage> {
   const family = opts.bold === false ? 'Noto Sans Devanagari SemiBold' : 'Noto Sans Devanagari ExtraBold'
   const img = sharp({
     text: {
@@ -57,7 +57,7 @@ async function text(markup: string, opts: { size: number; bold?: boolean; width?
   return { input: data, width: info.width, height: info.height }
 }
 
-const span = (colour: string, s: string) => `<span foreground="${colour}">${escapeMarkup(s)}</span>`
+export const span = (colour: string, s: string) => `<span foreground="${colour}">${escapeMarkup(s)}</span>`
 
 function background(helpline: boolean): Buffer {
   const footerTop = H - 120

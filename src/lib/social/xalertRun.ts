@@ -32,6 +32,7 @@ import { reachCap, reachKind, reachOn, withReach, type ReachKind } from './xreac
 import { careKinds } from './xcare'
 import { VIRAL_TOP_SCORE, alertHourlyCap, budgetAllows, sensitiveReason, viralMinScore, viralScore, type ViralScore } from './xviral'
 import { istDay, istHours } from './policy'
+import { noteStoryItem } from './storyRun'
 import {
   ELECTION_ALERTS_PER_RUN, ELECTION_POINTS, GROUP_POINTS, alertLanguageOf, electionBudgetAllows, electionCandidates, electionDailyCap, electionHourlyCap,
   isStatementStory, stateGroupOf, type AlertLang, type StateGroup,
@@ -295,6 +296,10 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       if (mirrors.notes.length) notes.push(`mirrors: ${mirrors.notes.join('; ')}`)
       const mirrorRefs = Object.keys(mirrors.refs).length ? { mirrors: mirrors.refs } : {}
       const posterRefs = xPoster || fbPoster ? { posters: { ...(xPoster ? { x: xPoster } : {}), ...(fbPoster ? { facebook: fbPoster } : {}) } } : {}
+      // A Hindi flash that is on the Page may become one of its stories (lib/social/stories.ts); never one that carries a helpline.
+      if (mirrors.refs.facebook && fbLang === 'hi' && !helpline) {
+        await noteStoryItem({ id: key, kind: 'breaking', title: fbLine, at: base.at, desk: posterDesk, reach: score.score, posts: { facebook: mirrors.refs.facebook } })
+      }
       const extra = { ...mirrorRefs, ...posterRefs, ...(fbLang === 'hi' && input.lang !== 'hi' ? { facebookText: fbText } : {}) }
       if (result.ok && result.ref) {
         await save(key, { ...base, status: 'sent', text, tweetId: result.ref, ...extra })

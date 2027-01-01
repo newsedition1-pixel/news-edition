@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '/api/cron/breaking': ['./src/assets/fonts/**'],
     '/api/cron/news': ['./src/assets/fonts/**'],
+    '/api/cron/stories': ['./src/assets/fonts/**'],
   },
 
   sassOptions: {

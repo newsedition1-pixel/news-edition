@@ -12,6 +12,7 @@ import { askJson } from '@/lib/social/xwriter'
 import { AI_COVER_LABEL, searchCommonsImage } from '@/lib/news/images'
 import type { Message } from '@/lib/social/xcopy'
 import { finishInstagramReel, sendFacebookVideo, sendInstagramReel, type VideoSendResult } from './meta'
+import { noteStoryVideo } from '@/lib/social/storyRun'
 import { fbReserve } from '@/lib/social/fbBudget'
 import { igCaption, igNewsroomLangs } from '@/lib/social/igPlan'
 import { originalPlanSkip } from '@/lib/social/xoriginal'
@@ -175,9 +176,10 @@ export interface PublishInput {
   /**
    * facebook: post `url` (the 16:9 video) to the Page · instagram: post `url` (a vertical clip) as a Reel ·
    * finish: publish an Instagram Reel `container` that was still processing · record: only note `youtube` uploads ·
-   * x / telegram / linkedin: post `url` (one vertical clip per story, owner 23 Dec 2026: every video on every handle).
+   * x / telegram / linkedin: post `url` (one vertical clip per story, owner 23 Dec 2026: every video on every handle) ·
+   * story: the posted vertical package `url`, `seconds` long, may become one of the day's stories (lib/social/stories.ts).
    */
-  target: 'facebook' | 'instagram' | 'finish' | 'record' | 'x' | 'telegram' | 'linkedin'
+  target: 'facebook' | 'instagram' | 'finish' | 'record' | 'x' | 'telegram' | 'linkedin' | 'story'
   /** Name of this upload in the log, e.g. "instagram-2". */
   key: string
   url?: string
@@ -192,6 +194,8 @@ export interface PublishInput {
   cover?: string
   /** 'haryana': a Haryana slot told in 3D; it takes one of the packages' places on Facebook, not the newsroom video's. */
   desk?: 'haryana'
+  /** Length of the file, for `story`. */
+  seconds?: number
 }
 
 type Results = Record<string, { ok: boolean; ref?: string; error?: string; skipped?: string; pending?: string; thumb?: string }>
@@ -229,6 +233,13 @@ export async function newsroomPublish(input: PublishInput): Promise<{ result?: R
     let fbSlot: { ok: boolean; reason: string } = { ok: true, reason: '' }
     const xSkip = originalPlanSkip('newsroom', process.env)
     const coverUrl = input.cover && isOwnBlob(input.cover) && /\.jpg$/.test(new URL(input.cover).pathname) ? input.cover : undefined
+    if (input.target === 'story') {
+      // Only the 3D packages: a video with an AI presenter says so in its caption, and a story has none.
+      const noted = mode !== 'on' || input.aiNote !== false || !input.url || !isOwnBlob(input.url)
+        ? 'no story'
+        : await noteStoryVideo({ id: `newsroom-${input.articleId}`, kind: 'package', title, caption, video: input.url, seconds: input.seconds, cover: coverUrl, posts: { instagram: results['instagram-1'], facebook: results.facebook } })
+      return { result: { ok: true, skipped: noted }, results }
+    }
     if (mode !== 'on') result = { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }
     else if (input.target === 'finish') result = input.container ? toResult(await finishInstagramReel(cfg, input.container, { ...deps, waitMs: 200_000 })) : { ok: false, error: 'no container' }
     else if (!input.url || !isOwnBlob(input.url)) result = { ok: false, skipped: 'no video file' }

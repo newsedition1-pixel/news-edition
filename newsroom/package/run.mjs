@@ -360,6 +360,9 @@ if (MODE === 'public') {
     } catch (e) {
       log(`INSTAGRAM STEP FAILED: ${e.message}`)
     }
+    // It may become one of the day's stories on the handles that have it (src/lib/social/stories.ts).
+    await publish({ target: 'story', key: 'story', url: shortUrl, title: words.title, caption, seconds: seconds(shortFile), ...(coverUrl ? { cover: coverUrl } : {}) })
+      .then((r) => log(`story: ${r.result?.skipped ?? 'noted'}`), (e) => log(`story: not noted (${e.message})`))
   }
   if (evening) {
     try {

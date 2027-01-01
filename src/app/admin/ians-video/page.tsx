@@ -6,6 +6,7 @@ import { getSetting, setSetting } from '@/lib/settings'
 import { GRAPHIC_LOG_KEY, parseGraphicLog } from '@/lib/reel/graphicPure'
 import { CLIP_QUEUE_KEY, parseQueue } from '@/lib/ians/clipQueue'
 import { parseQualityLog, QUALITY_LOG_KEY, VIDEO_PUBLISH_KEY } from '@/lib/video/qualityPure'
+import { storyOverview } from '@/lib/social/storyRun'
 import styles from './page.module.scss'
 
 export const metadata: Metadata = { title: 'IANS Video' }
@@ -66,6 +67,8 @@ export default async function IansVideoPage({ searchParams }: { searchParams: Pr
   const clips = parseQueue(await getSetting(CLIP_QUEUE_KEY).catch(() => null)).slice(0, 30)
   // Every finished video's verdict from the quality team (owner 1 Jan 2027; /api/video-check).
   const verdicts = parseQualityLog(await getSetting(QUALITY_LOG_KEY).catch(() => null)).slice(0, 60)
+  // The day's stories on Instagram and Facebook (owner 1 Jan 2027; lib/social/stories.ts).
+  const stories = await storyOverview()
   const stopped = (await getSetting(VIDEO_PUBLISH_KEY).catch(() => null)) === 'off'
   const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
   return (
@@ -103,6 +106,25 @@ export default async function IansVideoPage({ searchParams }: { searchParams: Pr
                 <span className={styles.logWhen}>{when(e.at)}</span> <strong>{e.pass ? 'PASSED' : 'STOPPED'}</strong>{e.attempt > 1 ? ` (version ${e.attempt})` : ''} · {e.kind} · {e.title}
                 <span className={styles.logWhen}> {Object.entries(e.desks ?? {}).map(([k, d]) => `${DESK_NAMES[k] ?? k} ${d.score}${d.pass ? '' : ' ✗'}`).join(' · ')}</span>
                 {!e.pass && e.reasons.length > 0 ? <ul>{e.reasons.map((r, k) => <li key={k} className={styles.logWhen}>{r}</li>)}</ul> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className={styles.header} id="stories">
+        <h2 className={styles.subtitle}><strong>Stories on Instagram and Facebook</strong></h2>
+        <p className={styles.subtitle}>
+          Three to five of the day&apos;s best posts, at 9 AM, 12:30 PM, 3:30 PM, 6:30 PM and 10 PM IST: IANS Reels and news packages that passed the quality check and are already on that handle, and big breaking flashes on Facebook. No post is used twice on a handle. Off: SOCIAL_STORIES=off on the site.
+        </p>
+        {stories.waiting.length > 0 && <p className={styles.subtitle}>Waiting for the next time: {stories.waiting.slice(0, 6).map((w) => `${w.title} (${w.net})`).join(' · ')}</p>}
+        {stories.log.length === 0 ? (
+          <p className={styles.subtitle}>No story yet.</p>
+        ) : (
+          <ul className={styles.log}>
+            {stories.log.slice(0, 30).map((e, i) => (
+              <li key={`${e.net}-${e.slot}-${e.id}-${i}`}>
+                <span className={styles.logWhen}>{when(e.at)}</span> <strong>{e.status}</strong> · {e.net} · {e.title}
+                <span className={styles.logWhen}> ({e.kind}, {e.as}, {e.score}{e.note ? `: ${e.note}` : ''})</span>
               </li>
             ))}
           </ul>

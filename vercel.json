@@ -18,6 +18,7 @@
     { "path": "/api/cron/night-fix", "schedule": "30 15 * * *" },
     { "path": "/api/cron/magazine", "schedule": "45 2 1 * *" },
     { "path": "/api/cron/magazine", "schedule": "15 4 1 * *" },
-    { "path": "/api/cron/ians", "schedule": "0,15,30,45 * * * *" }
+    { "path": "/api/cron/ians", "schedule": "0,15,30,45 * * * *" },
+    { "path": "/api/cron/stories", "schedule": "5,20,35,50 3-17 * * *" }
   ]
 }
