@@ -18,6 +18,7 @@ import render4 as R4
 from render4 import F, A, eo, eio, prog, clamp, fadein_out, rrect, tw, wrap, text, RED, GOLD, WHITE, INK, GREY, NAVY
 import yatra3d
 from yatra3d import Cam, box as box3, project_faces, draw_items
+from tall import Tall
 
 FPS = 25
 GEO = os.environ.get('PKG_GEO', os.path.join(HERE, 'geo'))
@@ -419,6 +420,10 @@ class Pkg(R4.R):
             yy = y0 + 150 * s + len(lines[:4]) * f.size * 1.3
             for j, ln in enumerate(wrap(sub, fs, x1 - x0 - 40 * s)[:3]):
                 d.text((x0, yy + j * fs.size * 1.35), ln, font=fs, fill=A(GREY, q), anchor='la')
+
+    def g_change(self, im, d, t, a, b, sc):
+        """16:9: one person out, another in, as the headline it is."""
+        self.g_headline(im, d, t, a, b, {'kicker': sc.get('title', ''), 'title': f"{(sc.get('to_info') or {}).get('name', '')}|{sc.get('to_label', '')}", 'sub': f"{(sc.get('from_info') or {}).get('name', '')}: {sc.get('from_label', '')}"})
 
     def g_number(self, im, d, t, a, b, sc):
         self._im = im
@@ -879,7 +884,8 @@ class Pkg(R4.R):
 def main():
     spec = json.load(open(sys.argv[1]))
     W, H, f0, f1, out = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6]
-    r = Pkg(spec, W, H)
+    # The vertical Short has scenes of its own (tall.py).
+    r = type('TallPkg', (Tall, Pkg), {})(spec, W, H) if H > W else Pkg(spec, W, H)
     if out.endswith('.png'):
         r.frame(f0 / FPS).save(out); return
     if out == 'total':

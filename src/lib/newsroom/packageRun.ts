@@ -7,6 +7,8 @@ import { askJson } from '@/lib/social/xwriter'
 import { buildPackagePrompt, buildVerifyPrompt, checkPackage, govSourcePages, packageMessages, packageRetryNote, packageWords, parsePackage, parseVerify, type NewsPackage } from './package'
 import { NEWSROOM_MAX_AGE_MS, addNewsroomEntry, parseNewsroomLog, pickNewsroomRows, storyText, type NewsroomRow } from './script'
 import { NEWSROOM_LOG_KEY } from './run'
+import { deskSlotTaken, haryanaRules, pickHaryanaRows, toldPrompt } from './haryanaDesk'
+import { IANS_LOG_KEY, parseIansLog } from '@/lib/reel/iansLog'
 
 const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in').replace(/\/$/, '')
 
@@ -25,11 +27,13 @@ export interface PackageStory {
   words: ReturnType<typeof packageWords>
   /** The story's own source pages on PIB or the PMO site, where the workflow may take a photo (lib/newsroom/package.ts). */
   govPages: string[]
+  /** The article's own words, for the quality check to compare the video with. */
+  text: string
 }
 
-async function writePackage(row: NewsroomRow, deadline: number): Promise<{ pkg: NewsPackage | null; issues: string[] }> {
+async function writePackage(row: NewsroomRow, deadline: number, rules?: string): Promise<{ pkg: NewsPackage | null; issues: string[] }> {
   const text = storyText(row.content)
-  const messages = packageMessages(buildPackagePrompt({ title: row.title, text, categoryName: row.categoryName }))
+  const messages = packageMessages(buildPackagePrompt({ title: row.title, text, categoryName: row.categoryName, rules }))
   let issues: string[] = []
   for (let attempt = 0; attempt < 3; attempt++) {
     const left = deadline - Date.now()
@@ -61,11 +65,20 @@ async function writePackage(row: NewsroomRow, deadline: number): Promise<{ pkg: 
   return { pkg: null, issues }
 }
 
+/** Haryana stories told in the last three days, by IANS footage (the site's Reel log) or in 3D. */
+async function toldInHaryana(log: ReturnType<typeof parseNewsroomLog>, now: Date): Promise<string[]> {
+  const since = now.getTime() - 3 * 86_400_000
+  const reels = parseIansLog(await getSetting(IANS_LOG_KEY)).filter((e) => e.slug.startsWith('ians-pkg-haryana-') && Date.parse(e.at) >= since).map((e) => e.title)
+  return [...reels, ...log.filter((e) => Date.parse(e.at) >= since).map((e) => e.title)].slice(0, 30)
+}
+
 /**
  * The next story and its checked 3D package script, or why there is none. It picks from the same newsroom log as the
  * old videos, so a story never gets two videos; a real run reserves the story, a test run reserves nothing.
+ * again: the same slot's second package, because the quality check refused the first one (package/run.mjs).
+ * desk 'haryana' (1 Jan 2027, haryanaDesk.ts): only Haryana articles, politics allowed, for a Haryana slot with no footage.
  */
-export async function newsroomPackage(opts: { test?: boolean; now?: Date } = {}): Promise<{ skip: string } | { story: PackageStory }> {
+export async function newsroomPackage(opts: { test?: boolean; now?: Date; desk?: 'haryana'; again?: boolean } = {}): Promise<{ skip: string } | { story: PackageStory }> {
   const now = opts.now ?? new Date()
   if (!process.env.OPENAI_API_KEY) return { skip: 'OPENAI_API_KEY is not set' }
   const rows: NewsroomRow[] = await db
@@ -78,15 +91,33 @@ export async function newsroomPackage(opts: { test?: boolean; now?: Date } = {})
     .leftJoin(categories, eq(articles.categoryId, categories.id))
     .where(and(eq(articles.status, 'published'), gte(articles.publishedAt, new Date(now.getTime() - NEWSROOM_MAX_AGE_MS))))
     .orderBy(desc(articles.publishedAt))
-    .limit(80)
+    .limit(opts.desk ? 200 : 80)
   const log = parseNewsroomLog(await getSetting(NEWSROOM_LOG_KEY))
-  const picks = pickNewsroomRows(rows, log, now, 4, 'hi')
-  if (picks.length === 0) return { skip: 'no recent story that suits a video' }
+  if (opts.desk && !opts.test && !opts.again && deskSlotTaken(log, now)) return { skip: 'this Haryana slot already has its 3D package' }
+  // The afternoon Haryana slot takes politics first, like the one made from footage (ians/haryana-package.mjs).
+  const afternoon = new Date(now.getTime() + 330 * 60_000).getUTCHours() >= 12
+  const picks = opts.desk === 'haryana' ? pickHaryanaRows(rows, log, now, 3, afternoon) : pickNewsroomRows(rows, log, now, 4, 'hi')
+  if (picks.length === 0) return { skip: opts.desk ? 'no fresh Haryana article that suits a 3D package' : 'no recent story that suits a video' }
+  const told = opts.desk === 'haryana' ? await toldInHaryana(log, now) : []
   const tried: string[] = []
   const deadline = Date.now() + BUDGET_MS
   for (const row of picks) {
     if (deadline - Date.now() < MIN_CALL_MS) break
-    const { pkg, issues } = await writePackage(row, deadline)
+    if (told.length) {
+      const p = toldPrompt(row, told)
+      const raw = await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 60, 20_000)
+      let same = true // no answer: rather skip than tell a story twice
+      try {
+        same = raw ? (JSON.parse(raw) as { same?: unknown }).same !== false : true
+      } catch {
+        /* not JSON */
+      }
+      if (same) {
+        tried.push(`${row.slug}: already told`)
+        continue
+      }
+    }
+    const { pkg, issues } = await writePackage(row, deadline, opts.desk === 'haryana' ? haryanaRules(row) : undefined)
     if (!pkg) {
       tried.push(`${row.slug}: ${issues.slice(0, 3).join('; ')}`)
       continue
@@ -94,9 +125,9 @@ export async function newsroomPackage(opts: { test?: boolean; now?: Date } = {})
     const url = `${siteUrl()}/article/${row.slug}`
     if (!opts.test) {
       const fresh = parseNewsroomLog(await getSetting(NEWSROOM_LOG_KEY))
-      await setSetting(NEWSROOM_LOG_KEY, JSON.stringify(addNewsroomEntry(fresh, { articleId: row.id, slug: row.slug, lang: 'hi', at: now.toISOString(), title: pkg.title })))
+      await setSetting(NEWSROOM_LOG_KEY, JSON.stringify(addNewsroomEntry(fresh, { articleId: row.id, slug: row.slug, lang: 'hi', at: now.toISOString(), title: pkg.title, ...(opts.desk ? { desk: opts.desk } : {}) })))
     }
-    return { story: { articleId: row.id, slug: row.slug, url, publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null, pkg, words: packageWords(pkg, url), govPages: govSourcePages(row.content) } }
+    return { story: { articleId: row.id, slug: row.slug, url, publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null, pkg, words: packageWords(pkg, url), govPages: govSourcePages(row.content), text: storyText(row.content).slice(0, 5000) } }
   }
   return { skip: `no package passed the checks (${tried.join(' | ').slice(0, 600)})` }
 }

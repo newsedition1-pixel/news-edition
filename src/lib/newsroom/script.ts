@@ -40,6 +40,8 @@ export interface NewsroomLogEntry {
   lang: NewsroomLang
   at: string
   title: string
+  /** Made for a Haryana slot (haryanaDesk.ts). */
+  desk?: 'haryana'
   /** Where each upload went: a platform's post id, or why it was not posted. */
   results?: Record<string, { ok: boolean; ref?: string; error?: string; skipped?: string }>
 }

@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import render4 as R4  # noqa: E402
 from pkg_render import Pkg  # noqa: E402
+from tall import Tall  # noqa: E402
 from render4 import F, tw, A, RED, GOLD, WHITE  # noqa: E402
 
 T = 0.9  # moment of the background light (beams, particles)
@@ -137,7 +138,41 @@ def hook3d(r, hook, maxw, size):
     return size, w, h
 
 
+def vertical_photo(spec, title, photo, bg, out):
+    """The vertical cover like the video (tall.py): the story's place behind, the person large, the headline over the dark lower part."""
+    W, H = 1080, 1920
+    r = type('TallPkg', (Tall, Pkg), {})(spec, W, H)
+    im = r.bg.copy()
+    r.backdrop(im, 0, 0, 1, {'bg': bg}, 0.5 if r.has(photo) else 0.3)
+    face = r.has(photo)
+    if face and r.card_only(photo):
+        r.slab(im, r.photo_tex(photo, 540, 600, GOLD, 12), 540, 690, yaw=0.16, depth=46, edge=(150, 92, 0))
+    elif face:
+        r.hero(im, photo, 0, 0, 1, 1290)
+    d = ImageDraw.Draw(im, 'RGBA')
+    tag_row(r, d, 60, 290, 64, W - 60)
+    font, lines = fit(headline_parts(title), 'h', 128, 76, W - 120, 3 if face else 5)
+    text_h = block_h(font, len(lines), 0.98)
+    y = 1640 - text_h - 30 if face else 400 + max(0, (1640 - 400 - text_h) // 2)
+    shade = Image.new('L', (1, H), 0)
+    for yy in range(H):
+        shade.putpixel((0, yy), int(max(0, min(1, (yy - (y - 260)) / 260)) * 215))
+    im.paste(Image.new('RGB', (W, H), (9, 20, 46)), (0, 0), shade.resize((W, H)))
+    d = ImageDraw.Draw(im, 'RGBA')
+    nm = (spec['photos'].get(photo) or {}).get('name', '') if face else ''
+    if nm:
+        f = F('h', 50)
+        w = tw(nm, f) + 60
+        d.rectangle((60, y - 96, 60 + w, y - 16), fill=RED)
+        d.text((90, y - 56), nm, font=f, fill=WHITE, anchor='lm')
+    draw_lines(d, lines, font, 60, y, 0.98, width=W - 120, stroke=3)
+    im.save(os.path.join(out, 'cover_v.jpg'), quality=90)
+
+
 def vertical(spec, title, photo, out):
+    bg = next((k for k in [(spec.get('scenes') or [{}])[0].get('bg'), *(spec.get('photos') or {})] if k and re.match(r'b\d$', k) and k in (spec.get('photos') or {})), None)
+    if bg:
+        return vertical_photo(spec, title, photo, bg, out)
     W, H = 1080, 1920
     r, im, d = base(spec, W, H)
     # the Instagram grid shows the middle 3:4: y 240..1680
