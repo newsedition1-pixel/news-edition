@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { authoriseCron } from '@/lib/news/cronGate'
 import { askJson } from '@/lib/social/xwriter'
 import { applyFacts, checkPlan, factPrompt, planPrompt, planSkip, type IansPlanClip, type IansPlanKind } from '@/lib/reel/iansPlan'
-import { applyBulletinFacts, bulletinFactPrompt, bulletinPrompt, checkBulletin } from '@/lib/reel/bulletinPlan'
+import { applyBulletinFacts, bulletinFactPrompt, bulletinPrompt, checkBulletin, UP_WORDS, type BulletinClip } from '@/lib/reel/bulletinPlan'
+import { db } from '@/lib/db'
+import { articles } from '@/lib/db/schema'
+import { and, desc, eq, gte } from 'drizzle-orm'
+import { htmlToText } from '@/lib/seo'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -70,10 +74,26 @@ const parse = (raw: string | null): unknown => {
 /** The evening UP bulletin: stories with scripts, then a fact check that drops any story whose script its clip does not support. */
 /** `note`: why the quality check rejected the last version (pipeline/quality.mjs), so the next one differs. */
 async function bulletin(clips: IansPlanClip[], note = '') {
-  const p = bulletinPrompt(clips, note)
-  const plan = checkBulletin(parse(await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 3000, 75_000)), clips)
+  const own = await upArticles().catch(() => [] as BulletinClip[])
+  const p = bulletinPrompt(clips, note, own)
+  const plan = checkBulletin(parse(await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 3600, 80_000)), clips, own)
   if (!plan) return NextResponse.json({ skip: 'fewer than 6 good UP stories' }, { headers: { 'Cache-Control': 'no-store' } })
-  const f = bulletinFactPrompt(plan, clips)
+  const f = bulletinFactPrompt(plan, clips, own)
   const checked = applyBulletinFacts(plan, parse(await askJson([{ role: 'system', content: f.system }, { role: 'user', content: f.user }], 300, 35_000)))
   return NextResponse.json(checked ? { plan: checked } : { skip: 'fewer than 6 stories passed the fact check' }, { headers: { 'Cache-Control': 'no-store' } })
+}
+
+/**
+ * The site's own UP stories of the last 20 hours (ids a0, a1 …), for the graphics stories on a day with too few clips
+ * (1 Jan 2027: under the one-story-per-speaker rule 31 Dec had 5 clip stories, so no bulletin). Only their text is used.
+ */
+async function upArticles(): Promise<BulletinClip[]> {
+  const since = new Date(Date.now() - 20 * 3600_000)
+  const rows = await db.select({ title: articles.title, excerpt: articles.excerpt, content: articles.content }).from(articles)
+    .where(and(eq(articles.status, 'published'), gte(articles.publishedAt, since))).orderBy(desc(articles.publishedAt)).limit(40)
+  return rows
+    .map((r) => ({ title: r.title, text: `${r.excerpt ?? ''} ${htmlToText(r.content)}`.replace(/\s+/g, ' ').trim().slice(0, 900) }))
+    .filter((r) => UP_WORDS.test(`${r.title}\n${r.text}`))
+    .slice(0, 12)
+    .map((r, i) => ({ id: `a${i}`, title: r.title, text: r.text }))
 }

@@ -42,7 +42,7 @@ const summary = () => { if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(proc
 const MAX_AGE_H = 18
 const MIN_STORIES = 6
 const MIN_SECONDS = 300
-const WELCOME = 'नमस्कार, न्यूज़ एडिशन के यूपी बुलेटिन में आपका स्वागत है।'
+const WELCOME = 'नमस्कार, न्यूज़ एडिशन के यूपी बुलेटिन में आपका स्वागत है। पहले देखिए आज की बड़ी खबरें।'
 export const PLAYLIST = { title: 'UP चुनाव बुलेटिन', description: 'हर रात उत्तर प्रदेश की बड़ी खबरें और नेताओं के बयान, एक वीडियो में। News Edition' }
 
 async function recentRuns() {
@@ -171,11 +171,12 @@ async function voiceAndRender(plan, files, day) {
   const stories = []
   let chars = 0
   for (const [i, s] of plan.stories.entries()) {
-    if (!files[s.id]) continue
+    const brief = s.kind === 'brief'
+    if (!brief && !files[s.id]) continue
     const voice = await voiced(s.script, `out/bul-story${i}.mp3`)
     chars += s.script.length
     if (!voice) { log(`story left out (no narration): ${s.headline}`); continue }
-    stories.push({ ...s, file: files[s.id], voice })
+    stories.push(brief ? { ...s, voice } : { ...s, file: files[s.id], voice })
   }
   if (stories.length < MIN_STORIES) { log(`only ${stories.length} narrated stories: no bulletin`); return null }
   const welcome = plan.intro || WELCOME
@@ -203,6 +204,8 @@ async function voiceAndRender(plan, files, day) {
 /** The bulletin's own checks before any upload (the common quality check for every video is added on top when it lands). */
 export function bulletinReady(info, stories) {
   if (!info || stories.length < MIN_STORIES) return `only ${stories.length} stories`
+  const withClip = stories.filter((s) => s.kind !== 'brief').length
+  if (withClip < MIN_STORIES - 2) return `only ${withClip} stories with pictures`
   if (info.seconds < MIN_SECONDS) return `only ${Math.round(info.seconds)} s long (at least ${MIN_SECONDS})`
   return ''
 }
@@ -226,6 +229,7 @@ async function renderSample(planFile) {
   const plan = JSON.parse(readFileSync(planFile, 'utf8'))
   const files = {}
   for (const [i, s] of plan.stories.entries()) {
+    if (s.kind === 'brief') continue
     const got = await fetchClip({ name: s.name, title: s.headline }, i)
     if (got) files[s.id] = got.path
   }
@@ -264,9 +268,10 @@ async function daily() {
     mkdirSync('out', { recursive: true })
     const files = {}
     for (const s of r.plan.stories) {
+      if (s.kind === 'brief') continue // a graphics story from the site's own reporting: no clip
       const c = clips[Number(s.id)]
-      s.place = placeOf(c.text)
-      s.quote = quoteOf(c.title)
+      s.place = s.place || placeOf(c.text)
+      s.quote = s.quote || quoteOf(c.title)
       const got = await fetchClip(c, Number(s.id))
       if (got) files[s.id] = got.path
     }
