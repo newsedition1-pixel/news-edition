@@ -47,6 +47,13 @@ const POLITICS = /(मुख्यमंत्री|सीएम|\bCM\b|मं�
 /** Haryana politics (owner 1 Jan 2027: "political news package bhi rakhna hai"): a leader of the state, or its politics in the headline. A crime is police news even when the victim is a politician. */
 export const isPolitics = (clip) => (LEADERS.test(`${clip.title}\n${String(clip.text ?? '').slice(0, 300)}`) || POLITICS.test(clip.title)) && !/हत्या|मर्डर|फायरिंग|गोली मार|गिरफ्तार/.test(clip.title)
 
+/**
+ * A crime or police story: the people filmed around it (bystanders, customers, a crowd at the gate) are not the accused, but can be
+ * taken for them, so their faces are blurred (owner's Karnal package, 1 Jan 2027; ians_blur.py).
+ */
+const CRIME = /पुलिस|गिरफ्तार|फायरिंग|गोली|गोलियां|बदमाश|गैंग|लूट|चोरी|ठगी|साइबर|तस्कर|एनकाउंटर|मुठभेड़|हत्या|मर्डर|आरोपी|फरार|हमला|मारपीट|अवैध|जब्त|हथियार|छापे|छापा|एसपी|थाना|\bFIR\b/
+export const isCrime = (clip) => !isPolitics(clip) && CRIME.test(`${clip?.title ?? ''}\n${clip?.text ?? ''}`)
+
 /** Stories an automatic package never tells: children, sexual violence, suicide, religious violence, gore, the film world. */
 const NEVER = /(दुष्कर्म|बलात्कार|रेप(?![\p{L}\p{M}])|छेड़छाड़|यौन|पॉक्सो|pocso|नाबालिग|मासूम|किशोरी|बच्ची|आत्महत्या|खुदकुशी|सुसाइड|फांसी लगा|दंगा|दंगे|सांप्रदायिक|साम्प्रदायिक|मॉब लिंचिंग|गला रेत|सिर काट|टुकड़े-टुकड़े|शव के टुकड़े|अश्लील)/iu
 const FILM = /(entertainment|bollywood|cinema|मनोरंजन)/i
@@ -207,8 +214,8 @@ const PLACE_TAG = { गुरुग्राम: '#Gurugram', फरीदाब
  * no parts at all is declared, so whatever is added to the package later stays labelled until it is listed here on purpose.
  */
 const REAL_PARTS = new Set(['vo', 'byte'])
-const PART_KEYS = new Set(['kind', 'voice', 'text', 'pictures', 'clip', 'start', 'end', 'headline', 'captions', 'crop'])
-const STORY_KEYS = new Set(['hook', 'label', 'headline', 'outro', 'clip', 'parts', 'signoff_voice'])
+const PART_KEYS = new Set(['kind', 'voice', 'text', 'pictures', 'clip', 'start', 'end', 'headline', 'captions', 'crop', 'card'])
+const STORY_KEYS = new Set(['hook', 'label', 'headline', 'outro', 'clip', 'parts', 'signoff_voice', 'blur'])
 export function hasAiScene(story) {
   const parts = story?.parts
   if (!Array.isArray(parts) || !parts.length) return true

@@ -19,6 +19,8 @@
  * The finished file goes to reel-post.mjs, where the quality gate (owner 1 Jan 2027) checks it before anything is uploaded. When only
  * its title is refused, the same video is tried once more with the title the check wrote; when the video is refused, one more story is made.
  * At most two checks a slot, because each one costs money; quotes are cut to where the person speaks and measured faults stop here, unpaid.
+ * In a crime story the faces of everybody but the speaker are blurred (ians_blur.py; no blur, no crime story). A political story
+ * shows its figures on a number card while the narrator says them (ians_numbers.py): it is often one press conference. Both 1 Jan 2027, no cost.
  * IANS_HARYANA=off stops these packages; IANS_PACKAGES=off stops all packages; IANS_AUTO=dry only writes the script in the run.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -32,7 +34,7 @@ import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip } from './pick.mjs'
 import { fileOk, inspect, listHaryana, listShorts, setLog, signIn } from './wire.mjs'
 import { signoffVoice, speak } from './anchor.mjs'
-import { hasAiScene, hasByte, haryanaStories, haryanaTexts, otherSide, peopleOn, privateText, sharePictures, shotsFrom, storySlug, tightQuote } from './haryana.mjs'
+import { hasAiScene, hasByte, haryanaStories, haryanaTexts, isCrime, otherSide, peopleOn, privateText, sharePictures, shotsFrom, storySlug, tightQuote } from './haryana.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const MODE = env('IANS_AUTO')
@@ -112,6 +114,9 @@ export function withoutPlates(path, shots, need = 8) {
 /** The speaker framed closely, without the other channels' microphones; undefined = the whole picture. */
 export const speakerCrop = (path, b) => face('crop', path, b.start, b.end).crop ?? undefined
 
+/** Whether faces can be blurred here (opencv and its face finder are there). */
+export const canBlur = () => spawnSync('python3', [join(dirname(fileURLToPath(import.meta.url)), 'ians_blur.py'), '--ready'], { stdio: 'ignore' }).status === 0
+
 /** One clip on disk with its length and its timed words; null (with the reason in the log) when it cannot be used. */
 async function fetchClip(c, path) {
   let file = null
@@ -133,16 +138,16 @@ async function fetchClip(c, path) {
 }
 
 /** The script as ians_story.py wants it: line, person speaking, line … each line with pictures of its own. */
-export function storyFile(plan, voices, shots, clips, place, signoff = '') {
+export function storyFile(plan, voices, shots, clips, place, signoff = '', { blur = false, card = null } = {}) {
   const needs = voices.map((v, i) => Math.max(v.seconds + 0.5 + (i === voices.length - 1 ? 4 : 0), 4.8))
   const pictures = sharePictures(shots, needs)
   const parts = []
   plan.lines.forEach((text, i) => {
-    parts.push({ kind: 'vo', voice: voices[i].file, text, pictures: pictures[i] })
+    parts.push({ kind: 'vo', voice: voices[i].file, text, pictures: pictures[i], ...(card && card.line === i ? { card: card.items } : {}) })
     const b = plan.bytes[i]
     if (b) parts.push({ kind: 'byte', clip: clips[b.clip ? 1 : 0], start: b.start, end: b.end, headline: b.headline, captions: b.captions, ...(b.crop ? { crop: b.crop } : {}) })
   })
-  return { hook: plan.hook, label: place === 'हरियाणा' ? place : `${place}, हरियाणा`, headline: plan.headline, outro: plan.outro, clip: clips[0], parts, signoff_voice: signoff }
+  return { hook: plan.hook, label: place === 'हरियाणा' ? place : `${place}, हरियाणा`, headline: plan.headline, outro: plan.outro, clip: clips[0], parts, signoff_voice: signoff, ...(blur ? { blur: true } : {}) }
 }
 
 /**
@@ -224,7 +229,10 @@ async function main() {
 
   mkdirSync('out', { recursive: true })
   let refused = 0
+  const blurs = canBlur()
   for (const [n, c] of stories.slice(0, TRIES).entries()) {
+    const crime = isCrime(c)
+    if (crime && !blurs) { log(`skip (faces cannot be blurred in this run, and this is a crime story): ${c.title}`); continue }
     const main = await fetchClip(c, `out/hr${n}-story.mp4`)
     if (!main) continue
     // A second voice: ordinary people on the story, or in politics the other side's own answer.
@@ -256,6 +264,9 @@ async function main() {
     log(`own voices: ${spoken.map((b) => `${b.headline} (${b.role}, ${(b.end - b.start).toFixed(0)} s)`).join('; ') || 'none'}${spoken.some((b) => b.role === 'public') ? '' : '; public reaction: none in our footage'}`)
     const cuts = cutsOf(main.path)
     let shots = withoutPlates(main.path, withoutHeads(main.path, cleanShots(main.path, shotsFrom(cuts, main.dur, talking))))
+    const card = c.politics && plan.card ? plan.card : null
+    if (c.politics) log(`number card: ${card ? card.items.map((x) => `${x.label} ${x.value}`).join(' | ') : 'no figures for one'}`)
+    if (crime) log('crime story: faces are blurred, all but the speaker')
     const seconds = () => shots.reduce((s, [a, b]) => s + b - a, 0)
     // A leader's statement is often one short shot: then the narrator introduces them over it, as in the other packages.
     if (seconds() < 8 && c.politics) shots = cleanShots(main.path, shotsFrom(cuts, main.dur))
@@ -274,7 +285,7 @@ async function main() {
       log(`left out for length: ${plan.bytes[k].headline}`)
       plan.bytes[k] = null
     }
-    const story = storyFile(plan, voices, shots, [main.path, extra?.path ?? ''], c.place, existsSync(signoff) ? signoff : '')
+    const story = storyFile(plan, voices, shots, [main.path, extra?.path ?? ''], c.place, existsSync(signoff) ? signoff : '', { blur: crime, card })
     writeFileSync('out/hr-story.json', JSON.stringify(story))
     execFileSync('python3', ['ians/ians_story.py', 'out/hr-story.json', 'out/reel.mp4'], { stdio: 'inherit' })
 

@@ -51,6 +51,14 @@ export interface StoryPlan {
   lines: string[]
   bytes: (StoryByte | null)[]
   outro: string
+  /** Figures of one narrator line (0-based), shown big while that line is spoken (political stories). */
+  card?: { line: number; items: StoryFigure[] }
+}
+
+export interface StoryFigure {
+  label: string
+  /** As the source gives it: "903.94 करोड़". */
+  value: string
 }
 
 const DEV = /[\u0900-\u097F]/
@@ -77,6 +85,8 @@ export function storyPrompt(src: StorySource): { system: string; user: string } 
         ? [
             'This is a POLITICAL story. Give every claim, charge and promise to the leader who made it ("सुरजेवाला ने आरोप लगाया कि", "मुख्यमंत्री ने कहा कि"); a claim is never told as a fact, in the hook and headline too (use a question or "का आरोप", "का दावा"). Take no side, praise nobody, mock nobody. Name each leader with their post or party as the source gives it. No religious group, no caste, no insult.',
             'Use the leader\'s own recorded words as a byte. When the transcript also has the other side\'s clip, give both sides one byte each and introduce both evenly; when it has not, never say or suggest that the other side is silent.',
+            'When the news is a sum or another figure, say it in the first or second line, never only at the end.',
+            '"card": the figures of ONE narrator line, shown big while it is spoken: {"line": number of that line (1 = the first), "items": [{"label": what the figure is, Hindi, at most 24 characters ("पहली किस्त"), "value": the figure with its unit exactly as the source gives it ("576.32 करोड़ रुपये")}]}, two or three figures, in the order they are spoken. null when no line has two figures worth showing.',
           ]
         : []),
       '"hook": the question or line shown big in the first two seconds, at most 9 words, that makes a Haryana viewer stop; true to the source, no exaggeration.',
@@ -84,7 +94,7 @@ export function storyPrompt(src: StorySource): { system: string; user: string } 
       `"lines": ${LINES_MIN} to ${LINES_MAX} narrator lines, each one to three sentences and at most 190 characters, at most ${NARRATION_MAX} characters in all. The first says what happened and where. The last says where the matter stands now. A line just before a person speaks ends by introducing that person ("एसपी करण गोयल ने बताया।"), using the name only if the source gives it; when the line already names that person, it needs no second sentence for that.`,
       '"bytes": at most 2 places where a person of the story speaks. The transcript also holds a news agency narrator who describes events in the third person: that voice is NEVER a byte. A byte is a police officer, official, victim, witness, family member, player, farmer or resident speaking for themselves. Each: {"after": number of the line it follows (1 = after the first line), "from": first transcript number, "to": last transcript number, "speaker": name and post or who they are, "role": "official" or "public", "headline": the main thing they say, at most 9 words}. Consecutive transcript lines of one speaker, 4 to 15 seconds, the most telling part. Prefer an ordinary person ("public") when one speaks. If you are not sure a line is a person of the story, leave it out; an empty list is fine.',
       '"outro": a short open Hindi question to the viewer about this story, at most 8 words.',
-      'Answer JSON only: {"hook":"","headline":"","lines":[""],"bytes":[],"outro":""}.',
+      'Answer JSON only: {"hook":"","headline":"","lines":[""],"bytes":[],"outro":""' + (src.politics ? ',"card":null' : '') + '}.',
     ].join('\n'),
     user: `Place: ${src.place}\nHeadline: ${src.title}\nText: ${src.text.replace(/\s+/g, ' ').slice(0, 2500)}${src.second ? `\nThe other side\'s clip: ${src.second.replace(/\s+/g, ' ')}` : ''}\n\nTranscript (number [clip, seconds]: words):\n${src.segments.map((s) => `${s.i} [${s.clip === 1 ? 'public-reaction clip' : s.clip === 2 ? 'the other side\'s clip' : 'story clip'}, ${s.start.toFixed(1)}-${s.end.toFixed(1)}]: ${s.text}`).join('\n') || '(none)'}`,
   }
@@ -118,6 +128,21 @@ const sourceText = (src: StorySource) => `${src.title}\n${src.text}\n${src.secon
 function blockedFor(src: StorySource, text: string): string | null {
   const why = blockedReason(text)
   return why && (src.politics || !/violence/.test(why)) ? why : null
+}
+
+/** The number card, or null: two or three figures, each in the source and in the line it belongs to. A bad one is left out, not an error. */
+export function readCard(raw: unknown, lines: string[], src: StorySource): { line: number; items: StoryFigure[] } | null {
+  const c = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const line = Number(c.line) - 1
+  if (!src.politics || !Number.isInteger(line) || !lines[line] || !Array.isArray(c.items)) return null
+  const items = c.items.slice(0, 3).map((x) => ({ label: clean((x as StoryFigure)?.label), value: clean((x as StoryFigure)?.value).replace(/ ?(?:रुपये|रुपए|रूपये)$/, '') }))
+  const figures = (s: string) => latin(s).match(/\d+(?:\.\d+)?/g) ?? []
+  const said = new Set(figures(lines[line]))
+  const known = new Set(figures(sourceText(src)))
+  const good = (x: StoryFigure) => DEV.test(x.label) && x.label.length <= 28 && !/\d{3}/.test(latin(x.label)) && x.value.length <= 22 && /^₹? ?[\d०-९]/.test(x.value)
+    && figures(x.value).length === 1 && figures(x.value).every((n) => known.has(n) && said.has(n)) && !BAD.test(`${x.label} ${x.value}`) && !blockedFor(src, `${x.label} ${x.value}`)
+  if (items.length < 2 || !items.every(good) || new Set(items.map((x) => x.value)).size < items.length) return null
+  return { line, items }
 }
 
 /** The model's script, checked. `plan` is null when it cannot be used; `issues` say why, for one more try. */
@@ -172,12 +197,13 @@ export function checkStory(raw: unknown, src: StorySource): { plan: StoryPlan | 
     total += end - start
   }
   if (src.voice && !bytes.some(Boolean)) return { plan: null, issues: ['bytes: the leader speaks in this clip, so give their own words as a byte'] }
-  return { plan: { hook, headline, lines, bytes, outro }, issues: [] }
+  const card = readCard(v.card, lines, src)
+  return { plan: { hook, headline, lines, bytes, outro, ...(card ? { card } : {}) }, issues: [] }
 }
 
 /** The second call: is each line true to the source, and is each byte really a person of the story? */
 export function storyFactPrompt(plan: StoryPlan, src: StorySource): { system: string; user: string } {
-  const lines = [plan.hook, plan.headline, ...plan.lines]
+  const lines = [plan.hook, plan.headline, ...plan.lines, ...(plan.card ? [`On-screen figures: ${plan.card.items.map((x) => `${x.label}: ${x.value}`).join('; ')}`] : [])]
   const bytes = plan.bytes.filter((b): b is StoryByte => !!b)
   return {
     system: 'You check a Hindi news script against its source. "lines": for each numbered line, true only if every fact in it (who, what, where, when, any number, and who is said to have done it) is stated in the source, and no accused person is named or called guilty; a question is true when what it assumes is in the source; a politician\'s claim or charge told as a fact, without saying who claims it, is false. "bytes": for each numbered quote, true only if the words are a person of the story speaking for themselves or in their official role, and false if they read like a news narrator describing events or if the named speaker does not fit the source. Answer JSON only: {"lines":[true],"bytes":[true]}.',
@@ -205,7 +231,10 @@ export function applyStoryFacts(plan: StoryPlan, raw: unknown, voice = false): {
   const kept = bytes.filter((_, i) => keep[i])
   kept[kept.length - 1] = null // the narrator always closes
   if (voice && !kept.some(Boolean)) return { plan: null, issues: ['the leader\'s own words did not pass: choose lines where they clearly speak themselves'] }
-  return { plan: { ...plan, lines: lines.map(roundSpoken), bytes: kept }, issues: [] }
+  // The card goes with its line, and only when the check says its labels fit its figures.
+  const { card, ...rest } = plan
+  const shown = card && keep[card.line] && ok(plan.lines.length + 2) ? { card: { ...card, line: keep.slice(0, card.line).filter(Boolean).length } } : {}
+  return { plan: { ...rest, lines: lines.map(roundSpoken), bytes: kept, ...shown }, issues: [] }
 }
 
 /** What the workflow sent, read safely; null when it is unusable. */
