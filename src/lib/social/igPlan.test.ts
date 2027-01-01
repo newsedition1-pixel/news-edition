@@ -64,6 +64,14 @@ test('caption: Hindi question and follow line go above the hashtags', () => {
   assert.equal(igCaption(c, 'off'), c)
 })
 
+test('caption: a question already asked is not asked again', () => {
+  const c = 'लखनऊ में बड़ा फैसला\n\nआपकी क्या राय है? कमेंट में बताइए।\n\n#NewsEdition #HindiNews'
+  const out = igCaption(c)
+  assert.equal(out.split('कमेंट में').length, 2)
+  assert.ok(out.includes(IG_HANDLE))
+  assert.ok(out.endsWith('#NewsEdition #HindiNews'))
+})
+
 test('caption: English, and no hashtags', () => {
   const c = 'Delhi luxury home prices up 23% in 2026\n\nWe break down what is driving these trends.'
   assert.equal(captionLang(c), 'en')

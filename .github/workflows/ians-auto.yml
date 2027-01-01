@@ -135,6 +135,7 @@ jobs:
           IANS_BREAKING_MIN_SCORE: ${{ vars.IANS_BREAKING_MIN_SCORE }}
           IANS_BREAKING_MAX_AGE_MIN: ${{ vars.IANS_BREAKING_MAX_AGE_MIN }}
           IANS_BREAKING_EXTRA: ${{ vars.IANS_BREAKING_EXTRA }}
+          IANS_MIX: ${{ vars.IANS_MIX }} # off = no entertainment clip first in the afternoon (1 Jan 2027)
           IANS_BREAKING_GAP_MIN: ${{ vars.IANS_BREAKING_GAP_MIN }}
           IANS_AUTO: ${{ vars.IANS_AUTO }}
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}

@@ -87,3 +87,28 @@ export function uploadCategory({ title, description }) {
 }
 
 export const playlistsOn = (env = process.env) => String(env.IANS_PLAYLISTS ?? '').trim() !== 'off'
+
+/** Hours (IST) in which the hourly run may take a film or TV clip first, and how many such clips a day at most. */
+export const MIX_HOURS = [12, 13, 14, 15, 16]
+export const MIX_PER_DAY = 3
+
+/**
+ * The hourly pick's order with room for entertainment (weekly improvement round, 1 Jan 2027). pick.mjs puts every UP clip ahead of
+ * everything else, so on a busy political day no film clip goes out at all; yet the three celebrity clips of 31 Dec (1-3 PM IST)
+ * had 1,028-1,100 YouTube views each, the three best of that day. Between 12 and 5 PM IST, every second hour, the newest
+ * entertainment clip comes first, at most MIX_PER_DAY a day. clips: in the normal order; uploads: the channel's latest uploads.
+ * IANS_MIX=off keeps the normal order.
+ */
+export function withEntertainment(clips, uploads, now = Date.now(), env = process.env) {
+  if (String(env.IANS_MIX ?? '').trim() === 'off' || clips[0]?.breaking) return clips
+  const ist = new Date(now + 330 * 60_000)
+  if (!MIX_HOURS.includes(ist.getUTCHours())) return clips
+  const day = ist.toISOString().slice(0, 10)
+  const done = uploads
+    .filter((u) => uploadCategory({ title: u?.snippet?.title, description: u?.snippet?.description }) === 'entertainment')
+    .map((u) => Date.parse(u?.snippet?.publishedAt ?? ''))
+    .filter((at) => Number.isFinite(at) && new Date(at + 330 * 60_000).toISOString().slice(0, 10) === day)
+  if (done.length >= MIX_PER_DAY || done.some((at) => now - at < 100 * 60_000)) return clips
+  const pick = clips.filter((c) => clipCategory(c) === 'entertainment').sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0]
+  return pick ? [pick, ...clips.filter((c) => c !== pick)] : clips
+}
