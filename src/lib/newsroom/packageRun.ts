@@ -31,7 +31,7 @@ export interface PackageStory {
   text: string
 }
 
-async function writePackage(row: NewsroomRow, deadline: number, rules?: string): Promise<{ pkg: NewsPackage | null; issues: string[] }> {
+export async function writePackage(row: NewsroomRow, deadline: number, rules?: string): Promise<{ pkg: NewsPackage | null; issues: string[] }> {
   const text = storyText(row.content)
   const messages = packageMessages(buildPackagePrompt({ title: row.title, text, categoryName: row.categoryName, rules }))
   let issues: string[] = []
