@@ -7,6 +7,7 @@ import { slugify } from '@/lib/utils'
 import { categorySitemapEntries } from '@/lib/sitemapPure'
 import { getWebIssue, publicIssues } from '@/lib/magazine/public'
 import { monthSlug } from '@/lib/magazine/web'
+import { MIN_STORIES_TO_INDEX, UP_ELECTION_PATH, isUpElectionStory } from '@/lib/upElection'
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in'
 
@@ -33,6 +34,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const [publishedArticles, activeCategories] = await Promise.all([
       db.select({
         slug: articles.slug,
+        title: articles.title,
+        tags: articles.tags,
         updatedAt: articles.updatedAt,
         publishedAt: articles.publishedAt,
         categoryId: articles.categoryId,
@@ -68,6 +71,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...STATIC_PAGES.map((p) => ({ url: `${siteUrl}/${p}`, changeFrequency: 'yearly' as const, priority: 0.3 })),
     ]
 
+    // The UP election page (lib/upElection.ts), once it has enough stories of the last 90 days to be indexed.
+    const electionSince = Date.now() - 90 * 86_400_000
+    const election = publishedArticles.filter((a) => (a.publishedAt?.getTime() ?? 0) >= electionSince && isUpElectionStory(a))
+    const topicRoutes: MetadataRoute.Sitemap = election.length >= MIN_STORIES_TO_INDEX
+      ? [{ url: `${siteUrl}${UP_ELECTION_PATH}`, lastModified: election.reduce<Date | undefined>((d, a) => latest(d, a.publishedAt), undefined), changeFrequency: 'hourly', priority: 0.9 }]
+      : []
+
     // A parent category page also lists its subcategories' articles; a category with no published story is left out
     // (lib/sitemapPure.ts).
     const categoryRoutes: MetadataRoute.Sitemap = categorySitemapEntries(activeCategories, latestByCategory).map((c) => ({
@@ -100,7 +110,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         ]
       : []
 
-    return [...staticRoutes, ...categoryRoutes, ...magazineRoutes, ...articleRoutes, ...authorRoutes]
+    return [...staticRoutes, ...topicRoutes, ...categoryRoutes, ...magazineRoutes, ...articleRoutes, ...authorRoutes]
   } catch (error) {
     console.error('Sitemap generation error:', error)
     return getFallbackSitemap()

@@ -446,6 +446,10 @@ Robots: `src/app/robots.ts`.
 
 ---
 
+## UP election page and service stories (weekly improvement round, 1 Jan 2027)
+
+`/up-election-2027` (`lib/upElection.ts`, pure): every UP election story of the last 90 days, a few dated facts and how to check the voter list on the Election Commission's sites. Facts that move (voter list date, polling dates) disappear 14 days after `STATUS_CHECKED_ON`, so **when the Commission announces the dates, change `MOVING_FACTS` and `STATUS_CHECKED_ON`**. The page is `noindex` and out of the sitemap with fewer than 4 stories. UP articles link to it. `GoogleFavorite` is a plain link to Google's "add to favorites" page (no script). The UP desk gives service stories (schemes, exams, ration, voter list, weather warnings) `SERVICE_POINTS` and `SERVICE_RULES`. The byline shows the time in IST (`formatIstDateTime`), and an illustrated cover has no caption.
+
 ## Performance Notes
 
 - `next/image` with `fill` + variant-specific `sizes` prop (compact: `100px`, hero: `55vw`, default: responsive)
