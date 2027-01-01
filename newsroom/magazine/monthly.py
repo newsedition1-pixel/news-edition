@@ -164,7 +164,7 @@ def web_part(issue: dict) -> dict:
     return {
         'editorsNote': issue.get('editors_note', []),
         'numbers': [{'value': n.get('value', ''), 'label': n.get('label', '')} for n in issue.get('numbers', [])],
-        'stories': [{k: st.get(k) for k in ('id', 'section', 'kicker', 'headline', 'standfirst', 'sources') if st.get(k) is not None}
+        'stories': [{k: st.get(k) for k in ('id', 'section', 'kicker', 'headline', 'standfirst', 'sources', 'article') if st.get(k) is not None}
                     for st in issue.get('stories', [])],
     }
 
