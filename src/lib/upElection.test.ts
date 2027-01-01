@@ -15,6 +15,22 @@ test('other stories are not', () => {
   assert.ok(!isUpElectionStory({ title: 'Prices go up before the vote in Kerala' }))
 })
 
+test('headlines on another subject that share the words stay off the page', () => {
+  const tags = ['uttar pradesh', 'samajwadi party', 'candidates', 'assembly election']
+  for (const title of [
+    'Aspirants in Prayagraj demand TGT-PGT re-exam, UPESSC insists process was fair',
+    'Delimitation Bill Sparks Debate Over Use of 2011 Census and Seat Expansion',
+    "Ambedkar Nagar lawyer's complaint sparks Sonia Gandhi voter list FIR",
+    'SP Pushes for Congress Alliance in Uttarakhand as Old Wounds Resurface',
+  ]) assert.ok(!isUpElectionStory({ title, tags }), title)
+  for (const title of [
+    'UP polls about protecting Sanatan Dharma, says West Bengal CM Adhikari',
+    'SP Objects to Congress Bihar Yatra as Seat-Sharing Stalls in UP',
+    'Mohammed Shami Begins Process to Shift Voter Registration from Kolkata to UP',
+    'Why the Nishad Party Matters for BJP’s Power Play in Uttar Pradesh',
+  ]) assert.ok(isUpElectionStory({ title, tags }), title)
+})
+
 test('facts that move are shown only for two weeks after they were checked', () => {
   assert.ok(MOVING_FACTS.length > 0)
   assert.ok(statusFresh(new Date(`${STATUS_CHECKED_ON}T12:00:00+05:30`)))

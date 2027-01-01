@@ -59,16 +59,28 @@ const UP_RE = /\b(uttar pradesh|lucknow|akhilesh|yogi|adityanath|mayawati|samajw
 const UP_CASED_RE = /\bUP\b|\bBSP\b|\bRLD\b/
 const ELECTION_RE = /\b(election|elections|electoral|poll|polls|polling|voter|voters|vote|votes|candidate|candidates|ticket|tickets|seat|seats|seat-sharing|alliance|campaign|rally|manifesto|constituency|assembly)\b/i
 
+/**
+ * Headlines about something else that share the words: job exams ("candidates"), Lok Sabha seat redrawing ("seats"), police cases over
+ * a voter list elsewhere, and another state's polls. Seen on the live page on 1 Jan 2027.
+ */
+const OTHER_RE = /\b(exam|exams|examination|re-exam|recruitment|answer key|delimitation|fir|uttarakhand|punjab|bihar|delhi|goa|manipur|gujarat|himachal|haryana|kerala|tamil nadu|west bengal|assam)\b/i
+
+const isUp = (s: string) => UP_RE.test(s) || UP_CASED_RE.test(s)
+
 export interface StoryText {
   title: string
   tags?: string[] | null
   excerpt?: string | null
 }
 
-/** A story about the UP assembly election: Uttar Pradesh and an election word, both in the headline, tags or summary. */
+/**
+ * A story about the UP assembly election: Uttar Pradesh and an election word, both in the headline, tags or summary. When the headline
+ * points to another subject (OTHER_RE), the headline itself must carry both.
+ */
 export function isUpElectionStory(a: StoryText): boolean {
   const text = `${a.title} ${(a.tags ?? []).join(' ')} ${a.excerpt ?? ''}`
-  return (UP_RE.test(text) || UP_CASED_RE.test(text)) && ELECTION_RE.test(text)
+  if (OTHER_RE.test(a.title) && !(isUp(a.title) && ELECTION_RE.test(a.title))) return false
+  return isUp(text) && ELECTION_RE.test(text)
 }
 
 /** Fewer stories than this: the page stays out of Google's index until there is enough on it. */
