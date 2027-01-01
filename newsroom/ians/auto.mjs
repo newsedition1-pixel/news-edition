@@ -29,7 +29,7 @@ import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtu
 import { site } from '../pipeline/site.mjs'
 import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, ytDescription, ytTitle } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
-import { CATEGORIES, categoryTags, clipCategory, playlistsOn } from './category.mjs'
+import { CATEGORIES, categoryTags, clipCategory, playlistsOn, withEntertainment } from './category.mjs'
 import { netCause } from '../pipeline/netretry.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
@@ -139,6 +139,7 @@ async function main() {
   if (BREAKING) for (const c of [...fresh].sort((a, b) => b.b.score - a.b.score).slice(0, 3)) log(`breaking score ${c.b.score}/${B_MIN} (${c.b.reasons.join(', ') || 'no signal'}): ${c.title}`)
   if (breakingOnly) fresh.splice(0, fresh.length, ...fresh.filter((c) => c.breaking))
   if (!fresh.length) { found(false); return log(breakingOnly ? `no breaking clip (score ${B_MIN}+, at most ${B_AGE} min old)` : 'nothing new to post') }
+  if (!breakingOnly) fresh.splice(0, fresh.length, ...withEntertainment(fresh, uploads, now))
   if (FIND_ONLY) { found(true); return log(`breaking clip waiting: ${fresh[0].title}`) }
 
   mkdirSync('out', { recursive: true })

@@ -3,7 +3,7 @@ import type { MetadataRoute } from 'next'
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://newsedition.in'
 
 // Private / non-content paths, blocked for every crawler that is allowed in.
-const PRIVATE_PATHS = ['/admin/', '/api/', '/login', '/register', '/verify-email', '/settings/']
+const PRIVATE_PATHS = ['/admin/', '/api/', '/login', '/register', '/verify-email', '/forgot-password', '/reset-password', '/settings/']
 
 export default function robots(): MetadataRoute.Robots {
   return {

@@ -136,7 +136,7 @@ export async function POST(request: NextRequest) {
 
         // Byline of the section's desk (desks.ts), like the scheduled articles; the admin's own name only for a section with no desk.
         const deskAuthor = await deskAuthorIdForCategory(built.categoryId).catch(() => null)
-        const saved = await saveBuiltArticle(built, deskAuthor ?? session.user.id, autoPublish)
+        const saved = await saveBuiltArticle(built, deskAuthor ?? session.user.id, autoPublish, { deadline: startedAt + 285_000 })
         created++
         return {
           title: saved.title,

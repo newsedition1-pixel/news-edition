@@ -20,6 +20,8 @@ export interface WebStory {
   standfirst: string
   /** Ids of the published articles the story was written from (issues from January 2027 on). */
   sources: number[]
+  /** The article's address, named in an approved issue file (December 2026, whose stories carry no source ids). */
+  article?: string
   /** The article the story links to, found when the issue was saved. */
   slug?: string
 }
@@ -69,7 +71,8 @@ export function cleanWeb(month: string, raw: unknown, now = new Date()): WebIssu
     if (!id || seen.has(id) || !section || !headline || !standfirst || BANNED_LINE.test(headline + ' ' + standfirst)) continue
     seen.add(id)
     const sources = (Array.isArray(s.sources) ? s.sources : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 3)
-    stories.push({ id, section, kicker: str(s.kicker, 70).replace(/^Cover story · /i, ''), headline, standfirst, sources })
+    const article = /^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(str(s.article, 200)) ? str(s.article, 200) : undefined
+    stories.push({ id, section, kicker: str(s.kicker, 70).replace(/^Cover story · /i, ''), headline, standfirst, sources, ...(article ? { article } : {}) })
     if (stories.length >= 40) break
   }
   if (stories.length < 10) return null

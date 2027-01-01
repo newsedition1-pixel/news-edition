@@ -18,6 +18,8 @@ import { renderCard } from './quotecard.mjs'
 import { accessToken, lastQuoteShortAt, latestUploads, quoteShortDescription, quoteShortTags, quoteShortTitle, quoteShortWait, quoteShortsToday, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { site } from './site.mjs'
 import { voicedShort } from './quotevoice.mjs'
+import { shortsWait } from './shortsbudget.mjs'
+import { QUALITY_EXIT, qualityGate } from './quality.mjs'
 
 const TEST = process.env.QUOTE_CARDS_TEST === '1'
 // An unset or empty QUOTE_CARDS_YT_PER_DAY (GitHub passes an unset variable as '') means 20 a day; 0 turns YouTube off.
@@ -54,6 +56,7 @@ if (!ytSkip && !TEST) {
     if (ytToken) {
       const items = await latestUploads(ytToken)
       ytSkip = quoteShortWait({ done: quoteShortsToday(items), lastAt: lastQuoteShortAt(items), perDay: card.youtube?.perDay, gapMin: card.youtube?.gapMin, cap: YT_PER_DAY })
+        ?? shortsWait({ kind: 'statement', items })
     }
   } catch (err) {
     ytSkip = `YouTube check failed: ${err instanceof Error ? err.message : String(err)}`
@@ -69,13 +72,24 @@ if (TEST) {
   process.exit(0)
 }
 
+// The quality check (owner 1 Jan 2027): the moving card goes out only when the team passes it; one that fails is not posted anywhere
+// (the next run takes another statement). A poster card is a picture; only its YouTube copy is a video.
+const meta = { id: `card-${card.id}`, kind: 'card', title: `${card.name}: ${card.quote}`.slice(0, 280), description: '', caption, subject: `${card.name}, ${card.role}`, script: [{ headline: card.quote, narration: '' }], source: `${card.name} (${card.role}): ${card.quote}` }
+let pass = null
+if (made.reel && (format === 'reel' || !ytSkip)) {
+  const q = await qualityGate(made.reel, meta)
+  pass = q.token
+  if (!q.pass && format === 'reel') { summary('**Not published:** the card did not pass the quality check.'); process.exit(q.stopped ? 0 : QUALITY_EXIT) }
+  if (!q.pass) ytSkip = 'the card did not pass the quality check'
+}
+
 const day = card.id.slice(0, 10)
 const fileUrl = format === 'poster'
   ? await toBlob(made.poster, `quotes/${day}/${card.id}-poster.jpg`, 'image/jpeg')
   : await toBlob(made.reel, `quotes/${day}/${card.id}-reel.mp4`, 'video/mp4')
 log(`file: ${fileUrl}`)
 
-const publish = (body) => site('/api/quotes/publish', { method: 'POST', body: JSON.stringify({ id: card.id, caption, ...body }) })
+const publish = (body) => site('/api/quotes/publish', { method: 'POST', body: JSON.stringify({ id: card.id, caption, pass, ...body }) })
 const report = (key, r) => {
   const line = r?.ok ? `posted (${r.ref ?? ''})` : r?.skipped ? `skipped: ${r.skipped}` : `failed: ${r?.error ?? 'no answer'}`
   log(`${key}: ${line}`)
@@ -103,7 +117,8 @@ else {
     const title = quoteShortTitle(card.name, card.quote)
     // YouTube copy with the Hindi narrator (owner 31 Dec 2026, monetization plan): the card held while she reads the words; an AI
     // voice, so then declared synthetic. With no narration the plain card goes, as before (quotevoice.mjs).
-    const voiced = await voicedShort(made.reel, card, card.id, log)
+    let voiced = await voicedShort(made.reel, card, card.id, log)
+    if (voiced && !(await qualityGate(voiced, { ...meta, script: [{ headline: card.quote, narration: card.quote }] })).pass) { log('the copy with the narrator did not pass: the plain card goes'); voiced = null }
     const r = await uploadToYouTube(voiced ?? made.reel, { title, description: quoteShortDescription(caption), tags: quoteShortTags(card), lang: 'hi', privacy: 'public', synthetic: !!voiced, token: ytToken, graphicCheck: false })
     await publish({ target: 'record', key: 'youtube', youtube: { youtube: { id: r.id, privacy: r.privacy } } })
     report('youtube-short', { ok: true, ref: `${r.id} (${r.privacy})` })

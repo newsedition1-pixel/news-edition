@@ -1,5 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "master": true,
+      "*-preview": true,
+      "**/*-preview": true
+    }
+  },
   "crons": [
     { "path": "/api/cron/breaking", "schedule": "*/2 * * * *" },
     { "path": "/api/cron/breaking", "schedule": "*/10 * * * *" },
@@ -9,6 +17,7 @@
     { "path": "/api/cron/quotes", "schedule": "7,22,37,52 * * * *" },
     { "path": "/api/cron/night-fix", "schedule": "30 15 * * *" },
     { "path": "/api/cron/magazine", "schedule": "45 2 1 * *" },
+    { "path": "/api/cron/magazine", "schedule": "15 4 1 * *" },
     { "path": "/api/cron/ians", "schedule": "0,15,30,45 * * * *" }
   ]
 }

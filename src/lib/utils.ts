@@ -18,6 +18,19 @@ export function formatDate(date: Date | string | null, options?: Intl.DateTimeFo
   })
 }
 
+/**
+ * An article's time as Indian readers see it: "Friday, 1 January 2027, 1:05 PM IST". Until 1 Jan 2027 the page printed only the
+ * date, in the server's own time zone (UTC), so a story published between midnight and 5:30 AM IST carried the day before.
+ */
+export function formatIstDateTime(date: Date | string | null): string {
+  if (!date) return ''
+  const d = typeof date === 'string' ? new Date(date) : date
+  if (Number.isNaN(d.getTime())) return ''
+  const day = d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const time = d.toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\u202f/g, ' ')
+  return `${day}, ${time} IST`
+}
+
 export function formatRelativeTime(date: Date | string | null): string {
   if (!date) return ''
   const d = typeof date === 'string' ? new Date(date) : date

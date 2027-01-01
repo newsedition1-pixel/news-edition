@@ -26,8 +26,8 @@ test('each package slot gets a catch-up run 15 minutes later', () => {
 })
 
 test('the breaking lane fills the other quarters from 7:30 AM to 11:15 PM IST, and nothing runs at night', () => {
-  assert.equal(at('02:00'), 'breaking')
-  assert.equal(at('02:15'), 'breaking')
+  assert.equal(at('03:00'), 'breaking')
+  assert.equal(at('03:15'), 'breaking')
   assert.equal(at('02:45'), 'breaking')
   assert.equal(at('17:45'), 'breaking')
   assert.equal(at('01:45'), null)
@@ -47,4 +47,12 @@ test('the long UP bulletin at 10:15 PM IST, with a catch-up at 10:30 PM', () => 
   assert.equal(at('17:00'), 'bulletin')
   assert.equal(at('17:15'), 'breaking')
   assert.equal(at('16:30'), 'clip')
+})
+
+test('the Haryana packages at 7:30 AM and 2:15 PM IST, each with a catch-up 15 minutes later', () => {
+  for (const t of ['02:00', '02:15', '08:45', '09:00', '08:46', '02:02']) assert.equal(at(t), 'haryana', t)
+  assert.equal(at('08:30'), 'clip')
+  assert.equal(at('01:30'), 'clip')
+  assert.equal(at('02:45'), 'breaking')
+  assert.equal(at('09:15'), 'breaking')
 })

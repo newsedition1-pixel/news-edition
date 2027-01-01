@@ -102,12 +102,15 @@ export function captionLang(caption: string): 'hi' | 'en' {
 
 /**
  * An Instagram caption with a question to comment on and a follow line, put just above the hashtags (or at the end).
+ * A caption that already asks for a comment (the agency-clip Reels write their own question) only gets the follow line: until
+ * 1 Jan 2027 those Reels asked the same question twice.
  * Instagram's caption limit is 2,200 characters; a caption that would pass it is left as it was. INSTAGRAM_CTA=off turns it off.
  */
 export function igCaption(caption: string, raw?: string): string {
   if (raw?.trim().toLowerCase() === 'off' || !caption.trim() || caption.includes(IG_HANDLE)) return caption
   const cta = CTA[captionLang(caption)]
-  const block = `${cta.ask}\n${cta.follow}`
+  const asks = /कमेंट में|(?:in|to) the comments|comment below/i.test(caption)
+  const block = asks ? cta.follow : `${cta.ask}\n${cta.follow}`
   const lines = caption.split('\n')
   const tagLine = lines.findIndex((l) => /^\s*#\S/.test(l))
   const out = tagLine >= 0

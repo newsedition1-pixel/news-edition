@@ -58,7 +58,7 @@ def site(path: str, body: dict | None = None, tries: int = 3) -> dict:
 
 
 def main() -> None:
-    out = Path(sys.argv[1])
+    out = Path(sys.argv[1]).resolve()  # absolute, so every photo and cover can be a file:// address
     month = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else ''
     out.mkdir(parents=True, exist_ok=True)
     q = f'?month={month}' if month else ''
@@ -164,7 +164,7 @@ def web_part(issue: dict) -> dict:
     return {
         'editorsNote': issue.get('editors_note', []),
         'numbers': [{'value': n.get('value', ''), 'label': n.get('label', '')} for n in issue.get('numbers', [])],
-        'stories': [{k: st.get(k) for k in ('id', 'section', 'kicker', 'headline', 'standfirst', 'sources') if st.get(k) is not None}
+        'stories': [{k: st.get(k) for k in ('id', 'section', 'kicker', 'headline', 'standfirst', 'sources', 'article') if st.get(k) is not None}
                     for st in issue.get('stories', [])],
     }
 

@@ -8,7 +8,7 @@
  */
 import type { Message } from '@/lib/social/xcopy'
 
-export const PACKAGE_SCENE_TYPES = ['hook', 'teaser', 'headline', 'number', 'points', 'bars', 'quote', 'person', 'map', 'timeline', 'poll'] as const
+export const PACKAGE_SCENE_TYPES = ['hook', 'teaser', 'headline', 'number', 'points', 'bars', 'quote', 'person', 'map', 'timeline', 'change', 'poll'] as const
 export type PackageSceneType = (typeof PACKAGE_SCENE_TYPES)[number]
 
 export interface PackagePerson {
@@ -19,6 +19,21 @@ export interface PackagePerson {
   nameEn: string
   role: string
 }
+
+/** A real place or building of the story: its reuse-allowed photo from Wikimedia Commons moves behind the graphics (1 Jan 2027). */
+export interface PackagePlace {
+  key: string
+  /** The name shown with the photo ("फ़ाइल फ़ोटो: राष्ट्रपति भवन"). */
+  name: string
+  /** The English name the photo's file must carry. */
+  nameEn: string
+}
+
+/**
+ * Licensed stock clips (Pixabay) a scene may have moving behind it, shown as "प्रतीकात्मक दृश्य". Each word is one clip somebody has
+ * looked at (newsroom/package/backgrounds.mjs): things, never people or an event, so none is taken for the story's own pictures.
+ */
+export const PACKAGE_CLIPS = ['flag', 'wheat', 'harvest', 'tractor', 'rain', 'station', 'powerline', 'solar'] as const
 
 export interface PackageScene {
   type: PackageSceneType
@@ -39,6 +54,7 @@ export interface NewsPackage {
   tag: string
   ticker: string[]
   people: PackagePerson[]
+  places: PackagePlace[]
   scenes: PackageScene[]
 }
 
@@ -106,7 +122,7 @@ export function hindiSpoken(text: string): string {
 
 // ── the prompt ──────────────────────────────────────────────────────────────
 
-export function buildPackagePrompt(a: { title: string; text: string; categoryName: string | null }): { system: string; user: string } {
+export function buildPackagePrompt(a: { title: string; text: string; categoryName: string | null; rules?: string }): { system: string; user: string } {
   const system = `You are the senior producer of NewsEdition, a Hindi news channel for Uttar Pradesh and north India. You turn one checked news story into a 3D news package script for a YouTube Short / Instagram Reel of 45 to 55 seconds. Growth matters: the first 2 seconds must stop the scroll, and an open question keeps people watching to the end.
 
 FACTS (strict):
@@ -123,13 +139,15 @@ LANGUAGE: simple spoken Hindi in Devanagari (Hindustani words people use daily).
 STRUCTURE: 6 to 8 scenes, in this order:
 1. "hook" (vo 5 to 7 s): the most surprising fact first. Use "from"/"to" for a real jump in an amount (₹25 → ₹500, 12 → 40), or "number"+"label" for one striking quantity (money, people, percent, years, days). Never use a form number, a section number, a date or a name as the number: when the story has no striking quantity, leave number empty and put the shock in "lines" (2 short punchy lines). No greeting, no channel name.
 2. "teaser" (optional but preferred): who/where in one line, and "teaser": "आखिर में: …?" (up to 32 characters) an honest question that a LATER scene answers (a claim, a reason, what happens next). The vo ends with "…आखिर में जानिए…".
-3. Middle scenes that explain, each ONE idea: "bars" (2 to 4 numbers to compare, same unit), "points" (2 or 3 short facts), "number" (one key figure), "map" (places in one Indian state), "timeline" (2 or 3 dated steps), "person" (a named person and 2 facts about them), "headline".
+3. Middle scenes that explain, each ONE idea: "bars" (2 to 4 numbers to compare, same unit), "points" (2 or 3 short facts), "number" (one key figure), "map" (places in one Indian state), "timeline" (2 or 3 dated steps), "person" (a named person and 2 facts about them), "change" (one named leader out of a post and another in, or a post handed over), "headline".
 4. The payoff: the scene that answers the teaser ("quote" of a named person, or "number"/"points").
 5. "poll" last: a yes/no question to viewers about the story, vo asks them to comment and subscribe.
 
+PICTURES: every scene needs a real picture. "people": every well-known public figure the story is about (up to 3). "places": 2 to 4 real, well-known buildings or institutions that the story itself names or that the named office works from (English name as Wikipedia writes it, e.g. Rashtrapati Bhavan, Supreme Court of India, Kurukshetra University; for a constitutional question also Constitution of India); never a town, district or road, and never a place that has nothing to do with the story. Put the place that fits each scene in its "bg"; two scenes in a row never have the same "bg". At most 2 scenes may have "clip" instead, one of ${JSON.stringify(PACKAGE_CLIPS)}, only when that thing is what the scene is about ("flag" for a government or national subject).
+
 Every scene adds something new: never repeat a fact or a quote in two scenes. The poll question is one natural Hindi sentence.
 
-LENGTH: all vo together about 520 to 640 Hindi characters (about 13 characters a second). Each vo 1 or 2 short sentences, 50 to 140 characters. On-screen text is short: strap label up to 14 characters, strap headline up to 34, points up to 38 characters each, ticker lines up to 45.
+LENGTH: all vo together about 520 to 600 Hindi characters, counted as spoken: a number counts as its words ("88,000" is "अट्ठासी हज़ार"), about 13 characters a second. So with 7 scenes each vo is about 80 characters: one short sentence, two only when both are very short, never over 110. On-screen text is short: strap label up to 14 characters, strap headline up to 34, points up to 38 characters each, ticker lines up to 45.
 
 Answer JSON only:
 {
@@ -139,9 +157,10 @@ Answer JSON only:
  "region": one of ${JSON.stringify(PACKAGE_REGIONS)} when the story is about one state, else "",
  "tag": "बड़ी ख़बर" or "ब्रेकिंग" or "खास रिपोर्ट",
  "ticker": [4 short Hindi facts from the story],
- "people": [{"key": "p1", "name": "Hindi name", "name_en": "English name", "role": "Hindi post, e.g. मुख्यमंत्री"}] (named public figures only, up to 2),
+ "people": [{"key": "p1", "name": "Hindi name", "name_en": "English name", "role": "Hindi post, e.g. मुख्यमंत्री"}] (named public figures only, up to 3),
+ "places": [{"key": "b1", "name": "राष्ट्रपति भवन", "name_en": "Rashtrapati Bhavan"}],
  "scenes": [
-  {"type": "hook", "vo": "...", "strap": ["label", "headline"], "from": "₹25", "from_label": "पहले", "to": "₹500", "to_label": "अब", "lines": ["short line", "short line"], "photo": "p1"},
+  {"type": "hook", "vo": "...", "strap": ["label", "headline"], "from": "₹25", "from_label": "पहले", "to": "₹500", "to_label": "अब", "lines": ["short line", "short line"], "photo": "p1", "bg": "b1"},
   {"type": "hook", "vo": "...", "strap": [...], "number": "10 लाख+", "label": "short label", "lines": [...], "photo": "p1"},
   {"type": "teaser", "vo": "...", "strap": [...], "title": "who/where line", "teaser": "आखिर में: …?", "photo": "p1"},
   {"type": "bars", "vo": "...", "strap": [...], "title": "what is compared (unit)", "items": [{"label": "1986 से", "value": 25, "show": "₹25"}, {"label": "अब", "value": 500, "show": "₹500", "hi": true}]},
@@ -150,13 +169,14 @@ Answer JSON only:
   {"type": "map", "vo": "...", "strap": [...], "title": "...", "places": [{"hi": "लखनऊ", "en": "Lucknow"}]},
   {"type": "timeline", "vo": "...", "strap": [...], "kicker": "...", "items": [{"date": "...", "text": "..."}]},
   {"type": "person", "vo": "...", "strap": [...], "photo": "p1", "lines": ["...", "..."]},
+  {"type": "change", "vo": "...", "strap": [...], "title": "short line", "out": "p1", "out_label": "पद से हटे", "in": "p2", "in_label": "नई ज़िम्मेदारी", "bg": "b2"},
   {"type": "headline", "vo": "...", "strap": [...], "kicker": "...", "title": "...", "sub": "..."},
-  {"type": "quote", "vo": "...", "strap": [...], "photo": "p1", "kicker": "2 to 4 words that fit this quote", "quote": "short quote, use | for a line break", "exact": false},
+  {"type": "quote", "vo": "...", "strap": [...], "photo": "p1", "kicker": "2 to 4 words that fit this quote", "quote": "short quote, use | for a line break", "more": "the second thing they said, up to 60 characters, or empty", "exact": false},
   {"type": "poll", "vo": "...", "question": "short question, use | for a line break"}
  ]
 }
 (The examples show every scene type; use each type at most once, except points. "photo" only for a person in "people". "people" are only well-known public figures (leaders, ministers, stars, players); an official or a local person is named in the vo, not given a person or quote scene.)`
-  const user = `Category: ${a.categoryName ?? 'News'}\nHeadline: ${a.title}\n\nStory:\n${a.text.slice(0, 6000)}`
+  const user = `${a.rules ? `${a.rules}\n\n` : ''}Category: ${a.categoryName ?? 'News'}\nHeadline: ${a.title}\n\nStory:\n${a.text.slice(0, 6000)}`
   return { system, user }
 }
 
@@ -165,7 +185,7 @@ Answer JSON only:
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '')
 const strs = (v: unknown, n: number, max = 80) => (Array.isArray(v) ? v.map((x) => str(x, max)).filter(Boolean).slice(0, n) : [])
 
-function parseScene(raw: unknown, people: Set<string>): PackageScene | null {
+function parseScene(raw: unknown, people: Set<string>, places: Set<string>): PackageScene | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
   const type = str(o.type, 20) as PackageSceneType
@@ -177,6 +197,10 @@ function parseScene(raw: unknown, people: Set<string>): PackageScene | null {
   if (strapRaw.length === 2) scene.strap = [strapRaw[0], strapRaw[1]]
   const photo = str(o.photo, 10)
   if (photo && people.has(photo)) scene.photo = photo
+  const bg = str(o.bg, 10)
+  if (bg && places.has(bg)) scene.bg = bg
+  const clip = str(o.clip, 20)
+  if ((PACKAGE_CLIPS as readonly string[]).includes(clip)) scene.clip = clip
   const copy = (k: string, max = 80) => {
     const v = str(o[k], max)
     if (v) scene[k] = v
@@ -227,6 +251,11 @@ function parseScene(raw: unknown, people: Set<string>): PackageScene | null {
     case 'person':
       scene.lines = strs(o.lines, 3, 60)
       break
+    case 'change':
+      copy('title', 40)
+      for (const k of ['out', 'in']) if (people.has(str(o[k], 10))) scene[k] = str(o[k], 10)
+      for (const k of ['out_label', 'in_label']) copy(k, 30)
+      break
     case 'headline':
       copy('kicker', 40)
       copy('title', 90)
@@ -235,6 +264,7 @@ function parseScene(raw: unknown, people: Set<string>): PackageScene | null {
     case 'quote':
       copy('kicker', 30)
       copy('quote', 120)
+      copy('more', 80)
       scene.exact = o.exact === true
       break
     case 'poll':
@@ -256,9 +286,19 @@ export function parsePackage(raw: unknown): NewsPackage | null {
       return person.name && person.nameEn ? person : null
     })
     .filter((p): p is PackagePerson => !!p)
-    .slice(0, 2)
+    .slice(0, 3)
   const keys = new Set(people.map((p) => p.key))
-  const scenes = (Array.isArray(o.scenes) ? o.scenes : []).map((s) => parseScene(s, keys)).filter((s): s is PackageScene => !!s).slice(0, 9)
+  const places = (Array.isArray(o.places) ? o.places : [])
+    .map((p, i) => {
+      if (!p || typeof p !== 'object') return null
+      const q = p as Record<string, unknown>
+      const place = { key: /^b\d$/.test(str(q.key, 4)) ? str(q.key, 4) : `b${i + 1}`, name: str(q.name, 40), nameEn: str(q.name_en, 60) }
+      return place.name && /[a-z]{3}/i.test(place.nameEn) ? place : null
+    })
+    .filter((p): p is PackagePlace => !!p)
+    .slice(0, 4)
+  const placeKeys = new Set(places.map((p) => p.key))
+  const scenes = (Array.isArray(o.scenes) ? o.scenes : []).map((s) => parseScene(s, keys, placeKeys)).filter((s): s is PackageScene => !!s).slice(0, 9)
   const region = str(o.region, 40)
   const pkg: NewsPackage = {
     title: str(o.title, 90),
@@ -268,6 +308,7 @@ export function parsePackage(raw: unknown): NewsPackage | null {
     tag: str(o.tag, 20) || 'बड़ी ख़बर',
     ticker: strs(o.ticker, 4, 60),
     people,
+    places,
     scenes,
   }
   return pkg.title && pkg.scenes.length ? pkg : null
@@ -275,17 +316,23 @@ export function parsePackage(raw: unknown): NewsPackage | null {
 
 /** Every text a viewer sees or hears in the package. */
 export function packageTexts(p: NewsPackage): string[] {
-  const out = [p.title, p.summary, ...p.ticker, ...p.people.map((x) => `${x.name} ${x.role}`)]
+  const out = [p.title, p.summary, ...p.ticker, ...p.people.map((x) => `${x.name} ${x.role}`), ...(p.places ?? []).map((x) => x.name)]
   const walk = (v: unknown) => {
     if (typeof v === 'string') out.push(v)
     else if (Array.isArray(v)) v.forEach(walk)
-    else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => !['say', 'en', 'photo', 'type'].includes(k) && walk(x))
+    else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => !['say', 'en', 'photo', 'type', 'bg', 'clip', 'out', 'in'].includes(k) && walk(x))
   }
   p.scenes.forEach(walk)
   return out
 }
 
 const digitsOf = (s: string) => s.replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d))).replace(/,/g, '')
+
+/** What to cut when the voice is too long (1 Jan 2027: told only "too long", the writer kept sending more than 720 characters for two stories, and the slot stayed empty). */
+function tooLong(p: NewsPackage, chars: number): string {
+  const longest = p.scenes.map((s) => ({ type: s.type, n: s.say.length })).sort((a, b) => b.n - a.n).slice(0, 3)
+  return `the voice is too long (${chars} spoken characters; the limit is ${PACKAGE_MAX_CHARS}): cut at least ${chars - PACKAGE_MAX_CHARS + 70} characters, drop a middle scene if needed, and shorten the longest vo first (${longest.map((l) => `${l.type} ${l.n}`).join(', ')})`
+}
 
 /** What is wrong with a package: an empty list means it may be voiced and rendered. */
 export function checkPackage(p: NewsPackage, story: { text: string }): string[] {
@@ -298,7 +345,7 @@ export function checkPackage(p: NewsPackage, story: { text: string }): string[] 
   const ti = types.indexOf('teaser')
   if (ti >= 0 && !types.slice(ti + 1).some((t) => t === 'quote' || t === 'number' || t === 'points' || t === 'person' || t === 'timeline')) issues.push('the teaser question needs a later scene that answers it')
   const chars = p.scenes.reduce((n, s) => n + s.say.length, 0)
-  if (chars > PACKAGE_MAX_CHARS) issues.push(`the voice is too long (${chars} spoken characters; keep all vo under ${PACKAGE_MAX_CHARS - 60})`)
+  if (chars > PACKAGE_MAX_CHARS) issues.push(tooLong(p, chars))
   if (chars < PACKAGE_MIN_CHARS) issues.push(`the voice is too short (${chars} spoken characters; write about 560)`)
   const hook = p.scenes[0]
   if (hook && !(hook.from && hook.to) && !hook.number && !((hook.lines as string[]) ?? []).length) issues.push('the hook needs "from" and "to", a "number", or 2 short "lines"')
@@ -317,6 +364,7 @@ export function checkPackage(p: NewsPackage, story: { text: string }): string[] 
       if (!s.photo) issues.push('a quote needs the person (photo key from people)')
       if (s.exact && !story.text.replace(/\s+/g, ' ').includes(String(s.quote ?? '').replace(/\|/g, ' ').replace(/\s+/g, ' ').replace(/^['"‘“]|['"’”]$/g, ''))) s.exact = false
     }
+    if (s.type === 'change' && !(s.out && s.in && s.out !== s.in && s.out_label && s.in_label)) issues.push('a change scene needs two different people ("out" and "in", keys from people) and both labels')
     if (s.type === 'bars' && ((s.items as unknown[]) ?? []).length < 2) issues.push('bars need 2 to 4 items')
     if (s.type === 'points' && ((s.points as unknown[]) ?? []).length < 2) issues.push('points need 2 or 3 items')
   }
@@ -329,7 +377,7 @@ export function buildVerifyPrompt(p: NewsPackage, storyText: string): Message[] 
   return [
     {
       role: 'system',
-      content: 'You are a strict fact checker for a Hindi news channel. For each numbered line of on-screen text or narration, decide whether the story supports it (same facts, numbers, dates, people; a question, a call to comment or subscribe, or a label like "बड़ी ख़बर" is fine; a claim said as a person\'s claim is fine if the story reports that claim). Answer JSON: {"unsupported": [{"line": number, "why": "short English reason"}]}. List only lines with a wrong or missing fact; an empty list when all are fine.',
+      content: 'You are a strict fact checker for a Hindi news channel. For each numbered line of on-screen text or narration, decide whether the story supports it (same facts, numbers, dates, people; a question, a call to comment or subscribe, the name of a real building or place, or a label like "बड़ी ख़बर" is fine; a claim said as a person\'s claim is fine if the story reports that claim). Answer JSON: {"unsupported": [{"line": number, "why": "short English reason"}]}. List only lines with a wrong or missing fact; an empty list when all are fine.',
     },
     { role: 'user', content: `Story:\n${storyText.slice(0, 6000)}\n\nLines:\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}` },
   ]

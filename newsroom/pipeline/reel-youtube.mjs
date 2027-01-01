@@ -12,6 +12,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { accessToken, hasArticleUpload, latestUploads, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { site } from './site.mjs'
+import { shortsWait } from './shortsbudget.mjs'
+import { QUALITY_EXIT, qualityGate } from './quality.mjs'
 
 const MAX_BYTES = 100 * 1024 * 1024
 const slug = (process.env.REEL_SLUG ?? '').trim()
@@ -49,9 +51,17 @@ async function main() {
     }
   }
 
-  if (!repeat && hasArticleUpload(await latestUploads(token), slug)) {
+  const uploads = await latestUploads(token)
+  if (!repeat && hasArticleUpload(uploads, slug)) {
     console.log(`Already on YouTube: an upload carries /article/${slug}. Nothing uploaded.`)
     await report('skipped', { note: 'already on the channel' })
+    return
+  }
+  // The daily text-card Reels (shortsbudget.mjs, 1 Jan 2027). A finished news package (from this repository, or 16:9) always goes.
+  const wait = wide || source === 'repo' ? null : shortsWait({ kind: 'text', items: uploads })
+  if (wait) {
+    console.log(`YouTube skipped: ${wait}`)
+    await report('skipped', { note: wait })
     return
   }
 
@@ -74,6 +84,14 @@ async function main() {
   if (!v || v.width !== ww || v.height !== hh) throw new Error(`not a ${ww}x${hh} video (${v ? `${v.width}x${v.height}` : 'no video'})`)
   if (!(dur > 0 && dur <= 180)) throw new Error(`bad length (${dur} s)`)
   console.log(`Reel ok: ${v.codec_name} ${v.width}x${v.height}, ${dur.toFixed(1)} s, ${statSync(path).size} bytes`)
+
+  // The quality check (owner 1 Jan 2027). The Reel was made elsewhere, so it cannot be made again here: it simply stays off YouTube.
+  const q = await qualityGate(path, { id: slug, kind: wide ? 'package-wide' : 'textcard', title, description, caption: '', subject: '', script: [], source: '' })
+  if (!q.pass) {
+    await report('skipped', { note: `did not pass the quality check: ${q.reasons.map((x) => x.what).join('; ').slice(0, 300)}` })
+    process.exitCode = q.stopped ? 0 : QUALITY_EXIT
+    return
+  }
 
   let r
   try {

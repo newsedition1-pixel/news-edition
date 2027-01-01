@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { requireAdmin } from '@/lib/dal'
 import { listIssues } from '@/lib/magazine/run'
 import { monthSlug } from '@/lib/magazine/web'
+import { MailTest } from './MailTest'
 import styles from './page.module.scss'
 
 export const metadata: Metadata = { title: 'Magazine' }
@@ -19,6 +20,7 @@ export default async function MagazinePage() {
           The News Edition Monthly E-Magazine: 40 pages, A4 with 3 mm bleed, ready for the printer. Every issue also has its own public page under E-Magazine (/magazine), with each story linked to its article (MAGAZINE_PUBLIC=off hides it). A new issue about the month just ended is made on the 1st of every month at about 9 AM IST and the link is also sent by email.
         </p>
       </div>
+      <MailTest />
       <div className={styles.list}>
         {issues.length === 0 && <p className={styles.empty}>No issue yet. The first one is made on the 1st of next month.</p>}
         {issues.map((i) => (

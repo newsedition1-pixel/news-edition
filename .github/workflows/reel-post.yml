@@ -29,6 +29,8 @@ on:
       test: { description: 'Test: download, check, Blob and an Instagram container that is never published; nothing posted', required: false, type: boolean, default: false }
       ians: { description: 'IANS clip: frame the Drive MP4 as a NewsEdition Reel, and post it on X too (needs repository variable IANS_VIDEO=on)', required: false, type: boolean, default: false }
       x: { description: 'Post it on X too (always so for an IANS clip)', required: false, type: boolean, default: false }
+      real: { description: 'Every picture is real footage and the only AI is a generic narrator: no "altered or synthetic" label on YouTube (owner 1 Jan 2027). Leave off when unsure', required: false, type: boolean, default: false }
+      only_youtube: { description: 'YouTube only: nothing goes to Instagram, Facebook or X in this run', required: false, type: boolean, default: false }
 
 concurrency:
   group: reel-post-${{ inputs.slug }}
@@ -77,7 +79,7 @@ jobs:
           fi
           headline=$(printf '%s' "$REEL_TITLE" | sed -E 's/#[^ ]+//g; s/ +/ /g; s/^ //; s/ $//')
           # Hindi captions of what is said (30 Dec 2026 growth plan; repository variable IANS_CAPTIONS=off stops them).
-          if [ "${IANS_CAPTIONS:-}" != "off" ]; then node ians/captions.mjs out/ians-clip.mp4 out/captions.json; else echo '[]' > out/captions.json; fi
+          if [ "${IANS_CAPTIONS:-}" != "off" ]; then node ians/captions.mjs out/ians-clip.mp4 out/captions.json "$headline"; else echo '[]' > out/captions.json; fi
           python3 ians/ians_reel.py out/ians-clip.mp4 "$headline" out/reel.mp4 --captions out/captions.json
           echo "REEL_LOCAL=out/reel.mp4" >> "$GITHUB_ENV"
           echo "REEL_X=1" >> "$GITHUB_ENV"
@@ -94,10 +96,14 @@ jobs:
           REEL_YOUTUBE: ${{ inputs.youtube }}
           REEL_X: ${{ (inputs.x || env.REEL_X == '1') && '1' || '' }}
           REEL_TEST: ${{ inputs.test && '1' || '' }}
+          REEL_SYNTHETIC: ${{ inputs.real && 'false' || env.REEL_SYNTHETIC }}
+          REEL_ONLY: ${{ inputs.only_youtube && 'youtube' || '' }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YT_GRAPHIC_FILTER: ${{ vars.YT_GRAPHIC_FILTER }} # off = no graphic-visuals check before YouTube uploads (31 Dec 2026)
+          YT_SHORTS_PER_DAY: ${{ vars.YT_SHORTS_PER_DAY }} # all kinds of Shorts together, default 10; off = no common limit (1 Jan 2027)
+          YT_TEXT_REELS: ${{ vars.YT_TEXT_REELS }} # on = text-card Reels go to YouTube again (1 Jan 2027)
           IANS_PLAYLISTS: ${{ vars.IANS_PLAYLISTS }} # off = IANS Shorts not added to the मनोरंजन / खेल / राजनीति playlists (31 Dec 2026)
         run: node pipeline/reel-post.mjs
       # IANS clips as website articles (owner 31 Dec 2026: "clip ki file website me daal sakte ho"; src/lib/ians/clipQueue.ts):

@@ -84,3 +84,38 @@ test('only the story own PIB and PMO source pages may give a photo', () => {
   const content = '<p>x</p><div class="article-sources"><ul><li><a href="https://pib.gov.in/PressReleasePage.aspx?PRID=1&amp;reg=3">PIB</a></li><li><a href="https://www.pmindia.gov.in/en/news_updates/x/">PMO</a></li><li><a href="https://x.com/PIB_India/status/1">X</a></li><li><a href="https://niti.gov.in/a">NITI</a></li><li><a href="http://pib.gov.in/old">old</a></li></ul></div>'
   assert.deepEqual(govSourcePages(content), ['https://pib.gov.in/PressReleasePage.aspx?PRID=1&reg=3', 'https://www.pmindia.gov.in/en/news_updates/x/'])
 })
+
+test('places, clips and a change of post: kept when valid, dropped or refused when not', () => {
+  const raw = {
+    ...good,
+    people: [...good.people, { key: 'p2', name: 'केशव मौर्य', name_en: 'Keshav Maurya', role: 'उपमुख्यमंत्री' }],
+    places: [{ key: 'b1', name: 'विधान भवन, लखनऊ', name_en: 'Vidhan Bhavan Lucknow' }, { key: 'b2', name: 'बिना अंग्रेज़ी नाम', name_en: '' }],
+    scenes: good.scenes.map((s, i) => (i === 0 ? { ...s, bg: 'b1' } : i === 1 ? { ...s, bg: 'b9', clip: 'flag' } : i === 2 ? { ...s, clip: 'crowd' } : s)),
+  }
+  const p = parsePackage(raw)
+  assert.ok(p)
+  assert.deepEqual(p.places.map((x) => x.key), ['b1'])
+  assert.equal(p.scenes[0].bg, 'b1')
+  assert.equal(p.scenes[1].bg, undefined)
+  assert.equal(p.scenes[1].clip, 'flag')
+  assert.equal(p.scenes[2].clip, undefined)
+  assert.deepEqual(checkPackage(p, story), [])
+  const change = { type: 'change', vo: 'अब नई ज़िम्मेदारी।', title: 'बदलाव', out: 'p1', out_label: 'पहले', in: 'p2', in_label: 'अब' }
+  const ok = parsePackage({ ...raw, scenes: [...raw.scenes.slice(0, 3), change, ...raw.scenes.slice(3)] })
+  assert.ok(ok)
+  assert.equal(checkPackage(ok, story).some((x) => x.includes('change scene')), false)
+  const bad = parsePackage({ ...raw, scenes: [...raw.scenes.slice(0, 3), { ...change, in: 'p1' }, ...raw.scenes.slice(3)] })
+  assert.ok(bad)
+  assert.equal(checkPackage(bad, story).some((x) => x.includes('change scene')), true)
+})
+
+test('a voice that is too long is told how much to cut and where', () => {
+  const p = parsePackage({
+    title: 'परीक्षण', scenes: ['hook', 'points', 'number', 'headline', 'poll'].map((type, i) => ({ type, vo: 'क'.repeat(i === 1 ? 200 : 150), strap: ['क', 'ख'] })),
+  })!
+  const chars = p.scenes.reduce((n, s) => n + s.say.length, 0)
+  const long = checkPackage(p, { text: 'परीक्षण' }).find((x) => x.startsWith('the voice is too long')) ?? ''
+  assert.ok(chars > 690)
+  assert.ok(long.includes(`cut at least ${chars - 620} characters`), long)
+  assert.match(long, /longest vo first \(points 20\d/)
+})

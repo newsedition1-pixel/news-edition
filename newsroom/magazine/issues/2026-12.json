@@ -7,7 +7,7 @@
  "next_label": "January",
  "editors_note": [
   "December closed a long year with Uttar Pradesh already in campaign mode. The Samajwadi Party and the Congress haggled in public over seats and candidates, the Nishad Party pressed the BJP for its share, and Chief Minister Yogi Adityanath set out his record in jobs and recruitment.",
-  "Beyond the state, the month brought grief and big deals in equal measure: a mine blast in West Bengal that took dozens of lives, avalanches in Kashmir, and a free trade agreement with the European Union that both sides called the “mother of all trade deals”.",
+  "Beyond the state, the month brought grief and big deals in equal measure: a mine blast in West Bengal that took dozens of lives, an avalanche that buried a village in Kashmir, and a free trade agreement with the European Union that both sides called the “mother of all trade deals”.",
   "Abroad, US airstrikes on Havana, a Christmas truce in Ukraine that did not hold and a law forcing the release of the Epstein files kept the world on edge. This edition follows the stories that mattered between 1 and 31 December — with context, numbers and a short look ahead."
  ],
  "glance": [
@@ -18,16 +18,10 @@
    "text": "Critical Technology Atlas released in Bengaluru: India leads in AI research volume."
   },
   {
-   "day": 8,
-   "beat": "sport",
-   "date": "8 Dec",
-   "text": "Chess: Sindarov beats Gukesh in Game 12 to lead 7–5."
-  },
-  {
    "day": 10,
    "beat": "sport",
    "date": "10 Dec",
-   "text": "FIFA pauses its Peace Prize after Trump becomes its first recipient."
+   "text": "Chess: Sindarov dethrones Gukesh as world champion, 7.5–5.5. FIFA pauses its Peace Prize."
   },
   {
    "day": 13,
@@ -39,7 +33,7 @@
    "day": 16,
    "beat": "economy",
    "date": "16 Dec",
-   "text": "India and the EU sign a free trade agreement in Brussels. Punjab Congress leader shot dead in Chandigarh."
+   "text": "India and the EU sign a free trade agreement in Brussels."
   },
   {
    "day": 17,
@@ -87,25 +81,31 @@
    "day": 26,
    "beat": "world",
    "date": "26 Dec",
-   "text": "Missiles hit Kyiv as the 48-hour Christmas truce ends."
+   "text": "Missiles hit Kyiv just after a 48-hour Christmas truce runs out."
   },
   {
    "day": 27,
    "beat": "india",
-   "date": "27–28 Dec",
-   "text": "Avalanches in Kupwara and Bandipora; four soldiers feared dead."
+   "date": "27 Dec",
+   "text": "Avalanches hit Gurez and an Army post in Machil. Congress, GFP and RGP ally for Goa."
   },
   {
    "day": 28,
    "beat": "world",
    "date": "28 Dec",
-   "text": "Trump warns Cuba after US strikes on Havana. Congress, GFP and RGP ally for Goa."
+   "text": "Trump warns Cuba after US strikes on Havana. Sheikh Hasina is turned back at Petrapole."
   },
   {
    "day": 29,
    "beat": "up",
    "date": "29 Dec",
    "text": "UP launches Bio Energy Policy 2.0. Record ₹1.84 lakh crore IPO year."
+  },
+  {
+   "day": 31,
+   "beat": "india",
+   "date": "31 Dec",
+   "text": "Gurez: 31 bodies recovered, 25 missing from a buried village."
   }
  ],
  "numbers": [
@@ -130,8 +130,8 @@
    "beat": "up"
   },
   {
-   "value": "36",
-   "label": "Bodies recovered from the Chinakuri mine by 21 December",
+   "value": "42",
+   "label": "Miners killed in the Chinakuri blast; 19 more still missing on 31 December",
    "beat": "india"
   },
   {
@@ -231,10 +231,6 @@
   {
    "id": "havana",
    "file": "File:Havana Skyline (49020779491).jpg"
-  },
-  {
-   "id": "kyiv",
-   "file": "File:Independence Square, Maidan Nezalezhnosti, Kiev (41888389110).jpg"
   },
   {
    "id": "padma",
@@ -351,6 +347,7 @@
  "stories": [
   {
    "id": "cover",
+   "article": "sp-demands-congress-candidate-names-for-up-polls-amid-seat-sharing-tussle",
    "section": "up",
    "kicker": "Cover story · Uttar Pradesh 2027",
    "photo": "up-assembly",
@@ -368,6 +365,7 @@
      "h": "Words that wound"
     },
     "The talks were strained by a row over language. At a seat-sharing meeting, Akhilesh Yadav told Mallikarjun Kharge and Priyanka Gandhi Vadra that calling allies “gaddars” was wrong and could isolate the Congress in the INDIA bloc, after Congress workers targeted partners over the delimitation vote.",
+    "On 30 December Yadav and Priyanka Gandhi Vadra met again at the Parliament complex. “We are all prepared for the alliance. The announcement will be made soon,” he said, without giving the number of seats for either party.",
     {
      "h": "Pressure inside the NDA"
     },
@@ -419,7 +417,7 @@
     {
      "h": "What it means for UP"
     },
-    "For the SP, the episode is a reminder that its alliance with the Congress depends on both sides treating the other as an equal. Seat talks are due to continue, and Akhilesh Yadav has said there is no deadline."
+    "For the SP, the episode is a reminder that its alliance with the Congress depends on both sides treating the other as an equal. After meeting Priyanka Gandhi Vadra on 30 December, Akhilesh Yadav said the alliance would be announced soon."
    ],
    "quote": {
     "text": "We don’t agree with it. This is not how Congress has worked in the past.",
@@ -471,6 +469,7 @@
   },
   {
    "id": "nishad",
+   "article": "why-the-nishad-party-matters-for-bjps-power-play-in-uttar-pradesh",
    "section": "up",
    "kicker": "Uttar Pradesh · Caste and coalitions",
    "photo": "sangam",
@@ -557,6 +556,7 @@
   },
   {
    "id": "bioenergy",
+   "article": "up-unveils-bio-energy-policy-20-launches-portal-to-boost-farm-waste-fuels",
    "section": "up",
    "kicker": "Uttar Pradesh · Energy",
    "photo": "straw",
@@ -586,7 +586,7 @@
    "section": "india",
    "kicker": "Uttarakhand · Kumbh 2027",
    "photo": "harkipauri",
-   "caption": "Har Ki Pauri on the Ganga in Haridwar. File photo.",
+   "caption": "Worshippers receive blessings at Har Ki Pauri in Haridwar. File photo.",
    "headline": "Dhami walks the route, orders a faster Kumbh build-up",
    "standfirst": "With Kumbh 2027 approaching, the Chief Minister toured Haridwar and warned that delays would be taken seriously.",
    "body": [
@@ -605,10 +605,11 @@
   },
   {
    "id": "goa",
+   "article": "congress-gfp-rgp-form-alliance-for-2027-goa-elections-after-shivakumar-visit",
    "section": "india",
    "kicker": "Goa · Elections 2027",
    "photo": "goa-assembly",
-   "caption": "Panaji, Goa. File photo.",
+   "caption": "The Goa Legislative Assembly complex. File photo.",
    "headline": "“This is the era of coalition”: Congress, GFP and RGP join hands in Goa",
    "standfirst": "After talks led by DK Shivakumar in Panaji, three parties agreed to fight the February 2027 polls together against a BJP in power for over a decade.",
    "body": [
@@ -644,43 +645,40 @@
   },
   {
    "id": "chinakuri",
+   "article": "chinakuri-mine-blast-36-bodies-found-search-for-20-trapped-miners-continues",
    "section": "india",
    "kicker": "India · Tragedy",
    "photo": "coal",
    "caption": "Coal mining in West Bengal. File photo.",
-   "headline": "Chinakuri: the long descent to reach trapped miners",
-   "standfirst": "Nine days after a blast at a West Bengal coal mine, 36 bodies had been recovered and 20 workers were still missing.",
+   "headline": "Chinakuri: 42 dead, and 19 miners still missing at the year’s end",
+   "standfirst": "More than two weeks after a blast at a West Bengal coal mine, pumps were still draining the shafts so that rescuers could go further in.",
    "body": [
-    "An explosion tore through the Chinakuri coal mine in Paschim Bardhaman district, West Bengal, on 13 December. By the morning of 21 December, the ninth day of the rescue, 36 bodies had been brought to the surface. Officials had located 42 bodies underground in total, and 20 workers were still unaccounted for.",
-    "The Army, specialised mine rescue teams and the National Disaster Response Force have been working together. Teams made 156 descents; on 20 December rescuers reached the mine’s lowest levels, raising hopes of reaching the missing.",
+    "An explosion tore through the Chinakuri coal mine in Paschim Bardhaman district, West Bengal, on 13 December. By 31 December the death toll stood at 42. Thirty-six bodies had been brought to the surface, identified through DNA tests and handed to their families. Nineteen workers were still missing.",
+    "The Army, specialised mine rescue teams and the National Disaster Response Force have been working together. In the first nine days alone teams made 156 descents, and on 20 December rescuers reached the mine’s lowest levels.",
     {
      "h": "Water and gas"
     },
-    "Progress has been slowed by water collecting in the deeper sections and by harmful gases. Seven rescue teams were working underground at a time, with another on standby.",
+    "Progress has been slowed by water collecting in the deeper sections and by harmful gases. In the last days of December, pumps lowered into the mine began to bring the water level down, according to Eastern Coalfields Limited.",
     {
      "h": "A new way in"
     },
-    "Because existing shafts and tunnels are unsafe, officials plan to drill a 350-metre borehole from the surface, about 6 km from the main entrance and near the estimated blast site. A pipeline lowered through it would let teams check conditions, remove gas and pump out water.",
+    "Because existing shafts and tunnels were unsafe, officials also planned a 350-metre borehole from the surface, about 6 km from the main entrance and near the estimated blast site. A pipeline lowered through it would let teams check conditions, remove gas and pump out water.",
     "The tragedy cast a shadow over the season: Christmas celebrations in nearby Kolkata were muted."
    ],
    "factbox": {
-    "title": "The rescue on day nine",
+    "title": "As of 31 December",
     "rows": [
+     [
+      "Dead",
+      "42"
+     ],
      [
       "Bodies recovered",
       "36"
      ],
      [
-      "Bodies located",
-      "42"
-     ],
-     [
       "Still missing",
-      "20"
-     ],
-     [
-      "Descents made",
-      "156"
+      "19"
      ],
      [
       "Planned borehole",
@@ -763,7 +761,7 @@
    "section": "india",
    "kicker": "India · Railways",
    "photo": "chenab",
-   "caption": "The Chenab Rail Bridge on the line to the Kashmir Valley. File photo.",
+   "caption": "The Chenab Rail Bridge under construction in 2017. File photo.",
    "headline": "A third Vande Bharat for the line that changed Kashmir travel",
    "standfirst": "Demand from pilgrims and tourists has filled the first two trains on the Jammu–Srinagar route.",
    "body": [
@@ -803,24 +801,47 @@
   },
   {
    "id": "avalanche",
+   "article": "gurez-avalanche-over-60-missing-after-village-submerged-in-snow-in-jk",
    "section": "india",
-   "kicker": "Jammu & Kashmir · Weather",
+   "kicker": "Jammu & Kashmir · Disaster",
    "photo": "gurez",
-   "caption": "Snow in the Gurez valley. File photo.",
-   "headline": "Avalanches in Kupwara and Bandipora; four soldiers feared dead",
-   "standfirst": "Heavy snow closed roads and grounded flights for three days as rescuers searched Army posts in the north.",
+   "caption": "A log house in the Gurez valley. File photo.",
+   "headline": "An avalanche buries a village in Gurez, and Kashmir counts its dead",
+   "standfirst": "Word of the disaster at Gund Gul Sheikh took days to get out. By the last night of the year 31 bodies had been found and 25 people were missing.",
    "body": [
-    "Four soldiers are believed to have died after avalanches struck two northern districts of Jammu and Kashmir at the end of December, officials said.",
-    "In Kupwara’s Machil sector, rescuers recovered the bodies of three soldiers who had been unaccounted for since an avalanche hit their Army post on 27 December. In Bandipora’s Gurez area, which saw three avalanches in three days, one soldier went missing on 27 December and his body was found the next day. The Army has not released names or confirmed how many are missing.",
+    "The worst of a week of avalanches in Jammu and Kashmir came to light only as the year ended. An entire settlement, Gund Gul Sheikh, close to the Line of Control in the Gurez region of Bandipora district, was buried under snow.",
+    "On the evening of 31 December police said 31 bodies had been recovered and 25 people were still missing. One child was found alive. Chief Minister Omar Abdullah said all indications were that the final toll would be around 60.",
     {
-     "h": "Tourists stranded"
+     "h": "Cut off for days"
     },
-    "Separately, a large avalanche at Minamarg on 26 December killed two people and led to 14 rescues. Flights were grounded for three days in a row, and tourists were sheltered in hotels at Sonamarg.",
-    "“My deepest condolences to the bereaved families,” Lieutenant Governor Manoj Sinha said. Chief Minister Omar Abdullah said the first priority was reopening main roads, then interior routes, and restoring electricity, and urged residents to stay indoors unless necessary."
+    "The avalanche is thought to have struck on Sunday, 27 December, but news of it reached the authorities only late on Wednesday, the local MLA, Nazir Ahmad Khan, said. He said 63 residents could not be accounted for at first. Fresh snow blocked the roads and kept rescue helicopters away.",
+    "Prime Minister Narendra Modi announced ₹2 lakh for the family of each person who died and ₹50,000 for the injured.",
+    {
+     "h": "A deadly week"
+    },
+    "Even before the village was reached, officials had put the avalanche toll in Jammu and Kashmir at 23, among them soldiers and villagers in high-altitude areas. In Kupwara’s Machil sector, three soldiers died when an avalanche hit their Army post on 27 December.",
+    "Across the pass in Ladakh, seven people died at Minamarg on the Srinagar–Ladakh highway, where 65 others were brought to safety. Flights to Srinagar were grounded for three days in a row and tourists were sheltered in hotels at Sonamarg."
    ],
-   "quote": {
-    "text": "My deepest condolences to the bereaved families.",
-    "by": "Manoj Sinha, Lieutenant Governor"
+   "factbox": {
+    "title": "Gund Gul Sheikh, 31 December",
+    "rows": [
+     [
+      "Bodies recovered",
+      "31"
+     ],
+     [
+      "Still missing",
+      "25"
+     ],
+     [
+      "Feared toll (Chief Minister)",
+      "around 60"
+     ],
+     [
+      "Aid to each bereaved family",
+      "₹2 lakh"
+     ]
+    ]
    }
   },
   {
@@ -852,18 +873,18 @@
    "id": "ukraine",
    "section": "world",
    "kicker": "World · Russia and Ukraine",
-   "photo": "kyiv",
-   "caption": "Independence Square, Kyiv. File photo.",
+   "photo": "q-zelensky",
+   "caption": "President Volodymyr Zelenskyy of Ukraine. File photo.",
    "headline": "A Christmas truce that did not hold — and a 700-for-700 swap",
-   "standfirst": "Missiles hit Kyiv an hour after a 48-hour pause ended; days later, both sides confirmed a large prisoner exchange.",
+   "standfirst": "Missiles hit Kyiv soon after a 48-hour pause ended; days later, 700 prisoners from each side went home.",
    "body": [
-    "Russian missiles struck Kyiv late on 25 December, about an hour after a 48-hour Christmas truce ended. The pause, arranged with US involvement, was the first of three short holiday halts. Both sides accused each other of breaches; Ukrainian officials said two people were killed in Donetsk during the truce, while Russia said Ukraine broke it thousands of times, mostly with drones.",
+    "Russian missiles struck Kyiv just after midnight on 26 December, about an hour after a 48-hour Christmas truce ended. The pause, arranged with US involvement, was the first of three short holiday halts. Both sides accused each other of breaches; Ukrainian officials said two people were killed in Donetsk during the truce, while Russia said Ukraine broke it thousands of times, mostly with drones.",
     "Leaders of Britain, France, Germany, Italy, Poland and the EU had called the truce “a unique opportunity to move towards a more permanent peace”. The Kremlin said Vladimir Putin had not seen any plan to extend it.",
     {
      "h": "The exchange"
     },
-    "On 29 December, Ukrainian negotiator David Arakhamia and Kremlin aide Vladimir Medinsky confirmed a 700-for-700 prisoner exchange under agreements reached in Abu Dhabi. The same day, Russian strikes killed three people in Zaporizhzhia. Ukraine’s air force said Russia launched 169 drones overnight, 130 of which were stopped.",
-    "President Volodymyr Zelenskyy warned: “Russia is once again planning a massive attack.” Foreign Minister Sergey Lavrov said Russia’s demand that NATO return to its 1997 boundaries was unchanged. Further short ceasefires are planned for New Year’s Eve and Orthodox Christmas."
+    "Russia and Ukraine exchanged 700 prisoners of war each on 30 and 31 December, 350 from each side a day, under agreements reached in Abu Dhabi. Ukrainian negotiator David Arakhamia and Kremlin aide Vladimir Medinsky had confirmed the swap on 29 December. The same day, Russian strikes killed three people in Zaporizhzhia. Ukraine’s air force said Russia launched 169 drones overnight, 130 of which were stopped.",
+    "President Volodymyr Zelenskyy warned: “Russia is once again planning a massive attack.” Foreign Minister Sergey Lavrov said Russia’s demand that NATO return to its 1997 boundaries was unchanged. A second 48-hour truce, for the New Year, began on 31 December, and a third is planned for Orthodox Christmas."
    ],
    "factbox": {
     "title": "Late December",
@@ -889,36 +910,40 @@
   },
   {
    "id": "bangladesh",
+   "article": "sheikh-hasina-sets-december-28-return-to-bangladesh-despite-death-sentence",
    "section": "world",
    "kicker": "World · Bangladesh",
    "photo": "padma",
    "caption": "The Padma Bridge, Bangladesh. File photo.",
-   "headline": "Seven dead as Bangladesh clashes over Hasina’s return",
-   "standfirst": "Supporters of the banned Awami League tried to enforce a ‘lockdown’; bus routes over the Padma Bridge were halted.",
+   "headline": "Hasina turned back at the border as unrest spreads in Bangladesh",
+   "standfirst": "The former prime minister reached the Petrapole crossing on 28 December but did not enter. The days around it were deadly.",
    "body": [
-    "Seven people died and more than 80 were injured across central Bangladesh on 19 December as supporters of the banned Awami League clashed with security forces.",
-    "Party members tried to enforce a “lockdown” by blocking roads and highways. Border Guard Bangladesh and the police used batons and blank fire. In Gopalganj, three people died in Muksudpur, and 33 were injured, most with gunshot wounds. Four died in Rajoir in Madaripur. In Shariatpur, protesters used felled trees and burning tyres to block roads.",
-    "Bus routes linking eleven districts over the Padma Bridge were suspended from the morning, the bus owners’ association said.",
+    "Sheikh Hasina, the ousted prime minister of Bangladesh, reached the Petrapole border post in West Bengal on 28 December, meaning to go home. She did not cross.",
+    "India’s Ministry of External Affairs said the gates “were found locked” and that armed men were pelting stones into Indian territory. A Bangladesh home ministry official called the visit “an entirely staged drama” and said she had no valid travel documents.",
     {
-     "h": "The question of Hasina"
+     "h": "Why it matters"
     },
-    "Sheikh Hasina has lived in India since August 2024, when student protests forced her from office. She first suggested returning on 16 December, Victory Day, then said any date until 31 December. Bangladesh has formally asked India to extradite her under a bilateral treaty; India says the request is under legal review.",
-    "Authorities tightened security, especially along the border with India, and made arrests."
+    "Hasina has lived in India since August 2024, when student protests forced her from office. A tribunal in Dhaka sentenced her to death in her absence in November 2025. Bangladesh wants India to extradite her under a bilateral treaty; India says such a request needs examination at several levels, including the courts.",
+    {
+     "h": "A violent month"
+    },
+    "Her plan to return set off clashes between supporters of the banned Awami League and security forces. On 19 December seven people died and more than 80 were injured across central Bangladesh, as party members blocked roads to enforce a “lockdown”. Three died in Muksudpur in Gopalganj and four in Rajoir in Madaripur, and bus routes linking eleven districts over the Padma Bridge were suspended.",
+    "More people were killed around 28 December. Counts differed and there was no official national figure, but at least 14 deaths were reported."
    ],
    "factbox": {
-    "title": "19 December",
+    "title": "December in Bangladesh",
     "rows": [
      [
-      "Killed",
+      "Killed on 19 December",
       "7"
      ],
      [
-      "Injured",
+      "Injured on 19 December",
       "80+"
      ],
      [
-      "Districts cut off by bus",
-      "11"
+      "Hasina at Petrapole",
+      "28 December"
      ]
     ]
    }
@@ -995,6 +1020,7 @@
   },
   {
    "id": "fta",
+   "article": "india-eu-fta-slashes-tariffs-on-most-goods-cheaper-cars-and-wine-likely",
    "section": "economy",
    "kicker": "Economy · Trade deal",
    "photo": "berlaymont",
@@ -1057,7 +1083,7 @@
     {
      "h": "Who stands to gain"
     },
-    "Labour-intensive sectors — textiles, gems and jewellery, leather and footwear, marine products — are expected to benefit most from duties being removed in developed markets. The US and EU together take about 36% of India’s merchandise exports. Formal signing and entry into force of the EU, US and Canada agreements are scheduled for 2027.",
+    "Labour-intensive sectors — textiles, gems and jewellery, leather and footwear, marine products — are expected to benefit most from duties being removed in developed markets. The US and EU together take about 36% of India’s merchandise exports. The agreement with the EU was signed on 16 December; it and the US and Canada agreements are due to take effect in 2027.",
     "“The key priority will be to translate these negotiated opportunities into tangible trade gains,” said FICCI Secretary General Anant Swarup. FIEO Director General Ajay Sahai called for sector-specific outreach, MSME support and affordable testing and certification. Commerce Minister Piyush Goyal’s message to business was blunt: “Ab watan tumhare hawale.”"
    ],
    "factbox": {
@@ -1206,21 +1232,47 @@
   },
   {
    "id": "chess",
+   "article": "world-chess-championship-sindarov-one-draw-from-title-after-beating-gukesh",
    "section": "sport",
    "kicker": "Sport · Chess",
    "photo": "gukesh",
    "caption": "D Gukesh at the board. File photo.",
-   "headline": "“I completely lost my sense of danger”: Gukesh falls behind",
-   "standfirst": "Javokhir Sindarov’s queen sacrifice in Game 12 put him one draw from the world title, on his 21st birthday.",
+   "headline": "Sindarov takes Gukesh’s crown, two days after turning 21",
+   "standfirst": "A draw in Game 13 in Geneva gave the Uzbek grandmaster the world title, 7.5–5.5, with a game to spare.",
    "body": [
-    "Javokhir Sindarov beat defending world champion D Gukesh in Game 12 of the World Chess Championship on 8 December to lead 7–5, leaving him needing only a draw from the remaining games to take the title.",
-    "Gukesh opened 1.e4 and Sindarov replied with the Petroff Defence. From an equal position, Gukesh pressed for a win and erred; Sindarov finished with the queen sacrifice 33…Qe2!.",
-    "Sindarov, who turned 21 that day, called it “the best day in my life”. Gukesh was candid: “I completely lost my sense of danger,” he said, adding that he should have accepted the draw. Viswanathan Anand suggested Sindarov’s loss in Game 11 may have played on his opponent’s mind.",
+    "Javokhir Sindarov of Uzbekistan is the new world chess champion. A draw in the 13th game on 10 December gave him the match against D Gukesh by 7.5 points to 5.5, with one game of the 14 left unplayed. It ended the Indian’s two-year reign.",
+    "“I’m very happy that it ends today. It was really stressful for me,” Sindarov said. Gukesh said losing “hurts a lot, but sometimes that’s how it goes”, and praised his opponent.",
+    {
+     "h": "The game that decided it"
+    },
+    "The match had turned two days earlier, on Sindarov’s 21st birthday. Gukesh opened Game 12 with 1.e4 and Sindarov replied with the Petroff Defence. From an equal position, Gukesh pressed for a win and erred; Sindarov finished with the queen sacrifice 33…Qe2! and led 7–5.",
+    "Sindarov called it “the best day in my life”. Gukesh was candid: “I completely lost my sense of danger,” he said, adding that he should have accepted the draw.",
     "The official broadcast used eye-tracking technology during the game, giving viewers a glimpse of where each player was looking on the board."
    ],
    "quote": {
     "text": "I completely lost my sense of danger.",
-    "by": "D Gukesh"
+    "by": "D Gukesh, on Game 12"
+   },
+   "factbox": {
+    "title": "The match",
+    "rows": [
+     [
+      "Final score",
+      "7.5–5.5"
+     ],
+     [
+      "Decided in",
+      "Game 13 of 14"
+     ],
+     [
+      "Date",
+      "10 December"
+     ],
+     [
+      "Place",
+      "Geneva"
+     ]
+    ]
    }
   },
   {
@@ -1397,6 +1449,7 @@
   },
   {
    "id": "jobs",
+   "article": "ai-adoption-and-silent-layoffs-reshape-indias-2026-job-market",
    "section": "technology",
    "kicker": "Technology · Work",
    "photo": "techpark",
@@ -1432,6 +1485,7 @@
   },
   {
    "id": "chips",
+   "article": "ai-chips-spark-global-controls-smuggling-probes-and-tech-power-shifts",
    "section": "technology",
    "kicker": "Technology · Chips",
    "photo": "gpu",
@@ -1465,14 +1519,15 @@
   },
   {
    "id": "screen",
+   "article": "shraddha-kapoor-on-eethas-100-crore-run-good-films-not-stars-win-viewers",
    "section": "culture",
    "kicker": "Screen · Box office and TV",
    "photo": "shraddha",
    "caption": "Shraddha Kapoor. File photo.",
    "headline": "“People want to see a good film. Full stop.”",
-   "standfirst": "Shraddha Kapoor’s Eetha neared ₹100 crore, and a 22-year-old became Bigg Boss’s youngest winner.",
+   "standfirst": "Shraddha Kapoor’s Eetha crossed ₹140 crore in India, and a 22-year-old became Bigg Boss’s youngest winner.",
    "body": [
-    "Eetha, directed by Laxman Utekar and produced by Dinesh Vijan, closed in on ₹100 crore at the box office in December despite opening in the same week as Salman Khan’s Maathrubhumi. Shraddha Kapoor plays Vithabai Narayangaonkar, a figure of the Lavani and Tamasha folk traditions, with Randeep Hooda and Mohammed Zeeshan Ayyub in support.",
+    "Eetha, directed by Laxman Utekar and produced by Dinesh Vijan, had earned an estimated ₹141 crore net in India by 28 December despite opening in the same week as Salman Khan’s Maathrubhumi. Shraddha Kapoor plays Vithabai Narayangaonkar, a figure of the Lavani and Tamasha folk traditions, with Randeep Hooda and Mohammed Zeeshan Ayyub in support.",
     "“People want to see a good film. Full stop,” Kapoor said at a press event, adding that actors rarely control release dates and that clashes are inevitable with only so many release Fridays a year.",
     {
      "h": "Bigg Boss 20"
@@ -1604,8 +1659,8 @@
    "text": "Supreme Court deadline for completing the AI-171 crash investigation."
   },
   {
-   "date": "Early Jan",
-   "text": "Short ceasefire planned between Russia and Ukraine for Orthodox Christmas."
+   "date": "6–8 Jan",
+   "text": "Third short ceasefire planned between Russia and Ukraine, for Orthodox Christmas."
   },
   {
    "date": "Jan–Mar",
@@ -1621,7 +1676,7 @@
   },
   {
    "date": "2027",
-   "text": "Uttar Pradesh Assembly election: SP–Congress seat talks to continue."
+   "text": "Uttar Pradesh Assembly election: SP–Congress seat split still to be announced."
   },
   {
    "date": "10 Jul 2027",
@@ -1632,6 +1687,6 @@
    "text": "Kumbh in Haridwar; ISSF World Cup in Delhi with Olympic quota places."
   }
  ],
- "stop_press": "As this edition closed, the 700-for-700 prisoner exchange between Russia and Ukraine was set to take place over 30 and 31 December under agreements reached in Abu Dhabi (see {page:ukraine}).",
+ "stop_press": "As this edition closed on the night of 31 December, rescuers in Gurez had recovered 31 bodies and 25 people were still missing from a village buried by an avalanche (see {page:avalanche}).",
  "notes": "Photographs in this issue are real file photographs used under free licences; they are not pictures of the events described unless stated. Figures reflect information available at the time of writing; claims made by politicians and officials are reported as their claims."
 }

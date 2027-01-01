@@ -548,6 +548,11 @@ export function hideAiCoverLabel(html: string): string {
   return html.replace(/<p>\s*(?:<em>)?\s*Cover image:\s*AI-generated illustration[\s\S]*?<\/p>/gi, '')
 }
 
+/** True when the stored article says its cover is an illustration (the line hideAiCoverLabel takes off the page). */
+export function hasAiCoverLabel(html: string | null | undefined): boolean {
+  return /Cover image:\s*AI-generated illustration/i.test(html ?? '')
+}
+
 /** A cover caption without file-name leftovers: "File:", a numbered copy "(2)" or an extension (seen 24 Dec 2026). */
 export function cleanCaption(alt: string | null | undefined): string {
   return String(alt ?? '')
