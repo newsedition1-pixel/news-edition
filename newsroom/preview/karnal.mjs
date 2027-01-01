@@ -21,7 +21,7 @@ console.log('DUR', dur, 'QUIET', JSON.stringify(quiet))
 const parts = soundParts('out/k.mp4', measure('out/k.mp4'), 5).map((p) => [p.start, p.end])
 console.log('PARTS', JSON.stringify(parts))
 // The quote the run chose: about 10 s, starting with a long silence.
-const at = parts.findIndex(([a]) => quiet.some(([x, y]) => x <= a + 0.3 && y - a > 3))
+const at = parts.findIndex(([a]) => Math.abs(a - 35.92) < 0.1)
 console.log('QUOTE PART', at)
 const lines = ['करनाल में नमस्ते चौक के पास शराब के ठेके के बाहर फायरिंग हुई। पुलिस के मुताबिक, बाइक पर आए दो युवकों ने करीब चार राउंड फायर किए और मौके से चले गए।', 'सूचना मिलते ही पुलिस की कई टीमें मौके पर पहुंचीं। करनाल के एसपी भी घटनास्थल पर पहुंचे और मामले की जानकारी ली।', 'पुलिस को मौके से तीन खाली खोल और एक जिंदा कारतूस मिले हैं। फायरिंग और बाइक के बारे में करनाल के एसपी करण गोयल ने बताया।', 'एसपी के मुताबिक, फायरिंग में किसी को चोट नहीं लगी। पुलिस को कुछ सुराग मिले हैं और उन पर काम किया जाएगा।']
 let b = null
