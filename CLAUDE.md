@@ -454,10 +454,10 @@ Robots: `src/app/robots.ts`.
 
 Every Vercel build is paid (4 cores x minutes; about $0.06 for a full one). On 31 Dec 2026 - 1 Jan 2027, 189 of 226 builds in 24 hours were previews, most of them of branches that change no page of the site.
 
-- **Live site:** every commit on `master` builds, as before.
+- **Live site:** every commit on `master` builds, as before. Merge with squash as always: a new commit is what starts the build.
 - **Branches:** no Vercel build (`git.deploymentEnabled` in `vercel.json`). Do not wait for a "Vercel" status on a pull request: there is none.
-- **The check on a pull request** is the GitHub workflow "Site check" (`.github/workflows/site-check.yml`, free on a public repository): tests, type check and the compile half of `next build`. It runs when site files change; read it with `gh api repos/newsedition1-pixel/news-edition/commits/<sha>/check-runs`. It does not render pages from the database, so look at the production build after a merge; when that build fails, the old version stays live.
-- **Need a working preview URL** (a test route, a look at a page)? Push to a branch whose name ends in `-preview`. Each push there is a paid build, so push once, not after every commit. A preview renders only the 20 newest articles at build time.
+- **The check on a pull request** is the GitHub workflow "Site check" (`.github/workflows/site-check.yml`, free on a public repository): tests, type check and the compile half of `next build`, in about 2 minutes. It runs when site files change; read it with `gh api repos/newsedition1-pixel/news-edition/commits/<sha>/check-runs`. It does not render pages from the database, so look at the production build after a merge; when that build fails, the old version stays live.
+- **Need a working preview URL** (a test route, a look at a page)? Push to a branch whose name ends in `-preview`. Each push there is a paid build, so push once, not after every commit. It needs a commit of its own: one that was already pushed to another branch started no build there (tested 1 Jan 2027). A preview renders only the 20 newest articles at build time.
 - **Branches without the site** (sample videos, pictures, files only) have no `vercel.json` of their own and would still start a build that fails: put `{"git":{"deploymentEnabled":false}}` in a `vercel.json` there.
 - A branch cut before this change still builds until `master` is merged into it.
 
