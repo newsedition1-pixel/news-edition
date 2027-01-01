@@ -44,11 +44,13 @@ jobs:
         run: |
           mkdir -p out
           # Voice files of the last sample, reused by their text so a re-render does not pay for the same narration again.
-          git fetch -q --depth=1 origin +media/bulletin-sample:refs/remotes/origin/media 2>/dev/null && git archive refs/remotes/origin/media voices 2>/dev/null | tar -x -C out 2>/dev/null || true
+          mkdir -p out/prev
+          curl -sfL -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/${{ github.repository }}/tarball/media/bulletin-sample" | tar -xz -C out/prev --strip-components=1 || echo "last sample not downloaded"
+          [ -d out/prev/voices ] && cp -r out/prev/voices out/ || true
           ls out/voices 2>/dev/null | wc -l | sed "s/^/cached voice files: /"
           curl -s -m 30 -A "NewsEdition-bulletin-sample" https://newsedition.in/feed.xml -o out/feed.xml || true
           if [ -f ians/sample/FEED_ONLY ]; then echo "feed only" | tee out/run.log; exit 0; fi
-          if [ -f ians/sample/VOICES_ONLY ]; then mkdir -p out/keep && git archive refs/remotes/origin/media | tar -x -C out/keep && ls out/keep | grep -q bulletin.mp4 && echo "voices only" | tee out/run.log && exit 0; echo "could not read the last sample" && exit 1; fi
+          if [ -f ians/sample/VOICES_ONLY ]; then mkdir -p out/keep && cp -r out/prev/. out/keep/ && ls out/keep | grep -q bulletin.mp4 && echo "voices only" | tee out/run.log && exit 0; echo "could not read the last sample" && exit 1; fi
           if [ -f ians/sample/plan.json ]; then node ians/bulletin.mjs --render ians/sample/plan.json 2>&1 | tee out/run.log
           else node ians/bulletin.mjs --collect 2>&1 | tee out/run.log; fi
       - name: Check the sound (transcript and music level)
