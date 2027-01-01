@@ -3,6 +3,7 @@ import { authoriseCron } from '@/lib/news/cronGate'
 import { askJson } from '@/lib/social/xwriter'
 import { applyFacts, checkPlan, factPrompt, planPrompt, planSkip, type IansPlanClip, type IansPlanKind } from '@/lib/reel/iansPlan'
 import { applyBulletinFacts, bulletinFactPrompt, bulletinPrompt, checkBulletin, UP_WORDS, type BulletinClip } from '@/lib/reel/bulletinPlan'
+import { enoughForMorning, MORNING, morningPrompt, usefulFirst } from '@/lib/reel/morningPlan'
 import { db } from '@/lib/db'
 import { articles } from '@/lib/db/schema'
 import { and, desc, eq, gte } from 'drizzle-orm'
@@ -10,7 +11,7 @@ import { htmlToText } from '@/lib/seo'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 120 // the bulletin's plan writes ten scripts
+export const maxDuration = 300 // the bulletin's plan writes ten scripts, the morning edition's up to eighteen
 
 /**
  * POST from `ians-auto.yml`: { kind: 'pair' | 'roundup', clips: [{ id, title, text }] } → { plan: { ids, hook, outro } } or
@@ -19,16 +20,17 @@ export const maxDuration = 120 // the bulletin's plan writes ten scripts
  * `note`: why the quality check rejected the last version (1 Jan 2027). kind 'top': the biggest stories from anywhere.
  * kind 'bulletin' (v2, 1 Jan 2027): the evening UP bulletin, UP stories only, a TV script per story with the speaker's name and
  * post, checked against each clip (lib/reel/bulletinPlan.ts; ians/bulletin.mjs).
+ * kind 'morning' (1 Jan 2027): the morning UP bulletin, 12 to 18 stories from clips and the site's own reports (lib/reel/morningPlan.ts).
  */
 export async function POST(request: NextRequest) {
   const auth = await authoriseCron(request.headers, 'ians-auto.yml')
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorised', reason: auth.reason }, { status: 401 })
-  let kind: IansPlanKind | 'bulletin'
+  let kind: IansPlanKind | 'bulletin' | 'morning'
   let clips: IansPlanClip[]
   let note = ''
   try {
     const body = (await request.json()) as { kind?: unknown; clips?: unknown; note?: unknown }
-    kind = body.kind === 'roundup' || body.kind === 'top' || body.kind === 'bulletin' ? body.kind : 'pair'
+    kind = body.kind === 'roundup' || body.kind === 'top' || body.kind === 'bulletin' || body.kind === 'morning' ? body.kind : 'pair'
     note = typeof body.note === 'string' ? body.note.slice(0, 500) : ''
     clips = (Array.isArray(body.clips) ? body.clips : [])
       .map((c) => c as Record<string, unknown>)
@@ -38,6 +40,7 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Send JSON.' }, { status: 400 })
   }
+  if (kind === 'morning') return morning(clips, note)
   if (clips.length < 2) return NextResponse.json({ skip: 'too few clips' })
   if (kind === 'bulletin') return bulletin(clips, note)
   const p = planPrompt(kind, clips, note)
@@ -84,17 +87,30 @@ async function bulletin(clips: IansPlanClip[], note = '') {
   return NextResponse.json(checked ? { plan: checked } : { skip: 'fewer than 6 stories passed the fact check' }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
+/** The morning UP bulletin: clips and the site's own UP reports of the last day together, useful stories first. */
+async function morning(clips: IansPlanClip[], note = '') {
+  const answer = (b: object) => NextResponse.json(b, { headers: { 'Cache-Control': 'no-store' } })
+  const own = await upArticles(26, 24).catch(() => [] as BulletinClip[])
+  if (!enoughForMorning(clips, own)) return answer({ skip: `fewer than ${MORNING.min} UP stories in the last day` })
+  const p = morningPrompt(clips, own, note)
+  const plan = checkBulletin(parse(await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 8000, 170_000)), clips, own, MORNING)
+  if (!plan) return answer({ skip: `fewer than ${MORNING.min} good UP stories` })
+  const f = bulletinFactPrompt(plan, clips, own)
+  const checked = applyBulletinFacts(plan, parse(await askJson([{ role: 'system', content: f.system }, { role: 'user', content: f.user }], 400, 60_000)), MORNING)
+  return answer(checked ? { plan: { ...checked, stories: usefulFirst(checked.stories) } } : { skip: `fewer than ${MORNING.min} stories passed the fact check` })
+}
+
 /**
  * The site's own UP stories of the last 20 hours (ids a0, a1 …), for the graphics stories on a day with too few clips
  * (1 Jan 2027: under the one-story-per-speaker rule 31 Dec had 5 clip stories, so no bulletin). Only their text is used.
  */
-async function upArticles(): Promise<BulletinClip[]> {
-  const since = new Date(Date.now() - 20 * 3600_000)
+async function upArticles(hours = 20, most = 12): Promise<BulletinClip[]> {
+  const since = new Date(Date.now() - hours * 3600_000)
   const rows = await db.select({ title: articles.title, excerpt: articles.excerpt, content: articles.content }).from(articles)
-    .where(and(eq(articles.status, 'published'), gte(articles.publishedAt, since))).orderBy(desc(articles.publishedAt)).limit(40)
+    .where(and(eq(articles.status, 'published'), gte(articles.publishedAt, since))).orderBy(desc(articles.publishedAt)).limit(60)
   return rows
     .map((r) => ({ title: r.title, text: `${r.excerpt ?? ''} ${htmlToText(r.content)}`.replace(/\s+/g, ' ').trim().slice(0, 900) }))
     .filter((r) => UP_WORDS.test(`${r.title}\n${r.text}`))
-    .slice(0, 12)
+    .slice(0, most)
     .map((r, i) => ({ id: `a${i}`, title: r.title, text: r.text }))
 }

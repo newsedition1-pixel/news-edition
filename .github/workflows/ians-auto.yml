@@ -39,7 +39,7 @@ on:
       mode:
         description: 'clip: one statement Reel · pair / roundup: an IANS news package · haryana: a Haryana news package · breaking: only a big breaking clip'
         type: choice
-        options: [clip, pair, roundup, bulletin, haryana, breaking]
+        options: [clip, pair, roundup, bulletin, morning, haryana, breaking]
         default: clip
 
 concurrency:
@@ -110,7 +110,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-hin libraqm0 libfribidi0 libharfbuzz0b >/dev/null
           npm ci --no-audit --no-fund
           # The package renderer (ians_reel.py, ians_package.py) and the Reel cover: Pillow with raqm for Hindi text.
-          if [ "$MODE" = pair ] || [ "$MODE" = roundup ] || [ "$MODE" = bulletin ] || [ "$MODE" = haryana ]; then python3 -m pip install --quiet pillow numpy; fi
+          if [ "$MODE" = pair ] || [ "$MODE" = roundup ] || [ "$MODE" = bulletin ] || [ "$MODE" = morning ] || [ "$MODE" = haryana ]; then python3 -m pip install --quiet pillow numpy; fi
           # The speaker's face, to frame them without other channels' microphones (ians_face.py; version 5 has no face finder).
           if [ "$MODE" = haryana ]; then python3 -m pip install --quiet "opencv-python-headless>=4.9,<5" || echo "no face finder: speakers are shown uncropped"; fi
       # The walking anchor's shots and fixed lines (ians/anchor.mjs), kept between package runs. Each run saves its own copy
@@ -144,6 +144,7 @@ jobs:
           HARYANA_3D: ${{ vars.HARYANA_3D }} # off = an empty Haryana slot stays empty
           IANS_HARYANA: ${{ vars.IANS_HARYANA }} # off = no Haryana packages (1 Jan 2027)
           IANS_BULLETIN: ${{ vars.IANS_BULLETIN || 'off' }} # off unless the variable is set (owner 1 Jan 2027: off until he passes a new sample); IANS_BULLETIN=on brings it back
+          UP_MORNING: ${{ vars.UP_MORNING || 'off' }} # on = the long morning UP bulletin (1 Jan 2027; off until the owner has passed a sample)
           IANS_VOICEOVER: ${{ vars.IANS_VOICEOVER }} # off = packages without the Hindi voice-over narration (31 Dec 2026)
           IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
           IANS_SITE_ARTICLES: ${{ vars.IANS_SITE_ARTICLES }} # off = the clip is not sent to the site for an article (31 Dec 2026)
@@ -157,6 +158,7 @@ jobs:
         run: |
           if [ "$MODE" = clip ] || [ "$MODE" = breaking ]; then node ians/auto.mjs
           elif [ "$MODE" = bulletin ]; then node ians/bulletin.mjs
+          elif [ "$MODE" = morning ]; then node ians/morning.mjs
           elif [ "$MODE" = haryana ]; then node ians/haryana-package.mjs
           else node ians/package.mjs "$MODE"; fi
       # Saved even when the run fails, so anchor shots already paid for are kept for the next package.
