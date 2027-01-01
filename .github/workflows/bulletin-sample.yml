@@ -76,6 +76,8 @@ jobs:
           cp out/bulletin.json out/bulletin-words.txt out/bul-plan.json out/transcript.txt out/levels.txt out/voices-transcript.txt out/stems.txt "$dest/" 2>/dev/null || true
           [ -d out/voices ] && cp -r out/voices "$dest/" || true
           if [ -f out/bulletin.mp4 ]; then split -b 90m -d out/bulletin.mp4 "$dest/bulletin.mp4.part"; sha256sum out/bulletin.mp4 > "$dest/bulletin.sha256"; fi
+          # this branch holds no site: Vercel must not build it (owner's build cost, 1 Jan 2027)
+          echo '{"git":{"deploymentEnabled":false}}' > "$dest/vercel.json"
           cd "$dest"
           git init -q && git checkout -q -b media/bulletin-sample
           git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
