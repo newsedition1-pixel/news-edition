@@ -16,7 +16,8 @@
  * Daily UP bulletin (owner 31 Dec 2026, YouTube monetization plan, "Taiyaar karo"): kind "bulletin" picks 5 to 10 of the day's
  * clips for one long 16:9 Hindi video (about 8 to 15 minutes, ians/bulletin.mjs), each a different story, UP first. The same
  * hook, intro, links and outro, so a narrator introduces every clip (YouTube does not pay for clips strung together with no
- * narrative of our own).
+ * narrative of our own). Since v2 (1 Jan 2027) the route sends kind "bulletin" to lib/reel/bulletinPlan.ts instead, so the
+ * bulletin branch here is not used.
  *
  * Quality gate (owner 1 Jan 2027): "roundup" is named "आज UP में क्या हुआ", so it takes stories of Uttar Pradesh only, each
  * from another speaker (on 31 Dec three of its four clips were the Assam chief minister's); "top" ("बड़ी खबरें") takes the biggest
