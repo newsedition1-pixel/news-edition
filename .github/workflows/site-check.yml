@@ -1,0 +1,48 @@
+name: Site check
+
+# Free check of a pull request that changes the site: tests, type check and the compile half of `next build`.
+# It took the place of a paid Vercel preview build per push (see "Vercel builds" in CLAUDE.md). It uses no secrets, no database
+# and posts nothing.
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'scripts/**'
+      - 'newsroom/magazine/issues/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'next.config.ts'
+      - 'tsconfig.json'
+      - 'vercel.json'
+      - '.github/workflows/site-check.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: site-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Tests
+        run: npm test
+      - name: Types and compile (no pages rendered, no database)
+        env:
+          # Only the shape matters: this mode never connects to it.
+          DATABASE_URL: postgresql://check:check@localhost/check
+          NEXT_TELEMETRY_DISABLED: 1
+        run: npm run build -- --experimental-build-mode compile

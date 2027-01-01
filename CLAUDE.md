@@ -450,6 +450,19 @@ Robots: `src/app/robots.ts`.
 
 `/up-election-2027` (`lib/upElection.ts`, pure): every UP election story of the last 90 days, a few dated facts and how to check the voter list on the Election Commission's sites. Facts that move (voter list date, polling dates) disappear 14 days after `STATUS_CHECKED_ON`, so **when the Commission announces the dates, change `MOVING_FACTS` and `STATUS_CHECKED_ON`**. The page is `noindex` and out of the sitemap with fewer than 4 stories. UP articles link to it. `GoogleFavorite` is a plain link to Google's "add to favorites" page (no script). The UP desk gives service stories (schemes, exams, ration, voter list, weather warnings) `SERVICE_POINTS` and `SERVICE_RULES`. The byline shows the time in IST (`formatIstDateTime`), and an illustrated cover has no caption.
 
+## Vercel builds: what builds and what does not (1 Jan 2027)
+
+Every Vercel build is paid (4 cores x minutes; about $0.06 for a full one). On 31 Dec 2026 - 1 Jan 2027, 189 of 226 builds in 24 hours were previews, most of them of branches that change no page of the site.
+
+- **Live site:** every commit on `master` builds, as before.
+- **Branches:** no Vercel build (`git.deploymentEnabled` in `vercel.json`). Do not wait for a "Vercel" status on a pull request: there is none.
+- **The check on a pull request** is the GitHub workflow "Site check" (`.github/workflows/site-check.yml`, free on a public repository): tests, type check and the compile half of `next build`. It runs when site files change; read it with `gh api repos/newsedition1-pixel/news-edition/commits/<sha>/check-runs`. It does not render pages from the database, so look at the production build after a merge; when that build fails, the old version stays live.
+- **Need a working preview URL** (a test route, a look at a page)? Push to a branch whose name ends in `-preview`. Each push there is a paid build, so push once, not after every commit. A preview renders only the 20 newest articles at build time.
+- **Branches without the site** (sample videos, pictures, files only) have no `vercel.json` of their own and would still start a build that fails: put `{"git":{"deploymentEnabled":false}}` in a `vercel.json` there.
+- A branch cut before this change still builds until `master` is merged into it.
+
+---
+
 ## Performance Notes
 
 - `next/image` with `fill` + variant-specific `sizes` prop (compact: `100px`, hero: `55vw`, default: responsive)
