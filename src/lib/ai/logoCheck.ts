@@ -1,9 +1,9 @@
 import 'server-only'
 import { isPublicHttpsUrl } from '@/lib/news/images'
 import { buildLogoSystemPrompt, buildLogoUserText, isImageDownloadError, parseLogoVerdict, type LogoVerdict } from './logoPrompt'
-import { isReasoningModel } from './openai'
+import { isReasoningModel, textModel } from './textModels'
 
-const LOGO_MODEL = process.env.OPENAI_LOGO_MODEL || process.env.OPENAI_TEXT_MODEL || 'gpt-4o-mini'
+const LOGO_MODEL = textModel('writer', process.env.OPENAI_LOGO_MODEL, process.env.OPENAI_TEXT_MODEL)
 const TIMEOUT_MS = 40_000
 const DOWNLOAD_TIMEOUT_MS = 10_000
 /** OpenAI takes images up to 20 MB; a news photo is far smaller, and base64 adds a third. */

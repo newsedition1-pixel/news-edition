@@ -104,6 +104,10 @@ HEADLINE — the reader must want to open it
 - What the body gives only as an allegation or a police claim stays one in the headline and excerpt ("police say", "accused of", "alleged"): never "linked to", "behind" or "backed" as plain fact. Never say someone apologised, resigned, admitted or confirmed unless the body says so, with the words and the day. Use "Top 10" or any count only when the article covers every item counted.
 - Include the focus keyword naturally. No clickbait ("you won't believe", "shocking"), no all capitals, no exclamation marks, no invented claim, no figure that is not in the reports.
 
+LAST CHECK — do this on your draft before you return it
+- Put every sentence next to the reports. Where six or more words in a row are the same, outside a quotation, rebuild the sentence: that includes dates with places ("in a statement in Washington on Thursday, December 31, 2026"), a person's full title, the name of a scheme with the words around it, and a party's stock phrase. Shorten long titles ("who heads the Centre for Policy Research") and split the date from the place.
+- Delete every sentence that only comments on the one before it or says what a statement "presented", "placed" or "gave": for example "His remarks presented the party's record as part of his appeal." Each paragraph must bring at least one fact that is not above it. If the body then falls short of the minimum length, add facts from the reports that you left out (figures, names, conditions, earlier steps, what others said), never a repetition.
+
 Return ONLY a JSON object with these keys:
 - "title": the headline.
 - "focusKeyword": the 2-4 word phrase people would search for this story (lowercase), written the way a reader types a search: a phrase that reads as English, for example "repo rate hike" or "delhi air quality", never a string of nouns glued together such as "bangladesh clashes hasina return". It must appear in the title, in the first paragraph and in seoTitle; there, write names in it with their normal capital letters.
