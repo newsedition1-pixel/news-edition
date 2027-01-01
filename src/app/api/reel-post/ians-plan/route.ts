@@ -16,6 +16,7 @@ export const maxDuration = 120 // the bulletin's plan writes ten scripts
  * POST from `ians-auto.yml`: { kind: 'pair' | 'roundup', clips: [{ id, title, text }] } → { plan: { ids, hook, outro } } or
  * { skip } (30 Dec 2026 growth plan, owner "haan krdo"). Since 31 Dec 2026 the plan also carries the narrator's intro and links,
  * fact-checked by a second call against the clips (unsupported lines dropped). Two short model calls, under a rupee.
+ * `note`: why the quality check rejected the last version (1 Jan 2027). kind 'top': the biggest stories from anywhere.
  * kind 'bulletin' (v2, 1 Jan 2027): the evening UP bulletin, UP stories only, a TV script per story with the speaker's name and
  * post, checked against each clip (lib/reel/bulletinPlan.ts; ians/bulletin.mjs).
  */
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest) {
   let note = ''
   try {
     const body = (await request.json()) as { kind?: unknown; clips?: unknown; note?: unknown }
-    kind = body.kind === 'roundup' || body.kind === 'bulletin' ? body.kind : 'pair'
+    kind = body.kind === 'roundup' || body.kind === 'top' || body.kind === 'bulletin' ? body.kind : 'pair'
     note = typeof body.note === 'string' ? body.note.slice(0, 500) : ''
     clips = (Array.isArray(body.clips) ? body.clips : [])
       .map((c) => c as Record<string, unknown>)
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
   }
   if (clips.length < 2) return NextResponse.json({ skip: 'too few clips' })
   if (kind === 'bulletin') return bulletin(clips, note)
-  const p = planPrompt(kind, clips)
+  const p = planPrompt(kind, clips, note)
   const raw = await askJson([{ role: 'system', content: p.system }, { role: 'user', content: p.user }], 600)
   let parsed: unknown = null
   try {

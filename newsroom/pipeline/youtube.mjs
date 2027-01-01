@@ -9,6 +9,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { youtubeGraphicGate } from './graphic.mjs'
 import { fetchRetry } from './netretry.mjs'
+import { assertPassed } from './quality.mjs'
 
 export function youtubeConfigured(env = process.env) {
   return !!(env.YOUTUBE_CLIENT_ID && env.YOUTUBE_CLIENT_SECRET && env.YOUTUBE_REFRESH_TOKEN)
@@ -35,6 +36,13 @@ export async function accessToken(env = process.env) {
  * private and YouTube makes it public at that time (the daily Reels go up when their Instagram slot does).
  * textLang is the language of the title and description when it differs from the spoken language (lang).
  */
+/**
+ * The YouTube "altered or synthetic" answer from REEL_SYNTHETIC (owner 1 Jan 2027, "Sabhi jagah hta do"): 'false' only for a video
+ * whose pictures are real footage, plain text or plainly graphic and whose voice, if any, is a generic narrator (no AI person, no
+ * altered footage, no realistic made-up scene). Anything else, or not set, is true, so an anchor or AI scene added later stays labelled.
+ */
+export const syntheticFromEnv = (raw) => String(raw ?? '').trim().toLowerCase() !== 'false'
+
 export function uploadMeta({ title, description, tags = [], lang, textLang, privacy = 'private', publishAt, synthetic = true }) {
   // synthetic: false only for uploads with no AI-made picture, voice or person (the statement cards: a real photo, the leader's
   // own words in text, music composed in code), so YouTube does not put the "altered or synthetic" label on them.
@@ -60,8 +68,11 @@ export function uploadMeta({ title, description, tags = [], lang, textLang, priv
  * Every upload first passes the graphic-visuals filter (graphic.mjs; owner 31 Dec 2026 "filter lagao"): frames with blood,
  * injured people, dead bodies or clear violence throw GraphicSkip (err.graphicSkip) and nothing is uploaded. graphicCheck: false
  * only for the statement cards (a licensed portrait and text, no footage). source names the path in the Admin log.
+ * A public (or scheduled) upload must have passed the quality gate in this run (quality.mjs, owner 1 Jan 2027): call qualityGate
+ * on the very file first. Private and unlisted uploads, which only the owner sees, need no pass.
  */
 export async function uploadToYouTube(file, { title, description, tags = [], lang, textLang, privacy = 'private', publishAt, synthetic, token: given, graphicCheck = true, source = '' }, env = process.env) {
+  if (privacy === 'public' || publishAt) assertPassed(file)
   if (graphicCheck) await youtubeGraphicGate(file, { title, description, source }, env)
   const token = given ?? (await accessToken(env))
   const size = statSync(file).size

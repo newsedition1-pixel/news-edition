@@ -162,10 +162,22 @@ def main():
     if size > 4 * 1024 * 1024:
         print("The video is larger than 4 MB; not uploaded.")
         return 1
+    # The quality check (owner 1 Jan 2027, newsroom/pipeline/quality.mjs): only a video the whole team passes is posted.
+    meta = os.path.join(work, "meta.json")
+    verdict = os.path.join(work, "verdict.json")
+    json.dump({"id": "xvideo-" + cand["slug"], "kind": "xvideo", "title": str(spec.get("headline") or spec.get("title") or cand["slug"]),
+               "description": "", "caption": "", "subject": "", "source": "",
+               "script": [{"headline": str(spec.get("headline") or spec.get("title") or ""), "narration": v.get("text", "") if voice else ""}]},
+              open(meta, "w", encoding="utf-8"), ensure_ascii=False)
+    gate = os.path.join(HERE, "..", "..", "newsroom", "pipeline", "quality.mjs")
+    if subprocess.run(["node", gate, out, meta, verdict]).returncode != 0 or not os.path.exists(verdict):
+        print("Not posted: the video did not pass the quality check.")
+        return 1
+    token = json.load(open(verdict, encoding="utf-8")).get("token") or ""
     # curl builds the multipart body; the token is fetched again in case the first one has aged.
     result = subprocess.run(
         ["curl", "-sS", "--max-time", "120", "-w", "\n%{http_code}", "-H", "Authorization: Bearer " + oidc_token(),
-         "-F", "slug=" + cand["slug"], "-F", "video=@" + out + ";type=video/mp4", ENDPOINT],
+         "--form-string", "slug=" + cand["slug"], "--form-string", "pass=" + token, "-F", "video=@" + out + ";type=video/mp4", ENDPOINT],
         capture_output=True, text=True)
     body, _, code = result.stdout.rpartition("\n")
     print(code, body)

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { QUOTE_TITLE, QUOTE_SHORT_CTA, hasArticleUpload, lastQuoteShortAt, quotaDayStart, quoteShortDescription, quoteShortTags, quoteShortWait, quoteShortsToday, uploadMeta, youtubePick } from './youtube.mjs'
+import { QUOTE_TITLE, QUOTE_SHORT_CTA, hasArticleUpload, lastQuoteShortAt, quotaDayStart, quoteShortDescription, quoteShortTags, quoteShortWait, quoteShortsToday, syntheticFromEnv, uploadMeta, youtubePick } from './youtube.mjs'
 
 test('quotaDayStart: the YouTube quota day starts at midnight Pacific (13:30 IST in winter)', () => {
   // 23 Dec 2026, 10:00 IST = 04:30 UTC: still the Pacific day of 22 Dec, which began 22 Dec 08:00 UTC.
@@ -96,4 +96,13 @@ test('statement Short description, tags and synthetic label', () => {
   assert.ok(tags.includes('अखिलेश यादव') && tags.includes('Akhilesh Yadav') && tags.length <= 15)
   assert.equal(uploadMeta({ title: 't', description: 'd', lang: 'hi', privacy: 'public', synthetic: false }).status.containsSyntheticMedia, false)
   assert.equal(uploadMeta({ title: 't', description: 'd', lang: 'hi' }).status.containsSyntheticMedia, true)
+})
+
+test('REEL_SYNTHETIC: only "false" drops the YouTube AI label; unset or anything else keeps it (1 Jan 2027)', () => {
+  assert.equal(syntheticFromEnv('false'), false)
+  assert.equal(syntheticFromEnv(' FALSE '), false)
+  assert.equal(syntheticFromEnv(''), true)
+  assert.equal(syntheticFromEnv(undefined), true)
+  assert.equal(syntheticFromEnv('true'), true)
+  assert.equal(uploadMeta({ title: 't', description: 'd', lang: 'hi', synthetic: syntheticFromEnv('false') }).status.containsSyntheticMedia, false)
 })
