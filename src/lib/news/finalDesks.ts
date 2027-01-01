@@ -166,7 +166,7 @@ export function deskPrompt(desk: Desk, ctx: DeskContext, verdicts: DeskVerdict[]
   return [
     'You are the FINAL EDITOR. The desks have checked their parts; now read the whole article once as a careful reader and decide whether it goes out under the site\'s name. You alone give the pass, and you may stop an article that every desk passed.',
     `The desks said:\n${verdicts.map((v) => `- ${v.desk}: ${v.score} of 10${v.problems.length ? `; ${v.problems.slice(0, 4).map((p) => p.what).join('; ')}` : ''}`).join('\n') || '- nothing'}`,
-    'Ask yourself: do headline, first paragraph and body tell the same story; does any sentence contradict another; is anyone accused as if it were proven; does every number add up; would I be ashamed of any line tomorrow? Small blemishes are no reason to stop it.',
+    'Ask yourself: do headline, first paragraph and body tell the same story; does any sentence contradict another; is anyone accused as if it were proven; does every number add up; would I be ashamed of any line tomorrow? What the desks called a blemish stays a blemish: you have not seen the material, so never stop an article because a detail may go further than the material.',
     '"scores": "facts" (consistent and fair), "headline", "clarity", "worth". "why": your verdict in one sentence.',
     `JSON: {"pass": true, "why": "", "scores": {"facts": 0, "headline": 0, "clarity": 0, "worth": 0}, ${PROBLEM_FORMAT}}`,
   ].join('\n')
