@@ -125,6 +125,13 @@ test('corrections in an article whose related links stand in the middle', () => 
   assert.equal(r.applied.length, 5)
 })
 
+test('"last year" in the source may be written out as a year, no other year may', () => {
+  const a = { ...ART, html: '<p>Funds ran until December of that year.</p>' }
+  const run = (put: string) => applyEdits(a, [{ field: 'body', find: 'until December of that year', put }], { material: 'Funds lasted until December last year.', sections: [], today: 'Wednesday 30 December 2026' })
+  assert.equal(run('until December 2025').article.html, '<p>Funds ran until December 2025.</p>')
+  assert.equal(run('until December 2023').refused.length, 1)
+})
+
 test('a figure the source prints with a gap is known; a second reading gets its own list', () => {
   assert.equal(editFault({ field: 'body', find: 'x', put: 'The warning is for areas above 2,200 metres.' }, 'areas situated above 2, 200 metres'), null)
   const p = [{ desk: 'facts' as const, block: true, quote: 'q', what: 'the sum is wrong', fix: null }]

@@ -240,6 +240,9 @@ export function editFault(e: Edit, known: string): string | null {
   if (/[<>]|https?:|www\./i.test(e.put)) return 'the new words hold code or an address'
   // A source may print "2, 200 metres": such a figure counts with and without the gap.
   const figures = figureSet(`${known}\n${known.replace(/(\d),\s+(?=\d{3}\b)/g, '$1,')}`)
+  // "Last year" in the source is a year the correction may write out.
+  const year = Number(/^MATERIAL_YEAR (\d{4})/.exec(known)?.[1])
+  if (year && /\blast year\b/i.test(known)) figures.add(String(year - 1))
   const stray = extractFigures(e.put).filter((f) => !figures.has(f))
   if (stray.length) return `the new words bring in a number (${stray.slice(0, 2).join(', ')})`
   const names = ungroundedProperNouns(`x ${e.put}`, known)
@@ -293,8 +296,9 @@ const wholeSentence = (t: string) => /^["“'‘]?[A-Z0-9₹$]/.test(t) && /[.!?
 const unmarked = (t: string) => t.replace(/^#{2,4}\s+/, '')
 
 /** Makes the corrections one by one. `sections`: slugs the article may move to. */
-export function applyEdits(a: DeskArticle, edits: Edit[], ctx: Pick<DeskContext, 'material' | 'sections'>): EditResult {
-  const known = `${ctx.material}\n${articleText(a)}`
+export function applyEdits(a: DeskArticle, edits: Edit[], ctx: Pick<DeskContext, 'material' | 'sections'> & { today?: string }): EditResult {
+  const year = /\b20\d{2}\b/.exec(ctx.today ?? '')?.[0]
+  const known = `${year ? `MATERIAL_YEAR ${year}\n` : ''}${ctx.material}\n${articleText(a)}`
   let next: DeskArticle = { ...a, faqs: a.faqs.map((f) => ({ ...f })) }
   const applied: Edit[] = []
   const refused: EditResult['refused'] = []
