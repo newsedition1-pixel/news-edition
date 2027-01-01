@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { staticPageMetadata } from '@/lib/seo'
 import styles from '../static.module.scss'
 
-export const metadata: Metadata = staticPageMetadata('Contact Us', 'Get in touch with NewsEdition. Reach us by email, phone, WhatsApp, or visit our office in Connaught Place, New Delhi.', '/contact')
+export const metadata: Metadata = staticPageMetadata('Contact Us', 'Get in touch with NewsEdition. Reach us by email, phone, WhatsApp, or visit our office in Sector-63, Noida.', '/contact')
 
 const EmailIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -137,9 +137,9 @@ export default function ContactPage() {
             <div>
               <div className={styles.contactLabel}>Office</div>
               <div className={styles.contactValue}>
-                C-43, Regal Building<br />
-                Connaught Place<br />
-                New Delhi — 110001
+                Studio No. 8, 1st Floor, H Block 183<br />
+                Sector-63, Noida, Gautam Buddha Nagar<br />
+                Uttar Pradesh — 201301
               </div>
             </div>
           </div>

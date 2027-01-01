@@ -26,7 +26,7 @@ export default function GrievancePage() {
             <strong>Email:</strong> <a href="mailto:editor@newsedition.in">editor@newsedition.in</a><br />
             <strong>Phone:</strong> <a href="tel:+919220636200">+91 92206 36200</a><br />
             <strong>WhatsApp:</strong> <a href="https://wa.me/919220636200" target="_blank" rel="noopener noreferrer">+91 92206 36200</a><br />
-            <strong>Address:</strong> C-43, Regal Building, Connaught Place, New Delhi — 110001, India
+            <strong>Address:</strong> Studio No. 8, 1st Floor, H Block 183, Sector-63, Noida, Gautam Buddha Nagar, Uttar Pradesh — 201301, India
           </p>
           <p>
             <strong>Owner of NewsEdition:</strong> Amit Gautam. See the <Link href="/about">About page</Link>.

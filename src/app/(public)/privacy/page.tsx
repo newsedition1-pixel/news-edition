@@ -223,7 +223,7 @@ export default function PrivacyPage() {
             data, please contact us at:{' '}
             <a href="mailto:editor@newsedition.in">editor@newsedition.in</a>
             <br />
-            C-43, Regal Building, Connaught Place, New Delhi — 110001, India.
+            Studio No. 8, 1st Floor, H Block 183, Sector-63, Noida, Gautam Buddha Nagar, Uttar Pradesh — 201301, India.
           </p>
           <p>
             Complaints about content or about how your data is handled can also go to our{' '}
