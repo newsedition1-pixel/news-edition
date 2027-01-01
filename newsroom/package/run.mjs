@@ -315,8 +315,7 @@ if (youtubeConfigured() || ytToken) {
     }
   }
 }
-const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: 'hi', aiNote: false, pass, ...body }) })
-const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: 'hi', aiNote: false, ...(DESK ? { desk: DESK } : {}), ...body }) })
+const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: 'hi', aiNote: false, pass, ...(DESK ? { desk: DESK } : {}), ...body }) })
 await publish({ target: 'record', key: 'youtube', youtube: Object.fromEntries(Object.entries(youtube).map(([k, v]) => [k, { id: v.id, privacy: v.privacy }])) })
 for (const [k, v] of Object.entries(youtube)) report(k, { ok: true, ref: `${v.id} (${v.privacy})` })
 
