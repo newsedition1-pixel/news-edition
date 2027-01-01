@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { accessToken, hasArticleUpload, latestUploads, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { site } from './site.mjs'
+import { shortsWait } from './shortsbudget.mjs'
 import { QUALITY_EXIT, qualityGate } from './quality.mjs'
 
 const MAX_BYTES = 100 * 1024 * 1024
@@ -50,9 +51,17 @@ async function main() {
     }
   }
 
-  if (!repeat && hasArticleUpload(await latestUploads(token), slug)) {
+  const uploads = await latestUploads(token)
+  if (!repeat && hasArticleUpload(uploads, slug)) {
     console.log(`Already on YouTube: an upload carries /article/${slug}. Nothing uploaded.`)
     await report('skipped', { note: 'already on the channel' })
+    return
+  }
+  // The daily text-card Reels (shortsbudget.mjs, 1 Jan 2027). A finished news package (from this repository, or 16:9) always goes.
+  const wait = wide || source === 'repo' ? null : shortsWait({ kind: 'text', items: uploads })
+  if (wait) {
+    console.log(`YouTube skipped: ${wait}`)
+    await report('skipped', { note: wait })
     return
   }
 

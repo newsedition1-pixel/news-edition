@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { CATEGORIES, categoryFromDescription, categoryTags, clipCategory, isIansShort, playlistsOn, uploadCategory } from './category.mjs'
+import { CATEGORIES, categoryFromDescription, categoryTags, clipCategory, isIansShort, playlistsOn, uploadCategory, withEntertainment } from './category.mjs'
 import { fieldText, marker, readClip, ytDescription } from './pick.mjs'
 
 test('category from Hindi headlines', () => {
@@ -67,4 +67,23 @@ test('three playlists with Hindi titles, and the off switch', () => {
   for (const c of Object.values(CATEGORIES)) assert.match(c.title, /\| NewsEdition$/)
   assert.equal(playlistsOn({}), true)
   assert.equal(playlistsOn({ IANS_PLAYLISTS: 'off' }), false)
+})
+
+test('one entertainment clip comes first every second hour from 12 to 5 PM IST, at most three a day', () => {
+  const T = (h, m = 30) => Date.parse(`2027-01-02T${String(h).padStart(2, '0')}:${m}:00+05:30`)
+  const up = { title: 'लखनऊ में अखिलेश यादव बोले, सरकार जवाब दे', at: T(13) }
+  const old = { title: 'एयरपोर्ट पर Nia Sharma ने दिखाया फिटनेस स्वैग', at: T(11) }
+  const star = { title: 'एयरपोर्ट पर दिखा Shirley Setia का क्यूट अंदाज', at: T(12) }
+  const clips = [up, old, star]
+  const film = (h) => ({ snippet: { title: 'बिग बॉस विजेता की पार्टी', description: `x\n\n#मनोरंजन #Entertainment\n\n${marker('c' + h)}`, publishedAt: new Date(T(h)).toISOString() } })
+  assert.equal(withEntertainment(clips, [], T(14), {})[0], star)
+  assert.equal(withEntertainment(clips, [], T(14), {}).length, 3)
+  assert.deepEqual(withEntertainment(clips, [], T(9), {}), clips) // morning: normal order
+  assert.deepEqual(withEntertainment(clips, [film(13)], T(14), {}), clips) // one went an hour ago
+  assert.equal(withEntertainment(clips, [film(12)], T(14), {})[0], star)
+  assert.deepEqual(withEntertainment(clips, [film(8), film(9), film(10)], T(14), {}), clips) // three already
+  assert.deepEqual(withEntertainment(clips, [], T(14), { IANS_MIX: 'off' }), clips)
+  const breaking = [{ ...up, breaking: true }, star]
+  assert.deepEqual(withEntertainment(breaking, [], T(14), {}), breaking)
+  assert.deepEqual(withEntertainment([up], [], T(14), {}), [up])
 })
