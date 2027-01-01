@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyStoryFacts, checkStory, readSource, storyFactPrompt, storyPrompt, strayNumbers, type StorySource } from './haryanaPlan'
+import { applyStoryFacts, checkStory, readSource, roundSpoken, storyFactPrompt, storyPrompt, strayNumbers, type StorySource } from './haryanaPlan'
 
 const seg = (i: number, start: number, end: number, text: string, clip = 0) => ({ i, clip, start, end, text })
 const src: StorySource = {
@@ -96,4 +96,10 @@ test('the statement rules: no religious group or caste in any story, no call to 
   assert.match(checkStory({ ...polGood, lines: [...polGood.lines.slice(0, 2), 'नेता ने कहा गोली मार दो।'] }, pol).issues.join(), /violence/)
   // A police story may say that someone was shot.
   assert.deepEqual(checkStory({ ...good, lines: [...good.lines.slice(0, 2), 'पुलिस के मुताबिक हमलावर गोली मारकर भागे।'] }, src).issues, [])
+})
+
+test('large sums are said rounded, small figures keep their decimals', () => {
+  assert.equal(roundSpoken('पहली किस्त में 576.32 करोड़ और दूसरी में 903.94 करोड़ रुपये, कुल 1,480.26 करोड़ रुपये।'), 'पहली किस्त में करीब 576 करोड़ और दूसरी में करीब 904 करोड़ रुपये, कुल करीब 1,480 करोड़ रुपये।')
+  assert.equal(roundSpoken('लगभग ₹1,00,250.75 करोड़'), 'लगभग ₹1,00,251 करोड़')
+  for (const same of ['2.5 लाख रुपये', '7.3 प्रतिशत', '99.5 करोड़', '904 करोड़', '150.5 किलोमीटर']) assert.equal(roundSpoken(same), same)
 })

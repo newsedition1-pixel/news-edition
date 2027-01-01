@@ -81,7 +81,7 @@ export function storyPrompt(src: StorySource): { system: string; user: string } 
         : []),
       '"hook": the question or line shown big in the first two seconds, at most 9 words, that makes a Haryana viewer stop; true to the source, no exaggeration.',
       '"headline": what happened, at most 10 words, for the top of the screen, starting with the place.',
-      `"lines": ${LINES_MIN} to ${LINES_MAX} narrator lines, each one to three sentences and at most 190 characters, at most ${NARRATION_MAX} characters in all. The first says what happened and where. The last says where the matter stands now. A line just before a person speaks ends by introducing that person ("एसपी करण गोयल ने बताया।"), using the name only if the source gives it.`,
+      `"lines": ${LINES_MIN} to ${LINES_MAX} narrator lines, each one to three sentences and at most 190 characters, at most ${NARRATION_MAX} characters in all. The first says what happened and where. The last says where the matter stands now. A line just before a person speaks ends by introducing that person ("एसपी करण गोयल ने बताया।"), using the name only if the source gives it; when the line already names that person, it needs no second sentence for that.`,
       '"bytes": at most 2 places where a person of the story speaks. The transcript also holds a news agency narrator who describes events in the third person: that voice is NEVER a byte. A byte is a police officer, official, victim, witness, family member, player, farmer or resident speaking for themselves. Each: {"after": number of the line it follows (1 = after the first line), "from": first transcript number, "to": last transcript number, "speaker": name and post or who they are, "role": "official" or "public", "headline": the main thing they say, at most 9 words}. Consecutive transcript lines of one speaker, 4 to 15 seconds, the most telling part. Prefer an ordinary person ("public") when one speaks. If you are not sure a line is a person of the story, leave it out; an empty list is fine.',
       '"outro": a short open Hindi question to the viewer about this story, at most 8 words.',
       'Answer JSON only: {"hook":"","headline":"","lines":[""],"bytes":[],"outro":""}.',
@@ -97,6 +97,19 @@ const latin = (s: string) => s.replace(/[०-९]/g, (d) => String('०१२३
 export function strayNumbers(ours: string, source: string): string[] {
   const known = new Set(latin(source).match(/\d+/g) ?? [])
   return [...new Set((latin(ours).match(/\d+/g) ?? []).filter((n) => !known.has(n)))]
+}
+
+/**
+ * Large sums as a narrator says them: "903.94 करोड़" becomes "करीब 904 करोड़". On 1 Jan 2027 the quality check heard "903.90" in the
+ * narrator's voice and refused the package; paise of a crore mean nothing to a listener either. Small figures (2.5 लाख, 7.3
+ * प्रतिशत) keep their decimals. Done after the fact check, which compares with the source's exact figures.
+ */
+export function roundSpoken(text: string): string {
+  return text.replace(/(करीब |लगभग |क़रीब )?(₹ ?)?(\d[\d,]*)\.(\d+)(?= ?(?:करोड़|लाख|हज़ार|हजार))/g, (all, about: string | undefined, rs: string | undefined, whole: string, rest: string) => {
+    const n = Number(`${whole.replace(/,/g, '')}.${rest}`)
+    if (!(n >= 100)) return all
+    return `${about ?? 'करीब '}${rs ?? ''}${Math.round(n).toLocaleString('en-IN')}`
+  })
 }
 
 const sourceText = (src: StorySource) => `${src.title}\n${src.text}\n${src.second ?? ''}\n${src.segments.map((s) => s.text).join('\n')}`
@@ -192,7 +205,7 @@ export function applyStoryFacts(plan: StoryPlan, raw: unknown, voice = false): {
   const kept = bytes.filter((_, i) => keep[i])
   kept[kept.length - 1] = null // the narrator always closes
   if (voice && !kept.some(Boolean)) return { plan: null, issues: ['the leader\'s own words did not pass: choose lines where they clearly speak themselves'] }
-  return { plan: { ...plan, lines, bytes: kept }, issues: [] }
+  return { plan: { ...plan, lines: lines.map(roundSpoken), bytes: kept }, issues: [] }
 }
 
 /** What the workflow sent, read safely; null when it is unusable. */
