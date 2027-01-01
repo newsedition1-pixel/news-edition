@@ -227,7 +227,7 @@ interface Verified {
   llm: LlmFindings | null
 }
 
-async function rewriteVerified(
+export async function rewriteVerified(
   story: StoryRef,
   reports: TrustedArticle[],
   documents: PrimaryDocument[],
