@@ -30,6 +30,7 @@ import { site } from './site.mjs'
 import { graphicFilterOn } from './graphic.mjs'
 import { shortKind, shortsWait } from './shortsbudget.mjs'
 import { levelSound, kindOfSlug, QUALITY_EXIT, qualityGate } from './quality.mjs'
+import { storyCopy } from './storyfile.mjs'
 
 const MAX_BYTES = 100 * 1024 * 1024
 const env = (k) => (process.env[k] ?? '').trim()
@@ -209,6 +210,25 @@ function makeCover(path) {
 }
 const line = (r) => (r?.ok ? `posted (${r.ref ?? ''})${r.thumb ? `, thumbnail: ${r.thumb}` : ''}${r.skipped ? `: ${r.skipped}` : ''}` : r?.skipped ? `skipped: ${r.skipped}` : `failed: ${r?.error ?? 'no answer'}`)
 
+/**
+ * The posted Reel may become one of the day's stories on Instagram and Facebook (owner 1 Jan 2027, src/lib/social/stories.ts; the site
+ * picks). Its story copy (storyfile.mjs) goes into the Blob store next to it. Never fails the run.
+ */
+async function offerStory(path, blobPath, { url, cover, seconds: length }) {
+  try {
+    const copy = storyCopy(path, 'out/story.mp4', { slug, seconds: length })
+    if (copy) {
+      const storyPath = blobPath.replace(/\.mp4$/, '-story.mp4')
+      const { token } = await site('/api/reel-post/upload-token', { method: 'POST', body: JSON.stringify({ pathname: storyPath }) })
+      url = (await put(storyPath, readFileSync(copy), { access: 'public', token, contentType: 'video/mp4' })).url
+    }
+    const r = (await publish({ target: 'story', url, title, seconds: length, graphic: yt.graphic, ...(cover ? { cover } : {}) })).result
+    log(`story: ${r?.skipped ?? r?.error ?? 'no answer'}`)
+  } catch (e) {
+    log(`story: not noted (${e.message})`)
+  }
+}
+
 async function main() {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !(LOCAL || fileUrl(file)) || !title || caption.trim().length < 20) throw new Error('missing or bad inputs')
   if (publishAt && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(publishAt)) throw new Error(`bad publish_at: ${publishAt}`)
@@ -280,6 +300,7 @@ async function main() {
     if (dur > 140 || statSync(path).size > 25 * 1024 * 1024) log(`x: skipped (X takes at most 140 s and 25 MB; this one is ${dur.toFixed(0)} s, ${statSync(path).size} bytes)`)
     else log(`x: ${line((await publish({ target: 'x-reel', url: blob.url })).result)}`)
   }
+  if (!TEST && (ig?.ok || fb?.ok)) await offerStory(path, blobPath, { url: blob.url, cover, seconds: dur })
 }
 
 main()

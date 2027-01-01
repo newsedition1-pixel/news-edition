@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   const lang = body.lang
   if (!Number.isInteger(articleId) || articleId <= 0 || (lang !== 'hi' && lang !== 'en')) return NextResponse.json({ error: 'articleId and lang are required' }, { status: 400 })
   const target = body.target
-  const TARGETS = ['facebook', 'instagram', 'finish', 'record', 'x', 'telegram', 'linkedin'] as const
+  const TARGETS = ['facebook', 'instagram', 'finish', 'record', 'x', 'telegram', 'linkedin', 'story'] as const
   if (!TARGETS.includes(target as (typeof TARGETS)[number])) return NextResponse.json({ error: `target must be one of ${TARGETS.join(', ')}` }, { status: 400 })
   const key = str(body.key, 40)
   if (!key || !/^[a-z0-9-]+$/.test(key)) return NextResponse.json({ error: 'key is required' }, { status: 400 })
@@ -54,6 +54,7 @@ export async function POST(request: NextRequest) {
     cover: str(body.cover, 500),
     desk: body.desk === 'haryana' ? 'haryana' : undefined,
     aiNote: body.aiNote === false ? false : undefined,
+    seconds: typeof body.seconds === 'number' ? body.seconds : undefined,
   }
   try {
     return NextResponse.json(await newsroomPublish(input))

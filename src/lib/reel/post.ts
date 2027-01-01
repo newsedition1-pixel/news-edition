@@ -9,6 +9,8 @@ import { alreadyPosted, cleanCaption, igHasRoom, isOwnReelBlob, isOwnReelCover, 
 import { reelKey } from './youtubeQueue'
 import { fbReserve } from '@/lib/social/fbBudget'
 import { addIansEntry, IANS_LOG_KEY, parseIansLog } from './iansLog'
+import { noteStoryVideo } from '@/lib/social/storyRun'
+import { storyKindOf } from '@/lib/social/stories'
 
 /** A one-hour token that lets reel-post.yml put one Reel MP4 (reels/YYYY-MM-DD/<slug>.mp4) in the site's Blob store. */
 export async function reelUploadToken(pathname: string): Promise<string | null> {
@@ -41,6 +43,10 @@ export interface ReelPublishInput {
   caption?: string
   /** The Reel's cover picture (reels/YYYY-MM-DD/<slug>-cover.jpg): Instagram's cover and the Facebook thumbnail. */
   cover?: string
+  /** For `story`: the length of the file, its headline, and what the YouTube graphic-visuals filter said. */
+  seconds?: number
+  title?: string
+  graphic?: string
   /** Test run: creates the Instagram container and waits for it to be processed, publishes nothing anywhere. */
   test?: boolean
 }
@@ -64,6 +70,16 @@ export async function reelPublish(input: ReelPublishInput): Promise<{ result: Re
 
   const mode = await getSocialMode()
   if (!input.test && mode !== 'on') return { result: { ok: false, skipped: mode === 'dry' ? 'preview mode: nothing sent' : 'social posting is off' }, state }
+
+  // After the Reel went out (owner 1 Jan 2027, lib/social/stories.ts): it may become one of the day's stories where it was posted.
+  if (input.target === 'story') {
+    if (input.test || !input.url || !isOwnReelBlob(input.url)) return { result: { ok: false, skipped: input.test ? 'test run: no story' : 'no file' }, state }
+    const note = await noteStoryVideo({
+      id: input.slug, kind: storyKindOf(input.slug), title: input.title || caption.split('\n')[0], caption, video: input.url, seconds: input.seconds, cover: coverUrl, graphic: input.graphic,
+      posts: { instagram: state['instagram-reel'], facebook: state['facebook-reel'] },
+    })
+    return { result: { ok: true, skipped: note }, state }
+  }
 
   // IANS statement Reels are logged once, so the still statement cards step aside (iansLog.ts). A failure here never stops a post.
   if (!input.test && input.slug.startsWith('ians-') && caption) {

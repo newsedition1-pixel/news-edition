@@ -7,7 +7,7 @@
  */
 
 export const REEL_POST_PREFIX = 'reelPost:'
-export const REEL_POST_TARGETS = ['instagram-reel', 'facebook-reel', 'x-reel', 'finish'] as const
+export const REEL_POST_TARGETS = ['instagram-reel', 'facebook-reel', 'x-reel', 'finish', 'story'] as const
 export type ReelPostTarget = (typeof REEL_POST_TARGETS)[number]
 
 /** Instagram allows 50 API posts in 24 hours, shared with every other post of the site; a Reel leaves two for the rest. */

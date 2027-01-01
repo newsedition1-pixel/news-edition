@@ -103,6 +103,7 @@ QUOTE_CARDS_IG_GAP_MIN=90      # minutes between two of them (default 90)
 QUOTE_CARDS_IG_POSTERS=        # on = statement posters go to Instagram too (default off)
 NEWSROOM_IG_LANGS=hi           # newsroom Reels on Instagram: hi (default) or hi,en
 INSTAGRAM_CTA=                 # off = no question and follow line in Instagram captions
+SOCIAL_STORIES=                # off = no daily stories on Instagram and Facebook (1 Jan 2027, lib/social/stories.ts)
 # X original-posts plan (31 Dec 2026, lib/social/xoriginal.ts); see "X original-posts plan" below
 X_ORIGINAL_PLAN=            # off = every automatic kind of post goes to X again, as before 31 Dec 2026
 X_ORIGINAL_KEEP=ians,quote  # kinds that go to X while the plan is on (default ians,quote since 31 Dec 2026; none = breaking alerts only): ians, quote, article, newsroom, digest, answers
@@ -370,6 +371,16 @@ Every article that goes live is shared on social media by `shareArticle()` (`lib
 - **Senders** (`lib/social/channels.ts`): Telegram Bot API (`sendPhoto`, falls back to `sendMessage`), X `POST /2/tweets` with OAuth 1.0a (`oauth1.ts`, tested against X's documented example; picture via `POST /2/media/upload` with the v1.1 endpoint as fallback, poll via the `poll` field, video via the chunked upload; if the picture cannot be attached the tweet goes out as text with a `note`), Facebook Graph `/{page}/feed` (link post), Instagram Graph `/{ig}/media` then `/media_publish`, generic webhook. All take `fetch` as a parameter and return `{ok, ref|error}`.
 - **Log** (`settings.socialPostLog`, `lib/social/log.ts`): last 60 shares with the result per platform; an article already shared for real is never posted again, and a failed platform is not retried automatically (avoids doubles). Secrets are scrubbed from stored errors.
 - Tests: `npm test` covers composing, hashtags, policy, log, OAuth signing, the X planner, copy checks, reply rules, X reads and every sender with a fake `fetch`. Not covered: live calls to the platforms (X video upload and the X read endpoints have never been run against the real API).
+
+## Stories on Instagram and Facebook (owner 1 Jan 2027)
+
+Owner: "jo social media pr post hota hai vo stories bhi lag jaya kre", then "Haan, banao" to 3 to 5 of the day's best posts. Pure rules `lib/social/stories.ts`, Graph calls `storyMeta.ts` (both with tests), pictures `storyCard.ts`, the work `storyRun.ts`, timer `/api/cron/stories` (vercel.json).
+
+- **What:** only posts already on that same handle. IANS Reels and news packages (each has its quality-gate pass) go out as the same video when it is at most 59.5 s (both platforms take 60 s); a longer package as its cover with "पूरा वीडियो हमारी प्रोफ़ाइल पर देखें". Hindi breaking flashes with a reach score of 50 or more as a full-height picture, Facebook only, never one with a helpline. A drawn picture is looked at once by the picture desk (`lib/ai/storyCheck.ts`); no clear yes, not used. Not used: statement cards, article photos, text-card Reels, newsroom videos with an AI presenter: their caption carries a photo credit or AI note, and a story has no caption.
+- **When:** 9:00 AM, 12:30, 3:30, 6:30 and 10:00 PM IST, each open for an hour (up to 3 tries). The best post by kind, the final editor's mark, news value, freshness, UP, likes and comments. The first three only need to be fresh; the fourth and fifth need a score of 45.
+- **How a post gets in line:** after a Reel went out, `reel-post.mjs` (and `package/run.mjs` for 3D packages) calls the publish route with `target: 'story'`; a flash is noted in `xalertRun.ts`. One settings row each (`storyItem:<id>`, kept 3 days). IANS Reels get a story copy (`pipeline/storyfile.mjs`) without the wordmark at the top, where both apps print the account's name.
+- **Never:** the same post or the same news twice on a handle, a post that was taken down (looked up before each story), a story when Instagram's 24-hour count is 40 or more or unknown (Meta does not say whether stories count, so they are taken to). An entry is written as `sending` before it is sent, so a run that dies is not repeated.
+- Log in Admin > IANS Video (setting `storyLog`). `GET /api/cron/stories?dry=1` with the cron secret says what would go out now and sends nothing. Off: `SOCIAL_STORIES=off`; "Stop all automatic videos" stops stories too.
 
 ## Reel assets (`GET /api/reel-asset/{slug}`)
 
