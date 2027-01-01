@@ -61,6 +61,7 @@ jobs:
           if [ -f ians/sample/VOICES_ONLY ]; then python3 ians/transcribe_check.py voices out/keep/bul-plan.json out/voices out 2>&1 | tail -5; exit 0; fi
           [ -f out/bulletin.mp4 ] || exit 0
           python3 ians/transcribe_check.py all out/bulletin.mp4 out/bulletin.json out 2>&1 | tail -5
+          python3 ians/transcribe_check.py voices out/bul-plan.json out/voices out 2>&1 | tail -5
       - name: Save to media/bulletin-sample
         if: always()
         run: |
