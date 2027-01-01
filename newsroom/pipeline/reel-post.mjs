@@ -12,24 +12,31 @@
  * Cover (owner 26 Dec 2026, "thumbnail ... apne hisaab se best krdo"): package/cover.py draws the headline over a darkened frame of
  * the Reel (NewsEdition look, inside the Instagram grid's 3:4); it is the Instagram cover and the Facebook thumbnail. No cover, no
  * problem: the Reel still goes out with Instagram's own first frame.
+ * Quality gate (owner 1 Jan 2027, quality.mjs): nothing is posted anywhere until the finished file passes. A failed IANS clip is
+ * framed again with the faults fixed (title, captions, length, sound level) and checked again, at most twice; any other file only
+ * gets its sound level fixed here, because it was made elsewhere. No pass: nothing is posted, the reasons go to out/quality.json
+ * and Admin > IANS Video, and the run ends with exit code 3 (ians/package.mjs then makes its package again).
+ * REEL_META: more for the check, as JSON ({ kind, subject, script, source }), from the script that made the video.
  */
 import { fileUrl } from './reelfile.mjs'
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { put } from '@vercel/blob/client'
 import { accessToken, addToPlaylist, hasArticleUpload, latestUploads, syntheticFromEnv, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { CATEGORIES, categoryFromDescription, isIansShort, playlistsOn } from '../ians/category.mjs'
 import { site } from './site.mjs'
 import { graphicFilterOn } from './graphic.mjs'
+import { shortKind, shortsWait } from './shortsbudget.mjs'
+import { levelSound, kindOfSlug, QUALITY_EXIT, qualityGate } from './quality.mjs'
 
 const MAX_BYTES = 100 * 1024 * 1024
 const env = (k) => (process.env[k] ?? '').trim()
 const slug = env('REEL_SLUG')
 const file = env('REEL_FILE')
-const title = env('REEL_TITLE')
-const caption = process.env.REEL_CAPTION ?? ''
+let title = env('REEL_TITLE')
+let caption = process.env.REEL_CAPTION ?? ''
 const publishAt = env('REEL_PUBLISH_AT')
 const wantYoutube = env('REEL_YOUTUBE') !== 'false'
 const TEST = env('REEL_TEST') === '1'
@@ -40,7 +47,7 @@ const LOCAL = env('REEL_LOCAL')
 const WANT_X = env('REEL_X') === '1'
 // REEL_SYNTHETIC=false: real footage or plain text with at most a generic AI narrator, so YouTube's AI label is not declared (1 Jan 2027).
 const SYNTHETIC = syntheticFromEnv(env('REEL_SYNTHETIC'))
-const description = (process.env.REEL_DESCRIPTION ?? '').trim()
+let description = (process.env.REEL_DESCRIPTION ?? '').trim()
 
 const lines = []
 const log = (s) => { console.log(s); lines.push(s) }
@@ -91,9 +98,16 @@ async function youtubePart(path) {
         return reportYoutube('skipped', { note: t.skip ?? 'YouTube is not connected' })
       }
     }
-    if (hasArticleUpload(await latestUploads(token), slug)) {
+    const uploads = await latestUploads(token)
+    if (hasArticleUpload(uploads, slug)) {
       log('youtube: already on the channel, not uploaded again')
       return reportYoutube('skipped', { note: 'already on the channel' })
+    }
+    // One daily limit for all Shorts together (shortsbudget.mjs, 1 Jan 2027); the other handles still get the Reel.
+    const wait = shortsWait({ kind: shortKind(slug), items: uploads })
+    if (wait) {
+      log(`youtube: skipped, ${wait}`)
+      return reportYoutube('skipped', { note: wait })
     }
     const source = slug.startsWith('ians-pkg-') ? 'ians-package' : slug.startsWith('ians-') ? 'ians' : 'reel'
     const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token, source, synthetic: SYNTHETIC })
@@ -113,7 +127,70 @@ async function youtubePart(path) {
   }
 }
 
-const publish = (body) => site('/api/reel-post/publish', { method: 'POST', body: JSON.stringify({ slug, caption, test: TEST, ...body }) })
+/** The gate's signed pass; the site posts nothing without it. */
+let pass = null
+const publish = (body) => site('/api/reel-post/publish', { method: 'POST', body: JSON.stringify({ slug, caption, test: TEST, pass, ...body }) })
+
+const RAW_CLIP = 'out/ians-clip.mp4' // the agency's own file, before framing (reel-post.yml)
+const TRIES = 3
+const CLIP_MAX = 88 // seconds; the check takes a single clip of at most 90
+
+/** Where a long clip can stop: the last sentence that ends by CLIP_MAX (from the captions), else CLIP_MAX itself. */
+function sentenceEnd() {
+  try {
+    const said = JSON.parse(readFileSync('out/captions.json', 'utf8')).filter((x) => x.end <= CLIP_MAX && x.end >= 20)
+    return Math.round(((said.findLast((x) => /[।?!.]\s*$/.test(x.text)) ?? said.at(-1))?.end ?? CLIP_MAX - 0.5) * 100) / 100 + 0.3
+  } catch { return CLIP_MAX }
+}
+
+function seconds(path) {
+  return Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path]).toString().trim())
+}
+
+/** What the next try does differently, from the check's reasons; false when nothing here can fix them. */
+function remake(path, fixes, state) {
+  let changed = false
+  const isClip = slug.startsWith('ians-') && !slug.startsWith('ians-pkg-') && existsSync(RAW_CLIP)
+  if (isClip) {
+    if (fixes.title && fixes.title !== state.headline) {
+      // The old headline opens the caption and the description too, so all three change together.
+      const old = title.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim()
+      caption = caption.includes(old) ? caption.replace(old, fixes.title) : caption
+      description = description.includes(old) ? description.replace(old, fixes.title) : description
+      title = `${fixes.title} #Shorts`.slice(0, 100)
+      state.headline = fixes.title
+      changed = true
+    }
+    if (fixes.dropCaptions && state.captions) { state.captions = false; changed = true }
+    if (fixes.maxSeconds && state.max > CLIP_MAX) { state.max = Math.max(fixes.maxSeconds, 20); changed = true }
+    if (changed) {
+      const py = join(dirname(fileURLToPath(import.meta.url)), '..', 'ians', 'ians_reel.py')
+      const head = state.headline || title.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim()
+      if (!state.captions || !existsSync('out/captions.json')) writeFileSync('out/no-captions.json', '[]')
+      execFileSync('python3', [py, RAW_CLIP, head, path, '--max', String(state.max), '--captions', state.captions && existsSync('out/captions.json') ? 'out/captions.json' : 'out/no-captions.json'], { stdio: 'inherit' })
+    }
+  }
+  return changed
+}
+
+/** Checks the finished file and remakes it where it can. True when it passed. */
+async function passQuality(path) {
+  const extra = env('REEL_META') ? JSON.parse(env('REEL_META')) : {}
+  const state = { headline: '', captions: true, max: 180 }
+  // A clip over the limit is cut at the end of a sentence before the first check (a paid try saved).
+  if (seconds(path) > CLIP_MAX) remake(path, { maxSeconds: sentenceEnd() }, state)
+  let r
+  for (let attempt = Number(extra.attempt) || 1, n = 1; n <= TRIES; n++, attempt++) {
+    if (levelSound(path)) log('quality: sound brought to broadcast level')
+    r = await qualityGate(path, { kind: kindOfSlug(slug), ...extra, id: slug, title, description, caption, attempt })
+    if (r.pass || r.error || r.stopped || n === TRIES || !remake(path, r.fixes, state)) break
+    log(`quality: made again with the faults fixed (${seconds(path).toFixed(1)} s)`)
+  }
+  writeFileSync('out/quality.json', JSON.stringify(r, null, 1))
+  log(`quality: ${r.pass ? 'passed' : `NOT PUBLISHED: ${r.reasons.map((x) => x.what).join(' | ')}`}`)
+  pass = r.token
+  return r.pass
+}
 
 /** The cover picture (out/cover/cover_v.jpg) from the Reel's own frame and its title, or null. */
 function makeCover(path) {
@@ -149,11 +226,19 @@ async function main() {
   if (LOCAL !== path) writeFileSync(path, buf)
   const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,width,height:format=duration', '-of', 'json', path]).toString())
   const v = (probe.streams ?? []).find((s) => s.codec_type === 'video')
-  const dur = Number(probe.format?.duration ?? 0)
+  let dur = Number(probe.format?.duration ?? 0)
   if (!v || v.width !== 1080 || v.height !== 1920) throw new Error(`not a 1080x1920 vertical video (${v ? `${v.width}x${v.height}` : 'no video'})`)
   if (!(dur >= 3 && dur <= 180)) throw new Error(`bad length (${dur} s)`)
   log(`reel ok: ${v.codec_name} ${v.width}x${v.height}, ${dur.toFixed(1)} s, ${statSync(path).size} bytes`)
 
+  // Nothing goes anywhere before this (owner 1 Jan 2027). A test run is checked and reported, and goes on (it posts nothing).
+  if (!(await passQuality(path)) && !TEST) {
+    await reportYoutube('skipped', { note: 'not published: it did not pass the quality check (Admin > IANS Video)' })
+    process.exitCode = QUALITY_EXIT
+    return
+  }
+
+  dur = seconds(path) // a remade clip can be shorter
   await youtubePart(path)
 
   const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)

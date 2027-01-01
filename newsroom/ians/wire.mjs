@@ -66,6 +66,24 @@ export async function listShorts(token) {
   throw new Error('IANS list refused every token header form')
 }
 
+/** What Haryana news is searched by: the state in both spellings, and the leaders whose clips often leave the state's name out. */
+export const HARYANA_SEARCH = ['हरियाणा', 'haryana', 'नायब सैनी', 'सुरजेवाला', 'मनोहर लाल', 'हुड्डा', 'शैलजा', 'अनिल विज', 'चौटाला']
+/**
+ * The newest clips on Haryana, in any section and of any length (owner 31 Dec 2026, Haryana packages), and the same search among
+ * the short videos: the plain search leaves some of those out, mostly the leaders' own statements (seen 1 Jan 2027).
+ */
+export async function listHaryana(token) {
+  const asks = HARYANA_SEARCH.flatMap((q) => ['', 'language=hindi&tags=short_videos&'].map((f) => `${f}query=${encodeURIComponent(q)}&page=1`))
+  const lists = await Promise.all(asks.map(async (ask) => {
+    const res = await fetchRetry(`${API}/elastic/video/list/?${ask}`, { headers: { Authorization: `Bearer ${token}` }, timeoutMs: 30_000 }, IANS_WAITS)
+    if (!res.ok) throw new Error(`IANS search answered ${res.status}`)
+    return listItems(await res.json())
+  }))
+  const byId = new Map(lists.flat().map((it) => [String(it?.id ?? JSON.stringify(it).slice(0, 200)), it]))
+  log(`search: ${byId.size} clips on Haryana and its leaders`)
+  return [...byId.values()]
+}
+
 export async function fileOk(url) {
   const res = await fetchRetry(url, { method: 'HEAD', timeoutMs: 20_000 })
   const len = Number(res.headers.get('content-length') || 0)

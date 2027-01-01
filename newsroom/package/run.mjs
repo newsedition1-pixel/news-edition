@@ -26,6 +26,7 @@ import { accessToken, latestUploads, uploadToYouTube, youtubeConfigured } from '
 import { setYouTubeThumbnail } from '../pipeline/thumbnail.mjs'
 import { buildSpec, wordsFrom } from './spec.mjs'
 import { govPhotos } from './govsource.mjs'
+import { levelSound, QUALITY_EXIT, qualityGate } from '../pipeline/quality.mjs'
 import { findBackgrounds } from './backgrounds.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -75,7 +76,7 @@ if (!TEST && !DESK && process.env.PACKAGE_WITH_IANS !== 'on') {
     log(`IANS check failed (${e.message}): the 3D package goes ahead`)
   }
 }
-const answer = process.env.STORY_FILE ? { story: JSON.parse(readFileSync(process.env.STORY_FILE, 'utf8')) } : await site(`/api/newsroom/package?${new URLSearchParams({ ...(TEST ? { test: '1' } : {}), ...(DESK ? { desk: DESK } : {}) })}`)
+const answer = await site(`/api/newsroom/package?${new URLSearchParams({ ...(TEST ? { test: '1' } : {}), ...(DESK ? { desk: DESK } : {}), ...(Number(process.env.PACKAGE_TRY) > 1 ? { again: '1' } : {}) })}`)
 if (answer.skip) {
   log(`no package this slot: ${answer.skip}`)
   summary(`No package: ${answer.skip}`)
@@ -239,8 +240,45 @@ if (shortLen > 60) {
 }
 
 const privacy = MODE === 'public' ? 'public' : 'private'
+// ── 4b. the quality check ── (owner 1 Jan 2027: only a video the whole team passes goes out). The Short is checked before anything
+// is posted; when it fails, one more package is made from another story, and if that fails too the slot stays empty. The 16:9 video
+// of the evening slot is checked on its own and left out when it fails.
+let pass = null
+let longPass = false
+if (MODE === 'public') {
+  const attempt = Number(process.env.PACKAGE_TRY) || 1
+  const meta = {
+    id: `newsroom-${story.articleId}`, kind: 'package3d', attempt, title: story.words.youtube.title, description: story.words.youtube.description, caption: story.words.caption, subject: pkg.title,
+    script: pkg.scenes.map((s) => ({ headline: '', narration: s.say })), source: String(story.text ?? story.summary ?? '').slice(0, 5000),
+  }
+  levelSound(shortFile)
+  let q = await qualityGate(shortFile, meta)
+  let checks = 1
+  // Only the title was at fault: the same video with the title the story desk wrote, checked once more.
+  if (!q.pass && !(DESK && attempt > 1) && q.fixes.title && q.reasons.every((r) => r.desk === 'story' && ['title', 'quote'].includes(r.code))) {
+    story.words.youtube.title = `${q.fixes.title} #Shorts`.slice(0, 100)
+    q = await qualityGate(shortFile, { ...meta, title: story.words.youtube.title })
+    checks++
+  }
+  if (!q.pass) {
+    summary('**Not published:** the 3D package did not pass the quality check.')
+    // A Haryana slot pays for two checks at most, a second look at a new title included.
+    if (!q.error && !q.stopped && attempt < 2 && !(DESK && checks > 1)) {
+      log('making one more package from another story')
+      const again = spawnSync('node', [fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, PACKAGE_TRY: String(attempt + 1) } })
+      process.exit(again.status ?? 1)
+    }
+    process.exit(q.stopped ? 0 : QUALITY_EXIT)
+  }
+  pass = q.token
+  if (!DESK && nowIst().getUTCHours() >= 18) {
+    levelSound(longFile)
+    longPass = (await qualityGate(longFile, { ...meta, kind: 'package-wide' })).pass
+    if (!longPass) log('the 16:9 video did not pass the quality check and is left out')
+  }
+}
 // The evening slot (from 6 PM IST) also sends the 16:9 video to YouTube and Facebook.
-const evening = !DESK && nowIst().getUTCHours() >= 18
+const evening = !DESK && nowIst().getUTCHours() >= 18 && (MODE !== 'public' || longPass)
 const report = (key, r) => {
   const line = `${key}: ${r?.ok ? `posted ${r.ref ?? ''}${r.thumb ? ` (thumbnail: ${r.thumb})` : ''}` : r?.skipped ?? r?.error ?? 'not posted'}`
   log(line)
@@ -280,7 +318,7 @@ if (youtubeConfigured() || ytToken) {
     }
   }
 }
-const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: 'hi', aiNote: false, ...(DESK ? { desk: DESK } : {}), ...body }) })
+const publish = (body) => site('/api/newsroom/publish', { method: 'POST', body: JSON.stringify({ articleId: story.articleId, lang: 'hi', aiNote: false, pass, ...(DESK ? { desk: DESK } : {}), ...body }) })
 await publish({ target: 'record', key: 'youtube', youtube: Object.fromEntries(Object.entries(youtube).map(([k, v]) => [k, { id: v.id, privacy: v.privacy }])) })
 for (const [k, v] of Object.entries(youtube)) report(k, { ok: true, ref: `${v.id} (${v.privacy})` })
 

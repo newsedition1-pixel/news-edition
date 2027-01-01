@@ -468,7 +468,11 @@ class Pkg(R4.R):
         al = fadein_out(t, a, b)
         self.kicker(d, x0, y0 + 10 * s, sc.get('title', ''), eo(prog(t, a, 0.4)) * al, size=44)
         pts = sc.get('points', [])[:4]
-        fp = F('h', (54 if not V else 46) * s)
+        # The vertical Short: big lines spread over the whole panel (1 Jan 2027, the quality desk's note on half-empty screens).
+        size, pad, gap = (54, 40, 22) if not V else (70, 90, 44)
+        while V and size > 48 and sum(min(2, len(wrap(pt, F('h', size * s), x1 - x0 - 160 * s))) * size * 1.3 + pad + gap for pt in pts) * s > y1 - y0 - 130 * s:
+            size, pad, gap = size - 4, pad - 10, max(22, gap - 4)
+        fp = F('h', size * s)
         yy = y0 + 110 * s
         step = (b - a - 1.0) / max(1, len(pts))
         tms = sc.get('times')
@@ -477,14 +481,14 @@ class Pkg(R4.R):
             if q <= 0.01:
                 continue
             lines = wrap(pt, fp, x1 - x0 - 160 * s)[:2]
-            hgt = len(lines) * fp.size * 1.3 + 40 * s
+            hgt = len(lines) * fp.size * 1.3 + pad * s
             bx = (x0 + (1 - q) * 80 * s, yy, x1, yy + hgt)
             rrect(d, bx, 16 * s, (8, 16, 34, int(200 * q)))
             d.rectangle((bx[0], yy, bx[0] + 12 * s, yy + hgt), fill=A(RED if i % 2 == 0 else GOLD, q))
             d.text((bx[0] + 46 * s, yy + hgt / 2), str(i + 1), font=F('o7', 60 * s), fill=A(GOLD, q), anchor='mm')
             for j, ln in enumerate(lines):
-                d.text((bx[0] + 100 * s, yy + 20 * s + j * fp.size * 1.3), ln, font=fp, fill=A(WHITE, q), anchor='la')
-            yy += hgt + 22 * s
+                d.text((bx[0] + 100 * s, yy + pad / 2 * s + j * fp.size * 1.3), ln, font=fp, fill=A(WHITE, q), anchor='la')
+            yy += hgt + gap * s
 
     def g_person(self, im, d, t, a, b, sc):
         x0, y0, x1, y1 = self.box
@@ -497,8 +501,8 @@ class Pkg(R4.R):
                 pb = (x0 + 20 * s - (1 - p) * 150 * s, y0 + 20 * s, x0 + 520 * s - (1 - p) * 150 * s, y0 + 640 * s)
                 tx, ty, maxw = x0 + 600 * s, y0 + 40 * s, x1 - (x0 + 600 * s)
             else:
-                pb = (W / 2 - 250 * s, y0 - 10 * s, W / 2 + 250 * s, y0 + 560 * s)
-                tx, ty, maxw = x0 + 10 * s, y0 + 600 * s, x1 - x0 - 20 * s
+                pb = (W / 2 - 310 * s, y0 - 40 * s, W / 2 + 310 * s, y0 + 620 * s)
+                tx, ty, maxw = x0 + 10 * s, y0 + 650 * s, x1 - x0 - 20 * s
             self.photo_card(im, d, ph, pb, p, zoom=1.0 + 0.05 * prog(t, a, b - a), border=GOLD)
         elif self.map_fallback(im, d, t, a, b):
             tx, ty, maxw = (x0 + 600 * s, y0 + 40 * s, x1 - (x0 + 600 * s)) if not V else (x0 + 10 * s, y0 + 600 * s, x1 - x0 - 20 * s)
@@ -790,27 +794,28 @@ class Pkg(R4.R):
         self.kicker(d, x0, y0 + 10 * s, sc.get('kicker', 'आगे क्या'), eo(prog(t, a, 0.4)) * al, size=44)
         items = sc['items'][:3]
         p = eio(prog(t, a + 0.3, max(1.0, b - a - 1.2)))
-        fd, fl = F('h', 40 * s), F('b', 34 * s)
+        fd, fl = (F('h', 40 * s), F('b', 34 * s)) if not V else (F('h', 76 * s), F('b', 54 * s))
+        ch = (110 if not V else 240) * s  # height of one entry
         n = len(items)
         if not V:
             cw = (x1 - x0 - 60 * s) / 3
             pos = [(x0 + i * (cw + 30 * s), y0 + 90 * s) for i in range(n)]
         else:
-            cw = 560 * s
-            pos = [(x0 + 10 * s, y0 + 90 * s + i * 130 * s) for i in range(n)]
+            cw = x1 - x0 - 10 * s
+            pos = [(x0 + 10 * s, y0 + 110 * s + i * 290 * s) for i in range(n)]
         for i, it in enumerate(items):
             q = eo((p - i / max(1, n) + 0.05) / 0.15) * al
             if q <= 0.01:
                 continue
             x, y = pos[i]
             last = i == n - 1
-            d.rounded_rectangle((x, y, x + cw, y + 110 * s), 14 * s, fill=(8, 16, 34, int(200 * q)))
-            d.rectangle((x, y, x + 12 * s, y + 110 * s), fill=A(GOLD if last else RED, q))
-            d.text((x + 36 * s, y + 34 * s), it.get('date', ''), font=fd, fill=A(GOLD if last else WHITE, q), anchor='lm')
+            d.rounded_rectangle((x, y, x + cw, y + ch), 14 * s, fill=(8, 16, 34, int(200 * q)))
+            d.rectangle((x, y, x + 12 * s, y + ch), fill=A(GOLD if last else RED, q))
+            d.text((x + 36 * s, y + ch * 0.31), it.get('date', ''), font=fd, fill=A(GOLD if last else WHITE, q), anchor='lm')
             txt = it.get('text', '')
             while tw(txt, fl) > cw - 60 * s and len(txt) > 4:
                 txt = txt[:-2]
-            d.text((x + 36 * s, y + 80 * s), txt, font=fl, fill=A(WHITE, q), anchor='lm')
+            d.text((x + 36 * s, y + ch * 0.72), txt, font=fl, fill=A(WHITE, q), anchor='lm')
 
     def g_timeline(self, im, d, t, a, b, sc):
         self.timeline_chips(d, t, a, b, sc)
