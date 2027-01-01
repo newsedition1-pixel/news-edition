@@ -25,6 +25,7 @@ there is never a stretch with nobody explaining it. No agency credit, no flag co
 The parts are encoded alike and joined without a second encode. A chapter starts at each story card.
 """
 import json
+import math
 import os
 import re
 import subprocess
@@ -678,13 +679,15 @@ def clip_chain(idx, placement, push=0.0, dur=1.0):
     bottom cut away, where other outlets' microphones usually are, with the face kept in the upper part. push > 0 moves in
     slowly over the part (a byte's push-in)."""
     _, _, w, h = placement
-    zoom = 1.0 if placement == studio.BIG else 1.12
+    # checked on the 31 Dec clips: at 1.2x (1.4x in the small window) from near the top, the microphones and their
+    # flags under the speaker's chin fall outside the picture and the face stays whole, with room above the head
+    zoom = 1.2 if placement == studio.BIG else 1.4
     sw = int(w * zoom)
     if push:
         sc = f"scale=w='trunc({sw}*(1+{push:.3f}*t/{max(dur, 0.1):.2f})/2)*2':h=-2:eval=frame"
     else:
         sc = f'scale={sw}:-2'
-    return (f'[{idx}:v]{sc},crop={w}:{h}:(iw-{w})/2:(ih-{h})*0.28,setsar=1')
+    return (f'[{idx}:v]{sc},crop={w}:{h}:(iw-{w})/2:(ih-{h})*0.17,setsar=1')
 
 
 def part_shots(out, dur, shots, ctx, clip=None, cuts=None, voice=None, vdelay=0.35, clip_audio=False, music=None,
@@ -923,13 +926,14 @@ def main():
                     'text': '' if quote else (points[-1] if points else s['headline'])}
             first = min(3.5, bl / 3)
             shots = [(0.0, first, 'byte', dict(spec, quote='', text=''))]
-            if bl > 14.0:
-                # a long byte: the quote, then the story's key points, so the screen does not stand still
-                mid = first + (bl - first) / 2
-                rest = points[-1] if points else s['headline']
-                shots += [(first, mid, 'byte', spec), (mid, bl, 'byte', dict(spec, quote='', text=rest))]
-            else:
-                shots.append((first, bl, 'byte', spec))
+            # after the name: the quote, then the story's key points in turn, none held more than about 7 seconds
+            lines = ([('q', quote)] if quote else []) + [('t', p) for p in points] or [('t', s['headline'])]
+            n = max(1, math.ceil((bl - first) / 7.0))
+            step = (bl - first) / n
+            for k in range(n):
+                kind, txt = lines[k % len(lines)]
+                sp = dict(spec, quote=txt if kind == 'q' else '', text=txt if kind == 't' else '')
+                shots.append((first + k * step, first + (k + 1) * step, 'byte', sp))
             add(part_shots(f'{base}-p1{i:02d}c-byte.mp4', bl, shots, ctx, clip=clip, cuts=[(b0, bl)], clip_audio=True,
                            ticker=ticker, push=0.08))
 
