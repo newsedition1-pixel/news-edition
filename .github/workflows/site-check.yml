@@ -40,7 +40,9 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Tests
         run: npm test
-      - name: Types and compile (no pages rendered, no database)
+      - name: Types
+        run: npx next typegen && npx tsc --noEmit
+      - name: Compile (no pages rendered, no database)
         env:
           # Only the shape matters: this mode never connects to it.
           DATABASE_URL: postgresql://check:check@localhost/check
