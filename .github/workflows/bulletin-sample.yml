@@ -63,6 +63,7 @@ jobs:
         if: always()
         run: |
           set -e
+          if [ -f ians/sample/VOICES_ONLY ] && [ ! -f out/keep/bul-plan.json ]; then echo "last sample not read: media branch left as it is"; exit 0; fi
           dest=$(mktemp -d)
           [ -d out/keep ] && cp -r out/keep/. "$dest/" && rm -rf "$dest/.git" || true
           cp out/run.log out/feed.xml "$dest/" 2>/dev/null || true
