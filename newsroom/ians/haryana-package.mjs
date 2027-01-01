@@ -247,24 +247,19 @@ async function main() {
     const t = haryanaTexts(plan, c.place, refs)
     const post = { slug: storySlug(c.name), file: 'out/reel.mp4', ...t, synthetic: hasAiScene(story), meta: gateMeta(plan, c, extra ? second : null) }
     let sent = postReel(post)
-    if (sent.title) {
+    if (sent.title && !refused) {
       log(`only the title was at fault: once more as "${sent.title}"`)
       refused++
       sent = postReel({ ...post, title: `${sent.title} #Shorts`.slice(0, 100), caption: t.caption.replace(plan.hook.trim(), sent.title), description: t.description.replace(plan.hook.trim(), sent.title), meta: { ...post.meta, attempt: 2 } })
     }
     if (sent.ok) return
     log(`not published, the quality check refused it: ${sent.reasons.join('; ').slice(0, 400)}`)
-<<<<<<< HEAD
-    // One more story at most: every version costs a voice and a check.
-    if (sent.stop) return log('no package: the slot stays empty')
-    if (++refused >= 2) return log('no package: two versions were refused; the slot stays empty')
-=======
     // Two checks a slot at most (about ₹8 to ₹12 each, estimated 1 Jan 2027): a new title or one more story, not both.
     if (sent.stop || ++refused >= 2) return log('no package: the slot stays empty')
->>>>>>> claude/haryana-on-gate
   }
   log('no story with footage passed the checks')
-  return threeD()
+  // A refused version already cost one check; a 3D package could need two more.
+  return refused ? log('no 3D package either: the slot stays empty') : threeD()
 }
 
 if (process.argv[1]?.endsWith('haryana-package.mjs')) main().then(summary).catch((e) => { log(`Haryana package failed: ${e.message}${netCause(e)}`); summary(); process.exit(1) })

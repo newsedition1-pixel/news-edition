@@ -253,14 +253,17 @@ if (MODE === 'public') {
   }
   levelSound(shortFile)
   let q = await qualityGate(shortFile, meta)
+  let checks = 1
   // Only the title was at fault: the same video with the title the story desk wrote, checked once more.
-  if (!q.pass && q.fixes.title && q.reasons.every((r) => r.desk === 'story' && ['title', 'quote'].includes(r.code))) {
+  if (!q.pass && !(DESK && attempt > 1) && q.fixes.title && q.reasons.every((r) => r.desk === 'story' && ['title', 'quote'].includes(r.code))) {
     story.words.youtube.title = `${q.fixes.title} #Shorts`.slice(0, 100)
     q = await qualityGate(shortFile, { ...meta, title: story.words.youtube.title })
+    checks++
   }
   if (!q.pass) {
     summary('**Not published:** the 3D package did not pass the quality check.')
-    if (!q.error && !q.stopped && attempt < 2) {
+    // A Haryana slot pays for two checks at most, a second look at a new title included.
+    if (!q.error && !q.stopped && attempt < 2 && !(DESK && checks > 1)) {
       log('making one more package from another story')
       const again = spawnSync('node', [fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, PACKAGE_TRY: String(attempt + 1) } })
       process.exit(again.status ?? 1)
