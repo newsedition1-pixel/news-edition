@@ -1,5 +1,5 @@
 import 'server-only'
-import { applyEdits, articleText, changeLine, deskPrompt, neededEdits, readDesk, reasonsOf, systemPrompt, TEXT_DESKS, type Desk, type DeskArticle, type DeskContext, type DeskVerdict } from '@/lib/news/finalDesks'
+import { applyEdits, articleText, changeLine, deskPrompt, MAX_ROUNDS, neededEdits, readDesk, reasonsOf, systemPrompt, TEXT_DESKS, tooThin, type Desk, type DeskArticle, type DeskContext, type DeskVerdict } from '@/lib/news/finalDesks'
 
 /** The fact desk and the final editor weigh evidence; the headline and reader desks compare two short texts. */
 const MODEL = process.env.OPENAI_DESK_MODEL || 'gpt-6.1-terra'
@@ -79,9 +79,10 @@ async function askDesk(desk: Desk, a: DeskArticle, ctx: DeskContext, verdicts: D
 }
 
 /**
- * The team reads one article: the three desks side by side, then the final editor when none of them stopped it. When something
- * stopped it and every blocking fault has a small correction that the code allows, the corrections are made and the desks that
- * stopped it and the final editor read it once more. Anything else is `held`; a desk without an answer is `error`, never a pass.
+ * The team reads one article: the three desks side by side, then the final editor when none of them stopped it. What they stop is
+ * corrected where the code allows the correction, and the desks that stopped it and the final editor read it again, MAX_ROUNDS
+ * times at most. A correction that could not be made is not waved through: its desk reads the same fault again. Still not right:
+ * `held`; a desk without an answer: `error`, never a pass.
  */
 export async function reviewArticle(article: DeskArticle, ctx: DeskContext, opts: ReviewOptions = {}): Promise<Review> {
   const tokens: Review['tokens'] = {}
@@ -100,19 +101,24 @@ export async function reviewArticle(article: DeskArticle, ctx: DeskContext, opts
   }
   const done = (outcome: Review['outcome'], a: DeskArticle, reasons: string[], changes: string[]): Review => ({ outcome, article: a, verdicts: [...last.values()], reasons, changes, tokens })
 
-  const first = await look(article, TEXT_DESKS)
-  if (first.failure) return done('error', article, [first.failure], [])
-  if (!first.failed.length) return done('pass', article, [], [])
+  let seen = await look(article, TEXT_DESKS)
+  if (seen.failure) return done('error', article, [seen.failure], [])
+  if (!seen.failed.length) return done('pass', article, [], [])
 
-  const reasons = reasonsOf(first.failed)
-  const edits = neededEdits(first.failed)
-  if (!edits) return done('held', article, reasons, [])
-  const fixed = applyEdits(article, edits, ctx)
-  if (fixed.refused.length) return done('held', article, [...reasons, ...fixed.refused.map((r) => `correction not made: ${r.why}`)], [])
-
-  const second = await look(fixed.article, TEXT_DESKS.filter((d) => first.failed.some((v) => v.desk === d)))
-  if (second.failure) return done('error', article, [second.failure], [])
-  const changes = fixed.applied.map(changeLine)
-  if (second.failed.length) return done('held', article, [...reasonsOf(second.failed), 'still not right after the corrections'], changes)
-  return done('corrected', fixed.article, reasons, changes)
+  const reasons: string[] = []
+  const changes: string[] = []
+  let now = article
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    reasons.push(...reasonsOf(seen.failed))
+    const fixed = applyEdits(now, neededEdits(seen.failed), ctx)
+    const refused = fixed.refused.map((r) => `correction not made: ${r.why}`)
+    if (!fixed.applied.length) return done('held', article, [...reasonsOf(seen.failed), ...refused], changes)
+    now = fixed.article
+    changes.push(...fixed.applied.map(changeLine))
+    if (tooThin(article, now)) return done('held', article, [...reasons, 'too little was left after the corrections'], changes)
+    seen = await look(now, TEXT_DESKS.filter((d) => seen.failed.some((v) => v.desk === d)))
+    if (seen.failure) return done('error', article, [seen.failure], [])
+    if (!seen.failed.length) return done('corrected', now, reasons, changes)
+  }
+  return done('held', article, [...reasonsOf(seen.failed), 'still not right after the corrections'], changes)
 }
