@@ -793,14 +793,16 @@ def part_shots(out, dur, shots, ctx, clip=None, cuts=None, voice=None, vdelay=0.
         idx += 1
     if music and (whoosh or bed or not clip):
         cmd += music_input(music, dur)
-        if clip and whoosh and not bed:
-            # a story's opening: the music on its own under the sting, gone before the narrator starts
-            gain = music_gain(music, MUSIC_ALONE)
-            fade = f',afade=t=out:st={max(0.0, vdelay - 0.6):.2f}:d=0.5,atrim=0:{max(0.1, vdelay - 0.1):.2f},apad'
+        if clip and whoosh and voice and not bed:
+            # a story's opening: the music on its own under the sting, then down under the narrator as she starts
+            # (kept under her, so the pause before the byte is never silent)
+            ga, gu = 10 ** (music_gain(music, MUSIC_ALONE) / 20), 10 ** (music_gain(music, MUSIC_UNDER) / 20)
+            v0 = max(0.0, vdelay - 0.45)
+            vol = f"volume='{ga:.4f}+({gu:.4f}-{ga:.4f})*min(max((t-{v0:.2f})/0.4,0),1)':eval=frame"
         else:
-            gain = music_gain(music, MUSIC_UNDER if (voice or clip_audio) else MUSIC_ALONE)
-            fade = f',afade=t=in:d=0.3,afade=t=out:st={max(0.0, dur - 0.5):.2f}:d=0.5'
-        fc.append(f'[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume={gain:.2f}dB{fade},atrim=0:{dur:.2f}[mb]')
+            vol = f'volume={music_gain(music, MUSIC_UNDER if (voice or clip_audio) else MUSIC_ALONE):.2f}dB'
+        fade = f',afade=t=in:d=0.3,afade=t=out:st={max(0.0, dur - 0.5):.2f}:d=0.5'
+        fc.append(f'[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,{vol}{fade},atrim=0:{dur:.2f}[mb]')
         mix.append('[mb]')
         stems['music'] = '[mb]'
         idx += 1
