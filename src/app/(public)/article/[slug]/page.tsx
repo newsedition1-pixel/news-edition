@@ -98,6 +98,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export async function generateStaticParams() {
+  // A test copy of the site (Vercel preview) makes only the newest article pages while it builds, the rest open on the
+  // first visit: about 2,000 pages were two thirds of every build's paid minutes. The live site still makes all of them.
+  if (process.env.VERCEL_ENV === 'preview') {
+    return db.select({ slug: articles.slug }).from(articles).where(eq(articles.status, 'published')).orderBy(desc(articles.publishedAt)).limit(20)
+  }
   const rows = await db.select({ slug: articles.slug }).from(articles).where(eq(articles.status, 'published'))
   return rows.map((r) => ({ slug: r.slug }))
 }
