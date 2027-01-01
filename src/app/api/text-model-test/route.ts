@@ -9,6 +9,7 @@ import { writeXDraft } from '@/lib/social/xwriter'
 import { checkImageForBrandLogo } from '@/lib/ai/logoCheck'
 import { translateClip } from '@/lib/ai/clipStatement'
 import { getNewsWordLength } from '@/lib/settings'
+import { buildGraphicSystemPrompt, buildGraphicUserText, graphicHints, parseGraphicVerdict } from '@/lib/reel/graphicPure'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -55,6 +56,25 @@ export async function GET(request: NextRequest) {
       out = await writeXDraft({ title: r.title, excerpt: r.excerpt, url: `https://newsedition.in/article/${r.slug}`, tags: [], categorySlug: cat?.slug ?? null, categoryName: cat?.name ?? null, imageUrl: r.coverImage, content: r.content }, false)
     } else if (job === 'logo' && r.coverImage) {
       out = await checkImageForBrandLogo(r.coverImage)
+    } else if (job === 'graphic' && r.coverImage) {
+      // The same request as /api/reel-post/graphic-check makes, on the article's cover twice.
+      const img = Buffer.from(await (await real(r.coverImage)).arrayBuffer()).toString('base64')
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+        body: JSON.stringify({
+          model: 'gpt-6.1-terra',
+          messages: [
+            { role: 'system', content: buildGraphicSystemPrompt() },
+            { role: 'user', content: [{ type: 'text', text: buildGraphicUserText(r.title, graphicHints(r.title), 2) }, ...[img, img].map((f) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${f}`, detail: 'low' } }))] },
+          ],
+          response_format: { type: 'json_object' },
+          max_completion_tokens: 3000,
+          reasoning_effort: 'low',
+        }),
+      })
+      const d = await res.json()
+      out = { verdict: parseGraphicVerdict(d.choices?.[0]?.message?.content) }
     } else if (job === 'clip') {
       out = await translateClip({ title: q.get('title') ?? r.title, text: q.get('text') ?? r.excerpt ?? '' })
     }
