@@ -1,5 +1,5 @@
 import 'server-only'
-import { applyEdits, articleText, changeLine, deskPrompt, MAX_ROUNDS, neededEdits, readDesk, reasonsOf, systemPrompt, TEXT_DESKS, tooThin, type Desk, type DeskArticle, type DeskContext, type DeskVerdict } from '@/lib/news/finalDesks'
+import { applyEdits, articleText, changeLine, deskPrompt, MAX_ROUNDS, neededEdits, readDesk, reasonsOf, systemPrompt, TEXT_DESKS, tooThin, type Desk, type DeskArticle, type DeskContext, type DeskVerdict, type Problem } from '@/lib/news/finalDesks'
 
 /** The fact desk and the final editor weigh evidence; the headline and reader desks compare two short texts. */
 const MODEL = process.env.OPENAI_DESK_MODEL || 'gpt-6.1-terra'
@@ -30,14 +30,14 @@ export interface Review {
 
 type Answer = { verdict: DeskVerdict | null; failure: string }
 
-async function askDesk(desk: Desk, a: DeskArticle, ctx: DeskContext, verdicts: DeskVerdict[], opts: ReviewOptions, tokens: Review['tokens']): Promise<Answer> {
+async function askDesk(desk: Desk, a: DeskArticle, ctx: DeskContext, verdicts: DeskVerdict[], opts: ReviewOptions, tokens: Review['tokens'], earlier: Problem[] = []): Promise<Answer> {
   const key = process.env.OPENAI_API_KEY
   if (!key) return { verdict: null, failure: 'OPENAI_API_KEY is not set' }
   const model = desk === 'facts' || desk === 'final' ? opts.model || MODEL : opts.lightModel || LIGHT_MODEL
   const content = [
     ...(desk === 'facts' ? [`MATERIAL (what the article was written from${ctx.material.length > MAX_MATERIAL ? '; cut at the end' : ''}):\n${ctx.material.slice(0, MAX_MATERIAL)}\n\n=== END OF MATERIAL ===`] : []),
     `THE ARTICLE:\n${articleText(a)}\n\n=== END OF ARTICLE ===`,
-    deskPrompt(desk, ctx, verdicts),
+    deskPrompt(desk, ctx, verdicts, earlier),
   ].map((text) => ({ type: 'text', text }))
   let failure = ''
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -87,8 +87,8 @@ async function askDesk(desk: Desk, a: DeskArticle, ctx: DeskContext, verdicts: D
 export async function reviewArticle(article: DeskArticle, ctx: DeskContext, opts: ReviewOptions = {}): Promise<Review> {
   const tokens: Review['tokens'] = {}
   const last = new Map<Desk, DeskVerdict>()
-  const look = async (a: DeskArticle, desks: readonly Desk[]): Promise<{ failure: string; failed: DeskVerdict[] }> => {
-    const answers = await Promise.all(desks.map((d) => askDesk(d, a, ctx, [], opts, tokens)))
+  const look = async (a: DeskArticle, desks: readonly Desk[], earlier: Problem[] = []): Promise<{ failure: string; failed: DeskVerdict[] }> => {
+    const answers = await Promise.all(desks.map((d) => askDesk(d, a, ctx, [], opts, tokens, earlier.filter((p) => p.desk === d))))
     for (const x of answers) if (x.verdict) last.set(x.verdict.desk, x.verdict)
     const failure = answers.find((x) => !x.verdict)?.failure ?? ''
     if (failure) return { failure, failed: [] }
@@ -107,16 +107,18 @@ export async function reviewArticle(article: DeskArticle, ctx: DeskContext, opts
 
   const reasons: string[] = []
   const changes: string[] = []
+  const named: Problem[] = []
   let now = article
   for (let round = 0; round < MAX_ROUNDS; round++) {
     reasons.push(...reasonsOf(seen.failed))
+    named.push(...seen.failed.flatMap((v) => v.problems.filter((p) => p.block)))
     const fixed = applyEdits(now, neededEdits(seen.failed), ctx)
     const refused = fixed.refused.map((r) => `correction not made: ${r.why}`)
     if (!fixed.applied.length) return done('held', article, [...reasonsOf(seen.failed), ...refused], changes)
     now = fixed.article
     changes.push(...fixed.applied.map(changeLine))
     if (tooThin(article, now)) return done('held', article, [...reasons, 'too little was left after the corrections'], changes)
-    seen = await look(now, TEXT_DESKS.filter((d) => seen.failed.some((v) => v.desk === d)))
+    seen = await look(now, TEXT_DESKS.filter((d) => seen.failed.some((v) => v.desk === d)), named)
     if (seen.failure) return done('error', article, [seen.failure], [])
     if (!seen.failed.length) return done('corrected', now, reasons, changes)
   }

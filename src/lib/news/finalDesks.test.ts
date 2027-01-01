@@ -108,7 +108,7 @@ test('the corrections asked for, each once; none when no fault has one', () => {
 test('corrections in an article whose related links stand in the middle', () => {
   const a: DeskArticle = {
     ...ART,
-    html: ['<p>The gang fired at police. Eight were held in Noida.</p>', '<h2>More on this story</h2><ul><li><a href="/article/a">A</a> (Delhi)</li><li><a href="/article/b">B</a></li></ul>', '<h2>What happens next</h2>', '<p>A case is registered. It is the first of its kind.</p>', '<div class="article-sources"><p>Cover</p></div>'].join('\n'),
+    html: ['<p>The gang fired at police. Eight were held in Noida.</p>', '<h2>More on this story</h2><ul><li><a href="/article/a">A</a> (Delhi)</li><li><a href="/article/b">B</a></li></ul>', '<h2>What happens next</h2>', '<p>A case is registered. It is the first of its kind.</p>', '<h2>What it means</h2>', '<p>Nothing is known.</p>', '<div class="article-sources"><p>Cover</p></div>'].join('\n'),
     faqs: [{ question: 'Who was held in Noida?', answer: 'Eight people were held, all of them confessed.' }],
   }
   const ctx = { material: 'Police alleged the gang fired. Eight held in Noida.', sections: [] }
@@ -118,11 +118,17 @@ test('corrections in an article whose related links stand in the middle', () => 
     // A figure the material does not have: the sentence goes instead.
     b('It is the first of its kind.', 'It is one of 340 such cases.'),
     { field: 'link', find: '/article/b', put: '' },
-    b('words that never stood there', 'x'),
+    b('words that never stood there', 'x'), b('Nothing is known.', ''),
   ], ctx)
-  assert.equal(r.article.html, ['<p>Police alleged the gang fired. Eight were held in Noida.</p>', '<h2>More on this story</h2><ul><li><a href="/article/a">A</a> (Delhi)</li></ul>', '', '<p>A case is registered.</p>', '<div class="article-sources"><p>Cover</p></div>'].join('\n'))
+  assert.equal(r.article.html.replace(/\n+/g, '\n'), ['<p>Police alleged the gang fired. Eight were held in Noida.</p>', '<h2>More on this story</h2><ul><li><a href="/article/a">A</a> (Delhi)</li></ul>', '<p>A case is registered.</p>', '<div class="article-sources"><p>Cover</p></div>'].join('\n'))
   assert.deepEqual(r.refused.map((x) => x.why), ['words not found'])
-  assert.equal(r.applied.length, 4)
+  assert.equal(r.applied.length, 5)
+})
+
+test('a figure the source prints with a gap is known; a second reading gets its own list', () => {
+  assert.equal(editFault({ field: 'body', find: 'x', put: 'The warning is for areas above 2,200 metres.' }, 'areas situated above 2, 200 metres'), null)
+  const p = [{ desk: 'facts' as const, block: true, quote: 'q', what: 'the sum is wrong', fix: null }]
+  assert.match(deskPrompt('facts', { material: '', sections: [], today: 'x' }, [], p), /SECOND READING[\s\S]*the sum is wrong/)
 })
 
 test('corrections that leave too little stop the article', () => {
