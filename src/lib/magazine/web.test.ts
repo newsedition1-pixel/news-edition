@@ -118,7 +118,7 @@ test('each December story finds its own article, not a look-alike', () => {
   const expect: Record<string, string> = {
     bioenergy: 'up-unveils-bio-energy-policy-20',
     goa: 'congress-gfp-rgp-form-alliance-goa',
-    avalanche: 'four-soldiers-feared-dead-avalanches-kupwara',
+    avalanche: 'gurez-avalanche-over-60-missing', // the story is about Gurez since the 31 December corrections
     cuba: 'trump-warns-cuba-of-force',
     ukraine: 'three-killed-in-zaporizhzhia-prisoner-swap',
     ipo: 'top-10-ipo-stories-of-2026',
@@ -127,6 +127,16 @@ test('each December story finds its own article, not a look-alike', () => {
     jobs: 'ai-adoption-and-silent-layoffs',
   }
   for (const [id, slug] of Object.entries(expect)) assert.equal(links.get(id)?.slug, slug, id)
+})
+
+test('an approved issue file may name a story\'s article; anything that is not an address is dropped', () => {
+  const named = december.stories.filter((s: { article?: string }) => s.article)
+  assert.equal(named.length, 12)
+  assert.equal(new Set(named.map((s: { article: string }) => s.article)).size, 12)
+  const stories = december.stories.map((s: { id: string; article?: string }, i: number) => ({ ...webPart.stories[i], article: s.id === 'yogi' ? 'https://example.com/x' : s.article }))
+  const web = cleanWeb('2026-12', { ...webPart, stories })!
+  assert.equal(web.stories.find((s) => s.id === 'chinakuri')?.article, 'chinakuri-mine-blast-36-bodies-found-search-for-20-trapped-miners-continues')
+  assert.equal(web.stories.find((s) => s.id === 'yogi')?.article, undefined)
 })
 
 // The Yogi story is about lekhpal jobs, the TGT story about the STF arrests, the cover about seat talks in general and Chinakuri

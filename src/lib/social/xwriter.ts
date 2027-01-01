@@ -1,11 +1,11 @@
 import 'server-only'
-import { isReasoningModel } from '@/lib/ai/openai'
+import { isReasoningModel, textModel } from '@/lib/ai/textModels'
 import type { ArticleForSocial } from './compose'
 import { writeDraft, type Message, type XDraft } from './xcopy'
 import { MIN_READING_MATCH, isRealtimeModel, pcmToWav, readingMatch, realtimeSpeak, realtimeVoice, ttsModel } from './xvoice'
 
 /** The model for tweets and replies. Short, checked text: a small model is enough and cheap. */
-export const X_MODEL = process.env.OPENAI_X_MODEL || process.env.OPENAI_TEXT_MODEL || 'gpt-4o-mini'
+export const X_MODEL = textModel('writer', process.env.OPENAI_X_MODEL, process.env.OPENAI_TEXT_MODEL)
 
 /** One JSON answer from the chat model, or null when there is no key, the call fails or it takes too long. Never throws. */
 /** timeoutMs: how long to wait for the model (30 s by default; long scripts such as the newsroom's need more). */

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authoriseAnyCron } from '@/lib/news/cronGate'
 import { getSetting, setSetting } from '@/lib/settings'
-import { isReasoningModel } from '@/lib/ai/openai'
+import { isReasoningModel, textModel } from '@/lib/ai/textModels'
 import {
   GRAPHIC_LOG_KEY,
   addGraphicEntry,
@@ -19,7 +19,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 90
 
-const MODEL = process.env.OPENAI_GRAPHIC_MODEL || process.env.OPENAI_LOGO_MODEL || process.env.OPENAI_TEXT_MODEL || 'gpt-4o-mini'
+const MODEL = textModel('writer', process.env.OPENAI_GRAPHIC_MODEL, process.env.OPENAI_LOGO_MODEL, process.env.OPENAI_TEXT_MODEL)
 
 /**
  * POST from every workflow that uploads to YouTube (reel-post.yml: IANS Reels and daily Reels; ians-auto.yml: IANS news packages;
@@ -28,7 +28,7 @@ const MODEL = process.env.OPENAI_GRAPHIC_MODEL || process.env.OPENAI_LOGO_MODEL 
  * "Theek hai, filter lagao". Frames that show blood, injured people, dead bodies or clear physical violence, or that the model is
  * unsure about, keep the video off YouTube; every such skip is logged for Admin > IANS Video. When the check cannot run (no key,
  * model error), the answer is also "not on YouTube": a missed graphic video costs a strike, a skipped Short costs a few views.
- * Each frame goes at "low" detail: about $0.0004 a frame on gpt-4o-mini, so a check of 6-8 frames is well under ₹0.3.
+ * Each frame goes at "low" detail: a small, fixed cost, so a check of 6-8 frames stays well under ₹1.
  */
 export async function POST(request: NextRequest) {
   const auth = await authoriseAnyCron(request.headers, ['reel-post.yml', 'ians-auto.yml', 'newsroom.yml', 'reel-youtube.yml'])

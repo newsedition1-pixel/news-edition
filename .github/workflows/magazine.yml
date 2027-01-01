@@ -3,8 +3,9 @@ name: Magazine
 # The NewsEdition Monthly E-Magazine (owner 29 Dec 2026: "Har month ki 1st date ko magzine create hogi ... pdf file format me
 # download kr diya krna jisse me print krwa saku"; "1st jan se every month morning 9 AM par"). A 40-page print PDF about the month
 # just ended, laid out like the November 2026 issue, with real licensed photos; see newsroom/magazine/monthly.py.
-# The site's Vercel cron starts it at 8:15 AM IST on the 1st (/api/cron/magazine); GitHub's timer below is a back-up and does
-# nothing if the month is already published. Repository variable MAGAZINE=off stops it.
+# The site's Vercel cron starts it at 8:15 AM IST on the 1st (/api/cron/magazine) and again at 9:45 AM IST as a back-up (1 Jan 2027:
+# GitHub's own timer below did not fire that day, nor most of this repo's schedules); a start after the issue is published does
+# nothing. Repository variable MAGAZINE=off stops it.
 
 on:
   schedule:

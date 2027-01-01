@@ -1,20 +1,20 @@
 import 'server-only'
-import { isReasoningModel } from './openai'
+import { isReasoningModel, textModel } from './textModels'
 import { matchSystemPrompt, matchUserPrompt, parseMatch, parseTranslation, translateSystemPrompt, translateUserPrompt } from '@/lib/ians/clipPrompt'
 import type { ClipStatement } from '@/lib/ians/clipQueue'
 
 /**
- * Model calls for the IANS clip articles (owner 31 Dec 2026; lib/ians/clipQueue.ts). OPENAI_CLIP_MODEL, default gpt-4.1-mini
- * (about ₹0.3 a clip for the translation, ₹0.05 for the match). Both return null on any failure: the clip simply waits for the
+ * Model calls for the IANS clip articles (owner 31 Dec 2026; lib/ians/clipQueue.ts). OPENAI_CLIP_MODEL, default gpt-6-luna
+ * (well under ₹0.3 a clip). Both return null on any failure: the clip simply waits for the
  * next run, and nothing else in the schedule stops.
  */
-const MODEL = () => process.env.OPENAI_CLIP_MODEL || 'gpt-4.1-mini'
+const MODEL = () => textModel('small', process.env.OPENAI_CLIP_MODEL)
 
 async function chat(system: string, user: string, maxTokens: number, timeoutMs: number): Promise<string | null> {
   const key = process.env.OPENAI_API_KEY
   if (!key) return null
   const model = MODEL()
-  const params = isReasoningModel(model) ? { max_completion_tokens: maxTokens * 3, reasoning_effort: 'low' } : { temperature: 0.1, max_tokens: maxTokens }
+  const params = isReasoningModel(model) ? { max_completion_tokens: maxTokens + 3000, reasoning_effort: 'low' } : { temperature: 0.1, max_tokens: maxTokens }
   try {
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',

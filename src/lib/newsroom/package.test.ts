@@ -108,3 +108,14 @@ test('places, clips and a change of post: kept when valid, dropped or refused wh
   assert.ok(bad)
   assert.equal(checkPackage(bad, story).some((x) => x.includes('change scene')), true)
 })
+
+test('a voice that is too long is told how much to cut and where', () => {
+  const p = parsePackage({
+    title: 'परीक्षण', scenes: ['hook', 'points', 'number', 'headline', 'poll'].map((type, i) => ({ type, vo: 'क'.repeat(i === 1 ? 200 : 150), strap: ['क', 'ख'] })),
+  })!
+  const chars = p.scenes.reduce((n, s) => n + s.say.length, 0)
+  const long = checkPackage(p, { text: 'परीक्षण' }).find((x) => x.startsWith('the voice is too long')) ?? ''
+  assert.ok(chars > 690)
+  assert.ok(long.includes(`cut at least ${chars - 620} characters`), long)
+  assert.match(long, /longest vo first \(points 20\d/)
+})

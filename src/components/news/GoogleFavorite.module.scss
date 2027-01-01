@@ -1,0 +1,16 @@
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-2 $space-4;
+  border: 1.5px solid var(--border);
+  border-radius: $radius-full;
+  font-size: $text-sm;
+  font-weight: $font-semibold;
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: border-color $transition-fast;
+
+  &:hover { border-color: var(--color-primary); }
+  span { color: var(--color-primary); }
+}

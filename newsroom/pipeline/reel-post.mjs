@@ -28,6 +28,7 @@ import { accessToken, addToPlaylist, hasArticleUpload, latestUploads, syntheticF
 import { CATEGORIES, categoryFromDescription, isIansShort, playlistsOn } from '../ians/category.mjs'
 import { site } from './site.mjs'
 import { graphicFilterOn } from './graphic.mjs'
+import { shortKind, shortsWait } from './shortsbudget.mjs'
 import { levelSound, kindOfSlug, QUALITY_EXIT, qualityGate } from './quality.mjs'
 
 const MAX_BYTES = 100 * 1024 * 1024
@@ -97,9 +98,16 @@ async function youtubePart(path) {
         return reportYoutube('skipped', { note: t.skip ?? 'YouTube is not connected' })
       }
     }
-    if (hasArticleUpload(await latestUploads(token), slug)) {
+    const uploads = await latestUploads(token)
+    if (hasArticleUpload(uploads, slug)) {
       log('youtube: already on the channel, not uploaded again')
       return reportYoutube('skipped', { note: 'already on the channel' })
+    }
+    // One daily limit for all Shorts together (shortsbudget.mjs, 1 Jan 2027); the other handles still get the Reel.
+    const wait = shortsWait({ kind: shortKind(slug), items: uploads })
+    if (wait) {
+      log(`youtube: skipped, ${wait}`)
+      return reportYoutube('skipped', { note: wait })
     }
     const source = slug.startsWith('ians-pkg-') ? 'ians-package' : slug.startsWith('ians-') ? 'ians' : 'reel'
     const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token, source, synthetic: SYNTHETIC })

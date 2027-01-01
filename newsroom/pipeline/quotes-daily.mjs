@@ -18,6 +18,7 @@ import { renderCard } from './quotecard.mjs'
 import { accessToken, lastQuoteShortAt, latestUploads, quoteShortDescription, quoteShortTags, quoteShortTitle, quoteShortWait, quoteShortsToday, uploadToYouTube, youtubeConfigured } from './youtube.mjs'
 import { site } from './site.mjs'
 import { voicedShort } from './quotevoice.mjs'
+import { shortsWait } from './shortsbudget.mjs'
 import { QUALITY_EXIT, qualityGate } from './quality.mjs'
 
 const TEST = process.env.QUOTE_CARDS_TEST === '1'
@@ -55,6 +56,7 @@ if (!ytSkip && !TEST) {
     if (ytToken) {
       const items = await latestUploads(ytToken)
       ytSkip = quoteShortWait({ done: quoteShortsToday(items), lastAt: lastQuoteShortAt(items), perDay: card.youtube?.perDay, gapMin: card.youtube?.gapMin, cap: YT_PER_DAY })
+        ?? shortsWait({ kind: 'statement', items })
     }
   } catch (err) {
     ytSkip = `YouTube check failed: ${err instanceof Error ? err.message : String(err)}`

@@ -76,6 +76,8 @@ export interface BuiltArticle {
   coverImageAlt: string | null
   coverImagePublicId: string | null
   sourceUrl: string
+  /** What it was written from, for the final desks (finalDesks.ts): never shown or stored with the article. */
+  material: { text: string; outlets: string[] }
   stats: {
     wordCount: number
     attempts: number
@@ -613,6 +615,7 @@ export async function buildArticleFromStory(story: StoryRef, opts: PipelineOptio
     coverImageAlt: cover?.alt || null,
     coverImagePublicId: cover?.publicId ?? null,
     sourceUrl: reports[0].finalUrl,
+    material: { text: sourceText, outlets: reports.map((r) => r.publisher.name) },
     stats: {
       wordCount: report.wordCount,
       attempts,

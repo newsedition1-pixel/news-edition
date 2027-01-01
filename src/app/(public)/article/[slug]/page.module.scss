@@ -305,6 +305,20 @@
   border-top: 1px solid var(--border);
 }
 
+.follow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-4;
+  margin-top: $space-6;
+}
+
+.topicLink {
+  font-size: $text-sm;
+  font-weight: $font-semibold;
+  color: var(--color-primary);
+}
+
 .newsletterWrap {
   margin-top: $space-8;
 }

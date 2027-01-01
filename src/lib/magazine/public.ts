@@ -29,8 +29,9 @@ export async function livePublishedSlugs(slugs: string[]): Promise<Set<string>> 
 }
 
 /**
- * Saves the web part of an issue (/api/magazine/web): each story is linked to the article it was written from (its source ids) or,
- * for the December 2026 issue, which has none, to the month's published article that matches its words best. Adds the cover to
+ * Saves the web part of an issue (/api/magazine/web): each story is linked to the article it was written from (its source ids), to
+ * the article the approved issue file names, or else (December 2026 has no source ids) to the month's published article that matches
+ * its words best. Adds the cover to
  * the issue's entry. Sends nothing.
  */
 export async function saveWebIssue(month: string, raw: unknown, cover: string | null): Promise<{ stories: number; linked: number } | null> {
@@ -50,6 +51,17 @@ export async function saveWebIssue(month: string, raw: unknown, cover: string | 
       s.slug = byId.get(id)
       taken.add(id)
     }
+  }
+  const named = [...new Set(web.stories.flatMap((s) => (!s.slug && s.article ? [s.article] : [])))]
+  if (named.length) {
+    const rows = await db.select({ id: articles.id, slug: articles.slug }).from(articles).where(and(inArray(articles.slug, named), eq(articles.status, 'published')))
+    for (const s of web.stories) {
+      const row = s.slug ? undefined : rows.find((r) => r.slug === s.article)
+      if (!row) continue
+      s.slug = row.slug
+      taken.add(row.id)
+    }
+    console.log(`Magazine ${month}: ${rows.length} of ${named.length} named articles are published`)
   }
   const unlinked = web.stories.filter((s) => !s.slug)
   if (unlinked.length) {
