@@ -66,11 +66,20 @@ on:
         description: 'Review run: render the sample story (specs/) with print-outs of frames in the log; posts nothing, works on any branch'
         type: boolean
         default: false
+      desk:
+        description: 'haryana: a 3D package from a Haryana article (started by ians-auto.yml when a Haryana slot has no footage; HARYANA_3D=off stops it)'
+        type: choice
+        options: ['', haryana]
+        default: ''
       format:
         description: 'package: 3D news package · classic: the earlier bulletin · auto: the repository variable NEWSROOM_FORMAT (package unless it is classic)'
         type: choice
         options: [auto, package, classic]
         default: auto
+      instead:
+        description: 'Set by ians/package.mjs: this slot has no IANS package good enough, so the 3D package takes it although IANS is running'
+        type: boolean
+        default: false
 
 concurrency:
   group: newsroom
@@ -109,7 +118,10 @@ jobs:
           NEWSROOM_STILLS: ${{ !inputs.scheduled && inputs.test && '1' || '' }}
           NEWSROOM_PUBLISH: ${{ inputs.scheduled && (vars.NEWSROOM_PUBLISH || 'off') || inputs.publish }}
           # 3D packages step aside while IANS is running (package/run.mjs, owner 30 Dec 2026); PACKAGE_WITH_IANS=on keeps them.
-          PACKAGE_WITH_IANS: ${{ vars.PACKAGE_WITH_IANS }}
+          PACKAGE_WITH_IANS: ${{ inputs.instead && 'on' || vars.PACKAGE_WITH_IANS }}
+          PACKAGE_DESK: ${{ inputs.desk }}
+          HARYANA_3D: ${{ vars.HARYANA_3D }} # off = no 3D package in an empty Haryana slot (1 Jan 2027)
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }} # the licensed clips behind a scene (package/backgrounds.mjs)
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}

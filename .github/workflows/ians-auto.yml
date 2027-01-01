@@ -9,7 +9,7 @@ name: IANS auto clips
 #
 # IANS news packages (30 Dec 2026 growth plan, owner "haan krdo"; ians/package.mjs): at 11:30 AM and 5:30 PM IST an
 # "आमने-सामने" short (2-3 clips of one story, different speakers), at 9:30 PM IST "आज UP में क्या हुआ" (the day's 4 biggest UP
-# clips), each at most about 58 s, posted like a Reel. IANS_PACKAGES=off stops them; IANS_CAPTIONS=off stops the captions.
+# clips), each at most about 58 s, posted like a Reel. Held since 1 Jan 2027 until the quality check is live (IANS_PACKAGES=on brings them back); IANS_CAPTIONS=off stops the captions.
 # Walking anchor (owner 31 Dec 2026, "code bnado and live krdo"): each package opens with the NewsEdition anchor walking and
 # speaking (intro + the hook); the sign-off is her voice over the last clip (owner: no anchor at the end), plus a
 # public-reaction clip when IANS has one on the story
@@ -27,15 +27,19 @@ name: IANS auto clips
 #
 # Daily UP bulletin (owner 31 Dec 2026, YouTube monetization plan, "Taiyaar karo"; ians/bulletin.mjs): at 10:15 PM IST (catch-up
 # 10:30 PM) the day's 5 to 10 biggest UP clips become one long 16:9 Hindi video with a narrator and chapters, for YouTube only,
-# because YouTube pays only after long-video watch hours. IANS_BULLETIN=off stops it.
+# because YouTube pays only after long-video watch hours. Off by default since 1 Jan 2027 (owner, until he passes a new sample): set IANS_BULLETIN=on to bring it back.
+# Haryana packages (owner 31 Dec 2026: "Daily 2 Haryana k news package add krdo"; ians/haryana-package.mjs): at 7:30 AM and
+# 2:15 PM IST (catch-up 15 minutes later) the best Haryana story IANS filmed, told by the narrator with the people's own voices.
+# No Haryana story with footage = a 3D package from one of the site's own Haryana articles (newsroom.yml, desk haryana;
+# HARYANA_3D=off stops that), and with none of those an empty slot. IANS_HARYANA=off stops them all.
 run-name: IANS ${{ inputs.mode || 'clip' }}
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'clip: one statement Reel · pair / roundup: an IANS news package · breaking: only a big breaking clip'
+        description: 'clip: one statement Reel · pair / roundup: an IANS news package · haryana: a Haryana news package · breaking: only a big breaking clip'
         type: choice
-        options: [clip, pair, roundup, bulletin, breaking]
+        options: [clip, pair, roundup, bulletin, haryana, breaking]
         default: clip
 
 concurrency:
@@ -106,11 +110,13 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg tesseract-ocr tesseract-ocr-hin libraqm0 libfribidi0 libharfbuzz0b >/dev/null
           npm ci --no-audit --no-fund
           # The package renderer (ians_reel.py, ians_package.py) and the Reel cover: Pillow with raqm for Hindi text.
-          if [ "$MODE" = pair ] || [ "$MODE" = roundup ] || [ "$MODE" = bulletin ]; then python3 -m pip install --quiet pillow numpy; fi
+          if [ "$MODE" = pair ] || [ "$MODE" = roundup ] || [ "$MODE" = bulletin ] || [ "$MODE" = haryana ]; then python3 -m pip install --quiet pillow numpy; fi
+          # The speaker's face, to frame them without other channels' microphones (ians_face.py; version 5 has no face finder).
+          if [ "$MODE" = haryana ]; then python3 -m pip install --quiet "opencv-python-headless>=4.9,<5" || echo "no face finder: speakers are shown uncropped"; fi
       # The walking anchor's shots and fixed lines (ians/anchor.mjs), kept between package runs. Each run saves its own copy
       # (key with the run id) and the next one restores the newest, so shots made in one run are never paid for again.
       - name: Anchor cache (restore)
-        if: ${{ steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' || steps.mode.outputs.mode == 'bulletin' }}
+        if: ${{ steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' || steps.mode.outputs.mode == 'bulletin' || steps.mode.outputs.mode == 'haryana' }}
         uses: actions/cache/restore@v4
         with:
           path: newsroom/anchor-cache
@@ -133,8 +139,11 @@ jobs:
           IANS_AUTO: ${{ vars.IANS_AUTO }}
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
-          IANS_PACKAGES: ${{ vars.IANS_PACKAGES }}
-          IANS_BULLETIN: ${{ vars.IANS_BULLETIN }} # off = no daily long UP bulletin on YouTube (31 Dec 2026)
+          IANS_PACKAGES: ${{ vars.IANS_PACKAGES }} # off = no packages
+          IANS_3D_FALLBACK: ${{ vars.IANS_3D_FALLBACK }} # off = an empty slot stays empty instead of a 3D package (1 Jan 2027)
+          HARYANA_3D: ${{ vars.HARYANA_3D }} # off = an empty Haryana slot stays empty
+          IANS_HARYANA: ${{ vars.IANS_HARYANA }} # off = no Haryana packages (1 Jan 2027)
+          IANS_BULLETIN: ${{ vars.IANS_BULLETIN || 'off' }} # off unless the variable is set (owner 1 Jan 2027: off until he passes a new sample); IANS_BULLETIN=on brings it back
           IANS_VOICEOVER: ${{ vars.IANS_VOICEOVER }} # off = packages without the Hindi voice-over narration (31 Dec 2026)
           IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
           IANS_SITE_ARTICLES: ${{ vars.IANS_SITE_ARTICLES }} # off = the clip is not sent to the site for an article (31 Dec 2026)
@@ -148,10 +157,11 @@ jobs:
         run: |
           if [ "$MODE" = clip ] || [ "$MODE" = breaking ]; then node ians/auto.mjs
           elif [ "$MODE" = bulletin ]; then node ians/bulletin.mjs
+          elif [ "$MODE" = haryana ]; then node ians/haryana-package.mjs
           else node ians/package.mjs "$MODE"; fi
       # Saved even when the run fails, so anchor shots already paid for are kept for the next package.
       - name: Anchor cache (save)
-        if: ${{ always() && (steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' || steps.mode.outputs.mode == 'bulletin') && hashFiles('newsroom/anchor-cache/*.mp4', 'newsroom/anchor-cache/*.mp3') != '' }}
+        if: ${{ always() && (steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' || steps.mode.outputs.mode == 'bulletin' || steps.mode.outputs.mode == 'haryana') && hashFiles('newsroom/anchor-cache/*.mp4', 'newsroom/anchor-cache/*.mp3') != '' }}
         uses: actions/cache/save@v4
         with:
           path: newsroom/anchor-cache

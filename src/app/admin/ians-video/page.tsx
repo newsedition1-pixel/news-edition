@@ -2,9 +2,10 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/dal'
 import { iansSlug, readIansForm } from '@/lib/ians/form'
-import { getSetting } from '@/lib/settings'
+import { getSetting, setSetting } from '@/lib/settings'
 import { GRAPHIC_LOG_KEY, parseGraphicLog } from '@/lib/reel/graphicPure'
 import { CLIP_QUEUE_KEY, parseQueue } from '@/lib/ians/clipQueue'
+import { parseQualityLog, QUALITY_LOG_KEY, VIDEO_PUBLISH_KEY } from '@/lib/video/qualityPure'
 import styles from './page.module.scss'
 
 export const metadata: Metadata = { title: 'IANS Video' }
@@ -44,6 +45,16 @@ async function postClip(formData: FormData) {
   redirect(failed ? `/admin/ians-video?error=${encodeURIComponent(failed)}` : '/admin/ians-video?started=1')
 }
 
+/** Stops or starts every automatic video. It never skips the check: started again, each video is still checked. */
+async function setPublishing(formData: FormData) {
+  'use server'
+  await requireAdmin()
+  await setSetting(VIDEO_PUBLISH_KEY, formData.get('to') === 'off' ? 'off' : 'on')
+  redirect('/admin/ians-video#quality')
+}
+
+const DESK_NAMES: Record<string, string> = { story: 'Story', edit: 'Clips', language: 'Language', look: 'Look', final: 'Final editor' }
+
 export default async function IansVideoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin()
   const q = await searchParams
@@ -53,6 +64,9 @@ export default async function IansVideoPage({ searchParams }: { searchParams: Pr
   const skipped = parseGraphicLog(await getSetting(GRAPHIC_LOG_KEY).catch(() => null)).slice(0, 30)
   // IANS clips as website articles (owner 31 Dec 2026; lib/ians/clipQueue.ts).
   const clips = parseQueue(await getSetting(CLIP_QUEUE_KEY).catch(() => null)).slice(0, 30)
+  // Every finished video's verdict from the quality team (owner 1 Jan 2027; /api/video-check).
+  const verdicts = parseQualityLog(await getSetting(QUALITY_LOG_KEY).catch(() => null)).slice(0, 60)
+  const stopped = (await getSetting(VIDEO_PUBLISH_KEY).catch(() => null)) === 'off'
   const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
   return (
     <div className={styles.page}>
@@ -70,6 +84,30 @@ export default async function IansVideoPage({ searchParams }: { searchParams: Pr
         <label className={styles.label}>Caption for Instagram, Facebook and X (optional; the headline is used when empty)<textarea name="caption" rows={4} maxLength={2000} className={styles.input} /></label>
         <button type="submit" className={styles.button}>Make the Reel and post</button>
       </form>
+      <section className={styles.header} id="quality">
+        <h2 className={styles.subtitle}><strong>Quality check: every video before it is published</strong></h2>
+        <p className={styles.subtitle}>
+          Five desks look at each finished video (story, clips, language, look, then the final editor). Any one of them can stop it; it is then made again with the reasons and checked again, and when it still fails it is not published. A check that cannot run also means no publishing.
+        </p>
+        <form action={setPublishing}>
+          <input type="hidden" name="to" value={stopped ? 'on' : 'off'} />
+          <p className={stopped ? styles.error : styles.ok}>{stopped ? 'All automatic videos are stopped.' : 'Automatic videos are on: only the ones that pass are published.'}</p>
+          <button type="submit" className={styles.button}>{stopped ? 'Start automatic videos again' : 'Stop all automatic videos'}</button>
+        </form>
+        {verdicts.length === 0 ? (
+          <p className={styles.subtitle}>No video checked yet.</p>
+        ) : (
+          <ul className={styles.log}>
+            {verdicts.map((e, i) => (
+              <li key={`${e.at}-${i}`}>
+                <span className={styles.logWhen}>{when(e.at)}</span> <strong>{e.pass ? 'PASSED' : 'STOPPED'}</strong>{e.attempt > 1 ? ` (version ${e.attempt})` : ''} · {e.kind} · {e.title}
+                <span className={styles.logWhen}> {Object.entries(e.desks ?? {}).map(([k, d]) => `${DESK_NAMES[k] ?? k} ${d.score}${d.pass ? '' : ' ✗'}`).join(' · ')}</span>
+                {!e.pass && e.reasons.length > 0 ? <ul>{e.reasons.map((r, k) => <li key={k} className={styles.logWhen}>{r}</li>)}</ul> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section className={styles.header}>
         <h2 className={styles.subtitle}><strong>IANS clips as website articles</strong></h2>
         <p className={styles.subtitle}>

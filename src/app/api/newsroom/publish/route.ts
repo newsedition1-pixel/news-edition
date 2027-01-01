@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authoriseCron } from '@/lib/news/cronGate'
 import { newsroomPublish, type PublishInput } from '@/lib/newsroom/run'
+import { hasPass, NO_PASS } from '@/lib/video/pass'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -30,6 +31,8 @@ export async function POST(request: NextRequest) {
   if (!TARGETS.includes(target as (typeof TARGETS)[number])) return NextResponse.json({ error: `target must be one of ${TARGETS.join(', ')}` }, { status: 400 })
   const key = str(body.key, 40)
   if (!key || !/^[a-z0-9-]+$/.test(key)) return NextResponse.json({ error: 'key is required' }, { status: 400 })
+  // Every target but the note of YouTube uploads posts a video: only one that passed the quality gate (owner 1 Jan 2027).
+  if (target !== 'record' && !hasPass(`newsroom-${articleId}`, body.pass)) return NextResponse.json({ result: { ok: false, skipped: NO_PASS }, results: {} })
   const youtube: Record<string, { id: string; privacy: string }> = {}
   if (body.youtube && typeof body.youtube === 'object') {
     for (const [k, v] of Object.entries(body.youtube as Record<string, unknown>).slice(0, 8)) {
@@ -49,6 +52,8 @@ export async function POST(request: NextRequest) {
     caption: str(body.caption, 2200),
     youtube,
     cover: str(body.cover, 500),
+    desk: body.desk === 'haryana' ? 'haryana' : undefined,
+    aiNote: body.aiNote === false ? false : undefined,
   }
   try {
     return NextResponse.json(await newsroomPublish(input))

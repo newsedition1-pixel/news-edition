@@ -77,10 +77,12 @@ jobs:
           fi
           headline=$(printf '%s' "$REEL_TITLE" | sed -E 's/#[^ ]+//g; s/ +/ /g; s/^ //; s/ $//')
           # Hindi captions of what is said (30 Dec 2026 growth plan; repository variable IANS_CAPTIONS=off stops them).
-          if [ "${IANS_CAPTIONS:-}" != "off" ]; then node ians/captions.mjs out/ians-clip.mp4 out/captions.json; else echo '[]' > out/captions.json; fi
+          if [ "${IANS_CAPTIONS:-}" != "off" ]; then node ians/captions.mjs out/ians-clip.mp4 out/captions.json "$headline"; else echo '[]' > out/captions.json; fi
           python3 ians/ians_reel.py out/ians-clip.mp4 "$headline" out/reel.mp4 --captions out/captions.json
           echo "REEL_LOCAL=out/reel.mp4" >> "$GITHUB_ENV"
           echo "REEL_X=1" >> "$GITHUB_ENV"
+          # A single IANS clip is real footage and the speaker's own voice: not declared "altered or synthetic" on YouTube (owner 1 Jan 2027).
+          echo "REEL_SYNTHETIC=false" >> "$GITHUB_ENV"
       - name: Post the Reel
         env:
           REEL_SLUG: ${{ inputs.slug }}

@@ -28,6 +28,10 @@ Google OAuth client; the token is stored encrypted and the workflow only gets on
 `/api/newsroom/youtube-token`). The YouTube Data API v3 must be turned on in that Google Cloud project.
 Until Google audits the project for the YouTube API, YouTube keeps API uploads private.
 
+## Quality check (1 Jan 2027)
+
+Every video is checked by the quality team before it goes out (`pipeline/quality.mjs` -> `/api/video-check`; see "Quality team" in `CLAUDE.md`). A script that ends with exit code 3 made a video that did not pass: nothing was posted.
+
 ## Files
 
 - `assets/anchor-hi.jpg`, `assets/anchor-en.jpg`: the AI anchor picture (an original AI image, not a likeness of any real person).
