@@ -38,9 +38,14 @@ function swap(text: string, pairs: [string, string][]): string | null {
 }
 
 /**
- * One-off fix, found by reading the first article that went through the final desks (1 Jan 2027): Mitchell Starc's two seasons
- * for Royal Challengers Bangalore were 2014 and 2015, not 2013 and 2014. The old text is saved first in the night fix's backup
- * list (`night-fix.yml`, restore=<slug>). The fixes of 31 Dec ran once and are done; they are in this file's git history.
+ * One-off fixes from the 1 Jan 2027 night quality watch, approved by the owner ("Haan, theek karo", 1 Jan 17:12 UTC). Nothing
+ * new is added beyond what the reports carry: Reporter TV gets the ministry order's stated reasons and the High Court's refusal of
+ * interim relief; the Mahanadi deal waits for the tribunal's order, so it is no longer "resolved"; an unsourced "another version"
+ * line on the UPI cap goes (the cap dates from November 2020); the Israeli intelligence was about Iran's alleged links to Cuba's
+ * drone programme, and a file name stops showing as the Cuba photo's caption; unrelated "More on this story" links, a link inside a
+ * quote, an unnamed "experts have indicated" line, a broken heading and repeating sections and FAQs go. The old text, FAQs and
+ * status are saved first in the night fix's backup list (`night-fix.yml`, restore=<slug>); old headlines and descriptions are in
+ * this file's git history. The Starc seasons fix of 1 Jan (PR 244) ran once and is done; its text is not touched here.
  * GitHub OIDC (`article-fixes.yml`, master only). GET ?apply=1 makes the changes.
  */
 type Faqs = NonNullable<Row['faqs']>
@@ -73,13 +78,68 @@ function fix(pairs: [string, string][], faqEdits: { q: string; answer?: string; 
   }
 }
 
+const WATER_TITLE = 'Amit Shah Brokered Five Inter-State Water Agreements in 2026; Mahanadi Deal Awaits Tribunal'
+const WATER_DESC = 'Amit Shah brokered water agreements on the Yamuna, Narmada, Sone and Tons rivers in 2026, and Odisha and Chhattisgarh agreed on the Mahanadi; the tribunal\u2019s order on that is still awaited.'
+
 const FIXES: Fix[] = [
   {
-    slug: 'mitchell-starc-hints-at-odi-exit-after-2027-world-cup',
-    what: 'his seasons for Royal Challengers Bangalore were 2014 and 2015',
+    slug: 'kerala-journalists-union-seeks-restoration-of-reporter-tv-licence',
+    what: 'the ministry order\u2019s reasons and the High Court\u2019s refusal of interim relief added',
+    apply: fix([[
+      'The Union Ministry of Information and Broadcasting revoked the channel\u2019s licence.',
+      'The Union Ministry of Information and Broadcasting cancelled the channel\u2019s satellite broadcasting permission in an order on December 31, citing changes in ownership, management or control without its prior approval and the company\u2019s failure to furnish required information and documents despite repeated notices. The Ministry of Home Affairs had earlier denied the company security clearance. The channel has challenged the order, and the Kerala High Court declined to grant interim relief for the immediate restoration of its satellite transmission, placing the petition before a regular bench.',
+    ]]),
+  },
+  {
+    slug: 'amit-shah-leads-historic-settlements-in-five-water-disputes-across-india',
+    what: 'the Mahanadi agreement is no longer called resolved: the tribunal\u2019s order is still awaited',
     apply: fix([
-      ['two seasons for Royal Challengers Bangalore, in 2013 and 2014.', 'two seasons for Royal Challengers Bangalore, in 2014 and 2015.'],
-    ]),
+      ['bring resolution to issues that have remained unresolved for years and involve rivers', 'address issues that had remained unresolved for years, though the Mahanadi agreement still awaits the tribunal\u2019s order, and involve rivers'],
+      ['resolves a disagreement that had lasted for years and sets a new standard for central mediation in such matters.',
+        'is a step towards ending a dispute that has lasted for years; both states have told the tribunal they are seriously considering the technical committee\u2019s report, and its order is still awaited.'],
+    ], [], { title: WATER_TITLE, seoTitle: 'Amit Shah brokered five water agreements; Mahanadi awaits tribunal', seoDescription: WATER_DESC, excerpt: WATER_DESC }),
+  },
+  {
+    slug: 'upi-market-share-cap-delay-draws-congress-sovereignty-warning',
+    what: 'unsourced "another version" line (2024) removed; the cap dates from November 2020',
+    apply: fix([], [], {}, [/<p>Another version dates the NPCI\u2019s first proposal for the 30% cap to 2024[^<]*<\/p>/]),
+  },
+  {
+    slug: 'trump-says-us-aims-to-evacuate-stranded-americans-after-cuba-strike',
+    what: 'the Israeli intelligence was about Iran\u2019s alleged links to Cuba\u2019s drones, not yet corroborated; file name no longer shown as the photo caption',
+    apply: fix([[
+      'President Trump said he had received information based on Israeli intelligence that suggested Cuban drones might target his Mar-a-Lago property in Florida.',
+      'President Trump said he had been briefed on Israeli intelligence about Iran\u2019s alleged links to Cuba\u2019s drone programme, including a possible threat to his Mar-a-Lago property in Florida. US intelligence has not corroborated that report.',
+    ]], [], { coverImageAlt: '' }),
+  },
+  {
+    slug: 'fcc-clears-starclouds-88000-satellite-space-data-centre-project',
+    what: 'unrelated "More on this story" links (Nvidia pay, chip case, cyberattacks) removed',
+    apply: fix([], [], {}, [/<h2>More on this story<\/h2>\s*<ul>\s*<li><a href="\/article\/jensen-huang-to-receive[\s\S]*?<\/ul>/]),
+  },
+  {
+    slug: 'up-polls-about-protecting-sanatan-dharma-says-west-bengal-cm-adhikari',
+    what: 'broken heading fixed; the FAQ that repeats the headline removed',
+    apply: fix([['<h2>What it means for UP polls Sanatan Dharma discussion</h2>', '<h2>What it means for the UP election</h2>']],
+      [{ q: 'Who said the UP polls are about protecting Sanatan Dharma', drop: true }]),
+  },
+  {
+    slug: 'ustr-greer-calls-india-trade-deal-a-key-win-for-us-in-2026',
+    what: 'unnamed "experts have indicated" line and the unrelated Carney rally link removed',
+    apply: fix([[' However, experts have indicated that Indian exports are not expected to be significantly affected by the expanded copper tariffs.', '']],
+      [], {}, [/<li><a href="\/article\/carney-to-skip-modis-toronto-rally-after-sikh-community-objections">[^<]*<\/a><\/li>/]),
+  },
+  {
+    slug: 'mitchell-starc-hints-at-odi-exit-after-2027-world-cup',
+    what: 'link removed from inside his quote; the unrelated women\u2019s Test link removed (IPL seasons correction kept)',
+    apply: fix([['[<a href="/article/nicholls-125-puts-new-zealand-ahead-by-four-runs-against-australia-in-1st-test">Test cricket</a>]', '[Test cricket]']],
+      [], {}, [/<h2>More on this story<\/h2>\s*<ul>\s*<li><a href="\/article\/ind-w-vs-sa-w-test[^"]*">[^<]*<\/a><\/li>\s*<\/ul>/]),
+  },
+  {
+    slug: 'delimitation-commission-seeks-associate-member-names',
+    what: '"What it means" and the two FAQs that repeated the sections above them removed',
+    apply: fix([], [{ q: 'Can associate members vote', drop: true }, { q: 'Who chairs the commission', drop: true }], {},
+      [/<h2>What it means for the delimitation commission<\/h2>\s*(?:<p>[^<]*<\/p>\s*){3}/]),
   },
 ]
 
