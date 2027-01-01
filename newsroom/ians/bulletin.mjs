@@ -14,8 +14,9 @@
  * story it cannot support. Fewer than 6 good UP stories, a voice that fails, or a finished video under 5 minutes: nothing is
  * uploaded that day. The welcome names only stories that are in the bulletin; the title is built from the first story in it.
  *
- * OFF unless the repository variable IANS_BULLETIN is "on" (the owner turned the bulletin off on 1 Jan 2027 until he has
- * watched and passed a new sample). IANS_AUTO=dry writes the plan into the run summary and uploads nothing.
+ * Runs only when IANS_BULLETIN is "on": the workflow passes "on" unless the repository variable says otherwise (owner 1 Jan 2027,
+ * after passing sample 6: "Code se chalu karo"), so IANS_BULLETIN=off stops it. IANS_AUTO=dry writes the plan into the run
+ * summary and uploads nothing.
  *
  *   node ians/bulletin.mjs                    the daily run (ians-auto.yml mode "bulletin")
  *   node ians/bulletin.mjs --collect          sample, step 1: the day's candidate clips into out/candidates.json (no site, no upload)

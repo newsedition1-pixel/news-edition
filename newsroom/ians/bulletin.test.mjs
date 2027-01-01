@@ -64,3 +64,17 @@ test('voice credits: the bulletin counts its characters and leaves the other vid
   assert.equal(b.ok, true)
   assert.equal(voiceBudget({}, 10, now, 3000).ok, false)
 })
+
+test('the switch: on by default in the workflow, and IANS_BULLETIN=off still stops the run before anything else', async () => {
+  const { readFileSync } = await import('node:fs')
+  const yml = readFileSync(new URL('../../.github/workflows/ians-auto.yml', import.meta.url), 'utf8')
+  assert.match(yml, /IANS_BULLETIN: \$\{\{ vars\.IANS_BULLETIN \|\| 'on' \}\}/)
+  const run = (vars) => spawnSync('node', ['ians/bulletin.mjs'], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8', timeout: 30_000, env: { PATH: process.env.PATH, HOME: process.env.HOME, ...vars } })
+  const off = run({ IANS_BULLETIN: 'off', IANS_AUTO: 'on' })
+  assert.equal(off.status, 0)
+  assert.match(off.stdout, /off \(repository variable IANS_BULLETIN is not "on"\)/)
+  // On, it goes past the switch (and here stops at the next one, as no IANS_AUTO is set in a test).
+  const on = run({ IANS_BULLETIN: 'on' })
+  assert.doesNotMatch(on.stdout, /IANS_BULLETIN is not "on"/)
+  assert.match(on.stdout, /IANS_AUTO is not "on" or "dry"/)
+})
