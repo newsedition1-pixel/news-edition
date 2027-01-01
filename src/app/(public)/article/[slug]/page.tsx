@@ -12,9 +12,11 @@ import { ViewBeacon } from '@/components/news/ViewBeacon'
 import { ArticleCard } from '@/components/news/ArticleCard'
 import { NewsletterSignup } from '@/components/news/NewsletterSignup'
 import { WhatsAppFollow } from '@/components/news/WhatsAppFollow'
-import { formatDate } from '@/lib/utils'
+import { GoogleFavorite } from '@/components/news/GoogleFavorite'
+import { formatDate, formatIstDateTime } from '@/lib/utils'
+import { UP_ELECTION_PATH, isUpElectionStory } from '@/lib/upElection'
 import { splitSources, unlinkPublisherLinks } from '@/lib/news/sourcesBlock'
-import { cleanCaption, cleanStoredArticle, hideAiCoverLabel } from '@/lib/news/contentFix'
+import { cleanCaption, cleanStoredArticle, hasAiCoverLabel, hideAiCoverLabel } from '@/lib/news/contentFix'
 import { bioForArticle } from '@/lib/authors'
 import {
   siteUrl, SITE_NAME, SITE_LOCALE, TWITTER_HANDLE, pageAlternates, cleanName, authorPath, authorRoleLabel,
@@ -208,7 +210,9 @@ export default async function ArticlePage({ params }: Props) {
   // The AI-illustration line is kept in the stored HTML (social posts read it) but not shown on the site (owner 24 Dec 2026).
   const rawBody = hideAiCoverLabel(storedBody)
   const sourcesHtml = /<a\b|<p\b|<li\b/i.test(hideAiCoverLabel(storedSources).replace(/<div[^>]*>|<\/div>/gi, '')) ? hideAiCoverLabel(storedSources) : ''
-  const caption = cleanCaption(article.coverImageAlt)
+  // An illustrated cover shows no real moment, so its description is not printed under it as if it were a photo's caption, nor
+  // given to readers' screen readers or to Google as one (1 Jan 2027: "State officials and ministers gathered in Delhi to sign ...").
+  const caption = hasAiCoverLabel(article.content) ? '' : cleanCaption(article.coverImageAlt)
   // AI articles published before 24 Dec 2026 carry template faults the AdSense review found: literal "\n", "the reports
   // do not mention" lines, FAQs that repeat or contradict the text, and a related-reading block of unrelated stories
   // (newer articles use the heading "More on this story"). They are cleaned when the page is built (lib/news/contentFix.ts).
@@ -229,7 +233,7 @@ export default async function ArticlePage({ params }: Props) {
     title: article.title,
     excerpt: article.excerpt || article.seoDescription,
     coverImage: article.coverImage,
-    coverImageAlt: article.coverImageAlt,
+    coverImageAlt: caption || article.title,
     publishedAt: article.publishedAt,
     updatedAt: article.updatedAt,
     tags: article.tags,
@@ -308,12 +312,12 @@ export default async function ArticlePage({ params }: Props) {
                   <span className={styles.authorName}>{cleanName(article.author.name)}</span>
                   {article.publishedAt && (
                     <time className={styles.date} dateTime={article.publishedAt.toISOString()}>
-                      {formatDate(article.publishedAt, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                      {formatIstDateTime(article.publishedAt)}
                     </time>
                   )}
                   {showUpdated && article.updatedAt && (
                     <time className={styles.date} dateTime={article.updatedAt.toISOString()}>
-                      Updated {formatDate(article.updatedAt, { timeZone: 'Asia/Kolkata' })}
+                      Updated {formatIstDateTime(article.updatedAt)}
                     </time>
                   )}
                 </div>
@@ -374,6 +378,13 @@ export default async function ArticlePage({ params }: Props) {
               dangerouslySetInnerHTML={{ __html: contentHtml }}
             />
           )}
+
+          <div className={styles.follow}>
+            {isUpElectionStory({ title: article.title, tags: article.tags }) && (
+              <Link href={UP_ELECTION_PATH} className={styles.topicLink}>UP election 2027: all stories, dates and voter list →</Link>
+            )}
+            <GoogleFavorite />
+          </div>
 
           {adClient && afterArticleSlot && <AdSlot client={adClient} slot={afterArticleSlot} />}
 
