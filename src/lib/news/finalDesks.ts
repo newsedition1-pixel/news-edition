@@ -283,9 +283,9 @@ export interface EditResult {
   refused: { edit: Edit; why: string }[]
 }
 
-/** A subheading whose last paragraph was taken out goes too. */
+/** A list whose points were all taken out goes, and so does a subheading with nothing left under it. */
 function dropEmptyHeadings(own: string): string {
-  return own.replace(/<h([23])\b[^>]*>(?:(?!<\/h\1>)[\s\S])*<\/h\1>\s*(?=<h(?:2|\1)\b|\u0000|$)/gi, '')
+  return own.replace(/<(ul|ol)\b[^>]*>\s*<\/\1>/gi, '').replace(/<h([23])\b[^>]*>(?:(?!<\/h\1>)[\s\S])*<\/h\1>\s*(?=<h(?:2|\1)\b|\u0000|$)/gi, '')
 }
 /** A whole sentence or more, so that it can go without leaving a stump. */
 const wholeSentence = (t: string) => /^["“'‘]?[A-Z0-9₹$]/.test(t) && /[.!?]["”'’]?$/.test(t)

@@ -108,7 +108,7 @@ test('the corrections asked for, each once; none when no fault has one', () => {
 test('corrections in an article whose related links stand in the middle', () => {
   const a: DeskArticle = {
     ...ART,
-    html: ['<p>The gang fired at police. Eight were held in Noida.</p>', '<h2>More on this story</h2><ul><li><a href="/article/a">A</a> (Delhi)</li><li><a href="/article/b">B</a></li></ul>', '<h2>What happens next</h2>', '<p>A case is registered. It is the first of its kind.</p>', '<h2>What it means</h2>', '<p>Nothing is known.</p>', '<div class="article-sources"><p>Cover</p></div>'].join('\n'),
+    html: ['<p>The gang fired at police. Eight were held in Noida.</p>', '<h2>More on this story</h2><ul><li><a href="/article/a">A</a> (Delhi)</li><li><a href="/article/b">B</a></li></ul>', '<h2>What happens next</h2>', '<p>A case is registered. It is the first of its kind.</p>', '<h2>What it means</h2>', '<ul><li>Nothing is known.</li></ul>', '<div class="article-sources"><p>Cover</p></div>'].join('\n'),
     faqs: [{ question: 'Who was held in Noida?', answer: 'Eight people were held, all of them confessed.' }],
   }
   const ctx = { material: 'Police alleged the gang fired. Eight held in Noida.', sections: [] }
