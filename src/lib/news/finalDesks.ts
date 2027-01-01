@@ -285,7 +285,7 @@ export interface EditResult {
 
 /** A subheading whose last paragraph was taken out goes too. */
 function dropEmptyHeadings(own: string): string {
-  return own.replace(/<h([23])\b[^>]*>(?:(?!<\/h\1>)[\s\S])*<\/h\1>\s*(?=<h[2\1]\b|\u0000|$)/gi, '')
+  return own.replace(/<h([23])\b[^>]*>(?:(?!<\/h\1>)[\s\S])*<\/h\1>\s*(?=<h(?:2|\1)\b|\u0000|$)/gi, '')
 }
 /** A whole sentence or more, so that it can go without leaving a stump. */
 const wholeSentence = (t: string) => /^["“'‘]?[A-Z0-9₹$]/.test(t) && /[.!?]["”'’]?$/.test(t)
