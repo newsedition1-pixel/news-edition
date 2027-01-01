@@ -100,6 +100,13 @@ export function withoutHeads(path, shots, need = 8) {
   return rest.reduce((s, [a, b]) => s + b - a, 0) >= need ? rest : shots
 }
 
+/** Shots without a readable number plate come first; the others stay only when less than 8 s would be left. */
+export function withoutPlates(path, shots, need = 8) {
+  const { plates = [] } = shots.length ? face('plates', path, JSON.stringify(shots)) : {}
+  const rest = shots.filter((_, i) => !plates[i])
+  return rest.reduce((s, [a, b]) => s + b - a, 0) >= need ? rest : shots
+}
+
 /** The speaker framed closely, without the other channels' microphones; undefined = the whole picture. */
 export const speakerCrop = (path, b) => face('crop', path, b.start, b.end).crop ?? undefined
 
@@ -233,6 +240,8 @@ async function main() {
       continue
     }
     const plan = r.plan
+    // The whole stretch stays out of the pictures: its silent seconds show the same face, with the other channels' microphones.
+    const talking = plan.bytes.filter((b) => b && !b.clip).map((b) => [b.start, b.end])
     const quiet = [quietOf(main.path), extra ? quietOf(extra.path) : []]
     plan.bytes = plan.bytes.map((b) => {
       const t = b && tightQuote(b, quiet[b.clip ? 1 : 0])
@@ -244,7 +253,7 @@ async function main() {
     log(`script: "${plan.hook}" | ${plan.lines.join(' | ')} | "${plan.outro}"`)
     log(`own voices: ${spoken.map((b) => `${b.headline} (${b.role}, ${(b.end - b.start).toFixed(0)} s)`).join('; ') || 'none'}${spoken.some((b) => b.role === 'public') ? '' : '; public reaction: none in our footage'}`)
     const cuts = cutsOf(main.path)
-    let shots = withoutHeads(main.path, cleanShots(main.path, shotsFrom(cuts, main.dur, spoken.filter((b) => b.clip === 0).map((b) => [b.start, b.end]))))
+    let shots = withoutPlates(main.path, withoutHeads(main.path, cleanShots(main.path, shotsFrom(cuts, main.dur, talking))))
     const seconds = () => shots.reduce((s, [a, b]) => s + b - a, 0)
     // A leader's statement is often one short shot: then the narrator introduces them over it, as in the other packages.
     if (seconds() < 8 && c.politics) shots = cleanShots(main.path, shotsFrom(cuts, main.dur))

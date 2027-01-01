@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { signIn, setLog, listHaryana, fileOk, inspect } from '../ians/wire.mjs'
 import { readClip, looksThirdParty } from '../ians/pick.mjs'
 import { haryanaStories, hasByte, peopleOn, shotsFrom, tightQuote } from '../ians/haryana.mjs'
-import { cleanShots, cutsOf, plainFault, quietOf, speakerCrop, storyFile, withoutHeads } from '../ians/haryana-package.mjs'
+import { cleanShots, cutsOf, plainFault, quietOf, speakerCrop, storyFile, withoutHeads, withoutPlates } from '../ians/haryana-package.mjs'
 import { speak, signoffVoice } from '../ians/anchor.mjs'
 import { measure, soundParts } from '../pipeline/quality.mjs'
 setLog((s) => console.log(s))
@@ -34,8 +34,10 @@ if (at >= 0) {
   if (!b) { const e2 = parts.find(([, e]) => e - start > 12)?.[1]; console.log('longer', e2, e2 && tightQuote({ ...raw, end: e2 }, quiet)) }
 }
 const bytes = [null, null, b, null]
-const taken = b ? [[b.start, b.end]] : []
-let shots = withoutHeads('out/k.mp4', cleanShots('out/k.mp4', shotsFrom(cutsOf('out/k.mp4'), dur, taken)))
+const taken = [[35.92, 45.92]]
+const before = withoutHeads('out/k.mp4', cleanShots('out/k.mp4', shotsFrom(cutsOf('out/k.mp4'), dur, taken)))
+console.log('BEFORE', JSON.stringify(before))
+let shots = withoutPlates('out/k.mp4', before)
 console.log('SHOTS', JSON.stringify(shots))
 if (b) b.crop = speakerCrop('out/k.mp4', b)
 const voices = []

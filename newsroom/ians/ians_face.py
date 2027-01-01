@@ -3,6 +3,7 @@
 
   ians_face.py crop clip.mp4 start end          -> {"crop": [x, y, w, h]} in shares of the picture, or {"crop": null}
   ians_face.py heads clip.mp4 '[[a, b], ...]'   -> {"heads": [true, false, ...]}: which shots are only a talking face
+  ians_face.py plates clip.mp4 '[[a, b], ...]'  -> {"plates": [true, false, ...]}: which shots show a readable number plate
 
 crop frames the speaker closer, ending just under the chin, so the microphones of other channels in front of them stay outside.
 heads lets the narrator speak over what happened, not over a silent talking face. Any failure means "no crop" / "not a head".
@@ -22,6 +23,22 @@ def faces_at(cap, finder, cv2, t):
     k = w / 640
     found = finder.detectMultiScale(small, 1.1, 6, minSize=(36, 36))
     return (w, h), [tuple(float(v) * k for v in r) for r in found]
+
+
+def plate_at(cap, finder, cv2, t):
+    """A number plate stands at the same spot at two picture sizes (one size alone finds too much that is none)."""
+    cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+    ok, f = cap.read()
+    if not ok:
+        return False
+    g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
+    seen = []
+    for width in (1080, 1620, 2160):
+        k = width / g.shape[1]
+        boxes = finder.detectMultiScale(cv2.resize(g, None, fx=k, fy=k), 1.05, 4, minSize=(40, 12))
+        seen.append([[float(v) / width for v in r] for r in boxes if 0.05 <= r[2] / width <= 0.3])
+    near = lambda a, b: abs(a[0] + a[2] / 2 - b[0] - b[2] / 2) < 0.025 and abs(a[1] + a[3] / 2 - b[1] - b[3] / 2) < 0.02
+    return any(near(a, b) for i in range(3) for j in range(i) for a in seen[i] for b in seen[j])
 
 
 def median(v):
@@ -47,12 +64,17 @@ def crop_from(size, boxes, samples):
 
 
 def main():
-    out = {'crop': None} if sys.argv[1] == 'crop' else {'heads': [False] * len(json.loads(sys.argv[3]))}
+    mode = sys.argv[1]
+    out = {'crop': None} if mode == 'crop' else {mode: [False] * len(json.loads(sys.argv[3]))}
     try:
         import cv2
         finder = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
         cap = cv2.VideoCapture(sys.argv[2])
-        if sys.argv[1] == 'crop':
+        if mode == 'plates':
+            finder = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_russian_plate_number.xml')
+            for k, (a, b) in enumerate(json.loads(sys.argv[3])):
+                out['plates'][k] = sum(plate_at(cap, finder, cv2, a + (b - a) * f) for f in (0.2, 0.5, 0.8)) >= 2
+        elif mode == 'crop':
             a, b = float(sys.argv[3]), float(sys.argv[4])
             n, boxes, size = 9, [], None
             for i in range(n):
