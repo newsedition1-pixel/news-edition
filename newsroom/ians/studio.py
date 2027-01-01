@@ -420,14 +420,20 @@ def shot_fact(img, d, s, t, ctx):
         y = pill(d, 70, y, s['place'], 36) + 30
     block(d, 70, y, s['headline'], (58, 52, 48), 1500, 2, GOLD, t=1)
     fig = s.get('figure') or ''
-    if not fig:
-        m = _re.search(r'[0-9][0-9.,]*\s*(%|प्रतिशत|करोड़|लाख|हजार)?', s['text'])
-        fig = m.group(0).replace('प्रतिशत', '%').replace(' ', '') if m else ''
-    big = fig or s.get('n', '')
+    for src in ([] if fig else [s['text'], s['headline']]):
+        m = _re.search(r'[0-9][0-9.,]*[0-9]\s*(%|प्रतिशत|करोड़|लाख|हजार)?|[0-9]\s*(%|प्रतिशत|करोड़|लाख|हजार)', src)
+        if m and not _re.fullmatch(r'20[0-9][0-9]', m.group(0).strip()):
+            fig = m.group(0).replace('प्रतिशत', '%').replace(' ', '')
+            break
     cx = int(70 - (1 - ease(t * 3)) * 500)
     d.rectangle((cx, 400, cx + 560, 900), fill=RED + (255,))
-    bf, bl, bh = fit(big, (230, 200, 170, 140, 120), 500, 1)
-    d.text((cx + 280, 650), bl[0] if bl else big, font=bf, fill=WHITE, anchor='mm')
+    if fig:
+        bf = next((F('h', z) for z in (220, 190, 160, 130, 110, 90) if tw(fig, F('h', z)) <= 500), F('h', 80))
+        d.text((cx + 280, 650), fig, font=bf, fill=WHITE, anchor='mm')
+    else:
+        # no figure to show: the card says which key point this is
+        d.text((cx + 280, 580), 'मुख्य बात', font=F('h', 64), fill=WHITE, anchor='mm')
+        d.text((cx + 280, 720), s.get('n', ''), font=F('h', 120), fill=WHITE, anchor='mm')
     block(d, 700, 470, s['text'], (88, 80, 72, 64), 1150, 4, WHITE, t=t, dy=60)
 
 

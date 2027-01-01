@@ -847,7 +847,8 @@ def vo_shots(s, number, start, end, who, with_clip=True):
         # no pictures: the district on the map once, then each key point as its own large card with its figure
         out = [(spans[0][0], spans[0][1], 'map', {'place': s.get('place', ''), 'text': spans[0][2], 'headline': s['headline']})]
         for k, (a, b, ptxt) in enumerate(spans[1:]):
-            out.append((a, b, 'fact', {'place': s.get('place', ''), 'text': ptxt, 'headline': s['headline'], 'n': str(k + 2)}))
+            out.append((a, b, 'fact', {'place': s.get('place', ''), 'text': ptxt, 'headline': s['headline'],
+                                       'n': f'{k + 2}/{len(spans)}'}))
         return out
     kinds = ['map', 'big', 'studio']
     out = []
