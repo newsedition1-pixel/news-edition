@@ -112,7 +112,7 @@ jobs:
           # The package renderer (ians_reel.py, ians_package.py) and the Reel cover: Pillow with raqm for Hindi text.
           if [ "$MODE" = pair ] || [ "$MODE" = roundup ] || [ "$MODE" = bulletin ] || [ "$MODE" = haryana ]; then python3 -m pip install --quiet pillow numpy; fi
           # The speaker's face, to frame them without other channels' microphones (ians_face.py; version 5 has no face finder).
-          if [ "$MODE" = haryana ]; then python3 -m pip install --quiet "opencv-python-headless>=4.9,<5" || echo "no face finder: speakers are shown uncropped"; fi
+          if [ "$MODE" = haryana ]; then python3 -m pip install --quiet "opencv-python-headless>=4.9,<5" || echo "no face finder: speakers are shown uncropped and crime stories are skipped"; fi
       # The walking anchor's shots and fixed lines (ians/anchor.mjs), kept between package runs. Each run saves its own copy
       # (key with the run id) and the next one restores the newest, so shots made in one run are never paid for again.
       - name: Anchor cache (restore)
