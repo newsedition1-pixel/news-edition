@@ -42,6 +42,8 @@ jobs:
           BULLETIN_PRESET: medium
         run: |
           mkdir -p out
+          curl -s -m 30 -A "NewsEdition-bulletin-sample" https://newsedition.in/feed.xml -o out/feed.xml || true
+          if [ -f ians/sample/FEED_ONLY ]; then echo "feed only" | tee out/run.log; exit 0; fi
           if [ -f ians/sample/plan.json ]; then node ians/bulletin.mjs --render ians/sample/plan.json 2>&1 | tee out/run.log
           else node ians/bulletin.mjs --collect 2>&1 | tee out/run.log; fi
       - name: Save to media/bulletin-sample
@@ -49,7 +51,7 @@ jobs:
         run: |
           set -e
           dest=$(mktemp -d)
-          cp out/run.log "$dest/" 2>/dev/null || true
+          cp out/run.log out/feed.xml "$dest/" 2>/dev/null || true
           cp out/candidates.json "$dest/" 2>/dev/null || true
           cp out/bulletin.json out/bulletin-words.txt out/bul-plan.json "$dest/" 2>/dev/null || true
           if [ -f out/bulletin.mp4 ]; then split -b 90m -d out/bulletin.mp4 "$dest/bulletin.mp4.part"; sha256sum out/bulletin.mp4 > "$dest/bulletin.sha256"; fi
