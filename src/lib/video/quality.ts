@@ -89,7 +89,7 @@ async function askDesk(desk: Desk, meta: VideoMeta, heard: Heard[], context: str
   if (!key) return { verdict: null, failure: 'OPENAI_API_KEY is not set', tokens: [0, 0, 0] }
   const model = opts.model || (meta.kind === 'card' ? CARD_MODEL : MODEL)
   const params = { max_completion_tokens: 8000, reasoning_effort: opts.effort || EFFORT }
-  const frames = needsFrames(desk, heard) ? sheets.map((s) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${s.jpg}`, detail: 'high' } })) : []
+  const frames = needsFrames(desk, meta.kind, heard) ? sheets.map((s) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${s.jpg}`, detail: 'high' } })) : []
   const tokens: Tokens = [0, 0, 0]
   let failure = ''
   for (let attempt = 0; attempt < 2; attempt++) {

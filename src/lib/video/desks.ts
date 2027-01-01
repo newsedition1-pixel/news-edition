@@ -21,9 +21,10 @@ export function desksFor(kind: VideoKind): Desk[] {
   return ['story', 'edit', 'language', 'look']
 }
 
-/** Story and edit read the words; the others see the frames, and so does everybody when hardly a word is said. */
+/** Story and edit read the words; the others see the frames. So does everybody when hardly a word is said, and the story desk when the text on screen tells the story. */
 const SEES_FRAMES: ReadonlySet<Desk> = new Set<Desk>(['language', 'look', 'final'])
-export const needsFrames = (desk: Desk, heard: Heard[]) => SEES_FRAMES.has(desk) || heard.reduce((n, s) => n + s.text.split(/\s+/).filter(Boolean).length, 0) < 25
+const SCREEN_TEXT: ReadonlySet<VideoKind> = new Set<VideoKind>(['textcard', 'xvideo', 'package3d', 'package-wide'])
+export const needsFrames = (desk: Desk, kind: VideoKind, heard: Heard[]) => SEES_FRAMES.has(desk) || (desk === 'story' && SCREEN_TEXT.has(kind)) || heard.reduce((n, s) => n + s.text.split(/\s+/).filter(Boolean).length, 0) < 25
 
 const FORMAT: Record<VideoKind, string> = {
   clip: 'A single news clip as a vertical Short: one agency video with its own sound, a headline band at the top, Hindi captions and a closing ask. It has no narrator and needs none. A clip of a celebrity, of scenery or of an incident may have no speech; the headline then tells the story, and that is enough when it is clear.',
@@ -59,7 +60,7 @@ export function deskPrompt(desk: Desk, meta: VideoMeta, verdicts: DeskVerdict[] 
       '2. "speakers": how many different people or events carry the video. "variety" is false when a video that promises several stories, or "who said what", mostly gives one person at one event.',
       '(\'title_ok\' and \'clear\' are always true or false; with no speech, judge from the title, the text and the frames.)',
       '3. "quotes": every line in quotation marks in the title and headlines: is it really said in the video (same words or nearly; the transcriber may spell differently)? "spoken": "yes", "no", or "unclear" when the transcript there is too broken to tell.',
-      '4. "title_ok": is everything the title and the opening promise really in the video, nothing exaggerated or wrong?',
+      '4. "title_ok": is everything the title and the opening promise really in the video, said or written on the screen, nothing exaggerated or wrong? A title is a short form: it need not repeat every detail.',
       '5. "clear": would a viewer who knows nothing understand what happened, who, where and why it matters? A story that is only a slogan or a list of names, with no statement or event in it, is not a story: a block problem.',
       '"better_title": only when the title is a fault: a Hindi title of at most 80 characters that says exactly what the video shows, no exaggeration, no quote that is not spoken; else "".',
       `JSON: {"stories": [{"n": 1, "about": "few English words", "speaker": "", "place": "", "belongs": true}], "speakers": 1, "variety": true, "quotes": [{"text": "", "spoken": "yes|no|unclear"}], "title_ok": true, "clear": true, "better_title": "", ${PROBLEMS}}`,

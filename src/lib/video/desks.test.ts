@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { contextText, decide, deskPrompt, desksFor, readDesk, systemPrompt, type Desk, type DeskVerdict } from './desks'
+import { contextText, decide, deskPrompt, desksFor, needsFrames, readDesk, systemPrompt, type Desk, type DeskVerdict } from './desks'
 import { checkMeasured, checkWords, isEcho, longestSpeechGap, parseQualityLog, addQualityEntry, readMeasured, readMeta, repeatedLine, type Heard, type Measured, type VideoMeta } from './qualityPure'
 
 const measured: Measured = { duration: 60, width: 1080, height: 1920, fps: 30, hasAudio: true, audioDuration: 60, kbps: 2500, black: [], frozen: [], silent: [], cuts: 3, lufs: -15, peak: -1 }
@@ -119,4 +119,12 @@ test('bad input is refused; the log keeps the newest first', () => {
   const e = { at: 'now', id: 'x', kind: 'clip', title: 't', attempt: 1, pass: false, desks: {}, reasons: ['r'] }
   assert.equal(parseQualityLog(JSON.stringify(addQualityEntry([], e)))[0].id, 'x')
   assert.deepEqual(parseQualityLog('nonsense'), [])
+})
+
+test('the story desk sees the frames when the screen, not the voice, tells the story', () => {
+  const talk = [{ start: 0, end: 60, text: 'शब्द '.repeat(80) }]
+  assert.equal(needsFrames('story', 'package', talk), false)
+  assert.equal(needsFrames('story', 'clip', []), true)
+  assert.equal(needsFrames('story', 'textcard', talk), true)
+  assert.equal(needsFrames('look', 'package', talk), true)
 })
