@@ -254,6 +254,7 @@ def stage_png(png, label, kicker, big, sub='', quote=''):
 # Left, the headline and the place; under them a 3D map of Uttar Pradesh turning slowly with the district pinned (upmap.py),
 # and a card whose key points change as the narrator says them (during the byte: the speaker's words, name and post).
 # Right, the clip in a tall frame. At the bottom, a ticker with all of the night's headlines runs all through.
+CARD = (7, 13, 30)                           # the key points card, solid so a new point covers the last
 TK_Y, TK_H, TK_L = H - 72, 72, 300          # ticker: top, height, width of its label box
 MAP_BOX = (20, 340, 650, 990)                # map panel (x0, y0, x1, y1) beside an upright clip
 KEY_BOX = (670, 360, 1270, 960)              # key points card
@@ -302,7 +303,7 @@ def mark(d, day):
 
 def card_frame(d, box):
     x0, y0, x1, y1 = box
-    d.rectangle(box, fill=(6, 12, 28, 200))
+    d.rectangle(box, fill=CARD + (255,))
     d.rectangle((x0, y0, x0 + 10, y1), fill=RED + (255,))
     d.rectangle((x0, y0, x1, y0 + 4), fill=(255, 255, 255, 60))
 
@@ -337,6 +338,7 @@ def key_png(png, box, label, text, foot=''):
     w, h = x1 - x0, y1 - y0
     img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
+    d.rectangle((10, 4, w, h), fill=CARD + (255,))
     d.text((44, 40), label, font=F('h', 32), fill=GOLD)
     d.rectangle((44, 92, 164, 98), fill=GOLD + (255,))
     maxw = w - 80
