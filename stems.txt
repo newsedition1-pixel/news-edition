@@ -1,0 +1,18 @@
+bulletin-p02-run0: voice -16.1 LUFS, music -36.2 LUFS over the same moments, 20.1 LU under
+bulletin-p02-run1: voice -16.2 LUFS, music -36.4 LUFS over the same moments, 20.2 LU under
+bulletin-p02-run2: voice -17.0 LUFS, music -36.1 LUFS over the same moments, 19.1 LU under
+bulletin-p03-welcome: voice -16.4 LUFS, music -36.0 LUFS over the same moments, 19.6 LU under
+bulletin-p100b-vo: voice -17.7 LUFS, music -35.8 LUFS over the same moments, 18.1 LU under
+bulletin-p100c-byte: byte -16.4 LUFS, no music
+bulletin-p101b-vo: voice -17.2 LUFS, music -35.9 LUFS over the same moments, 18.6 LU under
+bulletin-p101c-byte: byte -16.5 LUFS, no music
+bulletin-p102b-vo: voice -17.9 LUFS, music -35.8 LUFS over the same moments, 17.9 LU under
+bulletin-p102c-byte: byte -18.7 LUFS, no music
+bulletin-p103b-vo: voice -17.8 LUFS, music -35.9 LUFS over the same moments, 18.1 LU under
+bulletin-p104b-vo: voice -17.4 LUFS, music -35.9 LUFS over the same moments, 18.5 LU under
+bulletin-p104c-byte: byte -18.1 LUFS, no music
+bulletin-p105b-vo: voice -17.9 LUFS, music -35.9 LUFS over the same moments, 18.0 LU under
+bulletin-p106b-vo: voice -17.3 LUFS, music -35.8 LUFS over the same moments, 18.6 LU under
+bulletin-p106c-nat: byte -16.3 LUFS, no music
+bulletin-p99-close: music only, -27.3 LUFS (momentary average)
+smallest gap: 17.9 LU
