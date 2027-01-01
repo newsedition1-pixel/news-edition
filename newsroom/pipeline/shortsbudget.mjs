@@ -2,8 +2,8 @@
  * One daily YouTube limit for every kind of Short together (weekly improvement round, 1 Jan 2027).
  *
  * What the channel's own numbers show (public counts of the 46 Shorts uploaded 29-31 Dec 2026, IST days): the first ten uploads
- * of a day can still reach YouTube's test batch (ten of them got 500-1,100 views, the last of these as the 10th upload of its
- * day); from the 11th on, nearly all got 0-5. Each maker kept to its own limit, but nobody counted the sum: 12 IANS clips, up to
+ * of a day can still reach YouTube's test batch (eight of them got 546-1,100 views, two of these as the 10th upload of their
+ * day); from the 11th on, none passed 42 and most got 0-4. Each maker kept to its own limit, but nobody counted the sum: 12 IANS clips, up to
  * 20 statement cards, 4-5 text-card Reels and the packages came to about 17-23 a day. The text-card Reels (a headline on a
  * moving background, no footage and no voice; titles "… | NewsEdition") took 4 of the good places a day and their median was
  * about 7 views.

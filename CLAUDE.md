@@ -405,7 +405,7 @@ Admin > IANS Video lists every verdict with each desk's mark and reasons (settin
 
 ## YouTube: one daily limit for all Shorts (weekly improvement round, 1 Jan 2027)
 
-`newsroom/pipeline/shortsbudget.mjs`: at most 10 Shorts per IST day on YouTube across all makers (IANS clips, statement cards), 2 of them kept for after 5 PM; breaking clips and news packages always go; the text-card daily Reels no longer go to YouTube. Why: on 29-31 Dec 2026 the first ten uploads of a day could still get 500-1,100 views and nearly every later one got 0-5. Only the YouTube copy is left out, the other handles get everything. Variables: `YT_SHORTS_PER_DAY` (4-40, `off`), `YT_TEXT_REELS=on`. `ians/category.mjs` `withEntertainment`: 12-5 PM IST, every second hour, an entertainment clip may come before UP clips (3 a day; `IANS_MIX=off`).
+`newsroom/pipeline/shortsbudget.mjs`: at most 10 Shorts per IST day on YouTube across all makers (IANS clips, statement cards), 2 of them kept for after 5 PM; breaking clips and news packages always go; the text-card daily Reels no longer go to YouTube. Why: on 29-31 Dec 2026 the first ten uploads of a day could still get 546-1,100 views; none after the tenth passed 42. Only the YouTube copy is left out, the other handles get everything. Variables: `YT_SHORTS_PER_DAY` (4-40, `off`), `YT_TEXT_REELS=on`. `ians/category.mjs` `withEntertainment`: 12-5 PM IST, every second hour, an entertainment clip may come before UP clips (3 a day; `IANS_MIX=off`).
 
 ## Monetization (Google AdSense)
 
