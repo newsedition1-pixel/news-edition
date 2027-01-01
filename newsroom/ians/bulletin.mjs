@@ -77,22 +77,32 @@ async function candidates() {
 }
 
 /**
- * True when the clip's pictures carry a Hindi headline of their own (a finished Short with a title card, seen in the 1 Jan 2027
- * sample): the top and bottom fifth of three frames, enlarged and in grey, read by OCR. Never fails the run.
+ * True when the clip's pictures carry a Hindi headline of their own (a finished Short with a title card, as in the 1 Jan 2027
+ * sample): the top fifth of the picture stays still through the clip (a card, not footage) AND reads as 20 or more Hindi letters.
+ * Measured on that sample: the framed clip's top moved 0.6 on average between frames, real footage 5 to 46; rally banners and
+ * mic flags move with the camera, so they do not count. Never fails the run.
  */
 export function burnedTitle(path, dur) {
-  let dev = 0
-  for (const f of [0.2, 0.5, 0.8]) {
-    for (const [name, crop] of [['top', 'iw:ih*0.22:0:0'], ['bottom', 'iw:ih*0.22:0:ih*0.78']]) {
-      const png = `out/burn-${name}.png`
-      try {
-        execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', (dur * f).toFixed(2), '-i', path, '-frames:v', '1', '-vf', `crop=${crop},scale=iw*2:-1,format=gray`, png])
-        const txt = execFileSync('tesseract', [png, '-', '-l', 'hin', '--psm', '6'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString()
-        dev = Math.max(dev, (txt.match(/[\u0900-\u097F]/g) ?? []).length)
-      } catch { /* a frame that cannot be read counts as clean */ }
-    }
+  try {
+    const W = 180, H = 320
+    const frames = [0.2, 0.5, 0.8].map((f) => execFileSync('ffmpeg', ['-v', 'error', '-ss', (dur * f).toFixed(2), '-i', path, '-frames:v', '1', '-vf', `scale=${W}:${H},format=gray`, '-f', 'rawvideo', '-']))
+    const top = Math.floor(H * 0.2) * W
+    if (frames.some((b) => b.length < top)) return false
+    if (topMotion(frames, top) >= 3) return false
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', (dur * 0.5).toFixed(2), '-i', path, '-frames:v', '1', '-vf', 'crop=iw:ih*0.22:0:0,scale=iw*2:-1,format=gray', 'out/burn-top.png'])
+    const txt = execFileSync('tesseract', ['out/burn-top.png', '-', '-l', 'hin', '--psm', '6'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString()
+    return (txt.match(/[\u0900-\u097F]/g) ?? []).length >= 20
+  } catch {
+    return false
   }
-  return dev >= 20 // mic flags and signs read as 3-10 letters; a title card as 40+
+}
+
+/** Mean change of the first `n` grey pixels between consecutive frames (0 to 255). */
+export function topMotion(frames, n) {
+  let sum = 0
+  let count = 0
+  for (let k = 1; k < frames.length; k++) for (let p = 0; p < n; p++) { sum += Math.abs(frames[k][p] - frames[k - 1][p]); count++ }
+  return count ? sum / count : 0
 }
 
 /** Versions of one day's bulletin before the day is left without one. */

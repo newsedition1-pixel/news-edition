@@ -20,3 +20,11 @@ test('place line from the clip text', () => {
   assert.equal(placeOf('मुरादाबाद, यूपी: हिमंता सरमा ने कहा'), 'मुरादाबाद, उत्तर प्रदेश')
   assert.equal(placeOf('no place here'), '')
 })
+
+test('a still top (title card) measures near 0, moving footage high', async () => {
+  const { topMotion } = await import('./bulletin.mjs')
+  const still = [Buffer.alloc(100, 200), Buffer.alloc(100, 200), Buffer.alloc(100, 201)]
+  const moving = [Buffer.alloc(100, 20), Buffer.alloc(100, 90), Buffer.alloc(100, 40)]
+  assert.ok(topMotion(still, 100) < 1)
+  assert.ok(topMotion(moving, 100) > 30)
+})
