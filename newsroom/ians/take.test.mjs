@@ -35,3 +35,30 @@ test('a whole title becomes the opening line: no series name, no hashtag, nothin
   assert.equal(hookOf(''), '')
   assert.equal(hookOf('क'.repeat(80)), '')
 })
+
+test('a single clip: cut to its statement, left out without one, whole when nobody needs to speak', async () => {
+  const { reelPart } = await import('./take.mjs')
+  const title = '"अगर LoP विदेश दौरे पर चले गए तो कौन सी कयामत आ गई?"'
+  const take = { headline: 'मोहिबुल्लाह नदवी: “कौन सी कयामत आ गई?”' }
+  assert.deepEqual(reelPart({ title, kind: 'speech', captioned: true, take, edges: { start: 5.2, end: 25 } }), { stretch: '5.20-25.00', headline: take.headline })
+  assert.match(reelPart({ title, kind: 'speech', captioned: true, take, edges: { start: 5, end: 9 } }).skip, /4 s/)
+  assert.ok(reelPart({ title, kind: 'speech', captioned: true }).skip)
+  assert.ok(reelPart({ title, kind: 'scenes', captioned: false }).skip)
+  // A star at an airport, a temple crowd, a clip that could not be listened to: as before.
+  assert.deepEqual(reelPart({ title: 'एयरपोर्ट पर अपने स्टाइलिश लुक में दिखे Ishaan Khatter', kind: 'speech', captioned: false }), {})
+  assert.deepEqual(reelPart({ title: 'बाबुलनाथ मंदिर में उमड़े भक्त', kind: 'scenes', captioned: false }), {})
+  assert.deepEqual(reelPart({ title, kind: 'unheard', captioned: false }), {})
+})
+
+test('left-out clips are remembered for a day', async () => {
+  const { unfitNow } = await import('./take.mjs')
+  const now = 1_000_000_000_000
+  assert.deepEqual(unfitNow({ a: now - 3_600_000, b: now - 30 * 3_600_000 }, now), { a: now - 3_600_000 })
+  assert.deepEqual(unfitNow(null, now), {})
+})
+
+test('a stretch is read strictly', async () => {
+  const { readStretch } = await import('./cut.mjs')
+  assert.deepEqual(readStretch('5.20-38.64'), { start: 5.2, end: 38.64 })
+  for (const bad of ['', '5-38', '38.64-5.20', '5.20-6.00', '5.20-38.64; rm -rf x', undefined]) assert.equal(readStretch(bad), null)
+})

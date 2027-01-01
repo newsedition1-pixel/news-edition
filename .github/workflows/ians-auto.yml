@@ -80,6 +80,14 @@ jobs:
             *) m=clip ;;
           esac
           echo "mode=$m" >> "$GITHUB_OUTPUT"; echo "mode: $m"
+      # Clips already listened to and left out (ians/auto.mjs, 2 Jan 2027), so none is paid for twice.
+      - name: Left-out clips (restore)
+        if: ${{ steps.mode.outputs.mode == 'clip' || steps.mode.outputs.mode == 'breaking' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: newsroom/ians-state
+          key: ians-unfit-v1-${{ github.run_id }}
+          restore-keys: ians-unfit-v1-
       - name: Look for a breaking clip (fast lane, before installing anything)
         id: find
         if: ${{ steps.mode.outputs.mode == 'breaking' }}
@@ -123,6 +131,7 @@ jobs:
           key: ians-anchor-v1-${{ github.run_id }}
           restore-keys: ians-anchor-v1-
       - name: Pick and start one IANS clip, or make a package
+        id: pick
         if: ${{ steps.mode.outputs.mode != 'breaking' || steps.find.outputs.found == '1' }}
         env:
           IANS_ANCHOR: ${{ vars.IANS_ANCHOR }} # off = packages without the walking anchor (31 Dec 2026)
@@ -138,6 +147,7 @@ jobs:
           IANS_MIX: ${{ vars.IANS_MIX }} # off = no entertainment clip first in the afternoon (1 Jan 2027)
           IANS_BREAKING_GAP_MIN: ${{ vars.IANS_BREAKING_GAP_MIN }}
           IANS_AUTO: ${{ vars.IANS_AUTO }}
+          IANS_REEL_TAKE: ${{ vars.IANS_REEL_TAKE }} # off = whole clips with the agency's headline (2 Jan 2027)
           IANS_DAILY_CAP: ${{ vars.IANS_DAILY_CAP }}
           IANS_MAX_AGE_MIN: ${{ vars.IANS_MAX_AGE_MIN }}
           IANS_PACKAGES: ${{ vars.IANS_PACKAGES }} # off = no packages
@@ -160,6 +170,12 @@ jobs:
           elif [ "$MODE" = bulletin ]; then node ians/bulletin.mjs
           elif [ "$MODE" = haryana ]; then node ians/haryana-package.mjs
           else node ians/package.mjs "$MODE"; fi
+      - name: Left-out clips (save)
+        if: ${{ always() && steps.pick.outputs.unfit == '1' }}
+        uses: actions/cache/save@v4
+        with:
+          path: newsroom/ians-state
+          key: ians-unfit-v1-${{ github.run_id }}
       # Saved even when the run fails, so anchor shots already paid for are kept for the next package.
       - name: Anchor cache (save)
         if: ${{ always() && (steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' || steps.mode.outputs.mode == 'bulletin' || steps.mode.outputs.mode == 'haryana') && hashFiles('newsroom/anchor-cache/*.mp4', 'newsroom/anchor-cache/*.mp3') != '' }}

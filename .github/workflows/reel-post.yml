@@ -31,6 +31,8 @@ on:
       x: { description: 'Post it on X too (always so for an IANS clip)', required: false, type: boolean, default: false }
       real: { description: 'Every picture is real footage and the only AI is a generic narrator: no "altered or synthetic" label on YouTube (owner 1 Jan 2027). Leave off when unsure', required: false, type: boolean, default: false }
       only_youtube: { description: 'YouTube only: nothing goes to Instagram, Facebook or X in this run', required: false, type: boolean, default: false }
+      take: { description: 'IANS clip: only this stretch of it, in seconds, as 5.20-38.64 (empty = the whole clip)', required: false, type: string, default: '' }
+      meta: { description: 'More for the quality check, as JSON (source: the agency text)', required: false, type: string, default: '' }
 
 concurrency:
   group: reel-post-${{ inputs.slug }}
@@ -66,6 +68,7 @@ jobs:
           IANS_CAPTIONS: ${{ vars.IANS_CAPTIONS }}
           REEL_FILE: ${{ inputs.file }}
           REEL_TITLE: ${{ inputs.title }}
+          REEL_TAKE: ${{ inputs.take }}
         run: |
           set -eu
           if [ "${IANS_ON:-}" != "on" ]; then echo "IANS clips are off (repository variable IANS_VIDEO is not \"on\")"; exit 1; fi
@@ -77,6 +80,8 @@ jobs:
             case "$REEL_FILE" in *[!A-Za-z0-9_-]*|'') echo 'bad Drive file id or IANS clip address'; exit 1;; esac
             curl -fsSL --max-time 300 -o out/ians-clip.mp4 "https://drive.usercontent.google.com/download?id=${REEL_FILE}&export=download&confirm=t"
           fi
+          # Only the clip's one complete statement (ians/auto.mjs, 2 Jan 2027).
+          if [ -n "$REEL_TAKE" ]; then node ians/cut.mjs out/ians-clip.mp4 "$REEL_TAKE"; fi
           headline=$(printf '%s' "$REEL_TITLE" | sed -E 's/#[^ ]+//g; s/ +/ /g; s/^ //; s/ $//')
           # Hindi captions of what is said (30 Dec 2026 growth plan; repository variable IANS_CAPTIONS=off stops them).
           if [ "${IANS_CAPTIONS:-}" != "off" ]; then node ians/captions.mjs out/ians-clip.mp4 out/captions.json "$headline"; else echo '[]' > out/captions.json; fi
@@ -98,6 +103,7 @@ jobs:
           REEL_TEST: ${{ inputs.test && '1' || '' }}
           REEL_SYNTHETIC: ${{ inputs.real && 'false' || env.REEL_SYNTHETIC }}
           REEL_ONLY: ${{ inputs.only_youtube && 'youtube' || '' }}
+          REEL_META: ${{ inputs.meta }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
