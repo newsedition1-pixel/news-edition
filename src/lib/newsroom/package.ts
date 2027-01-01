@@ -30,10 +30,10 @@ export interface PackagePlace {
 }
 
 /**
- * Neutral licensed stock clips (Pexels or Pixabay) a scene may have moving behind it, shown as "प्रतीकात्मक दृश्य". A fixed list of
- * things, never people or an event, so a stock clip can't be taken for the story's own pictures (newsroom/package/backgrounds.mjs).
+ * Licensed stock clips (Pixabay) a scene may have moving behind it, shown as "प्रतीकात्मक दृश्य". Each word is one clip somebody has
+ * looked at (newsroom/package/backgrounds.mjs): things, never people or an event, so none is taken for the story's own pictures.
  */
-export const PACKAGE_CLIPS = ['flag', 'wheat', 'tractor', 'rain', 'highway', 'train', 'rupee', 'powerline', 'river', 'construction', 'solar', 'gavel', 'stadium'] as const
+export const PACKAGE_CLIPS = ['flag', 'wheat', 'harvest', 'tractor', 'rain', 'station', 'powerline', 'solar'] as const
 
 export interface PackageScene {
   type: PackageSceneType
@@ -143,7 +143,7 @@ STRUCTURE: 6 to 8 scenes, in this order:
 4. The payoff: the scene that answers the teaser ("quote" of a named person, or "number"/"points").
 5. "poll" last: a yes/no question to viewers about the story, vo asks them to comment and subscribe.
 
-PICTURES: every scene needs a real picture. "people": every well-known public figure the story is about (up to 3). "places": 2 to 4 real, well-known buildings or places that the story itself names or that the named office works from (English name as Wikipedia writes it, e.g. Rashtrapati Bhavan, Parliament House New Delhi, Supreme Court of India); never a place that has nothing to do with the story. Put the place that fits each scene in its "bg"; two scenes in a row never have the same "bg". At most 2 scenes may have "clip" instead, one of ${JSON.stringify(PACKAGE_CLIPS)}, only when that thing is what the scene is about ("flag" for a government or national subject).
+PICTURES: every scene needs a real picture. "people": every well-known public figure the story is about (up to 3). "places": 2 to 4 real, well-known buildings or institutions that the story itself names or that the named office works from (English name as Wikipedia writes it, e.g. Rashtrapati Bhavan, Supreme Court of India, Kurukshetra University); never a town, district or road, and never a place that has nothing to do with the story. Put the place that fits each scene in its "bg"; two scenes in a row never have the same "bg". At most 2 scenes may have "clip" instead, one of ${JSON.stringify(PACKAGE_CLIPS)}, only when that thing is what the scene is about ("flag" for a government or national subject).
 
 Every scene adds something new: never repeat a fact or a quote in two scenes. The poll question is one natural Hindi sentence.
 
@@ -171,7 +171,7 @@ Answer JSON only:
   {"type": "person", "vo": "...", "strap": [...], "photo": "p1", "lines": ["...", "..."]},
   {"type": "change", "vo": "...", "strap": [...], "title": "short line", "out": "p1", "out_label": "पद से हटे", "in": "p2", "in_label": "नई ज़िम्मेदारी", "bg": "b2"},
   {"type": "headline", "vo": "...", "strap": [...], "kicker": "...", "title": "...", "sub": "..."},
-  {"type": "quote", "vo": "...", "strap": [...], "photo": "p1", "kicker": "2 to 4 words that fit this quote", "quote": "short quote, use | for a line break", "exact": false},
+  {"type": "quote", "vo": "...", "strap": [...], "photo": "p1", "kicker": "2 to 4 words that fit this quote", "quote": "short quote, use | for a line break", "more": "the second thing they said, up to 60 characters, or empty", "exact": false},
   {"type": "poll", "vo": "...", "question": "short question, use | for a line break"}
  ]
 }
@@ -264,6 +264,7 @@ function parseScene(raw: unknown, people: Set<string>, places: Set<string>): Pac
     case 'quote':
       copy('kicker', 30)
       copy('quote', 120)
+      copy('more', 80)
       scene.exact = o.exact === true
       break
     case 'poll':

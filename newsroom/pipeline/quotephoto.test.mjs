@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isPlaceFile, tooOld } from './quotephoto.mjs'
+import { isPlaceFile, placeExtra, tooOld } from './quotephoto.mjs'
 
 test('tooOld: the latest year in Commons\' date text counts; no year or no limit keeps the photo', () => {
   const now = new Date('2027-01-01T00:00:00Z')
@@ -19,4 +19,8 @@ test('isPlaceFile: every word of the place in the file name, no map, stamp, even
   assert.equal(isPlaceFile('Rashtrapati Bhavan plan map.jpg', 'Rashtrapati Bhavan'), false)
   assert.equal(isPlaceFile('The Prime Minister with guests at Rashtrapati Bhavan.jpg', 'Rashtrapati Bhavan'), false)
   assert.equal(isPlaceFile('Anything.jpg', 'India'), false)
+  // Seen in the first sample: an exhibit in the museum, not the building.
+  assert.equal(isPlaceFile('Rashtrapati Bhavan Museum 5.jpg', 'Rashtrapati Bhavan'), false)
+  assert.equal(placeExtra('Rashtrapati Bhavan.jpg', 'Rashtrapati Bhavan'), 0)
+  assert.equal(placeExtra('Rashtrapati Bhavan seen from Kartavya Path.jpg', 'Rashtrapati Bhavan'), 4)
 })

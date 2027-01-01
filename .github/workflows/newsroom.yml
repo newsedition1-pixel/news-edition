@@ -117,8 +117,7 @@ jobs:
           PACKAGE_WITH_IANS: ${{ vars.PACKAGE_WITH_IANS }}
           PACKAGE_DESK: ${{ inputs.desk }}
           HARYANA_3D: ${{ vars.HARYANA_3D }} # off = no 3D package in an empty Haryana slot (1 Jan 2027)
-          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }} # licensed stock clips behind a scene (package/backgrounds.mjs)
-          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }} # the licensed clips behind a scene (package/backgrounds.mjs)
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}

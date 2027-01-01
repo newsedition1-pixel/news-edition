@@ -72,7 +72,7 @@ export function buildSpec(pkg, voiced, photos, now) {
         return { ...base, kicker: s.kicker || '', value: s.value || '', label: s.label || '', lines: s.lines ?? [], line_times: [1.2, at(0.6)] }
       case 'quote': {
         const p = name[s.photo] ?? {}
-        return { ...base, photo: photo(s.photo), name: p.name || '', title: p.role || '', quote: s.quote || '', kicker: s.kicker || (s.exact ? 'बयान' : 'दावा'), exact: !!s.exact }
+        return { ...base, photo: photo(s.photo), name: p.name || '', title: p.role || '', quote: s.quote || '', ...(s.more ? { more: s.more } : {}), kicker: s.kicker || (s.exact ? 'बयान' : 'दावा'), exact: !!s.exact }
       }
       case 'person': {
         const p = name[s.photo] ?? {}
