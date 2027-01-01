@@ -1,0 +1,118 @@
+import 'server-only'
+import { applyEdits, articleText, changeLine, deskPrompt, neededEdits, readDesk, reasonsOf, systemPrompt, TEXT_DESKS, type Desk, type DeskArticle, type DeskContext, type DeskVerdict } from '@/lib/news/finalDesks'
+
+/** The fact desk and the final editor weigh evidence; the headline and reader desks compare two short texts. */
+const MODEL = process.env.OPENAI_DESK_MODEL || 'gpt-6.1-terra'
+const LIGHT_MODEL = process.env.OPENAI_DESK_LIGHT_MODEL || MODEL
+const EFFORT = process.env.OPENAI_DESK_EFFORT || 'low'
+const TIMEOUT_MS = 70_000
+/** Three full reports and two documents fit; anything longer is cut at the end, and the fact desk is told so. */
+const MAX_MATERIAL = 48_000
+
+export interface ReviewOptions {
+  /** Time (ms) by which the answer must be there; a desk that cannot make it counts as not answered. */
+  deadline?: number
+  model?: string
+  lightModel?: string
+  effort?: string
+}
+
+export interface Review {
+  outcome: 'pass' | 'corrected' | 'held' | 'error'
+  /** The article with its corrections (the same article when there were none). */
+  article: DeskArticle
+  verdicts: DeskVerdict[]
+  reasons: string[]
+  changes: string[]
+  /** Tokens in, of those read from cache, and out, per model. */
+  tokens: Record<string, [number, number, number]>
+}
+
+type Answer = { verdict: DeskVerdict | null; failure: string }
+
+async function askDesk(desk: Desk, a: DeskArticle, ctx: DeskContext, verdicts: DeskVerdict[], opts: ReviewOptions, tokens: Review['tokens']): Promise<Answer> {
+  const key = process.env.OPENAI_API_KEY
+  if (!key) return { verdict: null, failure: 'OPENAI_API_KEY is not set' }
+  const model = desk === 'facts' || desk === 'final' ? opts.model || MODEL : opts.lightModel || LIGHT_MODEL
+  const content = [
+    ...(desk === 'facts' ? [`MATERIAL (what the article was written from${ctx.material.length > MAX_MATERIAL ? '; cut at the end' : ''}):\n${ctx.material.slice(0, MAX_MATERIAL)}\n\n=== END OF MATERIAL ===`] : []),
+    `THE ARTICLE:\n${articleText(a)}\n\n=== END OF ARTICLE ===`,
+    deskPrompt(desk, ctx, verdicts),
+  ].map((text) => ({ type: 'text', text }))
+  let failure = ''
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const left = opts.deadline ? opts.deadline - Date.now() : TIMEOUT_MS
+    if (left < 8000) return { verdict: null, failure: failure || 'no time left in this run' }
+    if (attempt) await new Promise((r) => setTimeout(r, 1500))
+    try {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(Math.min(TIMEOUT_MS, left)),
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'system', content: systemPrompt(ctx) }, { role: 'user', content }],
+          response_format: { type: 'json_object' },
+          max_completion_tokens: 7000,
+          reasoning_effort: opts.effort || EFFORT,
+        }),
+      })
+      if (!res.ok) {
+        failure = `the ${desk} desk's model answered ${res.status}`
+        console.warn(`Final desks: ${model} answered ${res.status}: ${(await res.text()).slice(0, 300)}`)
+        if (res.status !== 429 && res.status < 500) break
+        continue
+      }
+      const data = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } } }
+      const t = (tokens[model] ??= [0, 0, 0])
+      t[0] += data.usage?.prompt_tokens ?? 0
+      t[1] += data.usage?.prompt_tokens_details?.cached_tokens ?? 0
+      t[2] += data.usage?.completion_tokens ?? 0
+      const verdict = readDesk(desk, a, data.choices?.[0]?.message?.content)
+      if (verdict) return { verdict, failure: '' }
+      failure = `the ${desk} desk gave no readable answer`
+    } catch (e) {
+      failure = e instanceof Error && e.name === 'TimeoutError' ? `the ${desk} desk took too long` : `the ${desk} desk could not be reached`
+    }
+  }
+  return { verdict: null, failure }
+}
+
+/**
+ * The team reads one article: the three desks side by side, then the final editor when none of them stopped it. When something
+ * stopped it and every blocking fault has a small correction that the code allows, the corrections are made and the desks that
+ * stopped it and the final editor read it once more. Anything else is `held`; a desk without an answer is `error`, never a pass.
+ */
+export async function reviewArticle(article: DeskArticle, ctx: DeskContext, opts: ReviewOptions = {}): Promise<Review> {
+  const tokens: Review['tokens'] = {}
+  const last = new Map<Desk, DeskVerdict>()
+  const look = async (a: DeskArticle, desks: readonly Desk[]): Promise<{ failure: string; failed: DeskVerdict[] }> => {
+    const answers = await Promise.all(desks.map((d) => askDesk(d, a, ctx, [], opts, tokens)))
+    for (const x of answers) if (x.verdict) last.set(x.verdict.desk, x.verdict)
+    const failure = answers.find((x) => !x.verdict)?.failure ?? ''
+    if (failure) return { failure, failed: [] }
+    const failed = TEXT_DESKS.flatMap((d) => last.get(d) ?? []).filter((v) => !v.pass)
+    if (failed.length) return { failure: '', failed }
+    const final = await askDesk('final', a, ctx, [...last.values()].filter((v) => v.desk !== 'final'), opts, tokens)
+    if (!final.verdict) return { failure: final.failure, failed: [] }
+    last.set('final', final.verdict)
+    return { failure: '', failed: final.verdict.pass ? [] : [final.verdict] }
+  }
+  const done = (outcome: Review['outcome'], a: DeskArticle, reasons: string[], changes: string[]): Review => ({ outcome, article: a, verdicts: [...last.values()], reasons, changes, tokens })
+
+  const first = await look(article, TEXT_DESKS)
+  if (first.failure) return done('error', article, [first.failure], [])
+  if (!first.failed.length) return done('pass', article, [], [])
+
+  const reasons = reasonsOf(first.failed)
+  const edits = neededEdits(first.failed)
+  if (!edits) return done('held', article, reasons, [])
+  const fixed = applyEdits(article, edits, ctx)
+  if (fixed.refused.length) return done('held', article, [...reasons, ...fixed.refused.map((r) => `correction not made: ${r.why}`)], [])
+
+  const second = await look(fixed.article, TEXT_DESKS.filter((d) => first.failed.some((v) => v.desk === d)))
+  if (second.failure) return done('error', article, [second.failure], [])
+  const changes = fixed.applied.map(changeLine)
+  if (second.failed.length) return done('held', article, [...reasonsOf(second.failed), 'still not right after the corrections'], changes)
+  return done('corrected', fixed.article, reasons, changes)
+}
