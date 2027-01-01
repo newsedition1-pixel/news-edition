@@ -229,7 +229,7 @@ async function main() {
     const t = haryanaTexts(plan, c.place, refs)
     const post = { slug: storySlug(c.name), file: 'out/reel.mp4', ...t, synthetic: hasAiScene(story), meta: gateMeta(plan, c, extra ? second : null) }
     let sent = postReel(post)
-    if (sent.title) {
+    if (sent.title && !refused) {
       log(`only the title was at fault: once more as "${sent.title}"`)
       refused++
       sent = postReel({ ...post, title: `${sent.title} #Shorts`.slice(0, 100), caption: t.caption.replace(plan.hook.trim(), sent.title), description: t.description.replace(plan.hook.trim(), sent.title), meta: { ...post.meta, attempt: 2 } })
