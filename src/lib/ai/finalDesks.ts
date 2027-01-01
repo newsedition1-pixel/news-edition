@@ -123,15 +123,17 @@ export async function reviewArticle(article: DeskArticle, ctx: DeskContext, opts
     if (!seen.failed.length) return done('corrected', now, reasons, changes)
   }
   // What is left after that is often one word ("allegedly"). When every fault has its correction and the code allows all of them,
-  // they are made and the final editor alone decides on the whole.
-  const blocks = seen.failed.flatMap((v) => v.problems.filter((p) => p.block))
-  const last = applyEdits(now, neededEdits(seen.failed), ctx)
-  if (blocks.length && blocks.every((p) => p.fix) && !last.refused.length && !tooThin(article, last.article)) {
+  // they are made and the final editor alone decides on the whole; what that reading still names is corrected once more the same way.
+  for (let last = 0; last < 2; last++) {
+    const blocks = seen.failed.flatMap((v) => v.problems.filter((p) => p.block))
+    const fixed = applyEdits(now, neededEdits(seen.failed), ctx)
+    if (!blocks.length || blocks.some((p) => !p.fix) || fixed.refused.length || tooThin(article, fixed.article)) break
+    now = fixed.article
     reasons.push(...reasonsOf(seen.failed))
-    changes.push(...last.applied.map(changeLine))
-    seen = await look(last.article, [], [], true)
+    changes.push(...fixed.applied.map(changeLine))
+    seen = await look(now, [], [], true)
     if (seen.failure) return done('error', article, [seen.failure], [])
-    if (!seen.failed.length) return done('corrected', last.article, reasons, changes)
+    if (!seen.failed.length) return done('corrected', now, reasons, changes)
   }
   return done('held', article, [...reasonsOf(seen.failed), 'still not right after the corrections'], changes)
 }
