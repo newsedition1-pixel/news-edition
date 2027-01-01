@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analysisSection, articleHealth, cleanStoredArticle, draftIssues, filterFaqs, fixLiteralEscapes, isSpecificPoint, metaSourceHits, removeRelatedBlock, stripMetaSourceSentences } from './contentFix'
+import { analysisSection, articleHealth, cleanCaption, cleanStoredArticle, draftIssues, filterFaqs, fixLiteralEscapes, isSpecificPoint, metaSourceHits, removeRelatedBlock, stripMetaSourceSentences } from './contentFix'
 
 test('literal \\n sequences from the model are turned into real line breaks', () => {
   assert.equal(fixLiteralEscapes('<p>One.</p>\\n\\n<h2>Two</h2>\\n<p>Three.</p>'), '<p>One.</p>\n\n<h2>Two</h2>\n<p>Three.</p>')
@@ -261,4 +261,11 @@ test('30 Dec 2026 watch: "available material" filler, honours not in the source,
   assert.deepEqual(summaryQuotesNotInBody(["Rijiju Calls Congress 'Anarchic' After Walkout"], 'Rijiju said Congress wants every matter decided on the streets.'), ['Anarchic'])
   assert.deepEqual(summaryQuotesNotInBody(["Trump warns Cuba of 'force like never seen'"], 'Trump said any retaliation will be met with force like they have never seen.'), [])
   assert.equal(storyFaults('<p>Rijiju said Congress wants every matter decided on the streets.</p>', ["Rijiju Calls Congress 'Anarchic'"]).length, 1)
+})
+
+test('cleanCaption drops a file running number but keeps a year (1 Jan 2027)', () => {
+  assert.equal(cleanCaption('US Interest section Havana 4495'), 'US Interest section Havana')
+  assert.equal(cleanCaption('Havana skyline 2019'), 'Havana skyline 2019')
+  assert.equal(cleanCaption('Boeing 747 at Delhi'), 'Boeing 747 at Delhi')
+  assert.equal(cleanCaption('Kerala_High_Court_0123'), 'Kerala_High_Court')
 })
