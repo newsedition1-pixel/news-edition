@@ -36,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'package'))
 from render4 import F, tw, RED, GOLD, NAVY, NAVY2, WHITE  # noqa: E402
 import upmap  # noqa: E402
+import studio  # noqa: E402
 
 W, H = 1920, 1080
 FPS = 30
@@ -496,7 +497,7 @@ def run(cmd):
 
 # ---------------------------------------------------------------- parts
 
-def part_card(png, dur, out, music=None, whoosh=None, band=None, fade=0.3):
+def part_card(png, dur, out, music=None, whoosh=None, band=None, fade=0.3, fade_out=True, fade_in=True):
     """A designed card held for dur seconds, music low (and a whoosh), fading in and out."""
     cmd = ['-loop', '1', '-t', f'{dur:.2f}', '-i', png] + music_input(music, dur)
     k = 2
@@ -506,7 +507,10 @@ def part_card(png, dur, out, music=None, whoosh=None, band=None, fade=0.3):
         k = 3
     else:
         vf = '[0:v]scale=1920:1080,setsar=1'
-    vf += f',fps={FPS},format=yuv420p,fade=t=in:d={fade},fade=t=out:st={max(0, dur - fade):.2f}:d={fade}[v]'
+    vf += f',fps={FPS},format=yuv420p'
+    if fade:
+        vf += (f',fade=t=in:d={fade}' if fade_in else '') + (f',fade=t=out:st={max(0, dur - fade):.2f}:d={fade}' if fade_out else '')
+    vf += '[v]'
     af = f'[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.5,afade=t=in:d=0.4,afade=t=out:st={max(0, dur - 0.6):.2f}:d=0.6[m]'
     last = '[m]'
     if whoosh:
@@ -669,6 +673,131 @@ def part_studio(out, base, dur, place='', map_box=MAP_BOX, keys=(), key_box=KEY_
     return out
 
 
+def clip_chain(idx, placement, push=0.0, dur=1.0):
+    """The clip for a placement of the studio (studio.BIG or studio.WIN), reframed: a little of the sides and more of the
+    bottom cut away, where other outlets' microphones usually are, with the face kept in the upper part. push > 0 moves in
+    slowly over the part (a byte's push-in)."""
+    _, _, w, h = placement
+    zoom = 1.0 if placement == studio.BIG else 1.12
+    sw = int(w * zoom)
+    if push:
+        sc = f"scale=w='trunc({sw}*(1+{push:.3f}*t/{max(dur, 0.1):.2f})/2)*2':h=-2:eval=frame"
+    else:
+        sc = f'scale={sw}:-2'
+    return (f'[{idx}:v]{sc},crop={w}:{h}:(iw-{w})/2:(ih-{h})*0.28,setsar=1')
+
+
+def part_shots(out, dur, shots, ctx, clip=None, cuts=None, voice=None, vdelay=0.35, clip_audio=False, music=None,
+               whoosh=False, ticker=None, clip_level=0.07, push=0.0):
+    """One part as a run of shots (studio.py): the graphics layer, the clip in whichever placement each shot uses, the
+    ticker, and the sound: narrator over the clip kept low (voice), the clip's own sound (clip_audio), or narrator over
+    the music (no clip). The first seconds of a story (whoosh) get a soft whoosh and the music bed under them."""
+    base = os.path.splitext(out)[0]
+    layer = studio.render_layer(f'{base}-layer.mov', dur, shots, ctx)
+    cmd = ['-i', layer]
+    fc = [f'[0:v]fps={FPS},format=rgba[g0]']
+    last, idx = 'g0', 1
+    if clip:
+        w, h, _, has_a = probe(clip)
+        total = sum(c[1] for c in cuts)
+        if total < dur:
+            s0, l0 = cuts[-1]
+            cuts = cuts[:-1] + [(s0, l0 + dur - total)]
+        first = idx
+        for s0, l0 in cuts:
+            cmd += ['-ss', f'{s0:.2f}', '-t', f'{l0:.2f}', '-i', clip]
+            idx += 1
+        n = len(cuts)
+        for i in range(n):
+            fc.append(f'[{first + i}:v]fps={FPS},format=yuv420p,setpts=PTS-STARTPTS[v{i}]')
+            if has_a:
+                fc.append(f'[{first + i}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[a{i}]')
+            else:
+                fc.append(f'anullsrc=r=48000:cl=stereo,atrim=0:{cuts[i][1]:.2f}[a{i}]')
+        fc.append(''.join(f'[v{i}][a{i}]' for i in range(n)) + f'concat=n={n}:v=1:a=1[vcat][ac]')
+        fc.append(f'[vcat]trim=0:{dur:.2f},setpts=PTS-STARTPTS[vc0]')
+        # where the clip is in each shot
+        spans = {}
+        for a0, a1, kind, _ in shots:
+            pl = studio.PLACEMENT.get(kind)
+            if pl:
+                spans.setdefault(pl, []).append((a0, a1))
+        places = list(spans)
+        if places:
+            fc.append(f'[vc0]split={len(places)}' + ''.join(f'[vs{k}]' for k in range(len(places))))
+            for k, pl in enumerate(places):
+                chain = clip_chain(0, pl, push=push, dur=dur).replace('[0:v]', f'[vs{k}]')
+                fc.append(chain + f'[vp{k}]')
+                en = '+'.join(f'between(t,{a0:.2f},{a1 - 0.001:.3f})' for a0, a1 in spans[pl])
+                fc.append(f"[{last}][vp{k}]overlay={pl[0]}:{pl[1]}:enable='{en}'[o{k}]")
+                last = f'o{k}'
+        else:
+            fc.append('[vc0]nullsink')
+    if ticker:
+        strip, unit = ticker
+        cmd += ['-loop', '1', '-t', f'{dur:.2f}', '-i', strip]
+        fc.append(f"[{idx}:v]format=rgba,crop={W - TK_L}:{TK_H}:x='mod((t+{ctx.get('t0', 0.0) - dur:.2f})*130\\,{unit})':y=0[tk]")
+        fc.append(f'[{last}][tk]overlay={TK_L}:{TK_Y}[gt]')
+        last, idx = 'gt', idx + 1
+    fc.append(f'[{last}]trim=0:{dur:.2f},setpts=PTS-STARTPTS,format=yuv420p[v]')
+    mix = []
+    if clip:
+        lvl = 1.0 if clip_audio else clip_level
+        fc.append(f'[ac]volume={lvl},apad,atrim=0:{dur:.2f},asetpts=PTS-STARTPTS[ca]')
+        mix.append('[ca]')
+    if voice:
+        cmd += ['-i', voice]
+        d_ms = int(vdelay * 1000)
+        fc.append(f'[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,adelay={d_ms}|{d_ms}[nv]')
+        mix.append('[nv]')
+        idx += 1
+    if music and (whoosh or not clip):
+        cmd += music_input(music, dur)
+        fade = f',afade=t=out:st={max(0.0, vdelay - 0.4):.2f}:d=0.8' if (clip and whoosh) else ''
+        fc.append(f'[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.16{fade}[mb]')
+        mix.append('[mb]')
+        idx += 1
+    if whoosh and ctx.get('whoosh'):
+        cmd += ['-i', ctx['whoosh']]
+        fc.append(f'[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.8[wh]')
+        mix.append('[wh]')
+        idx += 1
+    if not mix:
+        fc.append(f'anullsrc=r=48000:cl=stereo,atrim=0:{dur:.2f}[a0]')
+        mix = ['[a0]']
+    if len(mix) == 1:
+        fc.append(f'{mix[0]}apad,atrim=0:{dur:.2f},{LOUD}[a]')
+    else:
+        fc.append(f'{"".join(mix)}amix=inputs={len(mix)}:duration=longest:normalize=0,apad,atrim=0:{dur:.2f},{LOUD}[a]')
+    run(cmd + ['-filter_complex', ';'.join(fc), '-map', '[v]', '-map', '[a]', '-t', f'{dur:.2f}'] + ENC + [out])
+    os.remove(layer)
+    return out
+
+
+def vo_shots(s, number, start, end, who, with_clip=True):
+    """The narration's shots: a shot for each key point (a long one split in two), turning through map, big picture and
+    studio (map and key points full screen for a story with no clip), so something new is on screen every few seconds."""
+    points = [p for p in (s.get('points') or []) if p] or [s['headline']]
+    spans = []
+    step = (end - start) / len(points)
+    for i, ptxt in enumerate(points):
+        a, b = start + i * step, start + (i + 1) * step
+        if b - a > 9.0:
+            m = (a + b) / 2
+            spans += [(a, m, ptxt), (m, b, ptxt)]
+        else:
+            spans.append((a, b, ptxt))
+    kinds = ['map', 'big', 'studio'] if with_clip else ['map', 'points']
+    out = []
+    for k, (a, b, ptxt) in enumerate(spans):
+        kind = kinds[k % len(kinds)]
+        if kind == 'map' and b - a > 6.0 and with_clip:
+            out.append((a, a + 5.0, 'map', {'place': s.get('place', ''), 'text': ptxt, 'headline': s['headline']}))
+            a, kind = a + 5.0, 'big'
+        out.append((a, b, kind, {'place': s.get('place', ''), 'text': ptxt, 'headline': s['headline'], 'foot': who, 'label': 'मुख्य बात'}))
+    return out
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -710,20 +839,19 @@ def main():
     band_png(band)
     tp = png('title')
     title_png(tp, day)
-    add(part_card(tp, 6.0, f'{base}-p00-title.mp4', music=music, whoosh=whoosh, band=band, fade=0.4), 'शुरुआत')
+    add(part_card(tp, 6.0, f'{base}-p00-title.mp4', music=music, whoosh=whoosh, band=band, fade=0.4, fade_out=False, fade_in=False), 'शुरुआत')
 
     # 2. Welcome and headlines rundown.
+    ctx = {'map': studio.Map(), 'day_label': hindi_date(day), 'whoosh': whoosh, 't0': 0.0}
     iv = plan.get('intro_voice') or ''
     if iv and os.path.exists(iv):
-        wp = png('welcome')
-        welcome_base(wp, day)
-        add(part_studio(f'{base}-p01-welcome.mp4', wp, seconds(iv) + 1.0, map_box=WEL_MAP, ticker=ticker, voice=iv,
-                        music=music, intro_map=True))
+        wd = seconds(iv) + 1.0
+        add(part_shots(f'{base}-p01-welcome.mp4', wd, [(0.0, wd, 'title', {'date': hindi_date(day)})], ctx, voice=iv,
+                       vdelay=0.4, music=music, ticker=ticker))
     in_plan = {id(s): s for s in stories}
     run_items = [r for r in plan.get('rundown', []) if r.get('voice') and os.path.exists(r['voice'])
                  and 0 <= r.get('story', -1) < len(plan['stories']) and id(plan['stories'][r['story']]) in in_plan
                  and plan['stories'][r['story']].get('kind') != 'brief']
-    n_all = len(stories)
 
     def is_up(f):
         w, h, _, _ = probe(f)
@@ -732,89 +860,83 @@ def main():
     for k, r in enumerate(run_items):
         s = plan['stories'][r['story']]
         dur = seconds(s['file'])
-        rp = png(f'rundown{k}')
-        need = seconds(r['voice']) + 0.9
+        need = seconds(r['voice']) + 0.7
         cut = [(max(0.0, min(dur * 0.5, dur - need)), need)]
         if is_up(s['file']):
-            studio_base(rp, day, s.get('place') or '', 'आज की बड़ी खबरें')
-            kp = png(f'runkey{k}')
-            key_png(kp, KEY_BOX, f'हेडलाइन {k + 1}/{len(run_items)}', r.get('text') or s['headline'], foot=s.get('place') or '')
-            add(part_studio(f'{base}-p02-run{k}.mp4', rp, need, place=s.get('place') or '', keys=[(kp, 0.0, need)], ticker=ticker,
-                            clip=s['file'], cuts=cut, voice=r['voice'], clip_level=0.05), 'आज की बड़ी खबरें' if k == 0 else None)
+            spec = {'place': s.get('place') or '', 'kicker': f'आज की बड़ी खबरें  {k + 1}/{len(run_items)}', 'text': r.get('text') or s['headline'],
+                    'headline': s['headline']}
+            add(part_shots(f'{base}-p02-run{k}.mp4', need, [(0.0, need, 'big', spec)], ctx, clip=s['file'], cuts=cut, voice=r['voice'],
+                           vdelay=0.25, ticker=ticker, clip_level=0.05), 'आज की बड़ी खबरें' if k == 0 else None)
         else:
+            rp = png(f'rundown{k}')
             rundown_png(rp, label, k, len(run_items), r.get('text') or s['headline'])
             add(part_pictures(s['file'], cut, rp, r['voice'], f'{base}-p02-run{k}.mp4', clip_level=0.05),
                 'आज की बड़ी खबरें' if k == 0 else None)
 
-    # 3. The stories.
+    # 3. The stories: a sting with the story's own pictures, the narration in changing shots, the speaker's byte.
+    STING = 2.4
     for i, s in enumerate(stories):
         speaker = (s.get('speaker') or '').strip()
         who = f'{speaker}, {s["post"]}' if speaker and s.get('post') else speaker
         place = s.get('place') or ''
-        points = [p for p in (s.get('points') or []) if p] or [s['headline']]
-        cp = png(f'card{i}')
-        story_card_png(cp, day, i, s['headline'])
-        add(part_card(cp, 2.6, f'{base}-p1{i:02d}a-card.mp4', music=music, whoosh=whoosh), s['headline'])
-        need = seconds(s['voice']) + 0.9
+        number = f'{i + 1:02d}'
+        vo = seconds(s['voice'])
+        end = STING + vo + 0.6
+        sting = {'place': place, 'headline': s['headline'], 'number': number}
         if s.get('kind') == 'brief':
-            sb = png(f'studio{i}')
-            studio_base(sb, day, place, s['headline'], layout='brief')
-            keys = []
-            for k, (at, length) in enumerate(key_times(len(points), 0.4, need - 0.4)):
-                kp = png(f'key{i}-{k}')
-                key_png(kp, BRIEF_KEY, 'मुख्य बातें', points[k])
-                keys.append((kp, at, length))
-            add(part_studio(f'{base}-p1{i:02d}b-vo.mp4', sb, need, place=place, map_box=BRIEF_MAP, keys=keys, key_box=BRIEF_KEY,
-                            ticker=ticker, voice=s['voice'], music=music))
+            shots = [(0.0, STING, 'sting', dict(sting, noclip=True))] + vo_shots(s, number, STING, end, who, with_clip=False)
+            add(part_shots(f'{base}-p1{i:02d}b-vo.mp4', end, shots, ctx, voice=s['voice'], vdelay=STING - 0.2, music=music,
+                           whoosh=True, ticker=ticker), s['headline'])
             continue
         clip = s['file']
         dur = seconds(clip)
-        up = is_up(clip)
         b0, b1 = pick_byte(clip, dur)
-        if up:
-            sb = png(f'studio{i}')
-            studio_base(sb, day, place, s['headline'])
-            keys = []
-            for k, (at, length) in enumerate(key_times(len(points), 0.4, need - 0.4)):
-                kp = png(f'key{i}-{k}')
-                key_png(kp, KEY_BOX, 'मुख्य बातें', points[k], foot=who)
-                keys.append((kp, at, length))
-            add(part_studio(f'{base}-p1{i:02d}b-vo.mp4', sb, need, place=place, keys=keys, ticker=ticker, clip=clip,
-                            cuts=pick_cuts(dur, need, avoid=(b0, b1), each=4.5), voice=s['voice']))
-        else:
+        if not is_up(clip):
+            cp = png(f'card{i}')
+            story_card_png(cp, day, i, s['headline'])
+            add(part_card(cp, 2.0, f'{base}-p1{i:02d}a-card.mp4', music=music, whoosh=whoosh, fade=0.0), s['headline'])
             sp = png(f'strap{i}')
             strap_png(sp, label, s['headline'])
-            add(part_pictures(clip, pick_cuts(dur, need, avoid=(b0, b1)), sp, s['voice'], f'{base}-p1{i:02d}b-vo.mp4'))
-        bp = png(f'bug{i}')
-        bug_png(bp, label)
-        if not speaker:
-            # No one speaks (pictures only): a few seconds of the place's own sound.
-            n0 = max(0.0, min(dur * 0.6, dur - 7.0))
-            n1 = min(dur, n0 + 7.0)
-            if up:
-                kp = png(f'natkey{i}')
-                key_png(kp, KEY_BOX, 'तस्वीरें', s['headline'], foot=place)
-                add(part_studio(f'{base}-p1{i:02d}c-nat.mp4', sb, n1 - n0, place=place, keys=[(kp, 0.0, n1 - n0)], ticker=ticker,
-                                clip=clip, cuts=[(n0, n1 - n0)], clip_audio=True))
-            else:
-                add(part_byte(clip, n0, n1, bp, f'{base}-p1{i:02d}c-nat.mp4'))
-        elif b1 - b0 >= 4.0:
-            if up:
-                kp = png(f'bytekey{i}')
-                quote = s.get('quote') or ''
-                key_png(kp, KEY_BOX, f'{speaker} ने कहा' if quote else speaker, f'“{quote}”' if quote else (points[-1] if points else s['headline']),
-                        foot=s.get('post') or '')
-                add(part_studio(f'{base}-p1{i:02d}c-byte.mp4', sb, b1 - b0, place=place, keys=[(kp, 0.0, b1 - b0)], ticker=ticker,
-                                clip=clip, cuts=[(b0, b1 - b0)], clip_audio=True))
-            else:
+            add(part_pictures(clip, pick_cuts(dur, vo + 0.9, avoid=(b0, b1)), sp, s['voice'], f'{base}-p1{i:02d}b-vo.mp4'))
+            bp = png(f'bug{i}')
+            bug_png(bp, label)
+            if speaker and b1 - b0 >= 4.0:
                 npng = png(f'name{i}')
                 name_png(npng, label, speaker, s.get('post', ''))
                 add(part_byte(clip, b0, b1, npng, f'{base}-p1{i:02d}c-byte.mp4', bug_png_path=bp))
+            continue
+        shots = [(0.0, STING, 'sting', sting)] + vo_shots(s, number, STING, end, who)
+        cuts = pick_cuts(dur, end, avoid=(b0, b1), each=4.0)
+        add(part_shots(f'{base}-p1{i:02d}b-vo.mp4', end, shots, ctx, clip=clip, cuts=cuts, voice=s['voice'], vdelay=STING - 0.2,
+                       music=music, whoosh=True, ticker=ticker), s['headline'])
+        if not speaker:
+            n0 = max(0.0, min(dur * 0.6, dur - 7.0))
+            n1 = min(dur, n0 + 7.0)
+            spec = {'place': place, 'headline': s['headline'], 'text': s['headline'], 'kicker': 'तस्वीरें'}
+            add(part_shots(f'{base}-p1{i:02d}c-nat.mp4', n1 - n0, [(0.0, n1 - n0, 'big', spec)], ctx, clip=clip, cuts=[(n0, n1 - n0)],
+                           clip_audio=True, ticker=ticker))
+        elif b1 - b0 >= 4.0:
+            bl = b1 - b0
+            quote = s.get('quote') or ''
+            points = [p for p in (s.get('points') or []) if p]
+            spec = {'place': place, 'speaker': speaker, 'post': s.get('post') or '', 'quote': quote,
+                    'text': '' if quote else (points[-1] if points else s['headline'])}
+            first = min(3.5, bl / 3)
+            shots = [(0.0, first, 'byte', dict(spec, quote='', text=''))]
+            if bl > 14.0:
+                # a long byte: the quote, then the story's key points, so the screen does not stand still
+                mid = first + (bl - first) / 2
+                rest = points[-1] if points else s['headline']
+                shots += [(first, mid, 'byte', spec), (mid, bl, 'byte', dict(spec, quote='', text=rest))]
+            else:
+                shots.append((first, bl, 'byte', spec))
+            add(part_shots(f'{base}-p1{i:02d}c-byte.mp4', bl, shots, ctx, clip=clip, cuts=[(b0, bl)], clip_audio=True,
+                           ticker=ticker, push=0.08))
 
     # 4. Closing card, music only.
     cl = png('closing')
     closing_png(cl, day, plan.get('outro') or 'आपके लिए आज की सबसे बड़ी खबर कौन सी है?')
-    add(part_card(cl, 7.0, f'{base}-p99-close.mp4', music=music, fade=0.5), 'आपकी राय')
+    add(part_card(cl, 7.0, f'{base}-p99-close.mp4', music=music, fade=0.5, fade_in=False), 'आपकी राय')
 
     lst = f'{base}-list.txt'
     with open(lst, 'w', encoding='utf-8') as fh:
