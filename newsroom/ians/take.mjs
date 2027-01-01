@@ -37,3 +37,9 @@ export function takeCaptions(take, said, { start, end }) {
     .map((s, i) => ({ ...s, start: i === 0 ? 0 : at(s.start), end: i === list.length - 1 ? at(end) : at(s.end) }))
     .filter((s) => s.end - s.start > 0.2 && String(s.text).trim())
 }
+
+/** The package's opening line from a whole title: no series name, no hashtag; '' when nothing is left or it is too long for the screen. */
+export function hookOf(title) {
+  const hook = String(title ?? '').replace(/#\S+/g, '').replace(/^\s*(आज UP में क्या हुआ|बड़ी ख़?बरें|आज की बड़ी ख़?बरें)\s*[:：|]\s*/, '').replace(/\s+/g, ' ').trim()
+  return hook.length >= 8 && hook.length <= 70 ? hook : ''
+}

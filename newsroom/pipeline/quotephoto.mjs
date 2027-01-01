@@ -295,18 +295,31 @@ export async function findPlace({ nameEn, lang = 'hi', width = 1920, skip = [], 
   } catch (err) {
     log(`Wikidata picture of ${nameEn} not read: ${err instanceof Error ? err.message : err}`)
   }
-  try {
-    const s = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=50&gsrsearch=${encodeURIComponent(`${nameEn} filetype:bitmap`)}&${IMAGE}`)
-    const pages = Object.values(s.query?.pages ?? {}).map((p) => ({ p, extra: placeExtra(String(p.title ?? '').replace(/^File:/, ''), nameEn) }))
-    for (const { p, extra } of pages.sort((a, b) => a.extra - b.extra || a.p.index - b.p.index)) {
-      if (extra > 0 || placeWords(nameEn).length < 2) break
-      const found = usable(p, false)
-      if (found) return found
+  // A Commons file named exactly after the place: from the search, and when the search is busy (two places of one package on 1 Jan
+  // 2027, after four tries each) from the place's own category and from the list of files that begin with its name.
+  if (placeWords(nameEn).length >= 2) {
+    const name = String(nameEn).replace(/^the /i, '').trim()
+    const lists = [
+      ['search', `generator=search&gsrnamespace=6&gsrlimit=50&gsrsearch=${encodeURIComponent(`${nameEn} filetype:bitmap`)}`],
+      ['category', `generator=categorymembers&gcmtype=file&gcmlimit=50&gcmtitle=${encodeURIComponent(`Category:${name}`)}`],
+      ['file names', `generator=allimages&gailimit=50&gaiprefix=${encodeURIComponent(name.replace(/ /g, '_'))}`],
+    ]
+    for (const [kind, list] of lists) {
+      try {
+        const s = await getJson(`https://commons.wikimedia.org/w/api.php?action=query&format=json&${list}&${IMAGE}`)
+        const pages = Object.values(s.query?.pages ?? {}).map((p) => ({ p, extra: placeExtra(String(p.title ?? '').replace(/^File:/, ''), nameEn) }))
+        for (const { p, extra } of pages.sort((a, b) => a.extra - b.extra || (a.p.index ?? 0) - (b.p.index ?? 0))) {
+          if (extra > 0) break
+          const found = usable(p, false)
+          if (found) return found
+        }
+        if (kind === 'search') break // it answered: the other two would only list the same files again
+      } catch (err) {
+        log(`place photo ${kind} failed for ${nameEn}: ${err instanceof Error ? err.message : err}`)
+      }
     }
-    log(`no reusable photo of the place ${nameEn}`)
-  } catch (err) {
-    log(`place photo search failed for ${nameEn}: ${err instanceof Error ? err.message : err}`)
   }
+  log(`no reusable photo of the place ${nameEn}`)
   return null
 }
 

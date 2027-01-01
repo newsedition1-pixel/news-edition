@@ -215,7 +215,7 @@ def main():
     bar = '--no-bar' not in args
     args = [a for a in args if a not in ('--no-hook', '--no-cta', '--no-bar')]
     opts = {}
-    for k in ('--hook', '--label', '--cta'):
+    for k in ('--hook', '--label', '--cta', '--cta-seconds'):
         if k in args:
             i = args.index(k)
             opts[k] = args[i + 1]
@@ -249,6 +249,7 @@ def main():
 
     overlay(title, (fx, fy, fx + fw, fy + fh), png('overlay'))
     t = min(dur, most)
+    ask_s = min(t, float(opts.get('--cta-seconds', CTA_S)))  # a part made for the ask shows it longer
     segments = []
     if caps_path and os.path.exists(caps_path):
         try:
@@ -256,7 +257,7 @@ def main():
                 segments = json.load(fh_)
         except (OSError, ValueError):
             segments = []
-    pieces = [(max(a, HOOK_S if hook else 0), b, x) for a, b, x in caption_pieces(segments, t - (CTA_S if cta else 0)) if b > (HOOK_S if hook else 0) + 0.3]
+    pieces = [(max(a, HOOK_S if hook else 0), b, x) for a, b, x in caption_pieces(segments, t - (ask_s if cta else 0)) if b > (HOOK_S if hook else 0) + 0.3]
     # inputs: 0 clip, 1 overlay, then hook, cta, bar, captions (each a still image)
     inputs = ['-t', f'{t:.2f}', '-i', clip, '-i', pngs[0]]
     chain = (
@@ -274,11 +275,11 @@ def main():
         inputs += ['-i', pngs[-1]]
         chain += f";[{last}][{n}:v]overlay=0:0:enable='lt(t,{HOOK_S})'[hk]"
         last, n = 'hk', n + 1
-    if cta and t > CTA_S + 4:
+    if cta and (t > CTA_S + 4 or '--cta-seconds' in opts):
         # "आप सहमत हैं?" only where somebody said something; a fire or a crowd is nothing to agree with (quality desk, 1 Jan 2027).
         cta_png(png('cta'), opts.get('--cta') or ('आप सहमत हैं? कमेंट में बताइए' if '“' in title else None))
         inputs += ['-i', pngs[-1]]
-        chain += f";[{last}][{n}:v]overlay=0:0:enable='gte(t,{t - CTA_S:.2f})'[ct]"
+        chain += f";[{last}][{n}:v]overlay=0:0:enable='gte(t,{t - ask_s:.2f})'[ct]"
         last, n = 'ct', n + 1
     if bar:
         bar_png(png('bar'))
