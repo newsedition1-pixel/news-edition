@@ -5,7 +5,7 @@ import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client'
 import { db } from '@/lib/db'
 import { articles, categories, users } from '@/lib/db/schema'
 import { htmlToText } from '@/lib/seo'
-import { isReasoningModel } from '@/lib/ai/openai'
+import { isReasoningModel, textModel } from '@/lib/ai/textModels'
 import { getSetting, setSetting } from '@/lib/settings'
 import {
   addIssue, checkPhotoSlot, checkStory, issueMeta, isMagazineCoverPath, isMagazinePath, MAGAZINE_ISSUES_KEY, monthWindow, normalise, parseIssues,
@@ -13,7 +13,7 @@ import {
 } from './issue'
 
 /** The writer. The magazine is read in print, so a stronger model can be set here (MAGAZINE_MODEL) without touching the site's articles. */
-const MODEL = process.env.MAGAZINE_MODEL || process.env.OPENAI_TEXT_MODEL || 'gpt-4o-mini'
+const MODEL = textModel('writer', process.env.MAGAZINE_MODEL, process.env.OPENAI_TEXT_MODEL)
 
 type Msg = { role: 'system' | 'user'; content: string }
 

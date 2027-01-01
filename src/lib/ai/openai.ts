@@ -1,13 +1,9 @@
 import 'server-only'
 import { buildRetryPrompt, buildSystemPrompt, buildUserPrompt, type PromptInput } from './prompts'
 import { imageModelChain, modelUnavailable } from './imageModels'
+import { isReasoningModel, textModel } from './textModels'
 
-const TEXT_MODEL = process.env.OPENAI_TEXT_MODEL || 'gpt-4o-mini'
-
-/** GPT-5 and o-series models reject temperature, presence_penalty and max_tokens, and spend part of the budget on reasoning. */
-export function isReasoningModel(model: string): boolean {
-  return /^(o\d|gpt-5)/i.test(model)
-}
+const TEXT_MODEL = textModel('writer', process.env.OPENAI_TEXT_MODEL)
 
 function apiKey(): string {
   const key = process.env.OPENAI_API_KEY

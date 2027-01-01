@@ -1,8 +1,8 @@
 import 'server-only'
 import { buildSameEventSystemPrompt, buildSameEventUserPrompt, parseSameEventJson, type RecentOwn, type SameEventAnswer, type StoryForCheck } from '@/lib/news/sameEvent'
-import { isReasoningModel } from './openai'
+import { isReasoningModel, textModel } from './textModels'
 
-const MODEL = process.env.OPENAI_SAME_EVENT_MODEL || process.env.OPENAI_AUDIT_MODEL || process.env.OPENAI_TEXT_MODEL || 'gpt-4o-mini'
+const MODEL = textModel('writer', process.env.OPENAI_SAME_EVENT_MODEL, process.env.OPENAI_AUDIT_MODEL, process.env.OPENAI_TEXT_MODEL)
 const TIMEOUT_MS = 20_000
 
 /**
