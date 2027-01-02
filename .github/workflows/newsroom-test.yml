@@ -27,6 +27,7 @@ jobs:
           IANS_USERNAME: ${{ secrets.IANS_USERNAME }}
           IANS_PASSWORD: ${{ secrets.IANS_PASSWORD }}
           SPEC: ${{ inputs.spec }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           f="preview/$(basename "$SPEC")"
           case "$f" in *.sh) sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; bash "$f" ;; *) node "$f" ;; esac
