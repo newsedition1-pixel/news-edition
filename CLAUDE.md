@@ -83,6 +83,7 @@ FB_BUDGET=                  # Facebook Page budget (25 Dec 2026, lib/social/fbBu
 FB_DAILY_CAPS=              # Facebook posts a day per kind, default "article=1,quote=1,breaking=2,reel=2,video=1,ians=3" (30 Dec 2026: IANS statement Reels first; was quote=2,reel=4)
 FB_IANS_GAP_MIN=            # minutes between two IANS Reels on Facebook (default 150)
 QUOTE_CARDS_CAP_WITH_IANS=  # still statement cards a day while IANS Reels go out (default 8; full cap again after 24 h with no IANS Reel)
+YT_STATEMENT_GAP_MAX=         # longest wait in minutes between two statement-card Shorts on YouTube (default 85 since 2 Jan 2027, 45-180; 180 = the tuner's own gap, 137 at 7 a day). Day limits unchanged
 REEL_CAPTIONS=              # off = no Hindi captions on IANS Reels (speech-to-text, gpt-transcribe, $0.0045 a minute)
 IANS_ARTICLES=              # off = no website articles from IANS clips (31 Dec 2026, lib/ians/clipLane.ts); the workflows' switch is the repository variable IANS_SITE_ARTICLES=off
 IANS_ARTICLE_DAILY_CAP=     # clip articles a day, inside NEWS_DAILY_CAP + UP_DAILY_CAP (default 6, 0-14)
