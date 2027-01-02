@@ -82,17 +82,22 @@ export function looksThirdParty(s) {
   return /\bsource\s*[:\-]/i.test(s) || /\/\s*YT\b/i.test(s) || /सोर्स\s*[:\-]/.test(s) || /साभार/.test(s) || /courtesy/i.test(s)
 }
 
+/** A clip up to this old is taken before any older one, and only these are fast enough for a second clip in the same hour. */
+export const RECENT_MIN = 240
+
 /**
- * May a clip that came in at `at` still go out as a single Reel? It may be at most `maxAgeMin` old; one that came in after the last
+ * May a clip that came in at `at` still go out as a single Reel? It may be at most `maxAgeMin` old (8 hours since 2 Jan 2027, owner:
+ * "Haan, 8 ghante karo"; 4 before, when the wire was empty from early morning to 2 PM); one that came in after the last
  * run of the evening (11 PM IST) had no run to take it, so its age counts from the first run of the morning (7 AM IST). On 1 and
  * 2 Jan 2027 the night's clips ran out at or before mid-morning and no Reel followed. Ten minutes more, because a run on the hour reads
- * the list a minute or two later.
+ * the list a minute or two later. The night's extra time stays at four hours (until 11 AM) whatever the limit: with eight, a clip of
+ * 11 PM could go out at 3 PM the next day.
  */
 export function freshEnough(at, now, maxAgeMin) {
   if (!at || now - at <= maxAgeMin * 60_000) return true
   const day = 86_400_000
   const seven = Math.floor((now + 330 * 60_000) / day) * day - 330 * 60_000 + 7 * 3_600_000 // today 7:00 IST
-  return now >= seven && now - seven <= (maxAgeMin + 10) * 60_000 && at >= seven - 8 * 3_600_000
+  return now >= seven && now - seven <= (Math.min(maxAgeMin, RECENT_MIN) + 10) * 60_000 && at >= seven - 8 * 3_600_000
 }
 
 /** What is wrong with the list items readClip cannot use, and how new the newest of them is, for the run's summary. */
@@ -105,6 +110,9 @@ export function unreadable(items, now = Date.now()) {
 }
 
 const UP_WORDS = ['उत्तर प्रदेश', 'यूपी', 'लखनऊ', 'अयोध्या', 'वाराणसी', 'काशी', 'प्रयागराज', 'कानपुर', 'आगरा', 'मथुरा', 'मेरठ', 'गोरखपुर', 'गोंडा', 'मैनपुरी', 'रामपुर', 'बरेली', 'नोएडा', 'गाजियाबाद', 'योगी', 'अखिलेश', 'सपा', 'मायावती', 'बसपा', 'आजम', 'केशव मौर्य', 'Lucknow', 'Ayodhya', 'UP ']
+
+/** Recent, or of the night before 11 AM: the clips that could go out before the limit became eight hours. */
+export const isRecent = (clip, now = Date.now()) => freshEnough(clip.at, now, RECENT_MIN)
 
 /** Higher first: UP stories, then newer. */
 export function score(clip, now = Date.now()) {

@@ -182,6 +182,20 @@ test('a clip of the night waits for the morning runs; an evening clip does not',
   assert.equal(freshEnough(null, at('2027-01-02T01:30:00Z'), 240), true)
 })
 
+test('eight hours: an early clip lasts till early afternoon, a night clip still only till 11 AM, and newer clips go first', async () => {
+  const { freshEnough, isRecent } = await import('./pick.mjs')
+  const at = (t) => Date.parse(t)
+  const early = at('2027-01-01T00:05:00Z') // 5:35 AM IST
+  assert.equal(freshEnough(early, at('2027-01-01T07:30:00Z'), 480), true) // 1 PM
+  assert.equal(freshEnough(early, at('2027-01-01T08:30:00Z'), 480), false) // 2 PM
+  const night = at('2027-01-01T19:54:00Z') // 1:24 AM IST
+  assert.equal(freshEnough(night, at('2027-01-02T05:32:00Z'), 480), true) // 11 AM
+  assert.equal(freshEnough(night, at('2027-01-02T06:30:00Z'), 480), false) // noon: over ten hours old
+  assert.equal(isRecent({ at: early }, at('2027-01-01T05:30:00Z')), true) // the night's clips keep their place until 11 AM
+  assert.equal(isRecent({ at: early }, at('2027-01-01T06:30:00Z')), false)
+  assert.equal(isRecent({ at: null }), true)
+})
+
 test('unreadable says how many list items cannot be used and how new they are', async () => {
   const { unreadable } = await import('./pick.mjs')
   const now = Date.parse('2027-01-02T04:30:00Z')
