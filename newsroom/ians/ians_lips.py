@@ -82,6 +82,15 @@ def voice(path):
     return band(600, 1300) / (band(150, 450) + band(600, 1300) + 1e-4 * total.max()) * loud, loud
 
 
+def pauses(quiet, least=6):
+    """Only silences of a quarter of a second or more: the closure of a 'k' or 't' is also silent, and the mouth may stand open in it."""
+    edge = np.flatnonzero(np.diff(np.concatenate(([0], quiet.astype(int), [0]))))
+    out = np.zeros(len(quiet), bool)
+    for a, z in zip(edge[::2], edge[1::2]):
+        out[a:z] = z - a >= least
+    return out
+
+
 def verdict(mouth, vowel, loud):
     n = min(len(mouth), len(vowel))
     seen = sum(m is not None for m in mouth[:n]) / max(1, n)
@@ -91,7 +100,7 @@ def verdict(mouth, vowel, loud):
     idx = np.array([i for i in range(n) if mouth[i] is not None])
     m = smooth(np.interp(np.arange(n), idx, np.array([mouth[i] for i in idx])))
     e, quiet = smooth(vowel[:n]), smooth(loud[:n])
-    quiet = quiet < 0.25 * np.percentile(quiet, 90)
+    quiet = pauses(quiet < 0.25 * np.percentile(quiet, 90))
     lags = range(-15, 16)
     score = {k: corr(m[max(0, k):n + min(0, k)], e[max(0, -k):n - max(0, k)]) for k in lags}
     lag = max(score, key=score.get)
