@@ -35,6 +35,8 @@ name: IANS auto clips
 # TV-style packages with a studio anchor (owner 2 Jan 2027, his "Bangladesh News Package" format; ians/tv-package.mjs): tried first in
 # all five package slots; when it makes none (exit 4) the slot's older format is made as before. Repository variables: IANS_TV=off
 # (older format only) or check (made and checked, nothing posted), IANS_TV_ANCHOR=all (default) / two / fixed / off.
+# Paused since the evening of 2 Jan 2027: its first slot took 34 minutes, paid for two anchor clips whose lips missed, and then had too
+# few pictures. Until its own fix is live the packages start with the older format; IANS_TV=on brings it back.
 run-name: IANS ${{ inputs.mode || 'clip' }}
 on:
   workflow_dispatch:
@@ -51,7 +53,9 @@ on:
 
 concurrency:
   # The fast lane has its own queue, so its runs every 15 minutes never push an hourly run or a package out of the waiting slot.
-  group: ${{ (github.event.schedule == '0,15,45 2-17 * * *' || inputs.mode == 'breaking') && 'ians-breaking' || inputs.spent != '' && 'ians-next' || 'ians-auto' }}
+  # The packages have one too (2 Jan 2027: a package that took 45 minutes held the 6 PM Reel back, and the 6 PM run pushed the
+  # package's own catch-up out of the waiting slot).
+  group: ${{ (github.event.schedule == '0,15,45 2-17 * * *' || inputs.mode == 'breaking') && 'ians-breaking' || inputs.spent != '' && 'ians-next' || (inputs.mode == 'pair' || inputs.mode == 'roundup' || inputs.mode == 'haryana') && 'ians-package' || 'ians-auto' }}
   cancel-in-progress: false
 
 permissions:
@@ -64,7 +68,9 @@ jobs:
     # The breaking lane does nothing at all when IANS_BREAKING is off.
     if: ${{ vars.IANS_VIDEO == 'on' && (vars.IANS_AUTO == 'on' || vars.IANS_AUTO == 'dry') && !((github.event.schedule == '0,15,45 2-17 * * *' || inputs.mode == 'breaking') && vars.IANS_BREAKING == 'off') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45 # the long bulletin renders for about 10-20 minutes; every other mode ends far sooner
+    # A TV-style package that ends without a video took 34 minutes on 2 Jan 2027, and the older format's three versions with their checks
+    # take about 20 more: with 45 the slot was cut off and stayed empty. Everything else ends far sooner.
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: newsroom
@@ -158,7 +164,7 @@ jobs:
         if: ${{ steps.mode.outputs.mode != 'breaking' || steps.find.outputs.found == '1' }}
         env:
           IANS_ANCHOR: ${{ vars.IANS_ANCHOR }} # off = packages without the walking anchor (31 Dec 2026)
-          IANS_TV: ${{ vars.IANS_TV }} # off = no TV-style packages; check = made and checked, nothing posted (2 Jan 2027)
+          IANS_TV: ${{ vars.IANS_TV || 'off' }} # on = the TV-style format first; check = made and checked, nothing posted; paused since the evening of 2 Jan 2027 (see the top)
           IANS_TV_ANCHOR: ${{ vars.IANS_TV_ANCHOR }} # all (default) | two | fixed | off
           IANS_TV_ANCHOR_RESERVE: ${{ vars.IANS_TV_ANCHOR_RESERVE }} # dollars that stay on HeyGen, default 2
           IANS_TV_VOICE_DAILY: ${{ vars.IANS_TV_VOICE_DAILY }} # narrator credits a day at full price

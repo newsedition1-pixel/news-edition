@@ -97,7 +97,7 @@ async function main() {
   let why = ''
   for (let attempt = 1; attempt <= TRIES; attempt++) {
     const free = (list) => list.filter((c) => !left.has(c.name))
-    const r = await makePackage({ clips: free(clips), all: free(all), items, uploads, now, maxAge, note, attempt })
+    const r = await makePackage({ clips: free(clips), all: free(all), items, uploads, now, maxAge, note, attempt, left })
     if (r.done) return
     why = r.skip ?? r.reasons.join('; ')
     if (r.skip) { log(r.skip); break }
@@ -128,7 +128,7 @@ async function start3dPackage(why) {
 
 /** One version of the package: { done: true } when posted (or nothing more is to be done), { skip } when none can be made, or
  * { reasons, drop } when the finished video did not pass the quality check. */
-async function makePackage({ clips, all, items, uploads, now, maxAge, note, attempt }) {
+async function makePackage({ clips, all, items, uploads, now, maxAge, note, attempt, left }) {
   const askPlan = (kind, list) => site('/api/reel-post/ians-plan', { method: 'POST', body: JSON.stringify({ kind, note, clips: list.map((c, i) => ({ id: String(i), title: c.title, text: c.text.slice(0, 300) })) }) })
   let r = clips.length >= (KIND === 'pair' ? 2 : 3) ? await askPlan(KIND, clips) : { why: 'no-group', skip: 'too few fresh clips' }
   let shape = KIND
@@ -146,7 +146,7 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
   // Public reaction (owner 31 Dec 2026): ordinary people's views on the same story, before the last clip, when IANS has one.
   if (shape === 'pair' && chosen.length < 4) {
     const pool = items.map(readClip).filter(Boolean).filter((c) => !c.at || now - c.at <= maxAge).filter((c) => !looksThirdParty(`${c.title}\n${c.text}`)).filter((c) => !alreadyPosted(uploads, c.name, c.title))
-    const voxpop = pickReaction(pool, chosen)
+    const voxpop = pickReaction(pool, chosen, left)
     if (voxpop) { voxpop.reaction = true; chosen.splice(Math.max(1, chosen.length - 1), 0, voxpop); log(`public reaction: ${voxpop.title}`) }
     else log('public reaction: none on this story')
   }

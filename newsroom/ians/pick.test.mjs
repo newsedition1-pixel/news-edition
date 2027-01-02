@@ -162,6 +162,18 @@ test('a catch-up package run leaves the slot alone only when the slot run ended 
   assert.equal(packageSlotTaken([run(1, 'IANS breaking', 15, 'completed', 'success')], 'pair', now, '9'), false)
   assert.equal(packageSlotTaken([run(1, 'IANS pair', 360, 'completed', 'success')], 'pair', now, '9'), false)
   assert.equal(packageSlotTaken([run(9, 'IANS pair', 0, 'in_progress', null)], 'pair', now, '9'), false)
+  // The catch-up that waited an hour behind the slot's own run still sees it (2 Jan 2027), and still makes the package when that one was cut off.
+  assert.equal(packageSlotTaken([run(9, 'IANS pair', 60, 'in_progress', null), run(1, 'IANS pair', 75, 'completed', 'success')], 'pair', now, '9'), true)
+  assert.equal(packageSlotTaken([run(9, 'IANS pair', 60, 'in_progress', null), run(1, 'IANS pair', 75, 'completed', 'cancelled')], 'pair', now, '9'), false)
+  // Asked for by hand later in the evening: a slot's run of an hour before does not stop it.
+  assert.equal(packageSlotTaken([run(9, 'IANS pair', 0, 'in_progress', null), run(1, 'IANS pair', 75, 'completed', 'success')], 'pair', now, '9'), false)
+})
+
+test('packages wait in a queue of their own and have the time for both formats', async () => {
+  const { readFileSync } = await import('node:fs')
+  const yml = readFileSync(new URL('../../.github/workflows/ians-auto.yml', import.meta.url), 'utf8')
+  assert.match(yml, /\(inputs\.mode == 'pair' \|\| inputs\.mode == 'roundup' \|\| inputs\.mode == 'haryana'\) && 'ians-package' \|\| 'ians-auto'/)
+  assert.match(yml, /timeout-minutes: 90/)
 })
 
 test('unpostedFirst keeps already-posted clips but puts them last', () => {
