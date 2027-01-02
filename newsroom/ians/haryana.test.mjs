@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasAiScene, isCrime, haryanaPlace, haryanaScore, haryanaStories, haryanaTexts, isPolitics, neverTell, otherSide, peopleOn, privateText, sameStory, sharePictures, shotsFrom, storySlug, tightQuote } from './haryana.mjs'
+import { hasAiScene, isCrime, addRefusal, refusedNow, withoutRefused, haryanaPlace, haryanaScore, haryanaStories, haryanaTexts, isPolitics, neverTell, otherSide, peopleOn, privateText, sameStory, sharePictures, shotsFrom, storySlug, tightQuote } from './haryana.mjs'
 import { plainFault, gateMeta, refusal, storyFile } from './haryana-package.mjs'
 import { kindOfSlug } from '../pipeline/quality.mjs'
 
@@ -180,4 +180,17 @@ test('a crime story is blurred, a political one is not; neither makes the packag
   assert.equal(hasAiScene(f), false)
   const plain = storyFile(plan, [{ file: 'a', seconds: 4 }, { file: 'b', seconds: 4 }], [[0, 20]], ['a.mp4'], 'हरियाणा')
   assert.equal('blur' in plain || plain.parts.some((p) => 'card' in p), false)
+})
+
+test('a story the quality check stopped comes after new ones, once more, and is then left alone', () => {
+  const t = Date.parse('2027-01-02T09:00:00Z')
+  const one = addRefusal({}, 'cm', 'said twice', t - 20 * 3_600_000)
+  const two = addRefusal(one, 'cm', 'wrong words', t)
+  assert.deepEqual([one.cm.n, two.cm.n, two.cm.why], [1, 2, 'wrong words'])
+  const stories = [{ name: 'cm' }, { name: 'karnal' }]
+  assert.deepEqual(withoutRefused(stories, {}).map((c) => c.name), ['cm', 'karnal'])
+  assert.deepEqual(withoutRefused(stories, one).map((c) => c.name), ['karnal', 'cm'])
+  assert.deepEqual(withoutRefused(stories, two).map((c) => c.name), ['karnal'])
+  assert.deepEqual(refusedNow(one, t + 48 * 3_600_000), {})
+  assert.equal(addRefusal(one, 'cm', 'x', t + 48 * 3_600_000).cm.n, 1)
 })

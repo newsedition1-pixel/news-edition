@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyStoryFacts, checkStory, readCard, readSource, roundSpoken, storyFactPrompt, storyPrompt, strayNumbers, type StorySource } from './haryanaPlan'
+import { applyStoryFacts, checkStory, readCard, readSource, repeatedLines, roundSpoken, storyFactPrompt, storyPrompt, strayNumbers, type StorySource } from './haryanaPlan'
 
 const seg = (i: number, start: number, end: number, text: string, clip = 0) => ({ i, clip, start, end, text })
 const src: StorySource = {
@@ -126,4 +126,17 @@ test('the number card: political stories only, figures of its own line and of th
   // Not confirmed, or its line dropped: the video goes without a card.
   assert.equal(applyStoryFacts(plan!, { lines: all, bytes: [] }).plan!.card, undefined)
   assert.equal(applyStoryFacts(plan!, { lines: [true, true, true, false, true, true], bytes: [] }).plan!.card, undefined)
+})
+
+test('a narrator who repeats what the person says is sent back once, and the last try may keep it', () => {
+  const byte = { clip: 0, start: 0, end: 9, speaker: 'x', role: 'official' as const, headline: 'x', captions: [{ start: 0, end: 4, text: 'पंचायतों को आर्थिक रूप से' }, { start: 4, end: 9, text: 'आत्मनिर्भर बनाने के लिए हिस्सेदारी दी गई है' }] }
+  assert.deepEqual(repeatedLines(['मुख्यमंत्री ने सरकार की नई व्यवस्था के बारे में बताया।', 'मुख्यमंत्री ने कहा कि पंचायतों को आर्थिक रूप से आत्मनिर्भर बनाने के लिए स्टांप ड्यूटी में हिस्सा मिलेगा।'], [byte, null]), [1])
+  assert.deepEqual(repeatedLines(['करनाल में फायरिंग हुई।'], [null]), [])
+  const again = { ...good, lines: [...good.lines.slice(0, 2), 'पुलिस ने कहा: हमें सूचना मिली थी हमारी टीमें लगी हुई हैं।'] }
+  assert.match(checkStory(again, src, true).issues.join(), /line 3: the person says this themselves/)
+  assert.ok(checkStory(again, src).plan)
+  assert.ok(checkStory(good, src, true).plan)
+  assert.match(storyPrompt({ ...src, note: 'said twice' }).user, /^An earlier version of this story was stopped by the quality check for: said twice/)
+  assert.doesNotMatch(storyPrompt(src).user, /earlier version/)
+  assert.equal(readSource({ title: 'क', text: 'ख', note: 'x'.repeat(900) })!.note!.length, 400)
 })
