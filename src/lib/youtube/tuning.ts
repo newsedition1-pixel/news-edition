@@ -115,12 +115,28 @@ export function statementPerDay(vids: Pick<TunerVideo, 'title' | 'durationS' | '
   return { perDay: Math.max(STATEMENT_PER_DAY_MIN, Math.min(STATEMENT_PER_DAY_MAX, raw)), places }
 }
 
+/**
+ * The longest wait between two statement Shorts on YouTube (2 Jan 2027 limits check). The tuner spreads its places over 16 hours
+ * (7 a day = 137 minutes), but with IANS Reels only 5 to 8 cards a day are made, so from 31 Dec to 2 Jan 7 of the 15 cards
+ * came 43 to 132 minutes after the last Short and never reached YouTube, while the day's 7 places were not full. The day's limits
+ * (statementShortsPerDay, 10 Shorts in all) do not change. YT_STATEMENT_GAP_MAX (45-180) sets it; 180 is the old behaviour.
+ */
+export const STATEMENT_GAP_MAX_DEFAULT = 85
+
+export function statementGapMax(raw: string | undefined): number {
+  const n = Number(raw)
+  return raw !== undefined && raw.trim() !== '' && Number.isFinite(n) ? Math.max(45, Math.min(180, Math.round(n))) : STATEMENT_GAP_MAX_DEFAULT
+}
+
 /** The YouTube pacing of statement Shorts from the latest tuning (the default when the tuner has not set it yet). */
-export function statementPlan(tuning: Pick<Tuning, 'statementShortsPerDay' | 'statementGapMin'> | null): { perDay: number; gapMin: number } {
+export function statementPlan(
+  tuning: Pick<Tuning, 'statementShortsPerDay' | 'statementGapMin'> | null,
+  gapMaxRaw?: string,
+): { perDay: number; gapMin: number } {
   const n = tuning?.statementShortsPerDay
   const perDay = typeof n === 'number' && Number.isFinite(n) ? Math.max(STATEMENT_PER_DAY_MIN, Math.min(STATEMENT_PER_DAY_MAX, Math.round(n))) : STATEMENT_PER_DAY_DEFAULT
   const g = tuning?.statementGapMin
-  return { perDay, gapMin: typeof g === 'number' && Number.isFinite(g) ? Math.max(45, Math.min(180, Math.round(g))) : statementGap(perDay) }
+  return { perDay, gapMin: Math.min(statementGapMax(gapMaxRaw), typeof g === 'number' && Number.isFinite(g) ? Math.max(45, Math.round(g)) : statementGap(perDay)) }
 }
 
 export function computeTuning(all: TunerVideo[], now: Date = new Date()): Tuning {

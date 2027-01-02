@@ -170,7 +170,7 @@ export async function quotesNext(opts: { test?: boolean; now?: number } = {}): P
       context: x.context,
       link: e.link,
       caption: buildCaption({ quote, name: x.speakerHi, nameEn: x.speakerEn, role: x.roleHi, context: `${e.title} ${x.context}` }),
-      youtube: statementPlan(tuning),
+      youtube: statementPlan(tuning, process.env.YT_STATEMENT_GAP_MAX),
     }
     if (!opts.test) await saveEntry({ id: card.id, link: e.link, speaker: card.name, quote, at: new Date(now).toISOString(), format: card.format })
     return { card }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { computeTuning, newsroomShortMax, parseTuning, speakerBoost, speakerOf, statementGap, statementPerDay, statementPlan, videoKind, SHORT_MAX_LONG_S, SHORT_MAX_TIGHT_S, STATEMENT_PER_DAY_DEFAULT, type TunerVideo } from './tuning'
+import { computeTuning, newsroomShortMax, parseTuning, speakerBoost, speakerOf, statementGap, statementPerDay, statementGapMax, statementPlan, videoKind, SHORT_MAX_LONG_S, SHORT_MAX_TIGHT_S, STATEMENT_PER_DAY_DEFAULT, type TunerVideo } from './tuning'
 
 const NOW = new Date('2026-12-25T00:00:00Z')
 const at = (hAgo: number) => new Date(NOW.getTime() - hAgo * 3_600_000).toISOString()
@@ -82,7 +82,10 @@ test('statementPerDay: the default with too little data, and room to grow when n
 })
 
 test('statementPlan: older saved tunings get the default, values stay in range', () => {
-  assert.deepEqual(statementPlan(null), { perDay: STATEMENT_PER_DAY_DEFAULT, gapMin: statementGap(STATEMENT_PER_DAY_DEFAULT) })
+  assert.deepEqual(statementPlan(null), { perDay: STATEMENT_PER_DAY_DEFAULT, gapMin: 85 })
+  assert.deepEqual(statementPlan(null, '180'), { perDay: STATEMENT_PER_DAY_DEFAULT, gapMin: statementGap(STATEMENT_PER_DAY_DEFAULT) })
   assert.deepEqual(statementPlan({ statementShortsPerDay: 50, statementGapMin: 5 }), { perDay: 20, gapMin: 45 })
-  assert.deepEqual(statementPlan({ statementShortsPerDay: 6, statementGapMin: 160 }), { perDay: 6, gapMin: 160 })
+  assert.deepEqual(statementPlan({ statementShortsPerDay: 6, statementGapMin: 160 }), { perDay: 6, gapMin: 85 })
+  assert.deepEqual(statementPlan({ statementShortsPerDay: 6, statementGapMin: 160 }, '180'), { perDay: 6, gapMin: 160 })
+  assert.deepEqual([statementGapMax(undefined), statementGapMax(''), statementGapMax('x'), statementGapMax('10'), statementGapMax('999')], [85, 85, 85, 45, 180])
 })
