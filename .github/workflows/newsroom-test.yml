@@ -27,6 +27,8 @@ jobs:
           IANS_USERNAME: ${{ secrets.IANS_USERNAME }}
           IANS_PASSWORD: ${{ secrets.IANS_PASSWORD }}
           SPEC: ${{ inputs.spec }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
           f="preview/$(basename "$SPEC")"
