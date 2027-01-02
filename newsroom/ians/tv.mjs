@@ -157,13 +157,22 @@ export function charsFor(seconds, { voices = 0, anchor = true } = {}) {
 export const introOnly = (say) => /(ये|यह|इस तरह|क्या(?: कुछ)?) (?:कहा|बोले|बोलीं|बताया)\s*[।:]?$|सुनिए\s*[।:]?$|सुनते हैं\s*[।:]?$/.test(say.trim())
 
 /** Parts of names many people share: they alone do not say who is meant. */
-const SHARED_NAME = /^(सिंह|यादव|कुमार|शर्मा|वर्मा|गुप्ता|मिश्रा|मिश्र|पांडेय|पाण्डेय|तिवारी|पटेल|खान|अहमद|अली|गांधी|मौर्य|मौर्या|पाल|राय|प्रसाद|चौधरी|पाठक|देवी|रानी|राजभर|गौतम|सैनी|हुड्डा|चौटाला|राम|लाल|मोहन|डॉ|श्री|श्रीमती)$/
+const SHARED_NAME = /^(सिंह|यादव|कुमार|शर्मा|वर्मा|गुप्ता|मिश्रा|मिश्र|पांडेय|पाण्डेय|तिवारी|पटेल|खान|अहमद|अली|गांधी|मौर्य|मौर्या|पाल|राय|प्रसाद|चौधरी|पाठक|देवी|रानी|राजभर|गौतम|सैनी|हुड्डा|चौटाला|राम|लाल|मोहन|अब्बास|हुसैन|मोहम्मद|मुहम्मद|डॉ|श्री|श्रीमती)$/
 const plainText = (t) => ` ${String(t ?? '').normalize('NFC').replace(/़/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `
 /** Whether a text names this person: the whole name, or a part of it that is theirs alone. */
 export function names(text, person) {
   const t = plainText(text)
   const n = plainText(person).trim()
   return !!n && (t.includes(` ${n} `) || n.split(' ').some((w) => w.length >= 3 && !SHARED_NAME.test(w) && t.includes(` ${w} `)))
+}
+const TITLE_WORD = /^(सैयद|सय्यद|मौलाना|मुफ्ती|डॉ|डॉक्टर|श्री|श्रीमती|सुश्री|पंडित|स्वामी|सरदार|कैप्टन|प्रो|प्रोफेसर|सर|जी)$/
+/**
+ * Whether two written names are one person: every word of the shorter one stands in the longer one ("योगी" and "योगी आदित्यनाथ"), and it is
+ * more than a surname many share. One word in common is not enough: on 2 Jan 2027 a test showed सैफ अब्बास नकवी under "क्या बोले यासूब अब्बास".
+ */
+export function samePerson(a, b) {
+  const [x, y] = [a, b].map((n) => plainText(n).trim().split(' ').filter((w) => w && !TITLE_WORD.test(w))).sort((m, n) => m.length - n.length)
+  return x.length > 0 && x.every((w) => y.includes(w)) && x.some((w) => w.length >= 3 && !SHARED_NAME.test(w))
 }
 const PARTIES = [/कांग्रेस|congress/i, /बीजेपी|भाजपा|bjp|एनडीए|nda/i, /समाजवादी|सपा(?![\p{L}\p{M}])/u, /बसपा|बहुजन समाज/, /आम आदमी|आप पार्टी/, /तृणमूल|टीएमसी/, /जेडीयू|जदयू/, /राजद|आरजेडी/, /इनेलो|जजपा/, /रालोद|आरएलडी/, /इंडिया गठबंधन|इंडी/]
 export const parties = (text) => PARTIES.filter((re) => re.test(String(text ?? ''))).length
@@ -185,16 +194,26 @@ export function clipPerson(clip, listed, sure) {
   return one.length === 1 && names(clip.title, one[0]) ? one[0] : null
 }
 
+/** Which uncut stretch of a clip a moment lies in; null when its cuts are not known. */
+export const takeOf = (cuts, at) => (Array.isArray(cuts) ? cuts.filter((t) => t <= at + 0.05).length : null)
+/**
+ * The speaker just before or after their own words: the same uncut stretch of the same clip as the byte that follows, within 15 seconds of it,
+ * under a line that names only them. Whoever is heard there under their name is the one seen here.
+ */
+const leadsIn = (shot, { byte, people }) => !!byte && !!people?.length && people.every((n) => samePerson(n, byte.name)) && shot.of === byte.clip
+  && Number.isInteger(shot.take) && shot.take === byte.take && shot.end > byte.start - 15 && shot.start < byte.end + 15
+
 /**
  * Whether a shot may stand under a chapter. shot.face: somebody in it can be recognised (not known = yes); who = clipPerson of its clip.
  * chapter.people = everybody the chapter names, null when that is not sure (then no faces). politics: then a face nobody named is never neutral.
  */
 export function mayShow(shot, who, chapter, politics) {
   if (shot.face === false) return true
+  if (leadsIn(shot, chapter)) return true
   if (who === null || who === undefined || !chapter.people) return false
   const words = `${chapter.say} ${chapter.line} ${chapter.byte?.name ?? ''}`
   if (who === '') return !politics && !chapter.people.length && !parties(words)
-  return chapter.people.every((n) => names(n, who) || names(who, n)) && names(words, who)
+  return chapter.people.length > 0 && chapter.people.every((n) => samePerson(n, who)) && names(words, who)
 }
 
 /**
@@ -290,8 +309,11 @@ export function byteScene(byte, file, view) {
   const base = { clip: file, start: byte.start, end: byte.end, tag: byte.post || 'बयान', line: byte.name, captions: byte.captions }
   const window = (box) => {
     const [x, y, w, h] = box
-    const zoom = Math.min(2.2, 1.15 * Math.max(1 / h, view.h / (view.w * w)))
-    return { type: 'quote', ...base, focus: [r2(x + w / 2), r2(y + h * 0.4)], zoom: r2(Math.max(1, zoom)) }
+    // The window is square: it is filled by the clip's shorter side, and closer only when the speaker's own window in the clip is smaller.
+    const side = Math.min(view.w, view.h)
+    const zoom = w >= 1 && h >= 1 ? 1 : Math.min(2.2, 1.15 * Math.max(side / (w * view.w), side / (h * view.h)))
+    const face = view.crop && w >= 1 && h >= 1 ? [view.crop[0] + view.crop[2] / 2, view.crop[1] + view.crop[3] / 2] : [x + w / 2, y + h * (view.h > view.w ? 0.34 : 0.4)]
+    return { type: 'quote', ...base, focus: face.map(r2), zoom: r2(Math.max(1, zoom)) }
   }
   if (view.panel) return [window(view.panel)]
   const close = view.crop ? { focus: [r2(view.crop[0] + view.crop[2] / 2), r2(view.crop[1] + view.crop[3] / 2)], zoom: r2(Math.min(1.5, Math.max(1, 0.95 / view.crop[3]))) } : {}

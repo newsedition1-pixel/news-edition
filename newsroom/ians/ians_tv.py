@@ -169,11 +169,19 @@ class Film:
         z = float(s.get('zoom') or 1.0)
         scale = max(self.w / sw, self.h / sh) * z
         rw, rh = int(math.ceil(sw * scale / 2)) * 2, int(math.ceil(sh * scale / 2)) * 2
-        fx, fy = s.get('focus') or (0.5, 0.5)
+        upright = sh > sw
+        fx, fy = s.get('focus') or (0.5, 0.36 if upright and not self.soft else 0.5)  # a face stands in the upper part of a phone film
         x, y = int(max(0, min(rw - self.w, rw * fx - self.w / 2))), int(max(0, min(rh - self.h, rh * fy - self.h / 2)))
         self.frames = max(1, int(round((self.done + n) * FPS)) - int(round(self.done * FPS)))
         self.done += n
         vf = f'fps={FPS},scale={rw}:{rh}:flags=lanczos,crop={self.w}:{self.h}:{x}:{y}'
+        if upright and not self.soft and self.w > 1.4 * self.h:
+            # Filling a wide screen, a phone film would show a chin and no eyes: it stands in the middle, four to five, its own blurred colour beside it.
+            pw = int(self.h * 0.8 / 2) * 2
+            ph = int(math.ceil(pw * sh / sw / 2)) * 2
+            top = int(max(0, min(ph - self.h, ph * fy - self.h / 2)))
+            vf = (f'fps={FPS},split[a][b];[a]scale=96:54:force_original_aspect_ratio=increase,crop=96:54,gblur=5,eq=brightness=-0.12,scale={self.w}:{self.h}:flags=bicubic[bg];'
+                  f'[b]scale={pw}:{ph}:flags=lanczos,crop={pw}:{self.h}:0:{top}[fg];[bg][fg]overlay=(W-w)/2:0')
         if self.soft:  # down to a few points across: colour and movement stay, people do not
             vf += f',scale={12 if self.w > self.h else 8}:{8 if self.w > self.h else 14}:flags=area,scale={self.w}:{self.h}:flags=bicubic'
         self.p = subprocess.Popen(['ffmpeg', '-v', 'error', '-nostdin', '-ss', f"{s['start']:.3f}", '-t', f'{n + 0.4:.3f}', '-i', s['clip'], '-an',

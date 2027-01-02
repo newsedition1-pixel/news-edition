@@ -31,7 +31,7 @@ import { looksThirdParty, marker, packageSlotTaken, readClip } from './pick.mjs'
 import { fileOk, inspect, listHaryana, listSearch, listShorts, setLog, signIn } from './wire.mjs'
 import { canBlur, noteRefusal, plainFault, quietOf, readRefused, refusal, speakerCrop } from './haryana-package.mjs'
 import { haryanaStories, storySlug, tightQuote, withoutRefused } from './haryana.mjs'
-import { anchorMode, buildTv, CHARS_S, charsFor, clipPerson, GREETING, groupOf, hindiDate, introOnly, MIN_CHARS, needsBlur, parties, searchWords, shownFilm, TIME, tvMode, tvStories, tvTexts, withoutTaken } from './tv.mjs'
+import { anchorMode, buildTv, CHARS_S, charsFor, clipPerson, GREETING, groupOf, hindiDate, introOnly, MIN_CHARS, needsBlur, parties, searchWords, shownFilm, takeOf, TIME, tvMode, tvStories, tvTexts, withoutTaken } from './tv.mjs'
 import { anchorClip, GREETING_CLIP, readState, ready, say, voiceBudget, voiceModel } from './tv-anchor.mjs'
 
 export const NO_TV = 4
@@ -95,9 +95,9 @@ const LOOKED_AT = [30, 30, 22, 16]
 /** All clips' shots together, without the pictures that two of them share; each clip is read by a program of its own (tv-shots.mjs), side by side. */
 async function poolOf(media) {
   const lists = await Promise.all(media.map(async (m, n) => {
-    try { return JSON.parse((await run('node', ['ians/tv-shots.mjs', m.path, String(m.dur), String(n), String(LOOKED_AT[media.length] ?? 16)], 300_000)).stdout) } catch (e) { log(`pictures not read (${String(e.message).slice(0, 80)}): ${m.clip.title}`); return [] }
+    try { const r = JSON.parse((await run('node', ['ians/tv-shots.mjs', m.path, String(m.dur), String(n), String(LOOKED_AT[media.length] ?? 16)], 300_000)).stdout); m.cuts = r.cuts; return r.shots } catch (e) { log(`pictures not read (${String(e.message).slice(0, 80)}): ${m.clip.title}`); return [] }
   }))
-  const all = lists.flatMap((list, of) => list.map((s) => ({ clip: media[of].path, of, ...s })))
+  const all = lists.flatMap((list, of) => list.map((s) => ({ clip: media[of].path, of, take: takeOf(media[of].cuts, s.start), ...s })))
   const { same = [] } = all.length ? frames('same', JSON.stringify(all.map((s) => [s.clip, s.start, s.end]))) : {}
   return all.filter((_, i) => !same[i])
 }
@@ -183,6 +183,7 @@ async function make(story, n, more) {
   plan.chapters = plan.chapters.filter((c) => {
     if (!c.byte) return true
     c.byte = tightQuote(c.byte, quiet[c.byte.clip])
+    if (c.byte) c.byte.take = takeOf(media[c.byte.clip].cuts, c.byte.start)
     // A chapter that only introduces somebody goes with the voice that cannot be used.
     return !!c.byte || !introOnly(c.say)
   })

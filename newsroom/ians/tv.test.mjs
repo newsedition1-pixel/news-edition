@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { anchorMode, boardTimes, buildTv, byteScene, charsFor, clipPerson, evenly, fitChapters, groupOf, introOnly, mayShow, MIN_CHARS, names, needsBlur, sameMatter, searchWords, shownFilm, takeShots, tallSkips, TALL_MAX_S, TIME, tvMode, tvScenes, tvStories, tvTexts, usedShots, wideSeconds, WIDE_MAX_S, withoutTaken, WORDS_MAX } from './tv.mjs'
+import { anchorMode, boardTimes, buildTv, byteScene, charsFor, clipPerson, evenly, fitChapters, groupOf, introOnly, mayShow, MIN_CHARS, names, needsBlur, sameMatter, samePerson, searchWords, shownFilm, takeOf, takeShots, tallSkips, TALL_MAX_S, TIME, tvMode, tvScenes, tvStories, tvTexts, usedShots, wideSeconds, WIDE_MAX_S, withoutTaken, WORDS_MAX } from './tv.mjs'
 import { clipCost, clipFault, CLIPS_A_DAY, mayMake, readWallet, todayState, voiceBudget, voiceModel } from './tv-anchor.mjs'
 
 const now = Date.UTC(2027, 0, 2, 10)
@@ -281,4 +281,39 @@ test('only film that is shown sharp is blurred, each piece once, and the plan th
 
 test('the older format keeps at least 15 of the run\'s 45 minutes', () => {
   assert.ok(TIME.second < TIME.pay && TIME.pay < TIME.draw && TIME.draw < TIME.send && TIME.send <= 30)
+})
+
+test('two people who share a name are two people', () => {
+  assert.equal(samePerson('यासूब अब्बास', 'सैफ अब्बास नकवी'), false)
+  assert.equal(samePerson('मौलाना यासूब अब्बास', 'यासूब अब्बास'), true)
+  assert.equal(samePerson('योगी', 'योगी आदित्यनाथ'), true)
+  assert.equal(samePerson('यादव', 'अखिलेश यादव'), false)
+  assert.equal(samePerson('राहुल गांधी', 'प्रियंका गांधी'), false)
+  const shot = { face: true }
+  const say = { say: 'यासूब अब्बास ने हमले पर बात की।', line: 'क्या बोले यासूब अब्बास' }
+  assert.equal(mayShow(shot, 'सैफ अब्बास नकवी', { ...say, people: ['यासूब अब्बास'] }, false), false)
+  assert.equal(mayShow(shot, 'यासूब अब्बास', { ...say, people: ['यासूब अब्बास'] }, false), true)
+  assert.equal(mayShow(shot, 'यासूब अब्बास', { ...say, people: [] }, false), false)
+})
+
+test('an upright film keeps the whole head in the window beside the words', () => {
+  const [wide] = byteScene({ start: 1, end: 6, name: 'क', post: '', captions: [] }, 'a', { w: 1080, h: 1920, panel: null, crop: null })
+  assert.deepEqual([wide.type, wide.zoom, wide.focus], ['quote', 1, [0.5, 0.34]])
+  assert.deepEqual(byteScene({ start: 1, end: 6, name: 'क', captions: [] }, 'a', { w: 1080, h: 1920, panel: null, crop: [0.1, 0.04, 0.8, 0.5] })[0].focus, [0.5, 0.29])
+  const [small] = byteScene({ start: 1, end: 6, name: 'क', captions: [] }, 'a', { w: 1920, h: 1080, panel: [0.4, 0.2, 0.2, 0.5], crop: null })
+  assert.equal(small.zoom, 2.2)
+})
+
+test('a line that leads to somebody\'s own words may show them in the same uncut shot, nobody else and nowhere else', () => {
+  const byte = { clip: 0, start: 16, end: 24, name: 'यासूब अब्बास', take: 0 }
+  const c = { say: 'यासूब अब्बास ने बात की।', line: 'क्या बोले यासूब अब्बास', people: ['यासूब अब्बास'], byte }
+  const shot = { of: 0, start: 6, end: 11, face: true, take: 0 }
+  assert.equal(mayShow(shot, null, c, true), true)
+  assert.equal(mayShow({ ...shot, take: 1 }, null, c, true), false)
+  assert.equal(mayShow({ ...shot, take: null }, null, { ...c, byte: { ...byte, take: null } }, true), false)
+  assert.equal(mayShow({ ...shot, of: 1 }, null, c, true), false)
+  assert.equal(mayShow({ ...shot, start: 50, end: 55 }, null, c, true), false)
+  assert.equal(mayShow(shot, null, { ...c, people: ['यासूब अब्बास', 'डोनाल्ड ट्रंप'] }, true), false)
+  assert.equal(mayShow(shot, null, { ...c, people: null }, true), false)
+  assert.deepEqual([takeOf([5, 12], 4), takeOf([5, 12], 5), takeOf([5, 12], 30), takeOf(undefined, 3)], [0, 1, 2, null])
 })
