@@ -196,7 +196,7 @@ test('switches', () => {
   assert.equal(anchorMode({}), 'all')
   assert.equal(anchorMode({ IANS_TV_ANCHOR: 'Two' }), 'two')
   assert.equal(anchorMode({ IANS_TV_ANCHOR: 'x' }), 'all')
-  assert.deepEqual([tvMode({}), tvMode({ IANS_TV: 'off' }), tvMode({ IANS_TV: 'check' })], ['on', 'off', 'check'])
+  assert.deepEqual([tvMode({}), tvMode({ IANS_TV: '' }), tvMode({ IANS_TV: 'off' }), tvMode({ IANS_TV: 'On ' }), tvMode({ IANS_TV: 'check' })], ['off', 'off', 'off', 'on', 'check'])
 })
 
 const state = (s = {}) => ({ day: 'd', clips: 0, retakes: 0, voice: 0, ...s })

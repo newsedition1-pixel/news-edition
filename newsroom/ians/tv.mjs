@@ -52,10 +52,10 @@ export function anchorMode(env = process.env) {
   return ['all', 'two', 'fixed', 'off'].includes(v) ? v : 'all'
 }
 
-/** Whether the TV format is on: 'on' (default), 'check' (made and checked, nothing posted, the older format still goes out) or 'off'. */
+/** Whether the TV format is on: 'off' (default since 2 Jan 2027, 5:30 PM run: it used up the slot's time), 'on', 'check' (made and checked, nothing posted, the older format still goes out). */
 export function tvMode(env = process.env) {
   const v = String(env.IANS_TV ?? '').trim().toLowerCase()
-  return v === 'off' || v === 'check' ? v : 'on'
+  return v === 'on' || v === 'check' ? v : 'off'
 }
 
 const ROOT = (w) => w.replace(/(ियों|ियां|ियाँ|ों|ें|ीं|ाओं|ाएं|ा|ी|े|ि|ु|ू|ो)$/u, '')

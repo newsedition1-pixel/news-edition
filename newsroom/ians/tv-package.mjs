@@ -15,7 +15,7 @@
  *
  * Crime stories: faces are blurred in every picture, all but the speaker (ians_blur.py); without the face finder no crime story.
  *
- * Repository variables: IANS_TV=off (older format only) · check (made and checked, nothing posted, the older format goes out);
+ * Repository variables: IANS_TV=on (this format; off without it since 2 Jan 2027) · check (made and checked, nothing posted, the older format goes out);
  * IANS_TV_ANCHOR=all (a new clip in each package, default) · two · fixed · off; IANS_TV_ANCHOR_RESERVE (dollars kept on HeyGen, 2);
  * IANS_TV_VOICE_DAILY (ElevenLabs credits a day at full price).
  */
@@ -130,7 +130,7 @@ async function stories(token, blur) {
 }
 
 async function main() {
-  if (TV === 'off') return none('switched off (repository variable IANS_TV is "off")')
+  if (TV === 'off') return none('switched off (repository variable IANS_TV is not "on")')
   if (AUTO !== 'on' && AUTO !== 'dry') return NO_TV
   if (env('IANS_PACKAGES') === 'off' || (KIND === 'haryana' && env('IANS_HARYANA') === 'off')) return NO_TV // the older script says why
   if (!env('ELEVENLABS_API_KEY') || !ready()) return none('the narrator\'s key or the anchor\'s picture is missing')
