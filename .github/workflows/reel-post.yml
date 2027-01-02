@@ -39,6 +39,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  actions: write # starts ians-auto.yml for the next clip when this one does not pass (2 Jan 2027)
   id-token: write
   contents: read
 
@@ -107,6 +108,8 @@ jobs:
           REEL_SYNTHETIC: ${{ inputs.real && 'false' || env.REEL_SYNTHETIC }}
           REEL_ONLY: ${{ inputs.only_youtube && 'youtube' || '' }}
           REEL_META: ${{ inputs.meta }}
+          GITHUB_TOKEN: ${{ github.token }}
+          IANS_NEXT_CLIP: ${{ vars.IANS_NEXT_CLIP }} # off = a slot whose clip does not pass stays empty (2 Jan 2027)
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}

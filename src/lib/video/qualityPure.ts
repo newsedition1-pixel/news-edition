@@ -80,13 +80,24 @@ export interface VideoMeta {
   /** What the words may be checked against (the report, the agency's text). */
   source: string
   attempt: number
+  /** What the caller can still mend in this very file: 'title', 'captions', 'length'. A fault with a repair left is mended and looked at again. */
+  repairs: Repair[]
+  /** The desks that already passed this video before its last repair, signed by the site (pass.ts); '' = ask them all. */
+  carry: string
 }
+
+export const REPAIRS = ['title', 'captions', 'length'] as const
+export type Repair = (typeof REPAIRS)[number]
 
 export interface Reason {
   code: string
   what: string
   /** Who stopped it: a desk of desks.ts, or 'machine' for a measured rule. */
   desk?: string
+  /** A small fault (owner 2 Jan 2027): written down, and mended when that is easy, but never a reason to keep the video back. */
+  small?: boolean
+  /** The repair that mends it. */
+  fix?: Repair
 }
 
 /** What the workflow can change by itself in the next try. */
@@ -95,6 +106,8 @@ export interface Fixes {
   /** Cut the video to this many seconds. */
   maxSeconds?: number
   dropCaptions?: boolean
+  /** Caption strips (or a headline) with wrong words, and the right ones when the desk is sure ('' = leave that strip out). */
+  captions?: { at: string; text: string; right: string }[]
   title?: string
   /** Stories (0-based, in script order) that do not belong. */
   dropStories?: number[]
@@ -118,6 +131,8 @@ export function readMeta(raw: unknown): VideoMeta | null {
     script: (Array.isArray(o.script) ? o.script : []).slice(0, 20).map((s) => ({ headline: str((s as ScriptItem)?.headline, 300), narration: str((s as ScriptItem)?.narration, 1500) })),
     source: str(o.source, 6000),
     attempt: Math.min(9, Math.max(1, Math.round(num(o.attempt, 1)))),
+    repairs: REPAIRS.filter((r) => Array.isArray(o.repairs) && o.repairs.includes(r)),
+    carry: str(o.carry, 20_000),
   }
 }
 
@@ -148,17 +163,18 @@ export function checkMeasured(kind: VideoKind, m: Measured): { reasons: Reason[]
   const l = LIMITS[kind]
   const reasons: Reason[] = []
   const fixes: Fixes = {}
-  const bad = (code: string, what: string) => reasons.push({ code, what })
-  if (m.duration < l.min) bad('too-short', `${at(m.duration)} long, this format needs at least ${at(l.min)}`)
+  const bad = (code: string, what: string, more: Partial<Reason> = {}) => reasons.push({ code, what, ...more })
+  // A second or two under the minimum is no reason to keep a video back.
+  if (m.duration < l.min) bad('too-short', `${at(m.duration)} long, this format needs at least ${at(l.min)}`, m.duration >= l.min * 0.85 ? { small: true } : {})
   if (m.duration > l.max) {
-    bad('too-long', `${at(m.duration)} long, this format takes at most ${at(l.max)}`)
+    bad('too-long', `${at(m.duration)} long, this format takes at most ${at(l.max)}`, kind === 'clip' ? { fix: 'length' } : {})
     if (kind === 'clip') fixes.maxSeconds = 60
   }
   const vertical = m.width === 1080 && m.height === 1920
   const wide = m.width === 1920 && m.height === 1080
   if (l.shape === 'vertical' && !vertical) bad('shape', `${m.width}x${m.height}, should be 1080x1920`)
   if (l.shape === 'wide' && !wide) bad('shape', `${m.width}x${m.height}, should be 1920x1080`)
-  if (m.fps && m.fps < 23) bad('frame-rate', `${m.fps} frames a second`)
+  if (m.fps && m.fps < 23) bad('frame-rate', `${m.fps} frames a second`, m.fps >= 15 ? { small: true } : {})
   if (!m.hasAudio) bad('no-sound', 'the file has no sound track')
   else if (m.audioDuration !== null && m.duration - m.audioDuration > 2) bad('sound-ends-early', `the sound stops ${secs(m.duration - m.audioDuration)} before the picture`)
   for (const [a, b] of m.black) if (b - a >= 0.8 && b < m.duration + 1) { bad('black-picture', `black from ${at(a)} for ${secs(b - a)}`); break }
@@ -210,6 +226,9 @@ export function isEcho(text: string, hint: string): boolean {
   return a.length >= 4 && b.size >= 4 && a.filter((w) => b.has(w)).length / a.length > 0.85
 }
 
+/** From this many words on, a run said twice is a whole line, not a phrase. */
+const WHOLE_LINE = 9
+
 const SIGN_OFF = /नमस्कार|नमस्ते|धन्यवाद/
 
 /** Share of a line's words that were heard anywhere in the video. */
@@ -226,7 +245,7 @@ export const AGENCY = /\b(IANS|ANI|PTI|UNI)\b|आईएएनएस|एएनआ
 export function checkWords(meta: VideoMeta, m: Measured, heard: Heard[]): { reasons: Reason[]; fixes: Fixes } {
   const l = LIMITS[meta.kind]
   const reasons: Reason[] = []
-  const bad = (code: string, what: string) => reasons.push({ code, what })
+  const bad = (code: string, what: string, more: Partial<Reason> = {}) => reasons.push({ code, what, ...more })
   const agency = `${meta.title}\n${meta.description}\n${meta.caption}`.match(AGENCY)
   if (agency) bad('agency-credit', `the text names an agency (${agency[0]})`)
   if (!NARRATED.has(meta.kind)) return { reasons, fixes: {} }
@@ -235,7 +254,8 @@ export function checkWords(meta: VideoMeta, m: Measured, heard: Heard[]): { reas
     const gap = longestSpeechGap(heard, m.duration)
     if (l.speechGap && gap.seconds > l.speechGap) bad('no-narration', `nobody speaks from ${at(gap.from)} for ${secs(gap.seconds)}`)
     const twice = repeatedLine(heard)
-    if (twice) bad('repeated-line', `"${twice.text}" is said at ${at(twice.first)} and again at ${at(twice.second)}`)
+    // A phrase of six words comes back in any script; a whole sentence said twice is a mistake.
+    if (twice) bad('repeated-line', `"${twice.text}" is said at ${at(twice.first)} and again at ${at(twice.second)}`, repeatedLine(heard, WHOLE_LINE) ? {} : { small: true })
     const i = heard.findLastIndex((s) => SIGN_OFF.test(s.text))
     if (i >= 0 && heard[i].start > m.duration * 0.6) {
       const after = words(`${heard[i].text.split(SIGN_OFF).pop() ?? ''} ${heard.slice(i + 1).map((s) => s.text).join(' ')}`)

@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { measure, QUALITY_EXIT } from '../pipeline/quality.mjs'
+import { betterTitle, measure, QUALITY_EXIT } from '../pipeline/quality.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip } from './pick.mjs'
 import { fileOk, inspect, listHaryana, listShorts, setLog, signIn } from './wire.mjs'
@@ -170,14 +170,15 @@ export function refusal(q) {
   const reasons = (q.reasons ?? []).map((x) => x.what)
   // A check that could not run, or publishing stopped in Admin: another story would not change that.
   if (q.error || q.stopped) return { reasons, stop: true }
-  const title = q.fixes?.title && (q.reasons ?? []).every((x) => x.desk === 'story' && ['title', 'quote'].includes(x.code)) ? q.fixes.title : ''
-  return { reasons, ...(title ? { title } : {}) }
+  const title = betterTitle(q)
+  return { reasons, ...(title ? { title, carry: q.carry } : {}) }
 }
 
 /** What the quality gate compares the video with: every line of the narrator, every voice, and the agency's own text. */
 export function gateMeta(plan, c, second) {
   return {
     kind: 'package',
+    repairs: ['title'],
     subject: `${plan.hook} (हरियाणा की एक ही ख़बर)`,
     script: plan.lines.map((narration, i) => ({ headline: plan.bytes[i]?.headline ?? '', narration })),
     source: [c, ...(second ? [second] : [])].map((x) => `${x.title}: ${x.text}`.slice(0, 2400)).join('\n\n'),
@@ -295,12 +296,12 @@ async function main() {
 
     const refs = [marker(c.name), ...(spoken.some((b) => b.clip) ? [marker(second.name)] : [])]
     const t = haryanaTexts(plan, c.place, refs)
-    const post = { slug: storySlug(c.name), file: 'out/reel.mp4', ...t, synthetic: hasAiScene(story), meta: gateMeta(plan, c, extra ? second : null) }
+    const post = { slug: storySlug(c.name), file: 'out/reel.mp4', ...t, synthetic: hasAiScene(story), meta: { ...gateMeta(plan, c, extra ? second : null), ...(refused ? { repairs: [] } : {}) } }
     let sent = postReel(post)
     if (sent.title && !refused) {
       log(`only the title was at fault: once more as "${sent.title}"`)
       refused++
-      sent = postReel({ ...post, title: `${sent.title} #Shorts`.slice(0, 100), caption: t.caption.replace(plan.hook.trim(), sent.title), description: t.description.replace(plan.hook.trim(), sent.title), meta: { ...post.meta, attempt: 2 } })
+      sent = postReel({ ...post, title: `${sent.title} #Shorts`.slice(0, 100), caption: t.caption.replace(plan.hook.trim(), sent.title), description: t.description.replace(plan.hook.trim(), sent.title), meta: { ...post.meta, attempt: 2, repairs: [], carry: sent.carry } })
     }
     if (sent.ok) return
     log(`not published, the quality check refused it: ${sent.reasons.join('; ').slice(0, 400)}`)

@@ -1,5 +1,5 @@
 import 'server-only'
-import { contextText, decide, deskPrompt, desksFor, readDesk, needsFrames, systemPrompt, type Desk, type DeskVerdict } from './desks'
+import { contextText, decide, deskPrompt, desksFor, holdsBack, keptDesks, readDesk, needsFrames, systemPrompt, type Desk, type DeskVerdict } from './desks'
 import { checkMeasured, checkWords, isEcho, type Heard, type Measured, type VideoMeta } from './qualityPure'
 
 /** The desks' model for every video that carries news footage or a script; a lighter one for statement cards. */
@@ -132,21 +132,25 @@ async function askDesk(desk: Desk, meta: VideoMeta, heard: Heard[], context: str
 
 /**
  * The verdict on one finished video: the machine's rules, then the desks side by side, then the final editor when nobody has
- * stopped it. The desks look even when a rule already failed, so the next version is made knowing every fault.
+ * stopped it. The desks look even when a rule already failed, so the next version is made knowing every fault. `kept`: desks that
+ * passed this video before its last repair and whose part has not changed; they are not asked again (2 Jan 2027: asked again, the same
+ * desk often found a new fault in the same pictures, and every look costs money). `keep` are those for the next repair.
  */
-export async function reviewVideo(meta: VideoMeta, m: Measured, heard: Heard[], sheets: Sheet[], opts: ReviewOptions = {}) {
+export async function reviewVideo(meta: VideoMeta, m: Measured, heard: Heard[], sheets: Sheet[], opts: ReviewOptions = {}, kept: DeskVerdict[] = []) {
   const measured = checkMeasured(meta.kind, m)
   const said = checkWords(meta, m, heard)
   const context = contextText(meta, m, heard, sheets.map((s) => s.times))
-  const answers = await Promise.all(desksFor(meta.kind).map((d) => askDesk(d, meta, heard, context, sheets, [], opts)))
-  const verdicts = answers.map((a) => a.verdict)
-  if (!measured.reasons.length && !said.reasons.length && verdicts.every((v) => v?.pass)) {
+  const answers = await Promise.all(desksFor(meta.kind).filter((d) => !kept.some((k) => k.desk === d)).map((d) => askDesk(d, meta, heard, context, sheets, [], opts)))
+  const verdicts: (DeskVerdict | null)[] = [...kept, ...answers.map((a) => a.verdict)]
+  const fixes = Object.assign({}, measured.fixes, ...verdicts.map((v) => v?.fixes ?? {}))
+  if (verdicts.every((v) => v?.pass) && !holdsBack(meta, [...measured.reasons, ...said.reasons, ...verdicts.flatMap((v) => v?.reasons ?? [])], fixes).length) {
     const final = await askDesk('final', meta, heard, context, sheets, verdicts.filter((v): v is DeskVerdict => !!v), opts)
     answers.push(final)
     verdicts.push(final.verdict)
   }
   const tokens = answers.reduce<Tokens>((a, x) => [a[0] + x.tokens[0], a[1] + x.tokens[1], a[2] + x.tokens[2]], [0, 0, 0])
-  return { ...decide(meta, measured, said, verdicts, answers.find((a) => !a.verdict)?.failure), tokens }
+  const d = decide(meta, measured, said, verdicts, answers.find((a) => !a.verdict)?.failure)
+  return { ...d, tokens, asked: answers.length, keep: d.repair ? keptDesks(verdicts, d.fixes) : [] }
 }
 
 /** One question about words alone, answered in JSON; null when there is no readable answer. */

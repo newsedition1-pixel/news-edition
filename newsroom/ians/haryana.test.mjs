@@ -124,7 +124,7 @@ test('no Haryana caption or description mentions AI', () => {
 })
 
 test('a refused package: a new title, another story, or stop', () => {
-  assert.deepEqual(refusal({ reasons: [{ desk: 'story', code: 'title', what: 't' }], fixes: { title: 'नया शीर्षक' } }), { reasons: ['t'], title: 'नया शीर्षक' })
+  assert.deepEqual(refusal({ repair: true, carry: 'c', reasons: [{ desk: 'story', code: 'title', what: 't', fix: 'title' }], fixes: { title: 'नया शीर्षक' } }), { reasons: ['t'], title: 'नया शीर्षक', carry: 'c' })
   assert.deepEqual(refusal({ reasons: [{ desk: 'story', code: 'title', what: 't' }, { desk: 'look', code: 'look', what: 'dark' }], fixes: { title: 'x' } }), { reasons: ['t', 'dark'] })
   assert.equal(refusal({ error: true, reasons: [{ what: 'could not run' }] }).stop, true)
   assert.equal(refusal({ stopped: true, reasons: [] }).stop, true)
