@@ -4,7 +4,8 @@
  * NewsEdition to take and post its videos). Each run signs in to the IANS video wire with the repository secrets IANS_USERNAME
  * and IANS_PASSWORD, reads the newest Hindi short videos, and starts reel-post.yml (with "ians") for the best one that:
  *   - has a Hindi title and its RAW file on the IANS video store,
- *   - is at most IANS_MAX_AGE_MIN minutes old (default 240; a clip of the night counts from 7 AM, freshEnough) and at most 140 s long (so it also goes to X),
+ *   - is at most IANS_MAX_AGE_MIN minutes old (default 480 since 2 Jan 2027, owner: "Haan, 8 ghante karo"; was 240; a clip over four hours
+ *     old goes only when no newer one waits; a clip of the night may go until 11 AM, freshEnough) and at most 140 s long (so it also goes to X),
  *   - shows no sign of being another channel's footage ("Source: …", "…/YT", in its text or burned into its frames, read by OCR),
  *   - is not on the YouTube channel yet (each Short carries "Ref: <code from the file name>" in its description).
  * UP stories first, then the newest. At most IANS_DAILY_CAP a day (default 12 since the growth plan the owner approved on 30 Dec 2026,
@@ -32,7 +33,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, freshEnough, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, unreadable, ytDescription, ytTitle } from './pick.mjs'
+import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, freshEnough, isRecent, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, unreadable, ytDescription, ytTitle } from './pick.mjs'
 import { quietPoints } from '../pipeline/quality.mjs'
 import { kindOfClip, reelPart, REEL_TAKE_MAX, takeEdges, unfitNow } from './take.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
@@ -42,7 +43,7 @@ import { netCause } from '../pipeline/netretry.mjs'
 const env = (k) => (process.env[k] ?? '').trim()
 const MODE = env('IANS_AUTO')
 const CAP = Math.max(0, Math.min(20, Number(env('IANS_DAILY_CAP') || 12)))
-const MAX_AGE_MIN = Math.max(30, Math.min(1440, Number(env('IANS_MAX_AGE_MIN') || 240)))
+const MAX_AGE_MIN = Math.max(30, Math.min(1440, Number(env('IANS_MAX_AGE_MIN') || 480)))
 const LANE = env('IANS_LANE') === 'breaking' ? 'breaking' : 'hourly'
 const BREAKING = env('IANS_BREAKING') !== 'off'
 const B_MIN = breakingSetting(env('IANS_BREAKING_MIN_SCORE'), BREAKING_MIN_SCORE_DEFAULT, 20, 100)
@@ -177,11 +178,16 @@ async function main() {
       const b = BREAKING ? breakingScore(c, now, B_AGE) : { score: 0, reasons: [] }
       return { ...c, breaking: BREAKING && b.score >= B_MIN, b }
     })
-    .sort((a, b) => (b.breaking - a.breaking) || (b.breaking ? b.b.score - a.b.score : 0) || (score(b, now) - score(a, now)))
+    .sort((a, b) => (b.breaking - a.breaking) || (b.breaking ? b.b.score - a.b.score : 0) || (isRecent(b, now) - isRecent(a, now)) || (score(b, now) - score(a, now)))
   if (BREAKING) for (const c of [...fresh].sort((a, b) => b.b.score - a.b.score).slice(0, 3)) log(`breaking score ${c.b.score}/${B_MIN} (${c.b.reasons.join(', ') || 'no signal'}): ${c.title}`)
   if (breakingOnly) fresh.splice(0, fresh.length, ...fresh.filter((c) => c.breaking))
   if (!fresh.length) { found(false); return log(breakingOnly ? `no breaking clip (score ${B_MIN}+, at most ${B_AGE} min old)` : 'nothing new to post') }
-  if (!breakingOnly) fresh.splice(0, fresh.length, ...withEntertainment(fresh, uploads, now))
+  if (!breakingOnly) {
+    const recent = fresh.filter((c) => isRecent(c, now))
+    const older = fresh.filter((c) => !isRecent(c, now))
+    fresh.splice(0, fresh.length, ...withEntertainment(recent, uploads, now), ...(recent.length ? older : withEntertainment(older, uploads, now)))
+    if (older.length) log(`clips of 4 to ${Math.round(MAX_AGE_MIN / 60)} hours, used only when no newer one will do: ${older.length}`)
+  }
   if (FIND_ONLY) { found(true); return log(`breaking clip waiting: ${fresh[0].title}`) }
 
   mkdirSync('out', { recursive: true })
@@ -205,11 +211,13 @@ async function main() {
       if (part.stretch) log(`statement: ${part.stretch} s of ${dur.toFixed(0)} s, ${part.headline}${part.context ? ` | ${part.context}` : ''}`)
     }
     const words = part.headline ?? c.title
+    // An older clip gets one check and one repair, and no other clip after it in the same hour: about ₹3 a Reel, as the owner was told.
+    const used = isRecent(c, now) ? { spent: SPENT, listened: HEARD + listened } : { spent: Math.max(SPENT, 5), listened: 3 }
     const inputs = {
       slug: c.breaking ? breakingSlug(c.name) : clipSlug(c.name), file, title: ytTitle(words), description: ytDescription(words, c.name, categoryTags(cat), part.context), caption: captionFor(words, part.context),
       publish_at: '', youtube: 'true', test: 'false', ians: 'true',
       // For the quality check: the agency's own words, so it can tell who speaks and compare names.
-      take: part.stretch ?? '', meta: JSON.stringify({ source: `${c.title}\n${c.text}`.slice(0, 1500), spent: SPENT, listened: HEARD + listened }),
+      take: part.stretch ?? '', meta: JSON.stringify({ source: `${c.title}\n${c.text}`.slice(0, 1500), ...used }),
     }
     log(`category playlist: ${cat ? CATEGORIES[cat].title : 'none (uploads only)'}`)
     if (MODE === 'dry') return log(`would post (dry run${c.breaking ? ', breaking' : ''}): ${c.title} | ${dur.toFixed(0)} s, ${statSync('out/candidate.mp4').size} bytes | ${file.split('/').pop()}`)
