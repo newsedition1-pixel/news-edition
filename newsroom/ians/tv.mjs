@@ -58,6 +58,44 @@ export function tvMode(env = process.env) {
   return v === 'off' || v === 'check' ? v : 'on'
 }
 
+/**
+ * Whether the people filmed around a story may be taken for the accused (haryana.mjs isCrime), so their faces are blurred. War and
+ * military strikes are not such a story: "हमला" alone had Iran taken for one (2 Jan 2027). With any word of police or court in it, it stays one.
+ */
+const WAR = /सैन्य|मिसाइल|एयर ?स्ट्राइक|हवाई हमल|युद्ध|ड्रोन हमल|परमाणु|सीज़?फ़?फायर|(?:ईरान|इजरायल|इज़रायल|इजराइल|अमेरिका|यूक्रेन|रूस|गाजा|गाज़ा|लेबनान|यमन|सीरिया|पेंटागन|व्हाइट हाउस)[^।\n]{0,40}हमल/
+const POLICE = /पुलिस|गिरफ्तार|फायरिंग|बदमाश|गैंग|लूट|चोरी|ठगी|साइबर|तस्कर|एनकाउंटर|मुठभेड़|हत्या|मर्डर|आरोपी|फरार|मारपीट|अवैध|जब्त|छापे|छापा|एसपी|थाना|\bFIR\b/
+export const needsBlur = (clip) => isCrime(clip) && !(WAR.test(textOf(clip)) && !POLICE.test(textOf(clip)))
+
+/** At most n of a list, spread over its whole length. */
+export const evenly = (list, n) => (list.length <= n ? list : Array.from({ length: n }, (_, i) => list[Math.floor((i * list.length) / n)]))
+
+/** The shots without the stretches taken[k] = [[from, to], ...] of clip k (a speaker's own words on screen); pieces under min seconds are dropped. */
+export function withoutTaken(pool, taken, min = SHOT_MIN_S) {
+  return pool.flatMap((s) => {
+    let parts = [[s.start, s.end]]
+    for (const [a, b] of taken[s.of] ?? []) parts = parts.flatMap(([x, y]) => (b <= x || a >= y ? [[x, y]] : [[x, Math.min(y, a - 0.1)], [Math.max(x, b + 0.1), y]]))
+    return parts.filter(([x, y]) => y - x >= min).map(([x, y]) => ({ ...s, start: r2(x), end: r2(y) }))
+  })
+}
+
+/**
+ * The stretches of film a finished plan shows with people that can be recognised: [{ clip, start, end, speaker }], each once. What lies
+ * behind letters is soft already. put(i, file) gives the plan a stretch's blurred film, which begins at 0.
+ */
+export function shownFilm(tv, clips) {
+  const list = []
+  for (const s of tv.scenes) for (const x of [...(s.shots ?? []), ...(s.type === 'byte' || s.type === 'quote' ? [s] : [])]) {
+    if (!clips.includes(x.clip)) continue
+    const old = list.find((o) => o.clip === x.clip && o.start === x.start && o.end === x.end && o.speaker === (x === s))
+    if (old) old.at.push(x)
+    else list.push({ clip: x.clip, start: x.start, end: x.end, speaker: x === s, at: [x] })
+  }
+  return { list, put: (i, file) => { for (const x of list[i].at) Object.assign(x, { clip: file, end: r2(x.end - x.start), start: 0 }) } }
+}
+
+/** Minutes of the run after which each step is not begun any more, so the older format still has its time (the run ends after 45). */
+export const TIME = { second: 8, pay: 13, draw: 20, send: 27 }
+
 const ROOT = (w) => w.replace(/(ियों|ियां|ियाँ|ों|ें|ीं|ाओं|ाएं|ा|ी|े|ि|ु|ू|ो)$/u, '')
 /** Words every political or crime headline has: they alone never make two clips one story. */
 const COMMON = new Set(['कांग्रेस', 'भाजप', 'बीजेप', 'सप', 'बसप', 'एनडीए', 'सांसद', 'मंत्र', 'सरकार', 'मोद', 'निशान', 'हमल', 'नेत', 'बयान', 'बोल', 'दाव', 'कह', 'यूप', 'उत्तर', 'प्रदेश', 'दिल्ल', 'लेकर', 'बाइट', 'byte', 'पुलिस', 'मुख्यमंत्र', 'चुनाव', 'तंज', 'सवाल', 'आरोप', 'सिंह', 'यादव', 'दौर', 'बड़', 'नह', 'कर', 'उन्ह', 'हुए', 'कहन', 'साथ', 'हमार', 'अपन'])
@@ -85,7 +123,7 @@ export function groupOf(main, pool, most = 3) {
  */
 export function tvStories(clips, { kind, told = [], now = Date.now(), blur = false }) {
   const good = clips
-    .filter((c) => c.at && !neverTell(c) && (blur || !isCrime(c)) && String(c.text ?? '').trim().length >= 120)
+    .filter((c) => c.at && !neverTell(c) && (blur || !needsBlur(c)) && String(c.text ?? '').trim().length >= 120)
     .filter((c) => kind !== 'roundup' || UP.test(textOf(c)))
     .filter((c) => !told.some((t) => sameStory(c.title, t)))
   const out = []
@@ -95,7 +133,7 @@ export function tvStories(clips, { kind, told = [], now = Date.now(), blur = fal
     if (used.has(c.name)) continue
     const group = groupOf(c, good.filter((x) => !used.has(x.name)))
     for (const x of group) used.add(x.name)
-    out.push({ clips: group, place: '', politics: isPolitics(c), crime: isCrime(c) })
+    out.push({ clips: group, place: '', politics: isPolitics(c), crime: group.some(needsBlur) })
   }
   return out
 }
@@ -119,13 +157,22 @@ export function charsFor(seconds, { voices = 0, anchor = true } = {}) {
 export const introOnly = (say) => /(ये|यह|इस तरह|क्या(?: कुछ)?) (?:कहा|बोले|बोलीं|बताया)\s*[।:]?$|सुनिए\s*[।:]?$|सुनते हैं\s*[।:]?$/.test(say.trim())
 
 /** Parts of names many people share: they alone do not say who is meant. */
-const SHARED_NAME = /^(सिंह|यादव|कुमार|शर्मा|वर्मा|गुप्ता|मिश्रा|मिश्र|पांडेय|पाण्डेय|तिवारी|पटेल|खान|अहमद|अली|गांधी|मौर्य|मौर्या|पाल|राय|प्रसाद|चौधरी|पाठक|देवी|रानी|राजभर|गौतम|सैनी|हुड्डा|चौटाला|राम|लाल|मोहन|डॉ|श्री|श्रीमती)$/
+const SHARED_NAME = /^(सिंह|यादव|कुमार|शर्मा|वर्मा|गुप्ता|मिश्रा|मिश्र|पांडेय|पाण्डेय|तिवारी|पटेल|खान|अहमद|अली|गांधी|मौर्य|मौर्या|पाल|राय|प्रसाद|चौधरी|पाठक|देवी|रानी|राजभर|गौतम|सैनी|हुड्डा|चौटाला|राम|लाल|मोहन|अब्बास|हुसैन|मोहम्मद|मुहम्मद|डॉ|श्री|श्रीमती)$/
 const plainText = (t) => ` ${String(t ?? '').normalize('NFC').replace(/़/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `
 /** Whether a text names this person: the whole name, or a part of it that is theirs alone. */
 export function names(text, person) {
   const t = plainText(text)
   const n = plainText(person).trim()
   return !!n && (t.includes(` ${n} `) || n.split(' ').some((w) => w.length >= 3 && !SHARED_NAME.test(w) && t.includes(` ${w} `)))
+}
+const TITLE_WORD = /^(सैयद|सय्यद|मौलाना|मुफ्ती|डॉ|डॉक्टर|श्री|श्रीमती|सुश्री|पंडित|स्वामी|सरदार|कैप्टन|प्रो|प्रोफेसर|सर|जी)$/
+/**
+ * Whether two written names are one person: every word of the shorter one stands in the longer one ("योगी" and "योगी आदित्यनाथ"), and it is
+ * more than a surname many share. One word in common is not enough: on 2 Jan 2027 a test showed सैफ अब्बास नकवी under "क्या बोले यासूब अब्बास".
+ */
+export function samePerson(a, b) {
+  const [x, y] = [a, b].map((n) => plainText(n).trim().split(' ').filter((w) => w && !TITLE_WORD.test(w))).sort((m, n) => m.length - n.length)
+  return x.length > 0 && x.every((w) => y.includes(w)) && x.some((w) => w.length >= 3 && !SHARED_NAME.test(w))
 }
 const PARTIES = [/कांग्रेस|congress/i, /बीजेपी|भाजपा|bjp|एनडीए|nda/i, /समाजवादी|सपा(?![\p{L}\p{M}])/u, /बसपा|बहुजन समाज/, /आम आदमी|आप पार्टी/, /तृणमूल|टीएमसी/, /जेडीयू|जदयू/, /राजद|आरजेडी/, /इनेलो|जजपा/, /रालोद|आरएलडी/, /इंडिया गठबंधन|इंडी/]
 export const parties = (text) => PARTIES.filter((re) => re.test(String(text ?? ''))).length
@@ -147,16 +194,26 @@ export function clipPerson(clip, listed, sure) {
   return one.length === 1 && names(clip.title, one[0]) ? one[0] : null
 }
 
+/** Which uncut stretch of a clip a moment lies in; null when its cuts are not known. */
+export const takeOf = (cuts, at) => (Array.isArray(cuts) ? cuts.filter((t) => t <= at + 0.05).length : null)
+/**
+ * The speaker just before or after their own words: the same uncut stretch of the same clip as the byte that follows, within 15 seconds of it,
+ * under a line that names only them. Whoever is heard there under their name is the one seen here.
+ */
+const leadsIn = (shot, { byte, people }) => !!byte && !!people?.length && people.every((n) => samePerson(n, byte.name)) && shot.of === byte.clip
+  && Number.isInteger(shot.take) && shot.take === byte.take && shot.end > byte.start - 15 && shot.start < byte.end + 15
+
 /**
  * Whether a shot may stand under a chapter. shot.face: somebody in it can be recognised (not known = yes); who = clipPerson of its clip.
  * chapter.people = everybody the chapter names, null when that is not sure (then no faces). politics: then a face nobody named is never neutral.
  */
 export function mayShow(shot, who, chapter, politics) {
   if (shot.face === false) return true
+  if (leadsIn(shot, chapter)) return true
   if (who === null || who === undefined || !chapter.people) return false
   const words = `${chapter.say} ${chapter.line} ${chapter.byte?.name ?? ''}`
   if (who === '') return !politics && !chapter.people.length && !parties(words)
-  return chapter.people.every((n) => names(n, who) || names(who, n)) && names(words, who)
+  return chapter.people.length > 0 && chapter.people.every((n) => samePerson(n, who)) && names(words, who)
 }
 
 /**
@@ -252,8 +309,11 @@ export function byteScene(byte, file, view) {
   const base = { clip: file, start: byte.start, end: byte.end, tag: byte.post || 'बयान', line: byte.name, captions: byte.captions }
   const window = (box) => {
     const [x, y, w, h] = box
-    const zoom = Math.min(2.2, 1.15 * Math.max(1 / h, view.h / (view.w * w)))
-    return { type: 'quote', ...base, focus: [r2(x + w / 2), r2(y + h * 0.4)], zoom: r2(Math.max(1, zoom)) }
+    // The window is square: it is filled by the clip's shorter side, and closer only when the speaker's own window in the clip is smaller.
+    const side = Math.min(view.w, view.h)
+    const zoom = w >= 1 && h >= 1 ? 1 : Math.min(2.2, 1.15 * Math.max(side / (w * view.w), side / (h * view.h)))
+    const face = view.crop && w >= 1 && h >= 1 ? [view.crop[0] + view.crop[2] / 2, view.crop[1] + view.crop[3] / 2] : [x + w / 2, y + h * (view.h > view.w ? 0.34 : 0.4)]
+    return { type: 'quote', ...base, focus: face.map(r2), zoom: r2(Math.max(1, zoom)) }
   }
   if (view.panel) return [window(view.panel)]
   const close = view.crop ? { focus: [r2(view.crop[0] + view.crop[2] / 2), r2(view.crop[1] + view.crop[3] / 2)], zoom: r2(Math.min(1.5, Math.max(1, 0.95 / view.crop[3]))) } : {}

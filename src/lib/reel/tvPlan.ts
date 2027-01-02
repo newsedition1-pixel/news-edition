@@ -101,7 +101,8 @@ export function tvPrompt(src: TvSource): { system: string; user: string } {
       '"title": the story\'s name for the opening screen, at most 26 characters ("यूपी: सीटों का संग्राम"); catchy but true. "topic": the subject in at most 16 characters ("यूपी चुनाव 2027").',
       `"chapters": ${CHAPTERS_MIN} to ${CHAPTERS_MAX}, at most ${src.maxChars} characters of "say" in all (that is how much footage there is; fewer is fine, padding is not). Each: {"say": what is spoken, one to three sentences, at most ${SAY_MAX - 20} characters, "tag": at most 16 characters, a place or a label ("नई दिल्ली", "आगे क्या"), "line": the chapter in at most 38 characters for the lower third, "byte": null or the person who speaks right after it}.`,
       `Chapter 1 is the anchor's opening: the news itself in one or two sentences, ${OPEN_MIN} to ${OPEN_MAX - 10} characters, no greeting (she has greeted already), no byte. The last chapter says where the matter stands now or what comes next, no byte. Say nothing twice.`,
-      `"byte": {"from": first transcript number, "to": last transcript number, "name": the speaker's name, "post": post or party, at most 26 characters, "role": "official" or "public", "words": [the lines]}. At most ${BYTES_MAX} in all. Consecutive transcript lines of one speaker, 4 to 12 seconds, a complete statement and the most telling one. The transcript also holds a news agency narrator who describes events in the third person: that voice is NEVER a byte. The chapter before a byte introduces the person by name and the subject, and never says what they then say. When two sides speak in the clips, give each side one. If you are not sure who speaks, leave it out.`,
+      `"byte": {"from": first transcript number, "to": last transcript number, "name": the speaker's name, "post": their post with its party or organisation as the source gives it ("सांसद, कांग्रेस", "महासचिव, किसान यूनियन"), at most 46 characters, "" when the source gives a post like महासचिव without saying of what, "role": "official" or "public", "words": [the lines]}. At most ${BYTES_MAX} in all. Consecutive transcript lines of one speaker, 4 to 12 seconds, a complete statement and the most telling one. The transcript also holds a news agency narrator who describes events in the third person: that voice is NEVER a byte. The chapter before a byte introduces the person by name and the subject, and never says what they then say. When two sides speak in the clips, give each side one; when several clips each have their own speaker on this story, take two or three bytes, each from another clip. If you are not sure who speaks, leave it out.`,
+      'What one person said gets a chapter of its own that names only that person: two people\'s statements in one chapter leave it without a picture, since only the person named may be shown.',
       'In "words" of a byte, give each of its transcript lines once more in correct Hindi spelling (the transcript is made by a machine and misspells words and names): the same words in the same order, nothing added, left out or improved.',
       '"people" of a chapter: the full name of every person its "say" and "line" name, [] when none. "clip_people": for each clip, in order, the full name of every person its headline and text name, speakers in lists ("Byte: …", "बाइट- …") included, [] when none; miss nobody.',
       '"clips": the numbers of the clips that are about this very story (clip 0 always); their pictures are shown, those of the others are not.',
@@ -120,6 +121,19 @@ const bare = (t: string) => ` ${t.normalize('NFC').replace(/़/g, '').replace(/
 export const inText = (text: string, name: string) => { const t = bare(text); const n = bare(name); return n.trim().length > 1 && (t.includes(n) || n.trim().split(' ').every((w) => t.includes(` ${w} `))) }
 const list = (v: unknown) => (Array.isArray(v) ? v : []).map(clean).filter(Boolean).slice(0, 20)
 
+/** Posts that say nothing without an organisation. An office everybody knows (सांसद, विधायक, मुख्यमंत्री, डीएम) is none of these. */
+const OF_WHAT = /^(?:(?:राष्ट्रीय|प्रदेश|जिला|पूर्व|मुख्य|वरिष्ठ|सह|संयुक्त)\s+)*(?:जनरल सेक्रेटरी|महासचिव|सेक्रेटरी|सचिव|अध्यक्ष|उपाध्यक्ष|प्रेसिडेंट|प्रवक्ता|संयोजक|सदस्य|नेता|प्रभारी|कोषाध्यक्ष|पदाधिकारी|निदेशक|प्रमुख)$/
+/**
+ * The post for the label under a speaker: a bare "जनरल सेक्रेटरी" gets the organisation that the clip's own text writes behind it ("जनरल
+ * सेक्रेटरी, ऑल इंडिया शिया पर्सनल लॉ बोर्ड"); without one, or when it does not fit, the post is left out.
+ */
+export function fullPost(post: string, text: string): string {
+  if (!OF_WHAT.test(post)) return post.length <= 46 ? post : post.slice(0, 46).replace(/\s+\S*$/, '').replace(/[,\s]+$/, '')
+  const of = text.match(new RegExp(`${post.replace(/\s+/g, '\\s+')}\\s*[,،\\-–(]\\s*([^\\n।,)]{2,})`, 'u'))?.[1].trim() ?? ''
+  const full = `${post}, ${of}`
+  return of && DEV.test(of) && !BAD.test(of) && full.length <= 50 ? full : ''
+}
+
 function readByte(raw: unknown, src: TvSource, used: [number, number][]): TvByte | null {
   const r = obj(raw)
   const from = Number(r.from)
@@ -134,7 +148,7 @@ function readByte(raw: unknown, src: TvSource, used: [number, number][]): TvByte
   const name = clean(r.name).slice(0, 40)
   // A face is only given a name that this clip's own headline or text gives.
   if (!inText(`${src.clips[segs[0].clip].title} ${src.clips[segs[0].clip].text}`, name) && r.role !== 'public') return null
-  const post = clean(r.post).slice(0, 34)
+  const post = fullPost(clean(r.post), src.clips[segs[0].clip].text)
   const words = Array.isArray(r.words) && r.words.length === to - from + 1 ? r.words : []
   const spelled = segs.map((s, i) => respell(s.text, words[i]))
   const said = spelled.join(' ')

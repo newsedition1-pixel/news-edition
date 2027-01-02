@@ -8,7 +8,7 @@
  * wallet. So a new clip costs nothing on ElevenLabs but its voice.
  *
  * The guard (mayMake): the wallet must be readable, prepaid without automatic top-up (then nothing can be charged beyond what is in
- * it), and keep IANS_TV_ANCHOR_RESERVE dollars (default 2); at most 5 new clips a day and one more try a day in all. Whatever the
+ * it), and keep IANS_TV_ANCHOR_RESERVE dollars (default 2); at most 5 new clips a day, never a second try. Whatever the
  * reason, without a new clip the package opens with the ready greeting (assets/anchor-tv-greeting.mp4, cut from the approved take)
  * and the narrator tells the headline over footage. A paid call is never repeated by itself.
  *
@@ -27,17 +27,16 @@ const MODEL = 'heygen-avatar-6-turbo'
 const MOTION = 'Professional TV news anchor speaking to camera with clear, precise natural lip sync, lips closing fully on p, b and m sounds, mouth at rest in pauses, blinking, subtle head movement, calm serious delivery.'
 export const USD_S = 0.05
 export const CLIPS_A_DAY = 5
-export const RETAKES_A_DAY = 1
 /** Longest opening line: what is paid by the second stays near 10 seconds. */
 export const CLIP_MAX_S = 13
 
 const STATE = 'ians-tv/state.json'
 const istDay = (now) => new Date(now + 330 * 60_000).toISOString().slice(0, 10)
-/** Today's use: { day, clips, retakes, voice }. */
+/** Today's use: { day, clips, voice }. */
 export function todayState(saved, now = Date.now()) {
   const day = istDay(now)
   const n = (v) => (Number.isFinite(v) && v >= 0 ? v : 0)
-  return saved?.day === day ? { day, clips: n(saved.clips), retakes: n(saved.retakes), voice: n(saved.voice) } : { day, clips: 0, retakes: 0, voice: 0 }
+  return saved?.day === day ? { day, clips: n(saved.clips), voice: n(saved.voice) } : { day, clips: 0, voice: 0 }
 }
 export function readState(now = Date.now()) { try { return todayState(JSON.parse(readFileSync(STATE, 'utf8')), now) } catch { return todayState(null, now) } }
 export function saveState(s) { mkdirSync('ians-tv', { recursive: true }); writeFileSync(STATE, JSON.stringify(s)) }
@@ -46,12 +45,12 @@ export function saveState(s) { mkdirSync('ians-tv', { recursive: true }); writeF
 export const clipCost = (seconds) => Math.ceil(seconds) * USD_S
 
 /** Whether a new clip of the anchor may be made now. wallet = { balance, prepaid } or null when it could not be read; measurable = her lips can be checked in this run. */
-export function mayMake({ mode, kind, hour, state, wallet, seconds, retake = false, reserve = 2, measurable = true }) {
+export function mayMake({ mode, kind, hour, state, wallet, seconds, reserve = 2, measurable = true }) {
   if (mode === 'off' || mode === 'fixed') return { ok: false, why: `new anchor clips are off (IANS_TV_ANCHOR is "${mode}")` }
   if (mode === 'two' && !(kind === 'roundup' || (kind === 'pair' && hour >= 15))) return { ok: false, why: 'a new anchor clip only at 5:30 and 9:30 PM (IANS_TV_ANCHOR is "two")' }
   if (seconds > CLIP_MAX_S) return { ok: false, why: `the opening is ${seconds.toFixed(1)} s long, at most ${CLIP_MAX_S}` }
   if (!measurable) return { ok: false, why: 'the lips of a new clip could not be checked in this run' }
-  if (retake ? state.retakes >= RETAKES_A_DAY : state.clips >= CLIPS_A_DAY) return { ok: false, why: retake ? 'today\'s one extra try is used' : `today's ${CLIPS_A_DAY} new clips are used` }
+  if (state.clips >= CLIPS_A_DAY) return { ok: false, why: `today's ${CLIPS_A_DAY} new clips are used` }
   if (!wallet) return { ok: false, why: 'the HeyGen balance could not be read' }
   if (!wallet.prepaid) return { ok: false, why: 'the HeyGen wallet tops itself up, so a clip could cost more than what is in it' }
   const cost = clipCost(seconds)
@@ -126,40 +125,38 @@ export function lipsFault(clip, voice, log = () => {}) {
  */
 export async function anchorClip({ voice, seconds, out, mode, kind, hour, state, log, measurable = true, env = process.env }) {
   const reserve = Number(env.IANS_TV_ANCHOR_RESERVE) > 0 ? Number(env.IANS_TV_ANCHOR_RESERVE) : 2
-  for (const retake of [false, true]) {
-    const purse = mode === 'off' || mode === 'fixed' ? null : await wallet()
-    const may = mayMake({ mode, kind, hour, state, wallet: purse, seconds, retake, reserve, measurable })
-    if (!may.ok) { log(`anchor: ready clip, ${may.why}`); return null }
-    try {
-      const image = await upload(PICTURE, 'image/jpeg')
-      const audio = await upload(voice, 'audio/mpeg')
-      state[retake ? 'retakes' : 'clips']++
-      saveState(state)
-      const v = await heygen('/v3/models/avatars', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `ne-tv-${state.day}-${kind}-${hour}-${process.env.GITHUB_RUN_ID ?? Date.now()}${retake ? '-2' : ''}` },
-        body: JSON.stringify({ model: MODEL, audio: { type: 'asset_id', asset_id: audio }, reference_images: [{ type: 'asset_id', asset_id: image }], resolution: '1080p', motion_prompt: MOTION }),
-      })
-      log(`anchor: new clip ${state.clips} of ${CLIPS_A_DAY} today${retake ? ', second try' : ''}, about $${may.cost.toFixed(2)}, $${purse.balance.toFixed(2)} on HeyGen before it`)
-      const raw = await finished(v.data.video_id)
-      const res = await fetch(raw, { signal: AbortSignal.timeout(180_000) })
-      if (!res.ok) throw new Error(`download ${res.status}`)
-      writeFileSync(`${out}.raw.mp4`, Buffer.from(await res.arrayBuffer()))
-      // Her own voice file on her picture: the sound we paid for, at our quality.
-      execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', `${out}.raw.mp4`, '-i', voice, '-map', '0:v', '-map', '1:a', '-vf', 'fps=25', '-c:v', 'libx264', '-crf', '15', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', out])
-      const fault = clipFault(measure(out), seconds) || lipsFault(out, voice, log)
-      if (!fault) return out
-      log(`anchor: clip not used, ${fault}`)
-    } catch (e) {
-      // No second paid call after a failure nobody has looked at: it may have been charged.
-      log(`anchor: no clip (${String(e.message ?? e).slice(0, 160)}), the ready one is used`)
-      return null
-    }
+  const purse = mode === 'off' || mode === 'fixed' ? null : await wallet()
+  const may = mayMake({ mode, kind, hour, state, wallet: purse, seconds, reserve, measurable })
+  if (!may.ok) { log(`anchor: ready clip, ${may.why}`); return null }
+  try {
+    const image = await upload(PICTURE, 'image/jpeg')
+    const audio = await upload(voice, 'audio/mpeg')
+    state.clips++
+    saveState(state)
+    const v = await heygen('/v3/models/avatars', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `ne-tv-${state.day}-${kind}-${hour}-${process.env.GITHUB_RUN_ID ?? Date.now()}` },
+      body: JSON.stringify({ model: MODEL, audio: { type: 'asset_id', asset_id: audio }, reference_images: [{ type: 'asset_id', asset_id: image }], resolution: '1080p', motion_prompt: MOTION }),
+    })
+    log(`anchor: new clip ${state.clips} of ${CLIPS_A_DAY} today, about $${may.cost.toFixed(2)}, $${purse.balance.toFixed(2)} on HeyGen before it`)
+    const raw = await finished(v.data.video_id)
+    const res = await fetch(raw, { signal: AbortSignal.timeout(180_000) })
+    if (!res.ok) throw new Error(`download ${res.status}`)
+    writeFileSync(`${out}.raw.mp4`, Buffer.from(await res.arrayBuffer()))
+    // Her own voice file on her picture: the sound we paid for, at our quality.
+    execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', `${out}.raw.mp4`, '-i', voice, '-map', '0:v', '-map', '1:a', '-vf', 'fps=25', '-c:v', 'libx264', '-crf', '15', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', out])
+    const fault = clipFault(measure(out), seconds) || lipsFault(out, voice, log)
+    if (!fault) return out
+    // No second clip: the same voice and picture give the same clip again (2 Jan 2027: two takes measured alike to the third place).
+    log(`anchor: clip not used, ${fault}`)
+    return null
+  } catch (e) {
+    log(`anchor: no clip (${String(e.message ?? e).slice(0, 160)}), the ready one is used`)
+    return null
   }
-  return null
 }
 
-async function finished(id, minutes = 15) {
+async function finished(id, minutes = 6) {
   for (let i = 0; i < minutes * 6; i++) {
     const s = (await heygen(`/v3/models/videos/${id}`)).data
     if (s.status === 'completed' || s.status === 'success') return s.video_url

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { alike, applyTvFacts, checkTv, introOnly, readTvSource, respell, tvFactPrompt, tvLines, tvPrompt, type TvSource } from './tvPlan'
+import { fullPost, alike, applyTvFacts, checkTv, introOnly, readTvSource, respell, tvFactPrompt, tvLines, tvPrompt, type TvSource } from './tvPlan'
 
 const src = readTvSource({
   clips: [
@@ -103,4 +103,15 @@ test('the prompts carry the source and its limits; an unusable request is refuse
   assert.match(tvFactPrompt(checkTv(script(), src).plan!, src).user, /44 सीटों वाले/)
   assert.equal(readTvSource({ clips: [], maxChars: 500 }), null)
   assert.equal(readTvSource({ clips: [{ title: 'क', text: 'ख' }], maxChars: 50 }), null)
+})
+
+test('a bare post gets its organisation from the clip\'s own text, or is left out', () => {
+  const text = 'मौलाना यासूब अब्बास \n जनरल सेक्रेटरी,ऑल इंडिया शिया पर्सनल लॉ बोर्ड \n'
+  assert.equal(fullPost('जनरल सेक्रेटरी', text), 'जनरल सेक्रेटरी, ऑल इंडिया शिया पर्सनल लॉ बोर्ड')
+  assert.equal(fullPost('जनरल सेक्रेटरी', 'यासूब अब्बास का बयान आया है।'), '')
+  assert.equal(fullPost('राष्ट्रीय प्रवक्ता', 'राष्ट्रीय प्रवक्ता, भाजपा'), 'राष्ट्रीय प्रवक्ता, भाजपा')
+  assert.equal(fullPost('सांसद, कांग्रेस', text), 'सांसद, कांग्रेस')
+  assert.equal(fullPost('विधायक', text), 'विधायक')
+  assert.equal(fullPost('शिया धर्मगुरु', text), 'शिया धर्मगुरु')
+  assert.equal(fullPost('', text), '')
 })

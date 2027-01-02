@@ -35,8 +35,7 @@ name: IANS auto clips
 # TV-style packages with a studio anchor (owner 2 Jan 2027, his "Bangladesh News Package" format; ians/tv-package.mjs): tried first in
 # all five package slots; when it makes none (exit 4) the slot's older format is made as before. Repository variables: IANS_TV=off
 # (older format only) or check (made and checked, nothing posted), IANS_TV_ANCHOR=all (default) / two / fixed / off.
-# Paused since the evening of 2 Jan 2027: its first slot took 34 minutes, paid for two anchor clips whose lips missed, and then had too
-# few pictures. Until its own fix is live the packages start with the older format; IANS_TV=on brings it back.
+# Paused on the evening of 2 Jan 2027 (its first slot took 34 minutes and ended without a video), on again with its fix (#272).
 run-name: IANS ${{ inputs.mode || 'clip' }}
 on:
   workflow_dispatch:
@@ -164,7 +163,7 @@ jobs:
         if: ${{ steps.mode.outputs.mode != 'breaking' || steps.find.outputs.found == '1' }}
         env:
           IANS_ANCHOR: ${{ vars.IANS_ANCHOR }} # off = packages without the walking anchor (31 Dec 2026)
-          IANS_TV: ${{ vars.IANS_TV || 'off' }} # on = the TV-style format first; check = made and checked, nothing posted; paused since the evening of 2 Jan 2027 (see the top)
+          IANS_TV: ${{ vars.IANS_TV || 'on' }} # on = the TV-style format first; off = the older format only; check = made and checked, nothing posted
           IANS_TV_ANCHOR: ${{ vars.IANS_TV_ANCHOR }} # all (default) | two | fixed | off
           IANS_TV_ANCHOR_RESERVE: ${{ vars.IANS_TV_ANCHOR_RESERVE }} # dollars that stay on HeyGen, default 2
           IANS_TV_VOICE_DAILY: ${{ vars.IANS_TV_VOICE_DAILY }} # narrator credits a day at full price

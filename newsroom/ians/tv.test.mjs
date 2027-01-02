@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { anchorMode, boardTimes, buildTv, byteScene, charsFor, clipPerson, fitChapters, groupOf, introOnly, mayShow, MIN_CHARS, names, sameMatter, searchWords, takeShots, tallSkips, TALL_MAX_S, tvMode, tvScenes, tvStories, tvTexts, usedShots, wideSeconds, WIDE_MAX_S, WORDS_MAX } from './tv.mjs'
+import { anchorMode, boardTimes, buildTv, byteScene, charsFor, clipPerson, evenly, fitChapters, groupOf, introOnly, mayShow, MIN_CHARS, names, needsBlur, sameMatter, samePerson, searchWords, shownFilm, takeOf, takeShots, tallSkips, TALL_MAX_S, TIME, tvMode, tvScenes, tvStories, tvTexts, usedShots, wideSeconds, WIDE_MAX_S, withoutTaken, WORDS_MAX } from './tv.mjs'
 import { clipCost, clipFault, CLIPS_A_DAY, mayMake, readWallet, todayState, voiceBudget, voiceModel } from './tv-anchor.mjs'
 
 const now = Date.UTC(2027, 0, 2, 10)
@@ -199,14 +199,13 @@ test('switches', () => {
   assert.deepEqual([tvMode({}), tvMode({ IANS_TV: 'off' }), tvMode({ IANS_TV: 'check' })], ['on', 'off', 'check'])
 })
 
-const state = (s = {}) => ({ day: 'd', clips: 0, retakes: 0, voice: 0, ...s })
+const state = (s = {}) => ({ day: 'd', clips: 0, voice: 0, ...s })
 const purse = (balance = 14.64, prepaid = true) => ({ balance, prepaid })
 const ask = (x) => mayMake({ mode: 'all', kind: 'pair', hour: 11, state: state(), wallet: purse(), seconds: 8, ...x })
 
-test('a new anchor clip: five a day, one more try, never below the reserve, never on a wallet that tops itself up', () => {
+test('a new anchor clip: five a day, never a second try, never below the reserve, never on a wallet that tops itself up', () => {
   assert.deepEqual(ask({}), { ok: true, cost: 0.4 })
   assert.equal(ask({ state: state({ clips: CLIPS_A_DAY }) }).ok, false)
-  assert.equal(ask({ state: state({ clips: 3, retakes: 1 }), retake: true }).ok, false)
   assert.equal(ask({ wallet: purse(2.3) }).ok, false)
   assert.equal(ask({ wallet: purse(2.41) }).ok, true)
   assert.equal(ask({ wallet: purse(50, false) }).ok, false)
@@ -227,7 +226,7 @@ test('the wallet is read only when it is one in dollars; the day starts afresh a
   assert.equal(readWallet(w({ auto_reload: undefined })).prepaid, false)
   assert.equal(readWallet(w({ remaining_balance: null })), null)
   assert.equal(readWallet({ data: { billing_type: 'subscription' } }), null)
-  const saved = { day: '2027-01-02', clips: 4, retakes: 1, voice: 900 }
+  const saved = { day: '2027-01-02', clips: 4, voice: 900 }
   assert.equal(todayState(saved, now).clips, 4)
   assert.equal(todayState(saved, Date.UTC(2027, 0, 2, 19)).clips, 0)
 })
@@ -249,4 +248,72 @@ test('a clip of the wrong length, size or with a standing picture is not used', 
   assert.ok(clipFault({ ...m, duration: 5 }, 8))
   assert.ok(clipFault({ ...m, width: 1080, height: 1920 }, 8))
   assert.ok(clipFault({ ...m, frozen: [[3, 6]] }, 8))
+})
+
+test('faces are blurred in crime stories, not because a war report says "हमला"', () => {
+  const iran = { title: '"व्हाइट हाउस और पेंटागन पर हमले करेगा ईरान"', text: 'अमेरिका और इजरायल ने ईरान के खिलाफ नए सिरे से सैन्य हमले शुरू किए हैं। ईरान पर हमला हुआ तो जवाब मिलेगा।' }
+  assert.equal(needsBlur(iran), false)
+  assert.equal(needsBlur({ title: 'करनाल में फायरिंग', text: 'पुलिस ने दो आरोपियों को गिरफ्तार किया।' }), true)
+  assert.equal(needsBlur({ title: 'बाजार में युवक पर हमला', text: 'दुकान के बाहर युवक पर हमला हुआ।' }), true)
+  assert.equal(needsBlur({ ...iran, text: `${iran.text} पुलिस ने एक आरोपी को पकड़ा।` }), true)
+})
+
+test('a speaker\'s own words are cut out of the shots without reading the clip again', () => {
+  const pool = [{ clip: 'a', of: 0, start: 2, end: 8, face: true }, { clip: 'a', of: 0, start: 8.2, end: 12, face: false }, { clip: 'b', of: 1, start: 1, end: 5, face: false }]
+  assert.deepEqual(withoutTaken(pool, [[[4, 9]], [[0, Infinity]]]), [{ clip: 'a', of: 0, start: 2, end: 3.9, face: true }, { clip: 'a', of: 0, start: 9.1, end: 12, face: false }])
+  assert.deepEqual(withoutTaken(pool, []), pool)
+  assert.deepEqual(evenly([1, 2, 3, 4, 5, 6], 3), [1, 3, 5])
+  assert.deepEqual(evenly([1, 2], 3), [1, 2])
+})
+
+test('only film that is shown sharp is blurred, each piece once, and the plan then shows the blurred piece', () => {
+  const shot = { clip: 'a', start: 2, end: 6 }
+  const tv = { scenes: [{ type: 'title', soft: [{ clip: 'a', start: 0, end: 3 }] }, { type: 'vo', shots: [{ ...shot }, { clip: 'anchor', start: 0, end: 2 }] }, { type: 'vo', shots: [{ ...shot }] },
+    { type: 'quote', clip: 'a', start: 10, end: 15, wide_only: true }, { type: 'byte', clip: 'a', start: 10, end: 15, tall_only: true }, { type: 'anchor', video: 'a' }] }
+  const { list, put } = shownFilm(tv, ['a'])
+  assert.deepEqual(list.map((x) => [x.start, x.end, x.speaker]), [[2, 6, false], [10, 15, true]])
+  put(0, 's0'); put(1, 's1')
+  assert.deepEqual(tv.scenes[1].shots[0], { clip: 's0', start: 0, end: 4 })
+  assert.deepEqual(tv.scenes[2].shots[0], { clip: 's0', start: 0, end: 4 })
+  assert.deepEqual([tv.scenes[3].clip, tv.scenes[4].clip, tv.scenes[4].end], ['s1', 's1', 5])
+  assert.equal(tv.scenes[0].soft[0].clip, 'a')
+})
+
+test('the older format keeps at least 15 of the run\'s 45 minutes', () => {
+  assert.ok(TIME.second < TIME.pay && TIME.pay < TIME.draw && TIME.draw < TIME.send && TIME.send <= 30)
+})
+
+test('two people who share a name are two people', () => {
+  assert.equal(samePerson('यासूब अब्बास', 'सैफ अब्बास नकवी'), false)
+  assert.equal(samePerson('मौलाना यासूब अब्बास', 'यासूब अब्बास'), true)
+  assert.equal(samePerson('योगी', 'योगी आदित्यनाथ'), true)
+  assert.equal(samePerson('यादव', 'अखिलेश यादव'), false)
+  assert.equal(samePerson('राहुल गांधी', 'प्रियंका गांधी'), false)
+  const shot = { face: true }
+  const say = { say: 'यासूब अब्बास ने हमले पर बात की।', line: 'क्या बोले यासूब अब्बास' }
+  assert.equal(mayShow(shot, 'सैफ अब्बास नकवी', { ...say, people: ['यासूब अब्बास'] }, false), false)
+  assert.equal(mayShow(shot, 'यासूब अब्बास', { ...say, people: ['यासूब अब्बास'] }, false), true)
+  assert.equal(mayShow(shot, 'यासूब अब्बास', { ...say, people: [] }, false), false)
+})
+
+test('an upright film keeps the whole head in the window beside the words', () => {
+  const [wide] = byteScene({ start: 1, end: 6, name: 'क', post: '', captions: [] }, 'a', { w: 1080, h: 1920, panel: null, crop: null })
+  assert.deepEqual([wide.type, wide.zoom, wide.focus], ['quote', 1, [0.5, 0.34]])
+  assert.deepEqual(byteScene({ start: 1, end: 6, name: 'क', captions: [] }, 'a', { w: 1080, h: 1920, panel: null, crop: [0.1, 0.04, 0.8, 0.5] })[0].focus, [0.5, 0.29])
+  const [small] = byteScene({ start: 1, end: 6, name: 'क', captions: [] }, 'a', { w: 1920, h: 1080, panel: [0.4, 0.2, 0.2, 0.5], crop: null })
+  assert.equal(small.zoom, 2.2)
+})
+
+test('a line that leads to somebody\'s own words may show them in the same uncut shot, nobody else and nowhere else', () => {
+  const byte = { clip: 0, start: 16, end: 24, name: 'यासूब अब्बास', take: 0 }
+  const c = { say: 'यासूब अब्बास ने बात की।', line: 'क्या बोले यासूब अब्बास', people: ['यासूब अब्बास'], byte }
+  const shot = { of: 0, start: 6, end: 11, face: true, take: 0 }
+  assert.equal(mayShow(shot, null, c, true), true)
+  assert.equal(mayShow({ ...shot, take: 1 }, null, c, true), false)
+  assert.equal(mayShow({ ...shot, take: null }, null, { ...c, byte: { ...byte, take: null } }, true), false)
+  assert.equal(mayShow({ ...shot, of: 1 }, null, c, true), false)
+  assert.equal(mayShow({ ...shot, start: 50, end: 55 }, null, c, true), false)
+  assert.equal(mayShow(shot, null, { ...c, people: ['यासूब अब्बास', 'डोनाल्ड ट्रंप'] }, true), false)
+  assert.equal(mayShow(shot, null, { ...c, people: null }, true), false)
+  assert.deepEqual([takeOf([5, 12], 4), takeOf([5, 12], 5), takeOf([5, 12], 30), takeOf(undefined, 3)], [0, 1, 2, null])
 })
