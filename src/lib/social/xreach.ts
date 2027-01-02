@@ -12,7 +12,7 @@
  *
  * X only (the alert's copies on Telegram, Facebook and LinkedIn go with it, as always). X_REACH_MIX=off undoes it. Pure and unit-tested.
  */
-import type { ViralScore } from './xviral'
+import { isRailDerailment, type ViralScore } from './xviral'
 
 export type ReachKind = 'known person' | 'service down' | 'crash' | 'shooting'
 
@@ -24,9 +24,12 @@ const KNOWN_RE =
 /** A death near a known person is not that person's death: security staff, an accused, a rally. */
 const NOT_THEIRS_RE = /\b(?:condoles?|condolences?|mourns?|announces?|visits?|says|said|convoy|rally|ex-?gratia|compensation)\b/i
 const DOWN_RE =
-  /\b(?:whatsapp|instagram|facebook|youtube|google|gmail|upi|gpay|phonepe|paytm|jio|airtel|irctc|chatgpt|netflix|telegram|microsoft|aws|cloudflare|bank(?:ing)?|app|website|services?)\b.{0,60}\b(?:down|outage|crash(?:es|ed)?|stops? working|disrupted)\b|\b(?:cyber ?-?attack|ransomware|data breach|hacked)\b/i
-const DOWN_FINANCE_RE = /\b(?:sensex|nifty|shares?|stocks?|markets?|profits?|sales|prices?|points|plane|flight|helicopter)\b/i
-const CRASH_RE = /\b(?:road|bus|car|truck|train|rail|plane|air|aircraft|helicopter|jet|suv|highway|expressway)\b.{0,40}\b(?:crash(?:es|ed)?|accident|collision|collides?|collided|overturns?|overturned|derail\w*|plunges?|plunged)\b|\bderail\w*/i
+  /\b(?:whatsapp|instagram|facebook|youtube|google|gmail|upi|gpay|phonepe|paytm|jio|airtel|irctc|chatgpt|netflix|telegram|microsoft|aws|cloudflare|bank(?:ing)?|app|website|services?)\b.{0,60}\b(?:down|outage|crash(?:es|ed)?|stops? working|disrupted)\b|\b(?:cyber ?-?attack|ransomware|data breach|hacked(?! to (?:death|pieces)))\b/i
+/** Money news, and a murder by axe ("hacks to death"): not a service that is down. */
+const DOWN_FINANCE_RE = /\bhack\w* (?:\w+ ){0,4}to (?:death|pieces)\b|\b(?:jobless|unemployment|sensex|nifty|shares?|stocks?|markets?|profits?|sales|prices?|points|plane|flight|helicopter)\b/i
+const CRASH_RE = /\b(?:road|bus|car|truck|train|rail|plane|air|aircraft|helicopter|jet|suv|highway|expressway)\b.{0,40}\b(?:crash(?:es|ed)?|accident|collision|collides?|collided|overturns?|overturned|derail\w*|plunges?|plunged)\b/i
+/** A figure for a whole year is not an event. */
+const YEARLY_RE = /\b(?:recorded|records?|data|figures|statistics|tally)\b.*\b20\d\d\b|\b20\d\d\b.*\b(?:recorded|records?|data|figures|statistics|tally)\b/i
 const SHOOTING_RE = /\b(?:mass shooting|shooting|shot dead|gunmen|gunman|opens? fire|opened fire|gunfire)\b/i
 /** A later step of an old case, a match or a film set is not the event. */
 const LATER_RE = /\b(?:accused|arrest(?:ed|s)?|charge ?-?sheet|bail|court|convicted|sentenced|verdict|trial|probe|report|anniversary|film|movie|olympics?|world cup|medal)\b/i
@@ -40,7 +43,7 @@ export function reachKind(titles: string[]): ReachKind | null {
   const is = (test: (t: string) => boolean) => titles.some(test)
   if (is((t) => DOWN_RE.test(t) && !DOWN_FINANCE_RE.test(t) && !LATER_RE.test(t))) return 'service down'
   if (is((t) => KNOWN_RE.test(t) && DIED_RE.test(t) && !NOT_THEIRS_RE.test(t) && !LATER_RE.test(t))) return 'known person'
-  if (is((t) => CRASH_RE.test(t) && !LATER_RE.test(t))) return 'crash'
+  if (is((t) => (CRASH_RE.test(t) || isRailDerailment(t)) && !LATER_RE.test(t) && !YEARLY_RE.test(t))) return 'crash'
   if (is((t) => SHOOTING_RE.test(t) && !LATER_RE.test(t))) return 'shooting'
   return null
 }

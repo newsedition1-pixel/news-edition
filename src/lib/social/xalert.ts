@@ -77,6 +77,8 @@ export interface AlertRecord {
   postId?: string
   /** The viral score (xviral.ts) the story had when it was alerted, for tuning. */
   score?: number
+  /** It went out after the day's ordinary alerts were used up, as very big news (xbig.ts). */
+  big?: boolean
   /** The language the alert went out in (missing on older rows: English). One story gets one alert, in one language only. */
   lang?: AlertLang
   /** `election`: the five-state election lane (xelection.ts), counted on its own budget. Missing: an ordinary alert. */

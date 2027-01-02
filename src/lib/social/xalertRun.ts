@@ -24,6 +24,7 @@ import { sendFacebookPhoto } from '@/lib/newsroom/meta'
 import { FB_QUESTION, fbQuestionsOn, fbReserve, withFbQuestion } from './fbBudget'
 import { postersOn, storeBreakingPoster } from './breakingPosterStore'
 import { viralLaneCandidates, withViralSignals } from './xtrend'
+import { bigExtra, bigNewsAllows } from './xbig'
 import { picksAlertCap, picksOn, picksTrend, picksViralLane } from './xpicks'
 import { AI_RATINGS_PER_RUN, parseViralRating, ratingPoints, viralAiPrompt } from './xviralAi'
 import { xDailyCap, xDay, xModeOf } from './xplan'
@@ -172,6 +173,10 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     if (room <= 0 && electionRoom <= 0) return { ran: true, message: `Alert budget used up today (${sentToday} sent, ${electionToday} election).` }
     let sent = 0
     let sentElection = 0
+    // Very big news may still go once the ordinary limit is used up (xbig.ts, 2 Jan 2027), inside the same hard ceiling.
+    const bigPlaces = bigExtra(process.env.X_BIG_EXTRA)
+    const bigBefore = records.filter((r) => r.big && r.dry === dry && r.status === 'sent' && istDay(new Date(r.at)) === istDay(now)).length
+    let sentBig = 0
     const sentByGroup: Record<StateGroup, number> = { up: 0, 'uk-pb': 0, 'mn-goa': 0 }
     const groupToday = (g: StateGroup) => records.filter((r) => r.dry === dry && r.status === 'sent' && r.lane === 'election' && (r.group ?? 'up') === g && istDay(new Date(r.at)) === istDay(now)).length + sentByGroup[g]
     /** Is there room in this run for one more alert of this lane? */
@@ -203,7 +208,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
     const held: string[] = []
     const notFlash: string[] = []
     /** May this story go out now? Writes why not into the notes. */
-    const mayAlert = (label: string, score: ViralScore, lane: AlertLane = 'general', group: StateGroup = 'up', kind: ReachKind | null = null): boolean => {
+    const mayAlert = (label: string, score: ViralScore, lane: AlertLane = 'general', group: StateGroup = 'up', kind: ReachKind | null = null): false | 'ordinary' | 'big' => {
       if (score.score < minScore) {
         held.push(`${label.slice(0, 50)} (score ${score.score} < ${minScore})`)
         return false
@@ -222,10 +227,25 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
             })
           : budgetAllows({ sentToday: sentToday + sent, sentLastHour: sentRecently + sent, dailyCap: dailyCap(kind), hourlyCap, istHour: istHours(now), score: score.score })
       if (!budget.ok) {
+        if (
+          lane === 'general' &&
+          bigNewsAllows({
+            score: score.score,
+            sentToday: sentToday + sent,
+            bigToday: bigBefore + sentBig,
+            sentLastHour: sentRecently + sent,
+            ordinaryCap: dailyCap(null),
+            hardCap: Math.min(fullCap, xDailyCap(process.env.X_DAILY_CAP) - xDay(shareLog, now, dry).posts),
+            hourlyCap,
+            extra: bigPlaces,
+            istHour: istHours(now),
+          })
+        )
+          return 'big'
         held.push(`${label.slice(0, 50)} (score ${score.score}; ${budget.reason})`)
         return false
       }
-      return true
+      return 'ordinary'
     }
 
     prune(now).catch(() => undefined)
@@ -393,9 +413,10 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
         notFlash.push(`${story.lead.title.slice(0, 50)} (just posted in this run: ${twin.titles[0]?.slice(0, 60) ?? ''})`)
         continue
       }
-      if (!mayAlert(story.lead.title, score, lane, group, kind)) continue
+      const pass = mayAlert(story.lead.title, score, lane, group, kind)
+      if (!pass) continue
       const key = alertKeyOf(story.lead.title, dry)
-      const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles: story.items.map((i) => i.title), source: 'feeds', score: score.score, lang, ...(lane === 'election' ? { lane, group } : {}) }
+      const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles: story.items.map((i) => i.title), source: 'feeds', score: score.score, lang, ...(pass === 'big' ? { big: true } : {}), ...(lane === 'election' ? { lane, group } : {}) }
       if (!(await reserve(key, base))) continue
       records.push(base)
       earlier.push({ titles: base.titles, at: base.at })
@@ -405,7 +426,10 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
         if (lane === 'election') {
           sentElection++
           sentByGroup[group]++
-        } else sent++
+        } else {
+          sent++
+          if (pass === 'big') sentBig++
+        }
       }
     }
 
@@ -478,13 +502,14 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
             { points: ratingPoints(postRating), rating: postRating },
           ), kind)
           const score = lang === 'hi' ? withElectionPoints(rawScore, group) : rawScore
-          if (!mayAlert(post.text, score, lane, group, kind)) {
+          const pass = mayAlert(post.text, score, lane, group, kind)
+          if (!pass) {
             // A weak story may get stronger as more organisations confirm it: it keeps waiting while it is fresh.
             if (score.score < minScore) stillWaiting.push(post)
             continue
           }
           const key = alertKeyOf(post.text, dry)
-          const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles, source: 'post', postId: `${post.username}/${post.id}`, score: score.score, lang, ...(lane === 'election' ? { lane, group } : {}) }
+          const base: AlertRecord = { at: now.toISOString(), dry, status: 'writing', titles, source: 'post', postId: `${post.username}/${post.id}`, score: score.score, lang, ...(pass === 'big' ? { big: true } : {}), ...(lane === 'election' ? { lane, group } : {}) }
           if (!(await reserve(key, base))) continue
           records.push(base)
           earlier.push({ titles: base.titles, at: base.at })
@@ -494,7 +519,10 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
             if (lane === 'election') {
               sentElection++
               sentByGroup[group]++
-            } else sent++
+            } else {
+              sent++
+              if (pass === 'big') sentBig++
+            }
           }
         }
       }

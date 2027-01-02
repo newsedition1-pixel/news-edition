@@ -115,7 +115,15 @@ export function quakeMagnitude(text: string): number {
 
 const DEATH_RE = /\b(killed|kills|dies|died|shot dead|found dead|feared dead|dead after|passes away|passed away|demise|death toll|assassinat\w+)\b/i
 const MASS_EVENT_RE =
-  /\b(earthquake|quake|tsunami|cyclone|plane crash|air crash|aircraft crash|helicopter crash|train (?:crash|accident|collision)|derail\w*|stampede|(?<!counter-)(?<!counter )terror\w*|blasts?|explosions?|bombing|missile strike|air ?strikes?|drone strike|war|invasion|coup|martial law|hijack\w*|building collapse|bridge collapse|landslide|flash floods?|wildfire)\b/i
+  /\b(earthquake|quake|tsunami|cyclone|plane crash|air crash|aircraft crash|helicopter crash|train (?:crash|accident|collision)|stampede|(?<!counter-)(?<!counter )terror\w*|blasts?|explosions?|bombing|missile strike|air ?strikes?|drone strike|war|invasion|coup|martial law|hijack\w*|building collapse|bridge collapse|landslide|flash floods?|wildfire)\b/i
+const RAIL = '(?:trains?|rail\\w*|metro|express|coach(?:es)?|wagons?|bogies?|locomotives?|trams?|tracks?)'
+const RAIL_DERAIL_RE = new RegExp(`\\b${RAIL}\\b[^.]{0,60}\\bderail\\w*|\\bderail\\w*[^.]{0,60}\\b${RAIL}\\b`, 'i')
+
+/** A train left the track. "Derailed their wedding" went out as breaking news on 2 Jan 2027, so the word alone is not enough. */
+export function isRailDerailment(text: string): boolean {
+  return RAIL_DERAIL_RE.test(text)
+}
+
 /** People, offices and subjects that a wide Indian audience follows. */
 const INDIA_REACH_RE =
   /\b(modi|prime minister|pm|supreme court|rbi|reserve bank|sensex|nifty|parliament|lok sabha|rajya sabha|election commission|isro|amit shah|rahul gandhi|kejriwal|yogi|chief minister|cm|union minister|governor|indian army|iaf|indian navy|pakistan|loc|galwan|china border|team india|virat kohli|rohit sharma|bcci|ipl|indians?|india)\b/i
@@ -197,7 +205,7 @@ export function viralScore(input: ViralInput): ViralScore {
   if (deaths >= 10) grave = 22
   else if (deaths >= 3) grave = 14
   else if (DEATH_RE.test(headlines)) grave = 8
-  if (MASS_EVENT_RE.test(headlines)) grave = Math.max(grave, 14) + (grave >= 14 ? 6 : 0)
+  if (MASS_EVENT_RE.test(headlines) || isRailDerailment(headlines)) grave = Math.max(grave, 14) + (grave >= 14 ? 6 : 0)
   // A strong earthquake or a tsunami is grave news before any toll is known (Hokkaido, 18 Dec 2026).
   const magnitude = quakeMagnitude(headlines)
   const tsunami = /\btsunami\b/i.test(headlines)
@@ -248,7 +256,7 @@ export function viralScore(input: ViralInput): ViralScore {
     reasons.push('foreign, small, no India angle -10')
   }
 
-  if (!input.electionLane && PROCESS_RE.test(headlines) && deaths < 3 && !MASS_EVENT_RE.test(headlines)) {
+  if (!input.electionLane && PROCESS_RE.test(headlines) && deaths < 3 && !MASS_EVENT_RE.test(headlines) && !isRailDerailment(headlines)) {
     score -= 12
     reasons.push('process news -12')
   }
