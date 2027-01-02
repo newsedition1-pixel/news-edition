@@ -4,7 +4,7 @@
  * NewsEdition to take and post its videos). Each run signs in to the IANS video wire with the repository secrets IANS_USERNAME
  * and IANS_PASSWORD, reads the newest Hindi short videos, and starts reel-post.yml (with "ians") for the best one that:
  *   - has a Hindi title and its RAW file on the IANS video store,
- *   - is at most IANS_MAX_AGE_MIN minutes old (default 240) and at most 140 s long (so it also goes to X),
+ *   - is at most IANS_MAX_AGE_MIN minutes old (default 240; a clip of the night counts from 7 AM, freshEnough) and at most 140 s long (so it also goes to X),
  *   - shows no sign of being another channel's footage ("Source: …", "…/YT", in its text or burned into its frames, read by OCR),
  *   - is not on the YouTube channel yet (each Short carries "Ref: <code from the file name>" in its description).
  * UP stories first, then the newest. At most IANS_DAILY_CAP a day (default 12 since the growth plan the owner approved on 30 Dec 2026,
@@ -32,7 +32,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, ytDescription, ytTitle } from './pick.mjs'
+import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, freshEnough, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, unreadable, ytDescription, ytTitle } from './pick.mjs'
 import { quietPoints } from '../pipeline/quality.mjs'
 import { kindOfClip, reelPart, REEL_TAKE_MAX, takeEdges, unfitNow } from './take.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
@@ -148,7 +148,8 @@ async function main() {
 
   const items = await listShorts(await signIn())
   const clips = items.map(readClip).filter(Boolean)
-  log(`readable clips: ${clips.length} of ${items.length}`)
+  const bad = unreadable(items, now)
+  log(`readable clips: ${clips.length} of ${items.length}${bad ? `; ${bad}` : ''}`)
   // What the wire's tag / keyword fields hold (short), so the category playlists can lean on them (31 Dec 2026).
   const f = clips.find((c) => c.fields)
   log(f ? `category fields (first clip): ${f.fields.slice(0, 160)}` : 'category fields: none in the list')
@@ -162,7 +163,7 @@ async function main() {
   const posted = clips.filter((c) => alreadyPosted(uploads, c.name, c.title)).length
   log(`clip ages in minutes: ${ages.length ? `newest ${Math.min(...ages)}, oldest ${Math.max(...ages)}` : 'no time in the list'}; older than ${MAX_AGE_MIN} min: ${old}; already on YouTube: ${posted}`)
   const fresh = clips
-    .filter((c) => !c.at || now - c.at <= MAX_AGE_MIN * 60_000)
+    .filter((c) => freshEnough(c.at, now, MAX_AGE_MIN))
     .filter((c) => !alreadyPosted(uploads, c.name, c.title))
     .filter((c) => !live.some((r) => sameCore(r.core, slugCore(clipSlug(c.name)))))
     // A clip that failed the quality check (or could not be posted) makes room for the next one: on 1 Jan 2027 one clip was made and

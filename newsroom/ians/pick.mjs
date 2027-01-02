@@ -82,6 +82,28 @@ export function looksThirdParty(s) {
   return /\bsource\s*[:\-]/i.test(s) || /\/\s*YT\b/i.test(s) || /सोर्स\s*[:\-]/.test(s) || /साभार/.test(s) || /courtesy/i.test(s)
 }
 
+/**
+ * May a clip that came in at `at` still go out as a single Reel? It may be at most `maxAgeMin` old; one that came in after the last
+ * run of the evening (11 PM IST) had no run to take it, so its age counts from the first run of the morning (7 AM IST). On 1 and
+ * 2 Jan 2027 the night's clips ran out at or before mid-morning and no Reel followed. Ten minutes more, because a run on the hour reads
+ * the list a minute or two later.
+ */
+export function freshEnough(at, now, maxAgeMin) {
+  if (!at || now - at <= maxAgeMin * 60_000) return true
+  const day = 86_400_000
+  const seven = Math.floor((now + 330 * 60_000) / day) * day - 330 * 60_000 + 7 * 3_600_000 // today 7:00 IST
+  return now >= seven && now - seven <= (maxAgeMin + 10) * 60_000 && at >= seven - 8 * 3_600_000
+}
+
+/** What is wrong with the list items readClip cannot use, and how new the newest of them is, for the run's summary. */
+export function unreadable(items, now = Date.now()) {
+  const bad = (items ?? []).filter((it) => !readClip(it))
+  if (!bad.length) return ''
+  const noTitle = bad.filter((it) => !leaves(it).some(([k, v]) => TITLE_KEYS.includes(k.toLowerCase()) && DEV.test(v))).length
+  const times = bad.flatMap((it) => leaves(it).filter(([k]) => /(date|time|created|published)/i.test(k)).map(([, v]) => istTime(v))).filter((t) => !Number.isNaN(t) && t <= now)
+  return `${bad.length} not usable (${noTitle} without a Hindi title)${times.length ? `, the newest ${Math.round((now - Math.max(...times)) / 60_000)} min old` : ''}`
+}
+
 const UP_WORDS = ['उत्तर प्रदेश', 'यूपी', 'लखनऊ', 'अयोध्या', 'वाराणसी', 'काशी', 'प्रयागराज', 'कानपुर', 'आगरा', 'मथुरा', 'मेरठ', 'गोरखपुर', 'गोंडा', 'मैनपुरी', 'रामपुर', 'बरेली', 'नोएडा', 'गाजियाबाद', 'योगी', 'अखिलेश', 'सपा', 'मायावती', 'बसपा', 'आजम', 'केशव मौर्य', 'Lucknow', 'Ayodhya', 'UP ']
 
 /** Higher first: UP stories, then newer. */

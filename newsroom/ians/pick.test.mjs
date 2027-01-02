@@ -168,3 +168,25 @@ test('unpostedFirst keeps already-posted clips but puts them last', () => {
   const clips = [{ n: 1, p: true }, { n: 2, p: false }, { n: 3, p: true }, { n: 4, p: false }]
   assert.deepEqual(unpostedFirst(clips, (c) => c.p).map((c) => c.n), [2, 4, 1, 3])
 })
+
+test('a clip of the night waits for the morning runs; an evening clip does not', async () => {
+  const { freshEnough } = await import('./pick.mjs')
+  const at = (t) => Date.parse(t)
+  const night = at('2027-01-01T19:54:00Z') // 1:24 AM IST
+  assert.equal(freshEnough(night, at('2027-01-02T01:30:00Z'), 240), true) // 7 AM
+  assert.equal(freshEnough(night, at('2027-01-02T05:32:10Z'), 240), true) // the 11 AM run, as late as it really reads the list
+  assert.equal(freshEnough(night, at('2027-01-02T06:30:00Z'), 240), false) // noon
+  assert.equal(freshEnough(at('2027-01-01T17:00:00Z'), at('2027-01-02T01:30:00Z'), 240), false) // 10:30 PM: the 11 PM run saw it
+  assert.equal(freshEnough(at('2027-01-02T08:00:00Z'), at('2027-01-02T11:30:00Z'), 240), true)
+  assert.equal(freshEnough(at('2027-01-02T07:00:00Z'), at('2027-01-02T11:30:00Z'), 240), false)
+  assert.equal(freshEnough(null, at('2027-01-02T01:30:00Z'), 240), true)
+})
+
+test('unreadable says how many list items cannot be used and how new they are', async () => {
+  const { unreadable } = await import('./pick.mjs')
+  const now = Date.parse('2027-01-02T04:30:00Z')
+  const good = { title: 'लखनऊ में बड़ी बैठक हुई आज', video_preview: 'videos_watermark/020127_ed_short_x.mp4', created_at: '2027-01-02T04:00:00Z' }
+  const english = { title: 'Lucknow meeting today', video_preview: 'videos_watermark/020127_ed_short_y.mp4', created_at: '2027-01-02T04:10:00Z' }
+  assert.equal(unreadable([good], now), '')
+  assert.equal(unreadable([good, english], now), '1 not usable (1 without a Hindi title), the newest 20 min old')
+})
