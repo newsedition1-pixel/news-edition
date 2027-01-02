@@ -27,6 +27,7 @@ import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtu
 import { site } from '../pipeline/site.mjs'
 import { measure, qualityGate, QUALITY_EXIT } from '../pipeline/quality.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
+import { uncard } from './frame.mjs'
 import { looksThirdParty, marker, packageSlotTaken, readClip } from './pick.mjs'
 import { fileOk, inspect, listHaryana, listSearch, listShorts, setLog, signIn } from './wire.mjs'
 import { canBlur, noteRefusal, plainFault, quietOf, readRefused, refusal, speakerCrop } from './haryana-package.mjs'
@@ -76,6 +77,8 @@ async function fetchClip(c, path) {
   const { dur, ocr } = inspect(path)
   if (!(dur >= 8 && dur <= MAX_CLIP_S)) { log(`skip (${dur.toFixed(0)} s): ${c.title}`); return null }
   if (looksThirdParty(ocr)) { log(`skip (another channel's footage, "Source" on screen): ${c.title}`); return null }
+  // A finished Short: its card with the headline goes, the footage inside stays.
+  if (uncard(path, dur)) log(`headline card cut away, the footage inside it is used: ${c.title}`)
   const { width, height } = measure(path)
   let segments = []
   const part = Math.min(dur, LISTEN_S - listened, LISTEN_CLIP_S)

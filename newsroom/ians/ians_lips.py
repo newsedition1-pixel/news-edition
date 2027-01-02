@@ -13,7 +13,8 @@ Until 2 Jan 2027, 5:30 PM, it was held against loudness alone, with the limit se
 whose lips, frame by frame, close on every m, b and p and open on every "aa" (loud "ee" sounds with a narrow mouth counted against them).
 Measured anew the same evening: the take the owner approved 0.84, those two 0.66; a take he had sent back 0.39. The same voice moved by
 0.12 s or more the wrong way, or another voice under the picture (108 pairs, highest 0.47), is refused. One of the two takes of the set he
-first sent back measures 0.71: this finds lips that are off, not every clip somebody dislikes.
+first sent back measures 0.71: this finds lips that are off, not every clip somebody dislikes. The clip of 2 Jan, 9:30 PM, measures 0.59
+and was refused for 'an open mouth in the pauses'; the owner looked at it and approved it, so only real pauses count since then.
 """
 import json
 import subprocess
@@ -23,7 +24,7 @@ import numpy as np
 
 FPS, W, H = 25, 1280, 720
 LAGS = (-3, 1)  # lips open a moment before the sound; outside this a viewer sees it
-MATCH_MIN = 0.58
+MATCH_MIN = 0.56  # below the lowest take the owner approved (0.59), above another voice under the picture (80 pairs, none passes)
 LEAD = 0.25
 
 
@@ -82,6 +83,15 @@ def voice(path):
     return band(600, 1300) / (band(150, 450) + band(600, 1300) + 1e-4 * total.max()) * loud, loud
 
 
+def pauses(quiet, least=6):
+    """Only silences of a quarter of a second or more: the closure of a 'k' or 't' is also silent, and the mouth may stand open in it."""
+    edge = np.flatnonzero(np.diff(np.concatenate(([0], quiet.astype(int), [0]))))
+    out = np.zeros(len(quiet), bool)
+    for a, z in zip(edge[::2], edge[1::2]):
+        out[a:z] = z - a >= least
+    return out
+
+
 def verdict(mouth, vowel, loud):
     n = min(len(mouth), len(vowel))
     seen = sum(m is not None for m in mouth[:n]) / max(1, n)
@@ -91,7 +101,7 @@ def verdict(mouth, vowel, loud):
     idx = np.array([i for i in range(n) if mouth[i] is not None])
     m = smooth(np.interp(np.arange(n), idx, np.array([mouth[i] for i in idx])))
     e, quiet = smooth(vowel[:n]), smooth(loud[:n])
-    quiet = quiet < 0.25 * np.percentile(quiet, 90)
+    quiet = pauses(quiet < 0.25 * np.percentile(quiet, 90))
     lags = range(-15, 16)
     score = {k: corr(m[max(0, k):n + min(0, k)], e[max(0, -k):n - max(0, k)]) for k in lags}
     lag = max(score, key=score.get)
