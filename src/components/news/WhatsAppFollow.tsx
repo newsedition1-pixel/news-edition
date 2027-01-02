@@ -49,12 +49,6 @@ export function WhatsAppFollow() {
           Join on Telegram
         </a>
       </div>
-      {chatUrl && (
-        <p className={styles.consent}>
-          Chat alerts start only when you send the message &ldquo;START news alerts&rdquo;. You get at most one
-          news message a day. Send STOP at any time to end them.
-        </p>
-      )}
     </section>
   )
 }
