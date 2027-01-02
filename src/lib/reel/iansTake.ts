@@ -29,7 +29,7 @@ const BAD = /(IANS|आईएएनएस|\bAI\b|https?:)/i
  * `alone`: the clip goes out as a Reel of its own (ians/auto.mjs), with no narrator to say what it is about. On 2 Jan 2027 the story
  * desk stopped one titled "X: “will have to be born again”", because nothing said whom he spoke of or whom he answered.
  */
-export function takePrompt(title: string, text: string, pieces: TakePiece[], maxSeconds: number, alone = false): { system: string; user: string } {
+export function takePrompt(title: string, text: string, pieces: TakePiece[], maxSeconds: number, alone = false, file = ''): { system: string; user: string } {
   return {
     system: [
       'You edit a Hindi TV news package. You get the transcript of one clip, in numbered pieces with their times (speech-to-text: small errors are normal), and the agency\'s headline.',
@@ -39,16 +39,43 @@ export function takePrompt(title: string, text: string, pieces: TakePiece[], max
       'If no such run exists (only slogans, a list of names, half sentences, noise, or the talk is not about the headline), answer {"ok": false, "why": "few English words"}.',
       `Write "headline": Hindi, at most ${alone ? 75 : 60} characters. When a person speaks: the speaker, a colon and the key words in “ ”, taken from what is said in the chosen run, correctly spelled. Never put words in quotation marks that are not said there. When it is not a statement: what happens, in plain words. No agency name.`,
       ...(alone ? [ALONE] : []),
-      `Answer JSON only: {"ok": true, "from": 2, "to": 4, "first": "...", "last": "...", "headline": "..."${alone ? ', "context": "..."' : ''}}.`,
+      ...(file ? ['The agency\'s file name reads "who on what". When neither its headline nor its text says who speaks, take the speaker\'s full name from it, in Hindi letters, for the headline; never a post or party that no text gives.'] : []),
+      `Answer JSON only: {"ok": true, "from": 2, "to": 4, "first": "...", "last": "...", "headline": "..."${alone ? ', "context": "...", "speaker": "..."' : ''}}.`,
     ].join('\n'),
-    user: `Agency headline: ${title}\nAgency text: ${text.replace(/\s+/g, ' ').slice(0, 700)}\n\nPieces:\n${pieces.map((p, i) => `${i + 1} [${p.start.toFixed(1)}-${p.end.toFixed(1)} s] ${p.text}`).join('\n')}`,
+    user: `Agency headline: ${title}\n${file ? `Agency file name: ${file}\n` : ''}Agency text: ${text.replace(/\s+/g, ' ').slice(0, 700)}\n\nPieces:\n${pieces.map((p, i) => `${i + 1} [${p.start.toFixed(1)}-${p.end.toFixed(1)} s] ${p.text}`).join('\n')}`,
   }
 }
 
 const ALONE = [
   'This clip goes out alone, with no narrator: somebody who reads only the headline must know whom or what the statement is about. Quote words that name it ("X: “to be like Y you must be born again”", not "X: “must be born again”"); when the run never names it, write it before the speaker: "On Y, X: “...”" (in Hindi: "Y पर X: “...”").',
   'Write "context": one Hindi sentence of 40 to 160 characters for the text under the video: what the statement answers or is about, who else is involved, and where it was made. Only facts from the agency text, told neutrally, with the speaker\'s post or party when the text gives it; no quotation marks, no agency name. "" when the text gives no background.',
+  'Write "speaker": the name of the person who speaks, exactly as in the headline; "" when nothing given here names that person. Never a country, a place, an event or a subject. With no name, the headline is only the quote.',
 ].join(' ')
+
+/** Words of a phrase about something, never of a person's name. */
+const NOT_A_NAME = new Set('पर में से को ने लेकर बारे है हैं था थे थी बयान हमला हमले मामला मामले मुद्दा मुद्दे विवाद युद्ध जंग चुनाव सवाल खबर ख़बर'.normalize('NFC').split(' '))
+
+/**
+ * The headline of a Reel that goes out alone, with a name before the quote only when it is a real person's: the model must have given
+ * it as the speaker, and the agency's text (or its file name) must name somebody. On 2 Jan 2027 "ईरान पर हमले पर: “…”" put a phrase
+ * where the name belongs, in the title and under the quote. With no name the quote comes first, then what it is about.
+ */
+export function namedHeadline(headline: string, speaker: unknown, text: string, file = ''): string {
+  const m = headline.match(/^([^“"]*?)\s*[:：]\s*([“"][^”"]+[”"])(.*)$/)
+  if (!m) return headline
+  const before = m[1].trim()
+  const topic = before.match(/^(.+?) पर(?: |$)/)?.[1] ?? ''
+  const name = (before.split(' पर ').pop() ?? '').normalize('NFC').trim()
+  // The model says who speaks ("" = nobody is named); the headline may write the same name a little shorter or with a post.
+  const named = typeof speaker !== 'string' || words(speaker).some((w) => words(name).includes(w))
+  const own = words(name)
+  const known = words(text)
+  const said = own.length > 1 ? own.filter((w) => known.includes(w)).length >= own.length / 2 : known.some((w, i) => w === own[0] && !['पर', 'में', 'से', 'को'].includes(known[i + 1] ?? ''))
+  const real = named && own.length > 0 && own.length <= 5 && !own.some((w) => NOT_A_NAME.has(w)) && (said || (!!file && own.length > 1))
+  if (real) return headline
+  const about = before.match(/^(.+) पर$/)?.[1] ?? topic
+  return `${m[2]}${about ? `, ${about} पर बयान` : ''}`
+}
 
 const words = (t: string) => t.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean)
 
