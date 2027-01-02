@@ -51,8 +51,10 @@ const B_EXTRA = breakingSetting(env('IANS_BREAKING_EXTRA'), BREAKING_EXTRA_DEFAU
 const B_GAP_MIN = breakingSetting(env('IANS_BREAKING_GAP_MIN'), 30, 0, 180)
 /** Find-only (breaking lane, before ffmpeg is installed): only says whether a breaking clip is waiting. */
 const FIND_ONLY = env('IANS_FIND_ONLY') === '1'
-/** At most this many clips are listened to in one run (about 65 paise each). */
-const LISTEN_MAX = 3
+/** The rest of an hour whose first clip did not pass (reel-post.mjs nextClip): "desks asked,clips listened to". */
+const [SPENT, HEARD] = /^\d{1,3},\d{1,2}$/.test(env('IANS_SPENT')) ? env('IANS_SPENT').split(',').map(Number) : [0, 0]
+/** At most this many clips are listened to in one hour (about 65 paise each). */
+const LISTEN_MAX = Math.max(0, 3 - HEARD)
 /** Clips listened to and left out, kept between runs by the workflow's cache. */
 const UNFIT = 'ians-state/unfit.json'
 function readUnfit() { try { return unfitNow(JSON.parse(readFileSync(UNFIT, 'utf8'))) } catch { return {} } }
@@ -207,7 +209,7 @@ async function main() {
       slug: c.breaking ? breakingSlug(c.name) : clipSlug(c.name), file, title: ytTitle(words), description: ytDescription(words, c.name, categoryTags(cat), part.context), caption: captionFor(words, part.context),
       publish_at: '', youtube: 'true', test: 'false', ians: 'true',
       // For the quality check: the agency's own words, so it can tell who speaks and compare names.
-      take: part.stretch ?? '', meta: JSON.stringify({ source: `${c.title}\n${c.text}`.slice(0, 1500) }),
+      take: part.stretch ?? '', meta: JSON.stringify({ source: `${c.title}\n${c.text}`.slice(0, 1500), spent: SPENT, listened: HEARD + listened }),
     }
     log(`category playlist: ${cat ? CATEGORIES[cat].title : 'none (uploads only)'}`)
     if (MODE === 'dry') return log(`would post (dry run${c.breaking ? ', breaking' : ''}): ${c.title} | ${dur.toFixed(0)} s, ${statSync('out/candidate.mp4').size} bytes | ${file.split('/').pop()}`)

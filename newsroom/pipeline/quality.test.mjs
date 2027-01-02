@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { assertPassed, betterTitle, cutPoints, frameTimesFor, kindOfSlug, qualityGate, quietestOf } from './quality.mjs'
+import { assertPassed, betterTitle, cutPoints, frameTimesFor, kindOfSlug, mendCaptions, qualityGate, quietestOf } from './quality.mjs'
 
 test('a file the gate has not passed may not be uploaded', () => {
   const f = join(mkdtempSync(join(tmpdir(), 'q-')), 'a.mp4')
@@ -51,16 +51,22 @@ test('with no silence the cut goes to the gap between two words, not into a word
   assert.equal(quietestOf(new Int16Array(0), rate)(3, 7), null)
 })
 
-test('a new title only when the title is the only fault, also when the desk says it twice', () => {
-  const title = { desk: 'story', code: 'title', what: 'the title promises something the video does not have' }
-  const words = { desk: 'story', code: 'story', what: 'The title asks when signing will happen, but the video gives no timing. (Title and 0:32)' }
+test('a new title only when a title mends everything that holds the video back', () => {
+  const title = { desk: 'story', code: 'title', what: 'the title promises something the video does not have', fix: 'title', small: true }
   const fixes = { title: 'भारत-अमेरिका व्यापार समझौता: 500 अरब डॉलर का लक्ष्य' }
-  assert.equal(betterTitle({ reasons: [title], fixes }), fixes.title)
-  assert.equal(betterTitle({ reasons: [words, title], fixes }), fixes.title)
-  assert.equal(betterTitle({ reasons: [words, title], fixes: {} }), '')
-  assert.equal(betterTitle({ reasons: [words], fixes }), '')
-  assert.equal(betterTitle({ reasons: [title, { desk: 'story', code: 'story', what: 'The speaker is not named.' }], fixes }), '')
-  assert.equal(betterTitle({ reasons: [title, { desk: 'edit', code: 'edit', what: 'A sentence is cut off; the title is fine.' }], fixes }), '')
-  assert.equal(betterTitle({ reasons: [title], fixes, error: true }), '')
-  assert.equal(betterTitle({ reasons: [], fixes }), '')
+  assert.equal(betterTitle({ repair: true, reasons: [title, { ...title, code: 'quote', small: false }], fixes }), fixes.title)
+  assert.equal(betterTitle({ repair: true, reasons: [title, { desk: 'language', code: 'captions', what: 'w', fix: 'captions' }], fixes }), '')
+  assert.equal(betterTitle({ repair: false, reasons: [title], fixes }), '')
+  assert.equal(betterTitle({ repair: true, reasons: [title], fixes: {} }), '')
+  assert.equal(betterTitle({ repair: true, reasons: [], fixes }), '')
+})
+
+test('a wrong caption is put right, or left out when the right words are not sure; the others stay', () => {
+  const segs = [{ start: 0, end: 4, text: 'हम भाई के संघर्ष को पढ़ें। उन्होंने बहुत काम किया' }, { start: 4, end: 8, text: 'इंडस्ट्री बनवाई हो।' }, { start: 8, end: 12, text: 'यह हमारा विचार है' }]
+  const r = mendCaptions(segs, [{ text: 'हम भाई के संघर्ष को पढ़ें', right: 'आजम भाई के संघर्ष को पढ़ें' }, { text: 'इंडस्ट्री बनवाई हो', right: '' }])
+  assert.equal(r.changed, 2)
+  assert.deepEqual(r.segments.map((s) => s.text), ['आजम भाई के संघर्ष को पढ़ें उन्होंने बहुत काम किया', 'यह हमारा विचार है'])
+  assert.equal(segs.length, 3) // the caller's own list is not touched
+  assert.deepEqual(mendCaptions(segs, [{ text: 'कहीं नहीं मिला यह', right: 'x' }]), { segments: segs, changed: 0 })
+  assert.equal(mendCaptions(segs, undefined).changed, 0)
 })

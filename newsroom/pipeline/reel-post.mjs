@@ -12,9 +12,10 @@
  * Cover (owner 26 Dec 2026, "thumbnail ... apne hisaab se best krdo"): package/cover.py draws the headline over a darkened frame of
  * the Reel (NewsEdition look, inside the Instagram grid's 3:4); it is the Instagram cover and the Facebook thumbnail. No cover, no
  * problem: the Reel still goes out with Instagram's own first frame.
- * Quality gate (owner 1 Jan 2027, quality.mjs): nothing is posted anywhere until the finished file passes. A failed IANS clip is
- * framed again with the faults fixed (title, captions, length, sound level) and checked again, at most twice; any other file only
- * gets its sound level fixed here, because it was made elsewhere. No pass: nothing is posted, the reasons go to out/quality.json
+ * Quality gate (owner 1 Jan 2027, quality.mjs): nothing is posted anywhere until the finished file passes. An IANS clip held back by
+ * something that can be mended (title, captions, length) is framed again with that put right, and the desks concerned look again;
+ * one with a fault nobody can mend makes room at once for the next clip (nextClip, 2 Jan 2027), all within the three checks an
+ * hour that were paid for before. Any other file only gets its sound level fixed here, because it was made elsewhere. No pass: nothing is posted, the reasons go to out/quality.json
  * and Admin > IANS Video, and the run ends with exit code 3 (ians/package.mjs then makes its package again).
  * REEL_META: more for the check, as JSON ({ kind, subject, script, source }), from the script that made the video.
  */
@@ -29,7 +30,7 @@ import { CATEGORIES, categoryFromDescription, isIansShort, playlistsOn } from '.
 import { site } from './site.mjs'
 import { graphicFilterOn } from './graphic.mjs'
 import { shortKind, shortsWait } from './shortsbudget.mjs'
-import { levelSound, kindOfSlug, QUALITY_EXIT, qualityGate } from './quality.mjs'
+import { levelSound, kindOfSlug, mendCaptions, MEND_AND_LOOK, QUALITY_EXIT, qualityGate, WHOLE_CHECK } from './quality.mjs'
 import { storyCopy } from './storyfile.mjs'
 
 const MAX_BYTES = 100 * 1024 * 1024
@@ -134,7 +135,9 @@ let pass = null
 const publish = (body) => site('/api/reel-post/publish', { method: 'POST', body: JSON.stringify({ slug, caption, test: TEST, pass, ...body }) })
 
 const RAW_CLIP = 'out/ians-clip.mp4' // the agency's own file, before framing (reel-post.yml)
-const TRIES = 3
+const TRIES = 4
+/** Desks asked for one clip slot, all its clips and looks together: three whole checks, as before 2 Jan 2027. */
+const SLOT_DESKS = 3 * WHOLE_CHECK
 const CLIP_MAX = 88 // seconds; the check takes a single clip of at most 90
 
 /** Where a long clip can stop: the last sentence that ends by CLIP_MAX (from the captions), else CLIP_MAX itself. */
@@ -149,12 +152,21 @@ function seconds(path) {
   return Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path]).toString().trim())
 }
 
+const isClip = () => slug.startsWith('ians-') && !slug.startsWith('ians-pkg-') && existsSync(RAW_CLIP)
+const CAPTIONS = 'out/captions.json'
+
+/** What can still be mended in this clip. Each repair is made once, captions twice: put right, then taken off. */
+const repairsLeft = (state) => (isClip() ? [...(state.titled ? [] : ['title']), ...(state.captions ? ['captions'] : []), ...(state.max > CLIP_MAX ? ['length'] : [])] : [])
+
 /** What the next try does differently, from the check's reasons; false when nothing here can fix them. */
 function remake(path, fixes, state) {
   let changed = false
-  const isClip = slug.startsWith('ians-') && !slug.startsWith('ians-pkg-') && existsSync(RAW_CLIP)
-  if (isClip) {
-    if (fixes.title && fixes.title !== state.headline) {
+  if (isClip()) {
+    // Wrong words in our own headline are mended like a title.
+    const bare = title.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim()
+    for (const w of fixes.captions ?? []) if (!fixes.title && w.right && bare.includes(w.text) && w.text.length > 3) fixes = { ...fixes, title: bare.replace(w.text, w.right) }
+    if (fixes.title) state.titled = true
+    if (fixes.title && fixes.title !== bare) {
       // The old headline opens the caption and the description too, so all three change together.
       const old = title.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim()
       caption = caption.includes(old) ? caption.replace(old, fixes.title) : caption
@@ -163,7 +175,13 @@ function remake(path, fixes, state) {
       state.headline = fixes.title
       changed = true
     }
-    if (fixes.dropCaptions && state.captions) { state.captions = false; changed = true }
+    if ((fixes.captions?.length || fixes.dropCaptions) && state.captions) {
+      const r = fixes.captions?.length && !state.mended && existsSync(CAPTIONS) ? mendCaptions(JSON.parse(readFileSync(CAPTIONS, 'utf8')), fixes.captions) : { changed: 0 }
+      state.mended = true
+      if (r.changed) { writeFileSync(CAPTIONS, JSON.stringify(r.segments)); log(`captions: ${r.changed} put right or left out`) }
+      else { state.captions = false; log('captions: taken off') }
+      changed = true
+    }
     if (fixes.maxSeconds && state.max > CLIP_MAX) { state.max = Math.max(fixes.maxSeconds, 20); changed = true }
     if (changed) {
       const py = join(dirname(fileURLToPath(import.meta.url)), '..', 'ians', 'ians_reel.py')
@@ -178,20 +196,50 @@ function remake(path, fixes, state) {
 /** Checks the finished file and remakes it where it can. True when it passed. */
 async function passQuality(path) {
   const extra = env('REEL_META') ? JSON.parse(env('REEL_META')) : {}
-  const state = { headline: '', captions: true, max: 180 }
+  const { spent = 0, listened = 0, ...about } = extra
+  const state = { headline: '', titled: false, captions: true, mended: false, max: 180 }
+  let used = Number(spent) || 0
+  let carry = about.carry ?? ''
+  let heard
   // A clip over the limit is cut at the end of a sentence before the first check (a paid try saved).
   if (seconds(path) > CLIP_MAX) remake(path, { maxSeconds: sentenceEnd() }, state)
   let r
   for (let attempt = Number(extra.attempt) || 1, n = 1; n <= TRIES; n++, attempt++) {
     if (levelSound(path)) log('quality: sound brought to broadcast level')
-    r = await qualityGate(path, { kind: kindOfSlug(slug), ...extra, id: slug, title, description, caption, attempt })
-    if (r.pass || r.error || r.stopped || n === TRIES || !remake(path, r.fixes, state)) break
+    r = await qualityGate(path, { kind: kindOfSlug(slug), ...(isClip() ? { repairs: n < TRIES && used + MEND_AND_LOOK <= SLOT_DESKS ? repairsLeft(state) : [] } : {}), ...about, id: slug, title, description, caption, attempt, carry, heard })
+    used += r.asked
+    if (r.pass || r.error || r.stopped || n === TRIES || !r.repair || used + r.again > SLOT_DESKS || !isClip()) break
+    const long = state.max
+    // Nothing to change after all (the same title again): the small fault it was about is no reason to stop.
+    if (!remake(path, r.fixes, state) && !r.reasons.every((x) => x.small)) break
+    carry = r.carry
+    heard = state.max === long ? r.heard : undefined // the same sound is not listened to twice
     log(`quality: made again with the faults fixed (${seconds(path).toFixed(1)} s)`)
   }
   writeFileSync('out/quality.json', JSON.stringify(r, null, 1))
   log(`quality: ${r.pass ? 'passed' : `NOT PUBLISHED: ${r.reasons.map((x) => x.what).join(' | ')}`}`)
   pass = r.token
+  if (!r.pass && !r.error && !r.stopped && !TEST && isClip()) await nextClip(used, Number(listened) || 0)
   return r.pass
+}
+
+/**
+ * This clip cannot go out: the slot goes to the next one (owner 2 Jan 2027, the yes to "ek clip fail ho to usi slot me agli lagegi").
+ * ians-auto.yml picks it; this clip is left out there because its run is the newest. Only while the hour's three checks and three
+ * clips listened to are not used up, so an hour costs no more than it did. IANS_NEXT_CLIP=off stops it. Never fails the run.
+ */
+async function nextClip(used, listened) {
+  if (env('IANS_NEXT_CLIP') === 'off' || !env('GITHUB_TOKEN') || !listened) return
+  if (used + WHOLE_CHECK > SLOT_DESKS || listened >= 3) return log(`no other clip this hour (${used} of ${SLOT_DESKS} desks asked, ${listened} clips listened to)`)
+  try {
+    const res = await fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/ians-auto.yml/dispatches`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env('GITHUB_TOKEN')}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ref: 'master', inputs: { mode: 'clip', spent: `${used},${listened}` } }),
+      signal: AbortSignal.timeout(20_000),
+    })
+    log(res.ok ? 'the next clip is being picked for this slot' : `next clip not started (${res.status})`)
+  } catch (e) { log(`next clip not started (${String(e.message ?? e).slice(0, 100)})`) }
 }
 
 /** The cover picture (out/cover/cover_v.jpg) from the Reel's own frame and its title, or null. */

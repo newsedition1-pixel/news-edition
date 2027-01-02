@@ -41,10 +41,14 @@ on:
         type: choice
         options: [clip, pair, roundup, bulletin, haryana, breaking]
         default: clip
+      spent:
+        description: 'Only from reel-post.yml: what this hour has used when its first clip did not pass the quality check (desks asked,clips listened to)'
+        type: string
+        default: ''
 
 concurrency:
   # The fast lane has its own queue, so its runs every 15 minutes never push an hourly run or a package out of the waiting slot.
-  group: ${{ (github.event.schedule == '0,15,45 2-17 * * *' || inputs.mode == 'breaking') && 'ians-breaking' || 'ians-auto' }}
+  group: ${{ (github.event.schedule == '0,15,45 2-17 * * *' || inputs.mode == 'breaking') && 'ians-breaking' || inputs.spent != '' && 'ians-next' || 'ians-auto' }}
   cancel-in-progress: false
 
 permissions:
@@ -144,6 +148,7 @@ jobs:
           IANS_BREAKING_MIN_SCORE: ${{ vars.IANS_BREAKING_MIN_SCORE }}
           IANS_BREAKING_MAX_AGE_MIN: ${{ vars.IANS_BREAKING_MAX_AGE_MIN }}
           IANS_BREAKING_EXTRA: ${{ vars.IANS_BREAKING_EXTRA }}
+          IANS_SPENT: ${{ inputs.spent }} # the next clip of an hour whose first one did not pass (2 Jan 2027)
           IANS_MIX: ${{ vars.IANS_MIX }} # off = no entertainment clip first in the afternoon (1 Jan 2027)
           IANS_BREAKING_GAP_MIN: ${{ vars.IANS_BREAKING_GAP_MIN }}
           IANS_AUTO: ${{ vars.IANS_AUTO }}

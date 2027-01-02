@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { contextText, decide, deskPrompt, desksFor, needsFrames, readDesk, systemPrompt, type Desk, type DeskVerdict } from './desks'
+import { contextText, decide, deskPrompt, keptDesks, desksFor, needsFrames, readDesk, systemPrompt, type Desk, type DeskVerdict } from './desks'
 import { checkMeasured, checkWords, isEcho, longestSpeechGap, parseQualityLog, addQualityEntry, readMeasured, readMeta, repeatedLine, type Heard, type Measured, type VideoMeta } from './qualityPure'
 
 const measured: Measured = { duration: 60, width: 1080, height: 1920, fps: 30, hasAudio: true, audioDuration: 60, kbps: 2500, black: [], frozen: [], silent: [], cuts: 3, lufs: -15, peak: -1 }
-const meta = (o: Partial<VideoMeta> = {}): VideoMeta => ({ id: 'ians-pkg-1', kind: 'package', title: 'आज UP में क्या हुआ: तुलना पर किसने क्या कहा?', description: '', caption: '', subject: 'सिर्फ़ उत्तर प्रदेश की ख़बरें', script: [{ headline: 'एक', narration: '' }, { headline: 'दो', narration: '' }], source: '', attempt: 1, ...o })
+const meta = (o: Partial<VideoMeta> = {}): VideoMeta => ({ id: 'ians-pkg-1', kind: 'package', title: 'आज UP में क्या हुआ: तुलना पर किसने क्या कहा?', description: '', caption: '', subject: 'सिर्फ़ उत्तर प्रदेश की ख़बरें', script: [{ headline: 'एक', narration: '' }, { headline: 'दो', narration: '' }], source: '', attempt: 1, repairs: [], carry: '', ...o })
 const ok = { score: 8, problems: [] }
 const story = { ...ok, stories: [{ n: 1, about: 'a', belongs: true }], quotes: [], title_ok: true, clear: true, variety: true, better_title: '' }
 const good: Record<Desk, unknown> = { story, edit: { ...ok, complete: true }, language: { ...ok, screen: [] }, look: ok, final: { pass: true, why: 'Clear and well made.', scores: { look: 8, story: 7, words: 8, worth: 7 } } }
@@ -23,19 +23,60 @@ test('each desk alone can stop a video, with its reason', () => {
     ['story', { variety: false }, 'variety'],
     ['story', { quotes: [{ text: 'मुगल को धक्का देकर निकालना है', spoken: 'no' }] }, 'quote'],
     ['story', { stories: [{ n: 2, about: 'Assam', belongs: false }] }, 'subject'],
-    ['story', { title_ok: false }, 'title'],
-    ['edit', { problems: [{ severity: 'block', where: '0:19', what: 'The first speaker is cut off in a list of names.' }] }, 'edit'],
+    ['story', { problems: [{ kind: 'fact', severity: 'block', what: 'The voice says 175, the screen says 75.' }] }, 'fact'],
+    ['edit', { problems: [{ kind: 'cut', severity: 'block', where: '0:19', what: 'The first speaker is cut off in a list of names.' }] }, 'cut'],
+    ['edit', { problems: [{ severity: 'block', what: 'A fault without a kind is taken seriously.' }] }, 'edit'],
     ['edit', { complete: false }, 'cut-off'],
     ['language', { screen: [{ at: '0:20', text: 'राजनाद', wrong: 'राजनाथ' }, { at: '0:27', text: 'साथ करा है', wrong: 'meaningless' }] }, 'captions'],
-    ['look', { score: 5 }, 'low-score'],
-    ['final', { pass: false, why: 'Dull and confusing.' }, 'final'],
-    ['final', { scores: { look: 6, story: 6, words: 7, worth: 6 } }, 'final'],
+    ['language', { screen: [{ at: '0:20', text: 'राहुल गंभी', wrong: 'राहुल गांधी', name: true }] }, 'captions'],
+    ['look', { score: 4 }, 'low-score'],
+    ['final', { pass: false, fault: 'unsafe', why: 'A victim can be recognised.' }, 'final'],
+    ['final', { scores: { look: 8, story: 4, words: 6, worth: 4 } }, 'final'],
+    ['final', { scores: { look: 7, story: 5, words: 5, worth: 5 } }, 'final'],
   ]
   for (const [desk, over, code] of cases) {
     const d = decide(meta(), none, none, all(meta(), { [desk]: over }))
     assert.equal(d.pass, false, `${desk} ${code}`)
     assert.ok(d.reasons.some((r) => r.desk === desk && r.code === code), `${desk} ${code}: ${JSON.stringify(d.reasons)}`)
   }
+})
+
+test('a small fault never keeps a video back (owner 2 Jan 2027)', () => {
+  const small: [Desk, object][] = [
+    ['story', { title_ok: false }],
+    ['story', { clear: false }],
+    ['story', { problems: [{ kind: 'context', severity: 'block', what: 'Not said whom he answers.' }] }],
+    ['edit', { problems: [{ kind: 'repeat', severity: 'block', what: 'The same photo comes twice.' }] }],
+    ['look', { score: 5, problems: [{ kind: 'dull', severity: 'block', what: 'Many text cards.' }] }],
+    ['final', { pass: false, why: 'Repetitive text cards.', scores: { look: 5, story: 8, words: 7, worth: 5 } }],
+  ]
+  for (const [desk, over] of small) {
+    const d = decide(meta(), none, none, all(meta(), { [desk]: over }))
+    assert.equal(d.pass, true, `${desk} ${JSON.stringify(d.reasons)}`)
+    assert.ok(d.notes.length, 'it is written down')
+  }
+})
+
+test('what the caller can mend is sent back once with the fix, and only the desks concerned look again', () => {
+  const t = 'अरविंद सिंह गोप ने आजम खान पर सरमा को दिया जवाब'
+  const m = meta({ kind: 'clip', repairs: ['title', 'captions'] })
+  const plain = decide(m, none, none, all(m, { story: { title_ok: false, better_title: t } }))
+  assert.deepEqual([plain.pass, plain.repair, plain.fixes.title], [false, true, t])
+  // The same answer when the title was already changed: small, so it goes out.
+  const again = meta({ kind: 'clip', repairs: ['captions'] })
+  assert.equal(decide(again, none, none, all(again, { story: { title_ok: false, better_title: t } })).pass, true)
+
+  const wrong = { screen: [{ at: '0:03', text: 'हम भाई के संघर्ष', wrong: 'name', right: 'आजम भाई के संघर्ष', name: true }] }
+  const v = all(m, { language: wrong })
+  const d = decide(m, none, none, v)
+  assert.equal(d.repair, true)
+  assert.deepEqual(d.fixes.captions, [{ at: '0:03', text: 'हम भाई के संघर्ष', right: 'आजम भाई के संघर्ष' }])
+  assert.deepEqual(keptDesks(v, d.fixes).map((x) => x.desk), ['story', 'edit', 'look'])
+  assert.deepEqual(keptDesks(v, { title: t }).map((x) => x.desk), ['edit', 'look'])
+  // Serious and not to be mended by this caller, or together with something nobody can mend: stopped.
+  assert.deepEqual([false, false], (({ pass, repair }) => [pass, repair])(decide(again, none, none, all(again, { story: { quotes: [{ text: 'अ', spoken: 'no' }], better_title: t } }))))
+  const both = decide(m, none, none, all(m, { language: wrong, edit: { complete: false } }))
+  assert.deepEqual([both.pass, both.repair], [false, false])
 })
 
 test('no readable answer from any one desk means no pass', () => {
@@ -53,7 +94,7 @@ test('the final editor is not missed when the video was already stopped', () => 
   assert.deepEqual(decide(meta(), none, none, v).reasons.map((r) => r.code), ['low-score'])
 })
 
-test('one wrong word on screen is a note, two stop the video and turn the captions off', () => {
+test('one wrong word on screen is a note, a wrong name is not, two stop the video and turn the captions off', () => {
   const one = [{ at: '0:03', text: 'माननी', wrong: 'माननीय' }]
   assert.equal(read('language', meta(), { screen: one })?.pass, true)
   const two = read('language', meta(), { screen: [...one, { at: '0:06', text: 'राजनाद', wrong: 'राजनाथ' }] })

@@ -21,7 +21,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { betterTitle, QUALITY_EXIT, quietPoints } from '../pipeline/quality.mjs'
+import { MEND_AND_LOOK, mendCaptions, QUALITY_EXIT, quietPoints, WHOLE_CHECK } from '../pipeline/quality.mjs'
 import { alreadyPosted, unpostedFirst, looksThirdParty, marker, packageSlotTaken, readClip, score, splitQuote } from './pick.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
@@ -43,8 +43,9 @@ const pkgLine = () => `Pkg: ${istDay()}-${KIND}-${new Date(Date.now() + 330 * 60
 const TRIES = 3
 /** The longest part of one clip, by the number of clips: with the narration the package stays near 75 seconds and nothing is cut short. */
 const TAKE_SECONDS = { 2: 24, 3: 16, 4: 12 }
-/** One new title a slot: see makePackage. */
-let retitled = false
+/** Desks of the quality check asked for this slot's IANS versions, mended ones included; at most four whole checks, as before 2 Jan 2027. */
+const SLOT_DESKS = 4 * WHOLE_CHECK
+let desks = 0
 const REACTION_LINE = 'इस पर लोगों का क्या कहना है, सुनिए।'
 const UP = /(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा|मायावती|बसपा|आजम|केशव|राजभर|वाराणसी|प्रयागराज|कानपुर|मेरठ|गोरखपुर)/
 
@@ -100,6 +101,7 @@ async function main() {
     if (r.done) return
     why = r.skip ?? r.reasons.join('; ')
     if (r.skip) { log(r.skip); break }
+    if (desks + WHOLE_CHECK > SLOT_DESKS) { log(`no other version: ${desks} of ${SLOT_DESKS} desks asked`); break }
     for (const c of r.drop) left.add(c.name)
     note = r.reasons.join('; ').slice(0, 500)
     log(`version ${attempt} did not pass the quality check: ${note}`)
@@ -222,7 +224,7 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
     }
     log(`voice-over: intro ${introVoice ? 'yes' : 'no'}, links ${parts.filter((p) => p.voice).length}`)
   }
-  const finish = (hook, title) => {
+  const finish = (hook, title, repairs, carry = '') => {
     writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: shape, hook, outro: r.plan.outro, clips: parts.map(({ clip: _c, ...p }) => p), anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '', intro_voice: introVoice, intro_text: introVoice ? r.plan.intro : '' }))
     execFileSync('python3', ['ians/ians_package.py', 'out/pkg-plan.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
@@ -233,6 +235,7 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
     // What the check compares the video with: each story's headline, the narrator's line for it and the agency's own text.
     const meta = {
       kind: 'package',
+      repairs, carry,
       attempt,
       subject: shape === 'roundup' ? 'आज UP में क्या हुआ: सिर्फ़ उत्तर प्रदेश की ख़बरें' : shape === 'top' ? 'आज की बड़ी ख़बरें' : `${hook} (एक ही ख़बर पर अलग-अलग पक्ष)`,
       script: parts.map((p, i) => ({ headline: p.headline, narration: i === 0 ? (introVoice ? r.plan.intro : '') : p.voice_text ?? '' })),
@@ -247,16 +250,37 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
     return { post, title }
   }
   const prefix = shape === 'roundup' ? 'आज UP में क्या हुआ: ' : shape === 'top' ? 'बड़ी खबरें: ' : ''
-  let { post, title } = finish(r.plan.hook, `${prefix}${r.plan.hook.replace(/[?？]\s*$/, '')}?`)
-  // Only the title was at fault: the same clips and voices with the title the story desk wrote, on screen too, checked once more
-  // (once a slot, 1 Jan 2027).
-  if (post.status === QUALITY_EXIT && !retitled) {
-    const hook = hookOf(betterTitle(JSON.parse(readFileSync('out/quality.json', 'utf8'))))
-    if (hook) {
-      retitled = true
-      log(`same video, new title: ${hook}`)
-      ;({ post, title } = finish(hook, `${prefix}${hook}`))
+  let hook = r.plan.hook
+  const offer = (list) => (desks + MEND_AND_LOOK <= SLOT_DESKS ? list : [])
+  let repairs = offer(['title', 'captions'])
+  let { post, title } = finish(hook, `${prefix}${hook.replace(/[?？]\s*$/, '')}?`, repairs)
+  // What can be mended in this very package is mended, and the desks concerned look again (2 Jan 2027; before, every fault but the
+  // title threw the version away): the title the story desk wrote, on screen too; wrong captions put right or left out.
+  while (post.status === QUALITY_EXIT) {
+    const q = JSON.parse(readFileSync('out/quality.json', 'utf8'))
+    desks += q.asked ?? WHOLE_CHECK
+    if (!q.repair || desks + q.again > SLOT_DESKS) break
+    let mended = false
+    if (q.fixes.title && repairs.includes('title')) {
+      const better = hookOf(q.fixes.title)
+      if (better) { hook = better; title = `${prefix}${hook}`; mended = true; log(`same video, new title: ${hook}`) }
     }
+    if ((q.fixes.captions?.length || q.fixes.dropCaptions) && repairs.includes('captions')) {
+      let right = 0
+      for (const p of parts) {
+        const m = mendCaptions(JSON.parse(readFileSync(p.captions, 'utf8')), q.fixes.captions)
+        if (m.changed) writeFileSync(p.captions, JSON.stringify(m.segments))
+        right += m.changed
+        for (const w of q.fixes.captions ?? []) if (w.right && w.text.length > 3 && p.headline.includes(w.text)) { p.headline = p.headline.replace(w.text, w.right); right++ }
+      }
+      if (!right) for (const p of parts) writeFileSync(p.captions, '[]')
+      mended = true
+      log(right ? `same video, ${right} captions put right or left out` : 'same video without captions')
+    }
+    // A title that does not fit the screen: the small fault it was about is no reason to stop the package.
+    if (!mended && !q.reasons.every((x) => x.small)) break
+    repairs = offer(repairs.filter((x) => !(x === 'title' ? q.fixes.title : q.fixes.captions?.length || q.fixes.dropCaptions)))
+    ;({ post } = finish(hook, title, repairs, q.carry))
   }
   if (post.status === QUALITY_EXIT) {
     const q = JSON.parse(readFileSync('out/quality.json', 'utf8'))

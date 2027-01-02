@@ -10,6 +10,9 @@
  *   - pass true: the file is remembered (its SHA-256), so uploadToYouTube accepts it, and `token` lets the site's publish
  *     routes accept it. Both refuse a public video without a pass, so a new route cannot forget the gate.
  *   - pass false: nothing may be published. `reasons` say why; the caller remakes the video and asks again, at most twice.
+ *     Only a serious fault does that since 2 Jan 2027 (desks.ts KINDS). `repair` true: everything that holds it back can be mended
+ *     in this very video with `fixes` (say in meta.repairs what you can mend: title, captions, length); send it again with `carry`
+ *     in the meta, and with `heard` when its sound is the same, and only the desks concerned look again. `asked`: desks paid for.
  * When the check itself cannot run (site down, no OpenAI credit), the answer is pass false: nothing is published unchecked.
  * There is no switch that skips the check. Admin > IANS Video has the switch that stops all video publishing.
  *
@@ -194,25 +197,55 @@ const say = (s) => {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- quality check: ${s}\n`)
 }
 
-/**
- * The new title for a video whose only fault is its title, or '': every reason comes from the story desk and is about the title or a
- * quote in it, and the desk wrote a better one. The desk often says it twice, as its verdict and in words ("The title asks when
- * signing will happen, but the video gives no timing"): on 1 Jan 2027 that threw away a package every other desk passed.
- */
+/** What one look at a video costs, in desks asked; a whole check is five (quality.ts). Callers keep their slot within a number of these. */
+export const WHOLE_CHECK = 5
+
+/** Desks asked by a look that finds something to mend and the look after it, at most: with fewer left, nothing is offered for repair, so a small fault never ends a slot. */
+export const MEND_AND_LOOK = 7
+
+/** The new title for a video that is held back only by what a title can mend, or ''. */
 export function betterTitle(q) {
-  const reasons = q?.reasons ?? []
-  const named = (r) => ['title', 'quote'].includes(r.code)
-  const fine = reasons.some(named) && reasons.every((r) => r.desk === 'story' && (named(r) || (r.code === 'story' && /\b(title|headline)\b/i.test(r.what ?? ''))))
-  return fine && !q.error && !q.stopped ? (q.fixes?.title ?? '') : ''
+  return q?.repair === true && (q.reasons ?? []).length && q.reasons.every((r) => r.fix === 'title') ? (q.fixes?.title ?? '') : ''
+}
+
+const plainWords = (t) => String(t).normalize('NFC').replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean)
+
+/**
+ * The captions with the strips the language desk found wrong put right, or left out where the right words are not sure (2 Jan 2027:
+ * before, one wrong word took every caption off). A strip on the screen is a piece of a caption segment, and the desk may copy it
+ * with a small difference. Returns { segments, changed }; changed 0 = the strips were not found.
+ */
+export function mendCaptions(segments, wrong) {
+  let out = (segments ?? []).map((s) => ({ ...s }))
+  let changed = 0
+  for (const w of wrong ?? []) {
+    const want = plainWords(w.text)
+    if (!want.length) continue
+    let best = null
+    for (const s of out) {
+      const have = String(s.text).split(/\s+/).filter(Boolean)
+      for (let i = 0; i + want.length <= have.length; i++) {
+        const hit = want.filter((x, j) => plainWords(have[i + j]).join('') === x).length / want.length
+        if (hit >= 0.6 && (!best || hit > best.hit)) best = { s, have, i, hit }
+      }
+    }
+    if (!best) continue
+    changed++
+    if (w.right) best.s.text = [...best.have.slice(0, best.i), w.right, ...best.have.slice(best.i + want.length)].join(' ')
+    else out = out.filter((s) => s !== best.s)
+  }
+  return { segments: out, changed }
 }
 
 /** See the top of the file. Never throws: a check that cannot run is a fail. */
-export async function qualityGate(file, meta) {
+export async function qualityGate(file, { heard: known, ...meta }) {
   let r
+  let words = null
   try {
     const m = measure(file)
-    const heard = await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'listen', title: meta.title, parts: soundParts(file, m) }) })
+    const heard = Array.isArray(known) ? { segments: known } : await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'listen', title: meta.title, parts: soundParts(file, m) }) })
     if (!Array.isArray(heard.segments)) throw new Error(heard.error ?? 'no transcript')
+    words = heard.segments
     r = await site('/api/video-check', { method: 'POST', body: JSON.stringify({ stage: 'review', meta, measured: m, segments: heard.segments, sheets: contactSheets(file, m, meta.kind) }) })
     if (typeof r.pass !== 'boolean') throw new Error('no verdict')
   } catch (e) {
@@ -223,7 +256,8 @@ export async function qualityGate(file, meta) {
   const scores = r.desks ? ` (${Object.entries(r.desks).map(([k, v]) => `${k} ${v.pass ? 'ok' : 'STOP'} ${v.score}`).join(', ')})` : ''
   say(`${pass ? 'PASS' : 'FAIL'}${scores}, try ${meta.attempt ?? 1}: ${String(meta.title ?? '').slice(0, 90)}`)
   for (const x of r.reasons ?? []) say(`${x.code}: ${x.what}`)
-  return { pass, error: r.error === true, stopped: r.stopped === true, reasons: r.reasons ?? [], fixes: r.fixes ?? {}, desks: r.desks ?? null, token: pass ? r.token : null }
+  for (const x of pass ? (r.notes ?? []).slice(0, 6) : []) say(`noted, not a reason to stop it: ${x}`)
+  return { pass, repair: !pass && r.repair === true, carry: r.carry ?? '', again: r.again ?? WHOLE_CHECK, asked: r.asked ?? WHOLE_CHECK, heard: words, error: r.error === true, stopped: r.stopped === true, reasons: r.reasons ?? [], fixes: r.fixes ?? {}, desks: r.desks ?? null, token: pass ? r.token : null }
 }
 
 /** The same picture with its sound brought to broadcast level (-16 LUFS, peak -1.5 dB). Returns the new file. */

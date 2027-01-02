@@ -251,7 +251,7 @@ if (MODE === 'public') {
   const attempt = Number(process.env.PACKAGE_TRY) || 1
   const meta = {
     id: `newsroom-${story.articleId}`, kind: 'package3d', attempt, title: story.words.youtube.title, description: story.words.youtube.description, caption: story.words.caption, subject: pkg.title,
-    script: pkg.scenes.map((s) => ({ headline: '', narration: s.say })), source: String(story.text ?? story.summary ?? '').slice(0, 5000),
+    repairs: DESK && attempt > 1 ? [] : ['title'], script: pkg.scenes.map((s) => ({ headline: '', narration: s.say })), source: String(story.text ?? story.summary ?? '').slice(0, 5000),
   }
   levelSound(shortFile)
   let q = await qualityGate(shortFile, meta)
@@ -261,7 +261,7 @@ if (MODE === 'public') {
   if (title && !(DESK && attempt > 1)) {
     log(`same video, new title: ${title}`)
     story.words.youtube.title = `${title} #Shorts`.slice(0, 100)
-    q = await qualityGate(shortFile, { ...meta, title: story.words.youtube.title })
+    q = await qualityGate(shortFile, { ...meta, title: story.words.youtube.title, repairs: [], carry: q.carry, heard: q.heard })
     checks++
   }
   if (!q.pass) {
@@ -277,7 +277,7 @@ if (MODE === 'public') {
   pass = q.token
   if (!DESK && nowIst().getUTCHours() >= 18) {
     levelSound(longFile)
-    longPass = (await qualityGate(longFile, { ...meta, kind: 'package-wide' })).pass
+    longPass = (await qualityGate(longFile, { ...meta, kind: 'package-wide', repairs: [] })).pass
     if (!longPass) log('the 16:9 video did not pass the quality check and is left out')
   }
 }
