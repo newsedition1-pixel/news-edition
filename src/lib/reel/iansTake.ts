@@ -70,7 +70,7 @@ export function namedHeadline(headline: string, speaker: unknown, text: string, 
   const named = typeof speaker !== 'string' || words(speaker).some((w) => words(name).includes(w))
   const own = words(name)
   const known = words(text)
-  const said = own.length > 1 ? own.filter((w) => known.includes(w)).length >= own.length / 2 : known.some((w, i) => w === own[0] && !NOT_A_NAME.has(known[i + 1] ?? ''))
+  const said = own.length > 1 ? own.filter((w) => known.includes(w)).length >= own.length / 2 : known.some((w, i) => w === own[0] && !['पर', 'में', 'से', 'को'].includes(known[i + 1] ?? ''))
   const real = named && own.length > 0 && own.length <= 5 && !own.some((w) => NOT_A_NAME.has(w)) && (said || (!!file && own.length > 1))
   if (real) return headline
   const about = before.match(/^(.+) पर$/)?.[1] ?? topic
