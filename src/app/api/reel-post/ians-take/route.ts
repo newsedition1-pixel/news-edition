@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authoriseCron } from '@/lib/news/cronGate'
-import { checkTake, takePrompt } from '@/lib/reel/iansTake'
+import { checkContext, checkTake, takePrompt } from '@/lib/reel/iansTake'
 import { askWords } from '@/lib/video/quality'
 import { readHeard } from '@/lib/video/qualityPure'
 
@@ -11,7 +11,8 @@ export const maxDuration = 120
 /**
  * POST from `ians-auto.yml` (ians/package.mjs): { title, text, segments: [{ start, end, text }], maxSeconds } → { take: { start,
  * end, headline } }, the complete statement of a clip that goes into a news package, or { why } when it has none (owner 1 Jan
- * 2027). One short model call, about 30 paise.
+ * 2027). One short model call, about 30 paise. With alone: true (a single Reel, ians/auto.mjs) the headline names whom the statement is
+ * about, and take.context holds one sentence of background for the post.
  */
 export async function POST(request: NextRequest) {
   const auth = await authoriseCron(request.headers, 'ians-auto.yml')
@@ -20,7 +21,11 @@ export async function POST(request: NextRequest) {
   const pieces = readHeard(body?.segments)
   const maxSeconds = Math.min(60, Math.max(6, Number(body?.maxSeconds) || 15))
   if (typeof body?.title !== 'string' || !pieces.length) return NextResponse.json({ error: 'title and segments are required' }, { status: 400 })
-  const p = takePrompt(body.title.slice(0, 300), typeof body.text === 'string' ? body.text : '', pieces, maxSeconds)
+  const alone = body.alone === true
+  const text = typeof body.text === 'string' ? body.text : ''
+  const p = takePrompt(body.title.slice(0, 300), text, pieces, maxSeconds, alone)
   const raw = await askWords(p.system, p.user)
-  return NextResponse.json(raw ? checkTake(raw, pieces, maxSeconds) : { why: 'no answer from the model' }, { headers: { 'Cache-Control': 'no-store' } })
+  const r = raw ? checkTake(raw, pieces, maxSeconds, alone) : { why: 'no answer from the model' }
+  if (alone && 'take' in r) r.take.context = checkContext((raw as { context?: unknown }).context, `${body.title} ${text}`)
+  return NextResponse.json(r, { headers: { 'Cache-Control': 'no-store' } })
 }

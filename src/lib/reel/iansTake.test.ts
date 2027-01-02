@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkTake, takePrompt } from './iansTake'
+import { checkContext, checkTake, takePrompt } from './iansTake'
 
 const pieces = [
   { start: 0, end: 5, text: 'जो भी राष्ट्रवादी मुसलमान हैं वो हमेशा' },
@@ -46,4 +46,25 @@ test('a take that starts and ends inside a piece is cut there, words and all', (
 test('first and last words that are not in the pieces leave the whole pieces', () => {
   const r = checkTake({ ok: true, from: 2, to: 3, first: 'कुछ और', last: 'नहीं मिला', headline: 'हिमंता सरमा का बयान' }, pieces, 12)
   assert.ok('take' in r && r.take.start === 5 && r.take.end === 15 && !r.take.loose.start && !r.take.loose.end)
+})
+
+test('a single Reel: the prompt asks for a headline that names whom it is about, and for the background', () => {
+  const p = takePrompt('शीर्षक', 'x', pieces, 45, true)
+  assert.match(p.system, /at most 75 characters/)
+  assert.match(p.system, /must know whom or what/)
+  assert.match(p.system, /"context": "\.\.\."\}/)
+  const pkg = takePrompt('शीर्षक', 'x', pieces, 12)
+  assert.match(pkg.system, /at most 60 characters/)
+  assert.ok(!pkg.system.includes('context'))
+})
+
+test('the background sentence stands on the agency text, or is left out', () => {
+  const text = 'बाराबंकी, उत्तर प्रदेश: असम के मुख्यमंत्री हिमंत बिस्वा सरमा ने आजम खान पर तंज कसते हुए कहा था कि उनका स्थायी ठिकाना जेल है। अब इस पर सपा नेता अरविंद सिंह गोप ने पलटवार किया है।'
+  const good = 'आजम खान पर असम के मुख्यमंत्री हिमंत बिस्वा सरमा के तंज पर सपा नेता अरविंद सिंह गोप ने बाराबंकी में पलटवार किया'
+  assert.equal(checkContext(good, text), `${good}।`)
+  assert.equal(checkContext(`${good} 2027`, text), '')
+  assert.equal(checkContext('IANS के मुताबिक सपा नेता अरविंद सिंह गोप ने पलटवार किया है', text), '')
+  assert.equal(checkContext('दिल्ली में आज मौसम बहुत ठंडा रहेगा और कोहरा छाया रहेगा', text), '')
+  assert.equal(checkContext('', text), '')
+  assert.equal(checkContext(undefined, text), '')
 })

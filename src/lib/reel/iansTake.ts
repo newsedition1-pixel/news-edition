@@ -16,6 +16,8 @@ export interface Take {
   headline: string
   /** The statement starts or ends inside a piece: the time is worked out from the words before it, and the caller moves it to the nearest gap in the voice. */
   loose: { start: boolean; end: boolean }
+  /** One sentence of background for the post under a single Reel (`alone`), from the agency text; '' when there is none. */
+  context?: string
   /** The words of the statement, for its captions. */
   segments: TakePiece[]
 }
@@ -23,7 +25,11 @@ export interface Take {
 const DEV = /[\u0900-\u097F]/
 const BAD = /(IANS|आईएएनएस|\bAI\b|https?:)/i
 
-export function takePrompt(title: string, text: string, pieces: TakePiece[], maxSeconds: number): { system: string; user: string } {
+/**
+ * `alone`: the clip goes out as a Reel of its own (ians/auto.mjs), with no narrator to say what it is about. On 2 Jan 2027 the story
+ * desk stopped one titled "X: “will have to be born again”", because nothing said whom he spoke of or whom he answered.
+ */
+export function takePrompt(title: string, text: string, pieces: TakePiece[], maxSeconds: number, alone = false): { system: string; user: string } {
   return {
     system: [
       'You edit a Hindi TV news package. You get the transcript of one clip, in numbered pieces with their times (speech-to-text: small errors are normal), and the agency\'s headline.',
@@ -31,12 +37,18 @@ export function takePrompt(title: string, text: string, pieces: TakePiece[], max
       'The pieces are cut by time, so a sentence often runs over two of them and a piece often ends with the first words of the next sentence. Give the exact start and end: "first" = the first 3 words of the statement and "last" = its last 3 words, copied letter by letter from pieces "from" and "to". Leave out a new sentence, a question or a name that only begins at the end.',
       'The viewer hears nothing before it: a statement that leans on something said earlier ("this should be tested", "he said so") counts only when the run itself says what is meant.',
       'If no such run exists (only slogans, a list of names, half sentences, noise, or the talk is not about the headline), answer {"ok": false, "why": "few English words"}.',
-      'Write "headline": Hindi, at most 60 characters. When a person speaks: the speaker, a colon and the key words in “ ”, taken from what is said in the chosen run, correctly spelled. Never put words in quotation marks that are not said there. When it is not a statement: what happens, in plain words. No agency name.',
-      'Answer JSON only: {"ok": true, "from": 2, "to": 4, "first": "...", "last": "...", "headline": "..."}.',
+      `Write "headline": Hindi, at most ${alone ? 75 : 60} characters. When a person speaks: the speaker, a colon and the key words in “ ”, taken from what is said in the chosen run, correctly spelled. Never put words in quotation marks that are not said there. When it is not a statement: what happens, in plain words. No agency name.`,
+      ...(alone ? [ALONE] : []),
+      `Answer JSON only: {"ok": true, "from": 2, "to": 4, "first": "...", "last": "...", "headline": "..."${alone ? ', "context": "..."' : ''}}.`,
     ].join('\n'),
     user: `Agency headline: ${title}\nAgency text: ${text.replace(/\s+/g, ' ').slice(0, 700)}\n\nPieces:\n${pieces.map((p, i) => `${i + 1} [${p.start.toFixed(1)}-${p.end.toFixed(1)} s] ${p.text}`).join('\n')}`,
   }
 }
+
+const ALONE = [
+  'This clip goes out alone, with no narrator: somebody who reads only the headline must know whom or what the statement is about. Quote words that name it ("X: “to be like Y you must be born again”", not "X: “must be born again”"); when the run never names it, write it before the speaker: "On Y, X: “...”" (in Hindi: "Y पर X: “...”").',
+  'Write "context": one Hindi sentence of 40 to 160 characters for the text under the video: what the statement answers or is about, who else is involved, and where it was made. Only facts from the agency text, told neutrally, with the speaker\'s post or party when the text gives it; no quotation marks, no agency name. "" when the text gives no background.',
+].join(' ')
 
 const words = (t: string) => t.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean)
 
@@ -51,8 +63,20 @@ export function findWords(text: string, wanted: string, back = false): [number, 
   return i === undefined ? null : [tokens[i].a, tokens[i + want.length - 1].b]
 }
 
+/** The background sentence, or '': Hindi, no agency name, no quote, and most of its words stand in the agency's own text. */
+export function checkContext(raw: unknown, text: string): string {
+  const s = typeof raw === 'string' ? raw.normalize('NFC').replace(/\s+/g, ' ').trim() : ''
+  if (s.length < 30 || s.length > 180 || !DEV.test(s) || BAD.test(s) || /[“”"#@<>]/.test(s)) return ''
+  const known = new Set(words(text))
+  const own = words(s)
+  if (own.filter((w) => known.has(w)).length / own.length < 0.6) return ''
+  // A number that the agency did not give is never printed.
+  if (own.some((w) => /\p{N}/u.test(w) && !known.has(w))) return ''
+  return /[।?!]$/.test(s) ? s : `${s.replace(/[.,;:]+$/, '')}।`
+}
+
 /** The model's choice, checked: a run of known pieces, 3 seconds or more and not over the limit, with a headline whose quote is said in it. */
-export function checkTake(raw: unknown, pieces: TakePiece[], maxSeconds: number): { take: Take } | { why: string } {
+export function checkTake(raw: unknown, pieces: TakePiece[], maxSeconds: number, alone = false): { take: Take } | { why: string } {
   const v = (raw ?? {}) as { ok?: unknown; from?: unknown; to?: unknown; first?: unknown; last?: unknown; headline?: unknown; why?: unknown }
   if (v.ok === false) return { why: `no complete statement${typeof v.why === 'string' && v.why ? ` (${v.why.slice(0, 80)})` : ''}` }
   const from = Number(v.from) - 1
@@ -87,7 +111,7 @@ export function checkTake(raw: unknown, pieces: TakePiece[], maxSeconds: number)
   }
   if (end - start < 3 || end - start > maxSeconds + 3) return { why: `chosen part is ${(end - start).toFixed(0)} s long` }
   const headline = typeof v.headline === 'string' ? v.headline.replace(/\s+/g, ' ').trim() : ''
-  if (headline.length < 8 || headline.length > 80 || !DEV.test(headline) || BAD.test(headline)) return { why: 'headline failed the checks' }
+  if (headline.length < 8 || headline.length > (alone ? 90 : 80) || !DEV.test(headline) || BAD.test(headline)) return { why: 'headline failed the checks' }
   const quote = headline.match(/[“"]([^”"]+)[”"]/)?.[1]
   if (quote) {
     const said = new Set(segments.flatMap((p) => words(p.text)))

@@ -169,7 +169,8 @@ export function splitQuote(title) {
 /** The YouTube title: "<speaker>: “<words>” #Shorts" for a statement, else the IANS headline, at most 100 characters. */
 export function ytTitle(title) {
   const q = splitQuote(title)
-  const base = q ? `${q.speaker}: “${q.words}”` : String(title).replace(/\s+/g, ' ').trim()
+  // A headline that already quotes stays whole: it may say first whom the speaker talks about.
+  const base = q && !/“[^”]+”/.test(title) ? `${q.speaker}: “${q.words}”` : String(title).replace(/\s+/g, ' ').trim()
   const room = 100 - ' #Shorts'.length
   const cut = base.length > room ? `${base.slice(0, room - 2).replace(/\s+\S*$/, '')}…${q ? '”' : ''}` : base
   return `${cut} #Shorts`
@@ -180,15 +181,15 @@ export const hookFor = (title) => splitQuote(title)?.words ?? String(title).repl
 
 /** The YouTube description: the words, who said them, a question to answer in the comments, the site, tags (with the category
  * playlist's tags when known, category.mjs) and the Ref line. */
-export function ytDescription(title, name, catTags = '') {
+export function ytDescription(title, name, catTags = '', context = '') {
   const q = splitQuote(title)
   const head = q ? `“${q.words}”\n— ${q.speaker}` : String(title).trim()
   const tags = `#NewsEdition #HindiNews${UP_TAG.test(title) ? ' #UttarPradesh #UPPolitics' : ''}${catTags ? ` ${catTags}` : ''} #Shorts`
-  return `${head}\n\n${q ? 'इस बयान पर आपकी क्या राय है?' : 'आपकी क्या राय है?'} कमेंट में बताइए और रोज़ की ताज़ा खबरों के लिए News Edition को सब्सक्राइब करें।\n\nताज़ा खबरें: newsedition.in\n\n${tags}\n\n${marker(name)}`
+  return `${head}\n\n${context ? `${context}\n\n` : ''}${q ? 'इस बयान पर आपकी क्या राय है?' : 'आपकी क्या राय है?'} कमेंट में बताइए और रोज़ की ताज़ा खबरों के लिए News Edition को सब्सक्राइब करें।\n\nताज़ा खबरें: newsedition.in\n\n${tags}\n\n${marker(name)}`
 }
 
-/** The caption on Instagram, Facebook and X: the headline, a question for the comments and the channel's tags (no link, no outlet name). */
-export const captionFor = (title) => `${title}\n\n${splitQuote(title) ? 'आप इस बयान से सहमत हैं?' : 'आपकी क्या राय है?'} कमेंट में बताइए।\n\n#NewsEdition #HindiNews${UP_TAG.test(title) ? ' #UttarPradesh' : ''}`
+/** The caption on Instagram, Facebook and X: the headline, its background in one sentence when known (iansTake.ts), a question for the comments and the channel's tags (no link, no outlet name). */
+export const captionFor = (title, context = '') => `${title}\n\n${context ? `${context}\n\n` : ''}${splitQuote(title) ? 'आप इस बयान से सहमत हैं?' : 'आपकी क्या राय है?'} कमेंट में बताइए।\n\n#NewsEdition #HindiNews${UP_TAG.test(title) ? ' #UttarPradesh' : ''}`
 
 // ── Breaking fast lane (owner 30 Dec 2026: "Haan, plan banao", after the offer that a big breaking clip goes out at once,
 // without waiting for the hourly run, and that breaking days get a few more places) ─────────────────────────────────────
