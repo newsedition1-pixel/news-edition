@@ -611,7 +611,7 @@ class Board(Graphic):
 
     def frame(self, t, clock):
         f = self.base()
-        self.hd.lay(f, self.hx, self.hy, 1.0, reveal=ease(t / 0.4))
+        self.hd.lay(f, self.hx, self.hy, 1.0)  # there from the first frame: no empty screen
         for sp, y, at in self.rows:
             k = (t - at) / 0.4
             if k > 0:
@@ -668,7 +668,7 @@ class Share(Graphic):
 
     def frame(self, t, clock):
         L, f = self.L, self.look.frame()
-        self.hd.lay(f, self.hx, self.hy, 1.0, reveal=ease(t / 0.4))
+        self.hd.lay(f, self.hx, self.hy, 1.0)  # there from the first frame: no empty screen
         whole = len(self.cells)
         grown = int(whole * ease(t / 0.9))
         colours = [(70, 96, 150)] * grown
@@ -769,14 +769,14 @@ class Words(Graphic):
                 for word in ln.split():
                     d.text((at, lh * k + lh / 2), word, font=font, fill=GOLD if re.search(r'\d', word) else WHITE, anchor='lm')
                     at += tw(word + ' ', font)
-            self.rows.append((Sprite(img), y, self.delay + n * said / max(1, len(text)) - 0.2))
+            self.rows.append((Sprite(img), y, self.delay + n * said / max(1, len(text)) - 0.2 if said else -0.1))
             said += len(x)
             y += lh * len(lines) + 26
         self.caps = ()
 
     def frame(self, t, clock):
         f = self.base()
-        self.hd.lay(f, self.hx, self.hy, 1.0, reveal=ease(t / 0.4))
+        self.hd.lay(f, self.hx, self.hy, 1.0)  # there from the first frame: no empty screen
         for sp, y, at in self.rows:
             k = (t - at) / 0.4
             if k > 0:
