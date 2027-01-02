@@ -37,6 +37,8 @@ def plate_at(cap, finder, cv2, t):
         k = width / g.shape[1]
         boxes = finder.detectMultiScale(cv2.resize(g, None, fx=k, fy=k), 1.05, 4, minSize=(40, 12))
         seen.append([[float(v) / width for v in r] for r in boxes if 0.05 <= r[2] / width <= 0.3])
+        if len(seen) == 2 and not seen[0] and not seen[1]:
+            return False  # the third size alone proves nothing, and it takes longer than the two before it
     near = lambda a, b: abs(a[0] + a[2] / 2 - b[0] - b[2] / 2) < 0.025 and abs(a[1] + a[3] / 2 - b[1] - b[3] / 2) < 0.02
     return any(near(a, b) for i in range(3) for j in range(i) for a in seen[i] for b in seen[j])
 
@@ -73,7 +75,8 @@ def main():
         if mode == 'plates':
             finder = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_russian_plate_number.xml')
             for k, (a, b) in enumerate(json.loads(sys.argv[3])):
-                out['plates'][k] = sum(plate_at(cap, finder, cv2, a + (b - a) * f) for f in (0.2, 0.5, 0.8)) >= 2
+                two = [plate_at(cap, finder, cv2, a + (b - a) * f) for f in (0.2, 0.5)]
+                out['plates'][k] = all(two) or (any(two) and plate_at(cap, finder, cv2, a + (b - a) * 0.8))  # two of three looks
         elif mode == 'crop':
             a, b = float(sys.argv[3]), float(sys.argv[4])
             n, boxes, size = 9, [], None

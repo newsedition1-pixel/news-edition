@@ -4,11 +4,16 @@
   ians_lips.py clip.mp4 [voice.mp3]  -> {"ok": true|false, "lag": frames, "match": 0..1, "seen": share of frames with a mouth, "why": ""}
 
 Local, no paid call. In each frame the face finder of ians_blur.py gives the corners of the mouth; how far it is open is the dark
-inside between the lips, in shares of the mouth's width. That curve must rise and fall with the loudness of the voice: best with
-about no shift (lag in frames of 1/25 s, + = lips late), clearly so, and the mouth must be less open in the pauses. It measures timing
-and opening, not every sound: a wrong shape at the right moment can pass. Anything that cannot be measured is not ok.
-Measured on 2 Jan 2027: the take the owner approved 0.55 at -1 frame, the takes he sent back 0.36 and 0.01, the approved one with its
-sound moved by 0.12 s or more, or with another voice, refused all 18 times.
+inside between the lips, in shares of the mouth's width. That curve is held against how open the vowel is that is heard: an open "aa" is
+strong around 1000 Hz, a loud "ee" or "oo" and a closed m, b, p are not, and the mouth is as narrow as they are. The two must rise and
+fall together, best with about no shift (lag in frames of 1/25 s, + = lips late), and clearly better so than at any other shift. It
+measures timing and opening, not every sound: a wrong shape at the right moment can pass. Anything that cannot be measured is not ok.
+
+Until 2 Jan 2027, 5:30 PM, it was held against loudness alone, with the limit set between three takes only. That refused two paid clips
+whose lips, frame by frame, close on every m, b and p and open on every "aa" (loud "ee" sounds with a narrow mouth counted against them).
+Measured anew the same evening: the take the owner approved 0.84, those two 0.66; a take he had sent back 0.39. The same voice moved by
+0.12 s or more the wrong way, or another voice under the picture (108 pairs, highest 0.47), is refused. One of the two takes of the set he
+first sent back measures 0.71: this finds lips that are off, not every clip somebody dislikes.
 """
 import json
 import subprocess
@@ -18,8 +23,8 @@ import numpy as np
 
 FPS, W, H = 25, 1280, 720
 LAGS = (-3, 1)  # lips open a moment before the sound; outside this a viewer sees it
-MATCH_MIN = 0.38
-LEAD = 0.05
+MATCH_MIN = 0.58
+LEAD = 0.25
 
 
 def corr(x, y):
@@ -62,35 +67,44 @@ def curve(path):
     return out
 
 
-def loudness(path):
-    a = np.frombuffer(subprocess.check_output(['ffmpeg', '-v', 'error', '-nostdin', '-i', path, '-vn', '-ac', '1', '-ar', '16000', '-af', 'highpass=f=120', '-f', 'f32le', '-']), np.float32)
-    n = len(a) // (16000 // FPS)
-    return np.sqrt((a[:n * (16000 // FPS)].reshape(n, -1) ** 2).mean(1))
+def voice(path):
+    """(how open the vowel is, loudness), one of each per frame."""
+    a = np.frombuffer(subprocess.check_output(['ffmpeg', '-v', 'error', '-nostdin', '-i', path, '-vn', '-ac', '1', '-ar', '16000', '-f', 'f32le', '-']), np.float32)
+    hop, half = 16000 // FPS, 400
+    pad = np.pad(a, half)
+    n = len(a) // hop
+    if not n:
+        return np.zeros(0), np.zeros(0)
+    power = np.array([np.abs(np.fft.rfft(pad[i * hop + hop // 2:i * hop + hop // 2 + 2 * half] * np.hanning(2 * half), 1600)) ** 2 for i in range(n)])  # 10 Hz steps
+    band = lambda lo, hi: power[:, lo // 10:hi // 10].sum(1)
+    total = band(100, 4000) + 1e-9
+    loud = total ** 0.25
+    return band(600, 1300) / (band(150, 450) + band(600, 1300) + 1e-4 * total.max()) * loud, loud
 
 
-def verdict(mouth, env):
-    n = min(len(mouth), len(env))
+def verdict(mouth, vowel, loud):
+    n = min(len(mouth), len(vowel))
     seen = sum(m is not None for m in mouth[:n]) / max(1, n)
     res = {'ok': False, 'lag': None, 'match': 0.0, 'seen': round(seen, 2), 'why': ''}
     if n < 3 * FPS or seen < 0.95:
         return {**res, 'why': 'the mouth cannot be followed'}
     idx = np.array([i for i in range(n) if mouth[i] is not None])
     m = smooth(np.interp(np.arange(n), idx, np.array([mouth[i] for i in idx])))
-    e = smooth(np.sqrt(env[:n]))
+    e, quiet = smooth(vowel[:n]), smooth(loud[:n])
+    quiet = quiet < 0.25 * np.percentile(quiet, 90)
     lags = range(-15, 16)
     score = {k: corr(m[max(0, k):n + min(0, k)], e[max(0, -k):n - max(0, k)]) for k in lags}
     lag = max(score, key=score.get)
     near = max(score[k] for k in range(LAGS[0], LAGS[1] + 1))
     far = max(v for k, v in score.items() if abs(k + 1) > 6)
-    quiet = e < 0.25 * np.percentile(e, 90)
     rest = float(m[~quiet].mean() - m[quiet].mean()) / (float(m.std()) + 1e-9) if quiet.sum() >= 5 else 9.0
     res.update(lag=int(lag), match=round(near, 3), lead=round(near - far, 3), rest=round(rest, 2))
     if near < MATCH_MIN:
         res['why'] = 'the mouth does not move with the voice'
     elif not LAGS[0] <= lag <= LAGS[1] or near - far < LEAD:
         res['why'] = f'the lips are {abs(lag + 1) / FPS:.2f} s off'
-    elif rest < 0.3:
-        res['why'] = 'the mouth stays open in the pauses'
+    elif rest < 0:
+        res['why'] = 'the mouth is more open in the pauses than in speech'
     else:
         res['ok'] = True
     return res
@@ -98,7 +112,7 @@ def verdict(mouth, env):
 
 def main():
     try:
-        r = verdict(curve(sys.argv[1]), loudness(sys.argv[2] if len(sys.argv) > 2 else sys.argv[1]))
+        r = verdict(curve(sys.argv[1]), *voice(sys.argv[2] if len(sys.argv) > 2 else sys.argv[1]))
     except Exception as e:  # noqa: BLE001
         r = {'ok': False, 'why': f'not measured: {str(e)[:120]}'}
     print(json.dumps(r))
