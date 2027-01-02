@@ -17,6 +17,8 @@
  * one with a fault nobody can mend makes room at once for the next clip (nextClip, 2 Jan 2027), all within the three checks an
  * hour that were paid for before. Any other file only gets its sound level fixed here, because it was made elsewhere. No pass: nothing is posted, the reasons go to out/quality.json
  * and Admin > IANS Video, and the run ends with exit code 3 (ians/package.mjs then makes its package again).
+ * REEL_WIDE: a 16:9 version of the same package (ians/tv-package.mjs, 2 Jan 2027), checked on its own: X gets it in place of the upright
+ * file, and with REEL_WIDE_YOUTUBE=1 YouTube too (as a normal video, never both). When it does not pass, the upright one goes everywhere.
  * REEL_META: more for the check, as JSON ({ kind, subject, script, source }), from the script that made the video.
  */
 import { fileUrl } from './reelfile.mjs'
@@ -47,6 +49,7 @@ const TEST = env('REEL_TEST') === '1'
 // Such a Reel also goes to X as a video post (REEL_X=1).
 const LOCAL = env('REEL_LOCAL')
 const WANT_X = env('REEL_X') === '1'
+const WIDE = env('REEL_WIDE')
 const ONLY_YOUTUBE = env('REEL_ONLY') === 'youtube'
 // REEL_SYNTHETIC=false: real footage or plain text with at most a generic AI narrator, so YouTube's AI label is not declared (1 Jan 2027).
 const SYNTHETIC = syntheticFromEnv(env('REEL_SYNTHETIC'))
@@ -84,7 +87,8 @@ async function categoryPlaylist(token, videoId) {
   }
 }
 
-async function youtubePart(path) {
+/** wide = the 16:9 version goes up as a normal video, so nothing calls it a Short. */
+async function youtubePart(path, wide = false) {
   if (TEST) return log('youtube: test run, not uploaded')
   if (!wantYoutube) {
     log('youtube: skipped (no checked Hindi title)')
@@ -113,7 +117,8 @@ async function youtubePart(path) {
       return reportYoutube('skipped', { note: wait })
     }
     const source = slug.startsWith('ians-pkg-') ? 'ians-package' : slug.startsWith('ians-') ? 'ians' : 'reel'
-    const r = await uploadToYouTube(path, { title, description, tags: ['NewsEdition', 'India News', 'Hindi News', 'Shorts'], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token, source, synthetic: SYNTHETIC })
+    const plain = (t) => (wide ? t.replace(/\s*#Shorts\b/gi, '') : t)
+    const r = await uploadToYouTube(path, { title: plain(title), description: plain(description), tags: ['NewsEdition', 'India News', 'Hindi News', ...(wide ? [] : ['Shorts'])], lang: 'hi', textLang: 'en', privacy: 'public', publishAt: publishAt || undefined, token, source, synthetic: SYNTHETIC })
     yt.graphic = graphicFilterOn() ? 'clear' : 'off'
     log(`youtube: https://youtu.be/${r.id} (${r.privacy}${r.publishAt ? `, goes public ${r.publishAt}` : ''})`)
     await categoryPlaylist(token, r.id)
@@ -242,6 +247,27 @@ async function nextClip(used, listened) {
   } catch (e) { log(`next clip not started (${String(e.message ?? e).slice(0, 100)})`) }
 }
 
+/** The 16:9 version, checked on its own and small enough for X ({ file, pass, seconds }), or null: then the upright file is used. */
+async function wideFile() {
+  if (!WIDE || TEST || !existsSync(WIDE)) return null
+  try {
+    const long = seconds(WIDE)
+    let file = WIDE
+    // X passes on at most 25 MB: a little less detail, the same picture size.
+    if (statSync(file).size > 24 * 1024 * 1024) {
+      file = 'out/wide-small.mp4'
+      const rate = Math.floor((22 * 8 * 1024) / long - 130)
+      execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', WIDE, '-c:v', 'libx264', '-preset', 'medium', '-b:v', `${rate}k`, '-maxrate', `${Math.round(rate * 1.4)}k`, '-bufsize', `${rate * 2}k`, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', file])
+    }
+    levelSound(file)
+    const extra = env('REEL_META') ? JSON.parse(env('REEL_META')) : {}
+    const r = await qualityGate(file, { ...extra, kind: 'package-wide', repairs: [], carry: '', attempt: 1, id: slug, title, description, caption })
+    if (!r.pass) { log(`wide version not used: ${r.reasons.map((x) => x.what).join(' | ')}`); return null }
+    log(`wide version passed: ${long.toFixed(1)} s`)
+    return { file, pass: r.token, seconds: long }
+  } catch (e) { log(`wide version not used: ${e.message}`); return null }
+}
+
 /** The cover picture (out/cover/cover_v.jpg) from the Reel's own frame and its title, or null. */
 function makeCover(path) {
   const headline = title.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim() || caption.split('\n').find((l) => l.trim())?.trim() || ''
@@ -308,7 +334,9 @@ async function main() {
   }
 
   dur = seconds(path) // a remade clip can be shorter
-  await youtubePart(path)
+  const wide = await wideFile()
+  if (wide && env('REEL_WIDE_YOUTUBE') === '1') await youtubePart(wide.file, true)
+  else await youtubePart(path)
   if (ONLY_YOUTUBE) return log('instagram, facebook, x: not wanted in this run (YouTube only)')
 
   const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
@@ -345,7 +373,12 @@ async function main() {
   log(`facebook: ${line(fb)}`)
   if (WANT_X) {
     // X takes at most 140 s, and the site passes on at most 25 MB.
-    if (dur > 140 || statSync(path).size > 25 * 1024 * 1024) log(`x: skipped (X takes at most 140 s and 25 MB; this one is ${dur.toFixed(0)} s, ${statSync(path).size} bytes)`)
+    if (wide && wide.seconds <= 140 && statSync(wide.file).size <= 25 * 1024 * 1024) {
+      const widePath = blobPath.replace(/\.mp4$/, '-wide.mp4')
+      const t = await site('/api/reel-post/upload-token', { method: 'POST', body: JSON.stringify({ pathname: widePath }) })
+      const w = await put(widePath, readFileSync(wide.file), { access: 'public', token: t.token, contentType: 'video/mp4' })
+      log(`x (16:9): ${line((await publish({ target: 'x-reel', url: w.url, pass: wide.pass })).result)}`)
+    } else if (dur > 140 || statSync(path).size > 25 * 1024 * 1024) log(`x: skipped (X takes at most 140 s and 25 MB; this one is ${dur.toFixed(0)} s, ${statSync(path).size} bytes)`)
     else log(`x: ${line((await publish({ target: 'x-reel', url: blob.url })).result)}`)
   }
   if (!TEST && (ig?.ok || fb?.ok)) await offerStory(path, blobPath, { url: blob.url, cover, seconds: dur })

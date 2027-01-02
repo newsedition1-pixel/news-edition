@@ -74,14 +74,17 @@ async function waitFor(path, label, minutes = 20) {
   throw new Error(`${label} timed out`)
 }
 
-export async function speak(text, file) {
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE}?output_format=mp3_44100_128`, {
+/** One line as an MP3, trimmed; returns its seconds. The TV packages read in another voice and model (ians/tv-anchor.mjs); settings null = the voice's own. */
+export async function speak(text, file, { voice = VOICE, model = 'eleven_multilingual_v2', settings = { stability: 0.55, similarity_boost: 0.8, style: 0.25, use_speaker_boost: true, speed: 1.0 }, onCost } = {}) {
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
     method: 'POST',
     headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, model_id: 'eleven_multilingual_v2', language_code: 'hi', voice_settings: { stability: 0.55, similarity_boost: 0.8, style: 0.25, use_speaker_boost: true, speed: 1.0 } }),
+    body: JSON.stringify({ text, model_id: model, language_code: 'hi', ...(settings ? { voice_settings: settings } : {}) }),
     signal: AbortSignal.timeout(90_000),
   })
   if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text()).slice(0, 200)}`)
+  const cost = Number(res.headers.get('character-cost'))
+  if (onCost && cost > 0) onCost(cost)
   writeFileSync(file, Buffer.from(await res.arrayBuffer()))
   // Trim the voice's own silence at both ends, so the mouth and the words start and stop together.
   const t = `${file}.trim.mp3`

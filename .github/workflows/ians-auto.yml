@@ -32,6 +32,9 @@ name: IANS auto clips
 # 2:15 PM IST (catch-up 15 minutes later) the best Haryana story IANS filmed, told by the narrator with the people's own voices.
 # No Haryana story with footage = a 3D package from one of the site's own Haryana articles (newsroom.yml, desk haryana;
 # HARYANA_3D=off stops that), and with none of those an empty slot. IANS_HARYANA=off stops them all.
+# TV-style packages with a studio anchor (owner 2 Jan 2027, his "Bangladesh News Package" format; ians/tv-package.mjs): tried first in
+# all five package slots; when it makes none (exit 4) the slot's older format is made as before. Repository variables: IANS_TV=off
+# (older format only) or check (made and checked, nothing posted), IANS_TV_ANCHOR=all (default) / two / fixed / off.
 run-name: IANS ${{ inputs.mode || 'clip' }}
 on:
   workflow_dispatch:
@@ -132,7 +135,15 @@ jobs:
           # The package renderer (ians_reel.py, ians_package.py) and the Reel cover: Pillow with raqm for Hindi text.
           if [ "$MODE" = pair ] || [ "$MODE" = roundup ] || [ "$MODE" = bulletin ] || [ "$MODE" = haryana ]; then python3 -m pip install --quiet pillow numpy; fi
           # The speaker's face, to frame them without other channels' microphones (ians_face.py; version 5 has no face finder).
-          if [ "$MODE" = haryana ]; then python3 -m pip install --quiet "opencv-python-headless>=4.9,<5" || echo "no face finder: speakers are shown uncropped and crime stories are skipped"; fi
+          if [ "$MODE" = haryana ] || [ "$MODE" = pair ] || [ "$MODE" = roundup ]; then python3 -m pip install --quiet "opencv-python-headless>=4.9,<5" || echo "no face finder: speakers are shown uncropped and crime stories are skipped"; fi
+      # What the TV packages used today: new anchor clips and narrator credits (ians/tv-anchor.mjs, 2 Jan 2027).
+      - name: TV package use (restore)
+        if: ${{ steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' || steps.mode.outputs.mode == 'haryana' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: newsroom/ians-tv
+          key: ians-tv-v1-${{ github.run_id }}
+          restore-keys: ians-tv-v1-
       # The walking anchor's shots and fixed lines (ians/anchor.mjs), kept between package runs. Each run saves its own copy
       # (key with the run id) and the next one restores the newest, so shots made in one run are never paid for again.
       - name: Anchor cache (restore)
@@ -147,6 +158,11 @@ jobs:
         if: ${{ steps.mode.outputs.mode != 'breaking' || steps.find.outputs.found == '1' }}
         env:
           IANS_ANCHOR: ${{ vars.IANS_ANCHOR }} # off = packages without the walking anchor (31 Dec 2026)
+          IANS_TV: ${{ vars.IANS_TV }} # off = no TV-style packages; check = made and checked, nothing posted (2 Jan 2027)
+          IANS_TV_ANCHOR: ${{ vars.IANS_TV_ANCHOR }} # all (default) | two | fixed | off
+          IANS_TV_ANCHOR_RESERVE: ${{ vars.IANS_TV_ANCHOR_RESERVE }} # dollars that stay on HeyGen, default 2
+          IANS_TV_VOICE_DAILY: ${{ vars.IANS_TV_VOICE_DAILY }} # narrator credits a day at full price
+          IANS_TV_YOUTUBE: ${{ vars.IANS_TV_YOUTUBE }} # wide = YouTube gets the 16:9 version instead of the Short
           HEYGEN_API_KEY: ${{ secrets.HEYGEN_API_KEY }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           MODE: ${{ steps.mode.outputs.mode }}
@@ -181,8 +197,12 @@ jobs:
         run: |
           if [ "$MODE" = clip ] || [ "$MODE" = breaking ]; then node ians/auto.mjs
           elif [ "$MODE" = bulletin ]; then node ians/bulletin.mjs
-          elif [ "$MODE" = haryana ]; then node ians/haryana-package.mjs
-          else node ians/package.mjs "$MODE"; fi
+          else
+            code=0; node ians/tv-package.mjs "$MODE" || code=$?
+            # 4 = no TV package in this slot: the older format is made, as before 2 Jan 2027.
+            if [ "$code" != 4 ]; then exit "$code"; fi
+            if [ "$MODE" = haryana ]; then node ians/haryana-package.mjs; else node ians/package.mjs "$MODE"; fi
+          fi
       - name: Left-out clips (save)
         if: ${{ always() && steps.pick.outputs.unfit == '1' }}
         uses: actions/cache/save@v4
@@ -195,6 +215,12 @@ jobs:
         with:
           path: newsroom/ians-state
           key: ians-haryana-refused-v1-${{ github.run_id }}
+      - name: TV package use (save)
+        if: ${{ always() && hashFiles('newsroom/ians-tv/state.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: newsroom/ians-tv
+          key: ians-tv-v1-${{ github.run_id }}
       # Saved even when the run fails, so anchor shots already paid for are kept for the next package.
       - name: Anchor cache (save)
         if: ${{ always() && (steps.mode.outputs.mode == 'pair' || steps.mode.outputs.mode == 'roundup' || steps.mode.outputs.mode == 'bulletin' || steps.mode.outputs.mode == 'haryana') && hashFiles('newsroom/anchor-cache/*.mp4', 'newsroom/anchor-cache/*.mp3') != '' }}
