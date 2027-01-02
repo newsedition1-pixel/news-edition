@@ -190,3 +190,12 @@ test('unreadable says how many list items cannot be used and how new they are', 
   assert.equal(unreadable([good], now), '')
   assert.equal(unreadable([good, english], now), '1 not usable (1 without a Hindi title), the newest 20 min old')
 })
+
+test('a single Reel keeps whom it is about in its title and its background in the posts', () => {
+  const t = 'आजम खान पर अरविंद सिंह गोप: “ऐसे लोग सदियों में पैदा होते हैं”'
+  assert.equal(ytTitle(t), `${t} #Shorts`)
+  const why = 'आजम खान पर तंज के जवाब में सपा नेता ने पलटवार किया।'
+  assert.ok(captionFor(t, why).startsWith(`${t}\n\n${why}\n\nआप इस बयान से सहमत हैं?`))
+  assert.match(ytDescription(t, '020127_ed_short_x', '', why), new RegExp(`\n\n${why}\n\nइस बयान पर`))
+  assert.ok(!captionFor(t).includes('undefined'))
+})

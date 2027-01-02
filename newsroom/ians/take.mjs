@@ -50,7 +50,7 @@ export const REEL_TAKE_MIN = 8
 
 /**
  * What a single clip becomes (ians/auto.mjs): { skip } when it cannot make a good Reel, { stretch, headline } when it is cut to its
- * statement, {} when it goes out whole as before (scenes, or a clip that could not be listened to). `captioned`: enough is said for
+ * statement (`context`: its background in one sentence, for the post), {} when it goes out whole as before (scenes, or a clip that could not be listened to). `captioned`: enough is said for
  * captions; `take`: the site's answer for a clip with speech, `edges` its exact cut.
  */
 export function reelPart({ title, kind, captioned, take = null, edges = null }) {
@@ -60,7 +60,7 @@ export function reelPart({ title, kind, captioned, take = null, edges = null }) 
   // A star at an airport says a few words: no statement, and none is needed.
   if (!take) return quoted || captioned ? { skip: 'speech, but no complete statement' } : {}
   if (edges.end - edges.start < REEL_TAKE_MIN) return { skip: `its statement is only ${(edges.end - edges.start).toFixed(0)} s long` }
-  return { stretch: `${edges.start.toFixed(2)}-${edges.end.toFixed(2)}`, headline: take.headline }
+  return { stretch: `${edges.start.toFixed(2)}-${edges.end.toFixed(2)}`, headline: take.headline, ...(take.context ? { context: take.context } : {}) }
 }
 
 /** The clips that were listened to and left out, for a day: { name: time }. */

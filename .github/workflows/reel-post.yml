@@ -69,6 +69,7 @@ jobs:
           REEL_FILE: ${{ inputs.file }}
           REEL_TITLE: ${{ inputs.title }}
           REEL_TAKE: ${{ inputs.take }}
+          REEL_META: ${{ inputs.meta }}
         run: |
           set -eu
           if [ "${IANS_ON:-}" != "on" ]; then echo "IANS clips are off (repository variable IANS_VIDEO is not \"on\")"; exit 1; fi
@@ -83,8 +84,10 @@ jobs:
           # Only the clip's one complete statement (ians/auto.mjs, 2 Jan 2027).
           if [ -n "$REEL_TAKE" ]; then node ians/cut.mjs out/ians-clip.mp4 "$REEL_TAKE"; fi
           headline=$(printf '%s' "$REEL_TITLE" | sed -E 's/#[^ ]+//g; s/ +/ /g; s/^ //; s/ $//')
+          # The agency's text too (without its headline), for the spelling of names that ours leaves out (2 Jan 2027).
+          agency=$(printf '%s' "${REEL_META:-}" | jq -r '(.source // "") | split("\n")[1:] | join(" ")' 2>/dev/null | tr '\n' ' ' || true)
           # Hindi captions of what is said (30 Dec 2026 growth plan; repository variable IANS_CAPTIONS=off stops them).
-          if [ "${IANS_CAPTIONS:-}" != "off" ]; then node ians/captions.mjs out/ians-clip.mp4 out/captions.json "$headline"; else echo '[]' > out/captions.json; fi
+          if [ "${IANS_CAPTIONS:-}" != "off" ]; then node ians/captions.mjs out/ians-clip.mp4 out/captions.json "$headline. $agency"; else echo '[]' > out/captions.json; fi
           python3 ians/ians_reel.py out/ians-clip.mp4 "$headline" out/reel.mp4 --captions out/captions.json
           echo "REEL_LOCAL=out/reel.mp4" >> "$GITHUB_ENV"
           echo "REEL_X=1" >> "$GITHUB_ENV"

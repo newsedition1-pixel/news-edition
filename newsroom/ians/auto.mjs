@@ -103,7 +103,7 @@ async function partOf(c, path, dur) {
   if (kind !== 'speech') return reelPart({ title: c.title, kind, captioned })
   let t
   try {
-    t = await site('/api/reel-post/ians-take', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text.slice(0, 700), segments: heard, maxSeconds: REEL_TAKE_MAX }) })
+    t = await site('/api/reel-post/ians-take', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text.slice(0, 700), segments: heard, maxSeconds: REEL_TAKE_MAX, alone: true }) })
   } catch (e) { log(`statement not looked for (${String(e.message ?? e).slice(0, 100)})`); return {} }
   if (!t.take && /no answer/.test(t.why ?? '')) return {}
   return reelPart({ title: c.title, kind, captioned, take: t.take ?? null, edges: t.take ? takeEdges(t.take, quietPoints(path), dur) : null })
@@ -200,11 +200,11 @@ async function main() {
       listened++
       part = await partOf(c, 'out/candidate.mp4', dur)
       if (part.skip) { leaveOut(c.name); log(`skip (${part.skip}): ${c.title}`); continue }
-      if (part.stretch) log(`statement: ${part.stretch} s of ${dur.toFixed(0)} s, ${part.headline}`)
+      if (part.stretch) log(`statement: ${part.stretch} s of ${dur.toFixed(0)} s, ${part.headline}${part.context ? ` | ${part.context}` : ''}`)
     }
     const words = part.headline ?? c.title
     const inputs = {
-      slug: c.breaking ? breakingSlug(c.name) : clipSlug(c.name), file, title: ytTitle(words), description: ytDescription(words, c.name, categoryTags(cat)), caption: captionFor(words),
+      slug: c.breaking ? breakingSlug(c.name) : clipSlug(c.name), file, title: ytTitle(words), description: ytDescription(words, c.name, categoryTags(cat), part.context), caption: captionFor(words, part.context),
       publish_at: '', youtube: 'true', test: 'false', ians: 'true',
       // For the quality check: the agency's own words, so it can tell who speaks and compare names.
       take: part.stretch ?? '', meta: JSON.stringify({ source: `${c.title}\n${c.text}`.slice(0, 1500) }),
