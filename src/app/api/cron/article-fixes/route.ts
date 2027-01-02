@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { eq } from 'drizzle-orm'
 import { authoriseCron } from '@/lib/news/cronGate'
 import { db } from '@/lib/db'
-import { articles } from '@/lib/db/schema'
+import { articles, categories } from '@/lib/db/schema'
 import { getSetting, setSetting } from '@/lib/settings'
 import { addNewest, parseList, NIGHT_BACKUP_KEY, NIGHT_BACKUP_MAX, type NightBackup } from '@/lib/news/nightFix'
 
@@ -38,15 +38,15 @@ function swap(text: string, pairs: [string, string][]): string | null {
 }
 
 /**
- * One-off fixes from the 1 Jan 2027 night quality watch, approved by the owner ("Haan, theek karo", 1 Jan 17:12 UTC). Nothing
- * new is added beyond what the reports carry: Reporter TV gets the ministry order's stated reasons and the High Court's refusal of
- * interim relief; the Mahanadi deal waits for the tribunal's order, so it is no longer "resolved"; an unsourced "another version"
- * line on the UPI cap goes (the cap dates from November 2020); the Israeli intelligence was about Iran's alleged links to Cuba's
- * drone programme, and a file name stops showing as the Cuba photo's caption; unrelated "More on this story" links, a link inside a
- * quote, an unnamed "experts have indicated" line, a broken heading and repeating sections and FAQs go. The old text, FAQs and
- * status are saved first in the night fix's backup list (`night-fix.yml`, restore=<slug>); old headlines and descriptions are in
- * this file's git history. Preview builds run only on branches ending in -preview, and only for a commit pushed there first. The Starc seasons fix of 1 Jan (PR 244) ran once and is done; its text is not touched here.
- * GitHub OIDC (`article-fixes.yml`, master only). GET ?apply=1 makes the changes.
+ * One-off fixes from the 2 Jan 2027 night quality watch, approved by the owner ("Haan, theek karo", 2 Jan 16:25 UTC). Nothing
+ * new is added beyond what the reports carry: the UP pension rises from the ₹1,000 paid until 31 December (₹300 is the older
+ * amount the chief minister compared it with); Trump's "50-50, maybe 70-30" remark about Mojtaba Khamenei is added as an
+ * unconfirmed claim that Iran rejects; both Gurez articles give the same toll (72 across Gund Gul Sheikh 47, Abdulahan 13 and
+ * three Tulail villages 12; 16 of Gund Gul Sheikh's bodies were found on 1 January), and the rescue article moves to State;
+ * repeating sections and lines, unrelated "More on this story" links and a bare "Doval" go. The old text, FAQs and status are
+ * saved first in the night fix's backup list (`night-fix.yml`, restore=<slug>). The fixes of 1 Jan ran once and are done; they
+ * are in this file's git history. Preview builds run only on branches ending in -preview, and only for a commit pushed there
+ * first. GitHub OIDC (`article-fixes.yml`, master only). GET ?apply=1 makes the changes.
  */
 type Faqs = NonNullable<Row['faqs']>
 
@@ -78,68 +78,78 @@ function fix(pairs: [string, string][], faqEdits: { q: string; answer?: string; 
   }
 }
 
-const WATER_TITLE = 'Amit Shah Brokered Five Inter-State Water Agreements in 2026; Mahanadi Deal Awaits Tribunal'
-const WATER_DESC = 'Amit Shah brokered water agreements on the Yamuna, Narmada, Sone and Tons rivers in 2026, and Odisha and Chhattisgarh agreed on the Mahanadi; the tribunal\u2019s order on that is still awaited.'
+const GUREZ_RESCUE_DESC = 'Officials put the Gurez avalanche toll at 72, including 47 in Gund Gul Sheikh and 13 in Abdulhan. The Army said Tulail\u2019s connectivity returned after 71 hours.'
 
 const FIXES: Fix[] = [
   {
-    slug: 'kerala-journalists-union-seeks-restoration-of-reporter-tv-licence',
-    what: 'the ministry order\u2019s reasons and the High Court\u2019s refusal of interim relief added',
+    slug: 'up-pension-increase-takes-monthly-payment-to-1500',
+    what: 'the pension rises from the ₹1,000 paid until 31 December; ₹300 is the older amount the chief minister compared it with',
+    apply: fix([
+      ['The UP pension increase will raise monthly payments from ₹300 to ₹1,500 for recipients', 'The UP pension increase will raise monthly payments from ₹1,000 to ₹1,500 for recipients'],
+      ['The chief minister described the monthly rise as a five-fold increase. He said:', 'The ₹1,000 rate was paid until December 31. Comparing the new rate with an older amount, the chief minister described it as a five-fold increase. He said:'],
+      ['The revised rate takes the annual pension for beneficiaries in the three schemes from ₹3,600 to ₹18,000. The chief minister\'s comparison puts the monthly payment at five times its earlier amount.',
+        'The revised rate is ₹500 a month more than the ₹1,000 paid until December 31, or ₹18,000 a year. The chief minister\'s comparison with the older ₹300 rate puts it at five times that amount.'],
+    ]),
+  },
+  {
+    slug: 'iran-supreme-leaders-absence-in-focus-after-strikes',
+    what: 'Trump\u2019s remark that Khamenei may have been killed added, as an unconfirmed claim that Iran rejects',
     apply: fix([[
-      'The Union Ministry of Information and Broadcasting revoked the channel\u2019s licence.',
-      'The Union Ministry of Information and Broadcasting cancelled the channel\u2019s satellite broadcasting permission in an order on December 31, citing changes in ownership, management or control without its prior approval and the company\u2019s failure to furnish required information and documents despite repeated notices. The Ministry of Home Affairs had earlier denied the company security clearance. The channel has challenged the order, and the Kerala High Court declined to grant interim relief for the immediate restoration of its satellite transmission, placing the petition before a regular bench.',
+      'closed the Strait of Hormuz.</p>',
+      'closed the Strait of Hormuz.</p><p>US President Donald Trump said in an interview on Friday that the chances US forces had killed Mojtaba Khamenei in the new strikes were \u201c50-50, maybe 70-30\u201d, and that it would be known within 24 or 48 hours. The claim has not been confirmed, and Iran has rejected reports of his death.</p>',
     ]]),
   },
   {
-    slug: 'amit-shah-leads-historic-settlements-in-five-water-disputes-across-india',
-    what: 'the Mahanadi agreement is no longer called resolved: the tribunal\u2019s order is still awaited',
+    slug: 'gurez-avalanche-rescue-reaches-villages-cut-off-by-snow',
+    what: 'the 72 toll added (47 in Gund Gul Sheikh, 16 of them on 1 January); moved from Governance to State',
+    apply: async (r) => {
+      const text = await fix([
+        ['At Gund Gul Sheikh in Tulail Valley, police put the number of bodies recovered at 16 and said eight people remained missing beneath the snow.',
+          'At Gund Gul Sheikh in Tulail Valley, police said 16 bodies were recovered on January 1, taking the village\u2019s toll to 47, and eight people remained missing beneath the snow.'],
+        ['where one person was missing. The village was cut off by 12 feet of snow, adding to the difficulty of reaching residents in the valley.</p>',
+          'where one person was missing. The village was cut off by 12 feet of snow, adding to the difficulty of reaching residents in the valley.</p><p>Officials put the death toll from the Gurez avalanches at 72, with 10 people still missing. Besides Gund Gul Sheikh and Abdulhan, the toll includes deaths in Badogam, Angaikot and Mazgund in Tulail.</p>'],
+      ], [], { excerpt: GUREZ_RESCUE_DESC, seoDescription: GUREZ_RESCUE_DESC })(r)
+      if (!text || text.content === '\u0000') return text
+      const [state] = await db.select({ id: categories.id }).from(categories).where(eq(categories.slug, 'state')).limit(1)
+      return state && r.categoryId !== state.id ? { ...text, categoryId: state.id } : text
+    },
+  },
+  {
+    slug: 'gurez-avalanche-inquiry-ordered-as-police-put-toll-at-72',
+    what: 'the 72 toll is the Gurez total across five places, not two villages; Gund Gul Sheikh\u2019s 16 bodies were for 1 January, 47 in all',
     apply: fix([
-      ['bring resolution to issues that have remained unresolved for years and involve rivers', 'address issues that had remained unresolved for years, though the Mahanadi agreement still awaits the tribunal\u2019s order, and involve rivers'],
-      ['resolves a disagreement that had lasted for years and sets a new standard for central mediation in such matters.',
-        'is a step towards ending a dispute that has lasted for years; both states have told the tribunal they are seriously considering the technical committee\u2019s report, and its order is still awaited.'],
-    ], [], { title: WATER_TITLE, seoTitle: 'Amit Shah brokered five water agreements; Mahanadi awaits tribunal', seoDescription: WATER_DESC, excerpt: WATER_DESC }),
+      ['The toll from avalanches across the region rose to 72 on January 1.', 'The death toll from avalanches in the Gurez sector rose to 72 on January 1.'],
+      ['The police figure covered Gund Gul Sheikh and Abdulahan.', 'The toll covers Gund Gul Sheikh, where 47 people died, Abdulahan, where 13 died, and Badogam, Angaikot and Mazgund in Tulail.'],
+      ['Police said 16 bodies were recovered from the village on January 1 and eight people', 'Police said 16 bodies were recovered from the village on January 1, taking its toll to 47, and eight people'],
+    ]),
   },
   {
-    slug: 'upi-market-share-cap-delay-draws-congress-sovereignty-warning',
-    what: 'unsourced "another version" line (2024) removed; the cap dates from November 2020',
-    apply: fix([], [], {}, [/<p>Another version dates the NPCI\u2019s first proposal for the 30% cap to 2024[^<]*<\/p>/]),
+    slug: 'up-teacher-exams-face-inquiry-into-ai-paper-allegations',
+    what: '"What it means" that repeated the sections above removed; the unrelated drone hub link removed',
+    apply: fix([], [], {}, [
+      /<h2>What it means for UP teacher exams<\/h2>\s*<ul>[\s\S]*?<\/ul>\s*<p>[^<]*<\/p>\s*/,
+      /<li><a href="\/article\/india-opens-500-crore-military-drone-technology-hub-at-iit-kanpur">[^<]*<\/a><\/li>/,
+    ]),
   },
   {
-    slug: 'trump-says-us-aims-to-evacuate-stranded-americans-after-cuba-strike',
-    what: 'the Israeli intelligence was about Iran\u2019s alleged links to Cuba\u2019s drones, not yet corroborated; file name no longer shown as the photo caption',
-    apply: fix([[
-      'President Trump said he had received information based on Israeli intelligence that suggested Cuban drones might target his Mar-a-Lago property in Florida.',
-      'President Trump said he had been briefed on Israeli intelligence about Iran\u2019s alleged links to Cuba\u2019s drone programme, including a possible threat to his Mar-a-Lago property in Florida. US intelligence has not corroborated that report.',
-    ]], [], { coverImageAlt: '' }),
+    slug: 'iran-attack-naseem-siddiqui-warns-of-wider-war',
+    what: 'the repeated "not a claim that a world war had begun" line and the repeating "What it means" removed',
+    apply: fix([[' The possibility he described depended on further involvement by other major powers; it was not a claim that a world war had begun.', '']], [], {},
+      [/<h2>What it means for the Iran attack<\/h2>\s*(?:<p>[^<]*<\/p>\s*){3}/]),
   },
   {
-    slug: 'fcc-clears-starclouds-88000-satellite-space-data-centre-project',
-    what: 'unrelated "More on this story" links (Nvidia pay, chip case, cyberattacks) removed',
-    apply: fix([], [], {}, [/<h2>More on this story<\/h2>\s*<ul>\s*<li><a href="\/article\/jensen-huang-to-receive[\s\S]*?<\/ul>/]),
+    slug: 'rozgar-mela-over-71000-get-job-letters-from-modi',
+    what: 'unrelated Toronto visit and Carney links removed',
+    apply: fix([], [], {}, [
+      /<li><a href="\/article\/pm-modi-in-toronto-india-targets-top-3-economies[^"]*">[^<]*<\/a><\/li>/,
+      /<li><a href="\/article\/carney-to-skip-modis-toronto-rally-after-sikh-community-objections">[^<]*<\/a><\/li>/,
+    ]),
   },
   {
-    slug: 'up-polls-about-protecting-sanatan-dharma-says-west-bengal-cm-adhikari',
-    what: 'broken heading fixed; the FAQ that repeats the headline removed',
-    apply: fix([['<h2>What it means for UP polls Sanatan Dharma discussion</h2>', '<h2>What it means for the UP election</h2>']],
-      [{ q: 'Who said the UP polls are about protecting Sanatan Dharma', drop: true }]),
-  },
-  {
-    slug: 'ustr-greer-calls-india-trade-deal-a-key-win-for-us-in-2026',
-    what: 'unnamed "experts have indicated" line and the unrelated Carney rally link removed',
-    apply: fix([[' However, experts have indicated that Indian exports are not expected to be significantly affected by the expanded copper tariffs.', '']],
-      [], {}, [/<li><a href="\/article\/carney-to-skip-modis-toronto-rally-after-sikh-community-objections">[^<]*<\/a><\/li>/]),
-  },
-  {
-    slug: 'mitchell-starc-hints-at-odi-exit-after-2027-world-cup',
-    what: 'link removed from inside his quote; the unrelated women\u2019s Test link removed (IPL seasons correction kept)',
-    apply: fix([['[<a href="/article/nicholls-125-puts-new-zealand-ahead-by-four-runs-against-australia-in-1st-test">Test cricket</a>]', '[Test cricket]']],
-      [], {}, [/<h2>More on this story<\/h2>\s*<ul>\s*<li><a href="\/article\/ind-w-vs-sa-w-test[^"]*">[^<]*<\/a><\/li>\s*<\/ul>/]),
-  },
-  {
-    slug: 'delimitation-commission-seeks-associate-member-names',
-    what: '"What it means" and the two FAQs that repeated the sections above them removed',
-    apply: fix([], [{ q: 'Can associate members vote', drop: true }, { q: 'Who chairs the commission', drop: true }], {},
-      [/<h2>What it means for the delimitation commission<\/h2>\s*(?:<p>[^<]*<\/p>\s*){3}/]),
+    slug: 'vikram-misri-appointed-additional-nsa-for-two-years',
+    what: '"Doval" given his full name and post; the unrelated Doral Declaration link removed',
+    apply: fix([['Strategic Affairs under Doval from', 'Strategic Affairs under National Security Advisor Ajit Doval from']], [], {},
+      [/<li><a href="\/article\/doral-declaration-affirms-indias-energy-independence[^"]*">[^<]*<\/a><\/li>/]),
   },
 ]
 
