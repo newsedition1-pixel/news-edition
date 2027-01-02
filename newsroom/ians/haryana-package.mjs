@@ -117,8 +117,8 @@ export function withoutPlates(path, shots, need = 8) {
 export const speakerCrop = (path, b) => face('crop', path, b.start, b.end).crop ?? undefined
 
 const REFUSED = 'ians-state/haryana-refused.json'
-function readRefused() { try { return refusedNow(JSON.parse(readFileSync(REFUSED, 'utf8'))) } catch { return {} } }
-function noteRefusal(name, reasons) {
+export function readRefused() { try { return refusedNow(JSON.parse(readFileSync(REFUSED, 'utf8'))) } catch { return {} } }
+export function noteRefusal(name, reasons) {
   mkdirSync('ians-state', { recursive: true })
   writeFileSync(REFUSED, JSON.stringify(addRefusal(readRefused(), name, reasons.join('; '))))
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'refused=1\n')

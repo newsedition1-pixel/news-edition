@@ -73,14 +73,20 @@ export const HARYANA_SEARCH = ['हरियाणा', 'haryana', 'नायब
  * the short videos: the plain search leaves some of those out, mostly the leaders' own statements (seen 1 Jan 2027).
  */
 export async function listHaryana(token) {
-  const asks = HARYANA_SEARCH.flatMap((q) => ['', 'language=hindi&tags=short_videos&'].map((f) => `${f}query=${encodeURIComponent(q)}&page=1`))
+  const items = await listSearch(token, HARYANA_SEARCH)
+  log(`search: ${items.length} clips on Haryana and its leaders`)
+  return items
+}
+
+/** The newest clips found by these words, in any section and of any length, and the same among the short videos. */
+export async function listSearch(token, words) {
+  const asks = words.flatMap((q) => ['', 'language=hindi&tags=short_videos&'].map((f) => `${f}query=${encodeURIComponent(q)}&page=1`))
   const lists = await Promise.all(asks.map(async (ask) => {
     const res = await fetchRetry(`${API}/elastic/video/list/?${ask}`, { headers: { Authorization: `Bearer ${token}` }, timeoutMs: 30_000 }, IANS_WAITS)
     if (!res.ok) throw new Error(`IANS search answered ${res.status}`)
     return listItems(await res.json())
   }))
   const byId = new Map(lists.flat().map((it) => [String(it?.id ?? JSON.stringify(it).slice(0, 200)), it]))
-  log(`search: ${byId.size} clips on Haryana and its leaders`)
   return [...byId.values()]
 }
 
