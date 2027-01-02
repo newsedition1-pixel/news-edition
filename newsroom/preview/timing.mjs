@@ -16,8 +16,13 @@ at(`${clips.length} clips; story of ${group.length}: blur ${group.some(needsBlur
 const media = []
 for (const c of group) { let f = null; for (const u of c.files) if (await fileOk(u).catch(() => false)) { f = u; break } if (!f) continue; const p = `out/t${media.length}.mp4`; writeFileSync(p, Buffer.from(await (await fetch(f)).arrayBuffer())); media.push([p, Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', p]))]) }
 at(`downloaded ${media.map((m) => m[1].toFixed(0)).join(' + ')} s`)
-const lists = await Promise.all(media.map(async ([p, d], n) => JSON.parse((await run('node', ['ians/tv-shots.mjs', p, String(d), String(n)], { maxBuffer: 1 << 24 })).stdout)))
+process.env.OMP_THREAD_LIMIT = '1'; process.env.OPENCV_FOR_THREADS_NUM = '1'
+const lists = await Promise.all(media.map(async ([p, d], n) => JSON.parse((await run('node', ['ians/tv-shots.mjs', p, String(d), String(n), '16'], { maxBuffer: 1 << 24 })).stdout)))
 at(`pictures read: ${lists.map((l) => l.length).join(' + ')} shots, ${lists.flat().filter((s) => !s.face).length} without faces`)
 const todo = lists.flatMap((l, i) => l.slice(0, 4).map((s) => [media[i][0], s])); const total = todo.reduce((a, [, s]) => a + s.end - s.start + 1, 0); let k = 0; const n = todo.length
-await Promise.all([0, 1, 2].map(async () => { for (let x = todo.shift(); x; x = todo.shift()) { const o = `out/s${k++}`; await run('ffmpeg', ['-y', '-v', 'error', '-nostdin', '-ss', String(x[1].start), '-i', x[0], '-t', String(x[1].end - x[1].start + 1), '-c:v', 'libx264', '-crf', '15', '-preset', 'veryfast', '-c:a', 'aac', `${o}.sharp.mp4`]); await run('python3', ['ians/ians_blur.py', `${o}.sharp.mp4`, `${o}.mp4`]) } }))
+await Promise.all([0, 1, 2, 3].map(async () => { for (let x = todo.shift(); x; x = todo.shift()) { const o = `out/s${k++}`; await run('ffmpeg', ['-y', '-v', 'error', '-nostdin', '-ss', String(x[1].start), '-i', x[0], '-t', String(x[1].end - x[1].start + 1), '-c:v', 'libx264', '-crf', '15', '-preset', 'veryfast', '-c:a', 'aac', `${o}.sharp.mp4`]); await run('python3', ['ians/ians_blur.py', `${o}.sharp.mp4`, `${o}.mp4`]) } }))
 at(`${n} pieces blurred, ${total.toFixed(0)} s of film`)
+
+delete process.env.OPENCV_FOR_THREADS_NUM
+const sh = JSON.stringify(lists[1].map((x) => [x.start, x.end])); const [o, nw] = ['preview/face_old.py', 'ians/ians_face.py'].map((f) => execFileSync('python3', [f, 'plates', media[1][0], sh]).toString().trim())
+at(`plates old and new agree: ${o === nw} ${nw}`)

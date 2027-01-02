@@ -87,11 +87,15 @@ async function fetchClip(c, path) {
   return { clip: c, path, dur, w: width, h: height, segments }
 }
 
-const run = promisify(execFile)
+// Several of these run side by side, so each keeps to one thread: with four each they stood in each other's way (7 minutes for 29 shots, 2 Jan 2027).
+const ONE = { ...process.env, OMP_THREAD_LIMIT: '1', OPENCV_FOR_THREADS_NUM: '1' }
+const run = (program, args, timeout) => promisify(execFile)(program, args, { timeout, maxBuffer: 1 << 24, env: ONE })
+/** Shots looked at in each clip, by the number of clips: a package shows about fifteen in all. */
+const LOOKED_AT = [30, 30, 22, 16]
 /** All clips' shots together, without the pictures that two of them share; each clip is read by a program of its own (tv-shots.mjs), side by side. */
 async function poolOf(media) {
   const lists = await Promise.all(media.map(async (m, n) => {
-    try { return JSON.parse((await run('node', ['ians/tv-shots.mjs', m.path, String(m.dur), String(n)], { timeout: 300_000, maxBuffer: 1 << 24 })).stdout) } catch (e) { log(`pictures not read (${String(e.message).slice(0, 80)}): ${m.clip.title}`); return [] }
+    try { return JSON.parse((await run('node', ['ians/tv-shots.mjs', m.path, String(m.dur), String(n), String(LOOKED_AT[media.length] ?? 16)], 300_000)).stdout) } catch (e) { log(`pictures not read (${String(e.message).slice(0, 80)}): ${m.clip.title}`); return [] }
   }))
   const all = lists.flatMap((list, of) => list.map((s) => ({ clip: media[of].path, of, ...s })))
   const { same = [] } = all.length ? frames('same', JSON.stringify(all.map((s) => [s.clip, s.start, s.end]))) : {}
@@ -256,13 +260,13 @@ async function make(story, n, more) {
 async function blurShown(tv, media) {
   const { list, put } = shownFilm(tv, media.map((m) => m.path))
   const todo = [...list.entries()]
-  await Promise.all([0, 1, 2].map(async () => {
+  await Promise.all([0, 1, 2, 3].map(async () => {
     for (let next = todo.shift(); next; next = todo.shift()) {
       const [i, x] = next
       const [sharp, soft] = [`out/tv-show${i}.sharp.mp4`, `out/tv-show${i}.mp4`]
       // A second more than is shown, since a last shot may run on (ians_tv.py Film).
-      await run('ffmpeg', ['-y', '-v', 'error', '-nostdin', '-ss', x.start.toFixed(2), '-i', x.clip, '-t', (x.end - x.start + (x.speaker ? 0.1 : 1)).toFixed(2), '-c:v', 'libx264', '-crf', '15', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '192k', sharp], { timeout: 120_000 })
-      await run('python3', ['ians/ians_blur.py', sharp, soft, ...(x.speaker ? ['--speaker'] : [])], { timeout: 400_000 })
+      await run('ffmpeg', ['-y', '-v', 'error', '-nostdin', '-ss', x.start.toFixed(2), '-i', x.clip, '-t', (x.end - x.start + (x.speaker ? 0.1 : 1)).toFixed(2), '-c:v', 'libx264', '-crf', '15', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '192k', sharp], 120_000)
+      await run('python3', ['ians/ians_blur.py', sharp, soft, ...(x.speaker ? ['--speaker'] : [])], 400_000)
       put(i, soft)
     }
   }))
