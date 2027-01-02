@@ -172,6 +172,21 @@ export function haryanaStories(clips, told, now = Date.now(), maxAgeH = 40, poli
     .filter((c) => { const dup = seen.some((s) => sameStory(c.title, `${s.title} ${s.text}`)); seen.push(c); return !dup })
 }
 
+/** A story may be stopped by the quality check this often; then it is left alone. */
+export const REFUSALS_MAX = 2
+
+/** The stories the check stopped in the last two days (longer than a story stays fresh): { clip name: { n, at, why } }. */
+export const refusedNow = (list, now = Date.now()) => Object.fromEntries(Object.entries(list ?? {}).filter(([, r]) => r && now - r.at < 48 * 3_600_000))
+
+/** The list with one more refusal of a story; its reasons go to the writer next time, so the same version is never made again. */
+export const addRefusal = (list, name, why, now = Date.now()) => ({ ...refusedNow(list, now), [name]: { n: (refusedNow(list, now)[name]?.n ?? 0) + 1, at: now, why: String(why).slice(0, 400) } })
+
+/** Stories never stopped first, then those stopped once; one stopped twice is out (on 1 and 2 Jan 2027 one story was made and checked four times). */
+export function withoutRefused(stories, list) {
+  const n = (c) => list[c.name]?.n ?? 0
+  return [...stories.filter((c) => !n(c)), ...stories.filter((c) => n(c) > 0 && n(c) < REFUSALS_MAX)]
+}
+
 /** Readable phone numbers and number plates: such a picture is left out. */
 export const privateText = (ocr) => /(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}/.test(ocr) || /\b[A-Z]{2}[\s-]?\d{1,2}[\s-]?[A-Z]{1,3}[\s-]?\d{4}\b/.test(ocr)
 

@@ -30,6 +30,8 @@ export interface StorySource {
   voice?: boolean
   /** Headline and text of the other side's clip. */
   second?: string
+  /** Why the quality check stopped an earlier version of this story. */
+  note?: string
   segments: StorySegment[]
 }
 
@@ -93,10 +95,11 @@ export function storyPrompt(src: StorySource): { system: string; user: string } 
       '"headline": what happened, at most 10 words, for the top of the screen, starting with the place.',
       `"lines": ${LINES_MIN} to ${LINES_MAX} narrator lines, each one to three sentences and at most 190 characters, at most ${NARRATION_MAX} characters in all. The first says what happened and where. The last says where the matter stands now. A line just before a person speaks ends by introducing that person ("एसपी करण गोयल ने बताया।"), using the name only if the source gives it; when the line already names that person, it needs no second sentence for that.`,
       '"bytes": at most 2 places where a person of the story speaks. The transcript also holds a news agency narrator who describes events in the third person: that voice is NEVER a byte. A byte is a police officer, official, victim, witness, family member, player, farmer or resident speaking for themselves. Each: {"after": number of the line it follows (1 = after the first line), "from": first transcript number, "to": last transcript number, "speaker": name and post or who they are, "role": "official" or "public", "headline": the main thing they say, at most 9 words}. Consecutive transcript lines of one speaker, 4 to 15 seconds, the most telling part. Prefer an ordinary person ("public") when one speaks. If you are not sure a line is a person of the story, leave it out; an empty list is fine.',
+      'The narrator never says what the person then says in their own voice: the line before a byte only introduces the person and the subject, and the line after it brings something new.',
       '"outro": a short open Hindi question to the viewer about this story, at most 8 words.',
       'Answer JSON only: {"hook":"","headline":"","lines":[""],"bytes":[],"outro":""' + (src.politics ? ',"card":null' : '') + '}.',
     ].join('\n'),
-    user: `Place: ${src.place}\nHeadline: ${src.title}\nText: ${src.text.replace(/\s+/g, ' ').slice(0, 2500)}${src.second ? `\nThe other side\'s clip: ${src.second.replace(/\s+/g, ' ')}` : ''}\n\nTranscript (number [clip, seconds]: words):\n${src.segments.map((s) => `${s.i} [${s.clip === 1 ? 'public-reaction clip' : s.clip === 2 ? 'the other side\'s clip' : 'story clip'}, ${s.start.toFixed(1)}-${s.end.toFixed(1)}]: ${s.text}`).join('\n') || '(none)'}`,
+    user: `${src.note ? `An earlier version of this story was stopped by the quality check for: ${src.note}\nWrite it so that this does not happen again.\n\n` : ''}Place: ${src.place}\nHeadline: ${src.title}\nText: ${src.text.replace(/\s+/g, ' ').slice(0, 2500)}${src.second ? `\nThe other side\'s clip: ${src.second.replace(/\s+/g, ' ')}` : ''}\n\nTranscript (number [clip, seconds]: words):\n${src.segments.map((s) => `${s.i} [${s.clip === 1 ? 'public-reaction clip' : s.clip === 2 ? 'the other side\'s clip' : 'story clip'}, ${s.start.toFixed(1)}-${s.end.toFixed(1)}]: ${s.text}`).join('\n') || '(none)'}`,
   }
 }
 
@@ -130,6 +133,26 @@ function blockedFor(src: StorySource, text: string): string | null {
   return why && (src.politics || !/violence/.test(why)) ? why : null
 }
 
+const plainWords = (s: string) => latin(s).replace(/[^\u0900-\u0963\u0970-\u097Fa-zA-Z0-9\s]/g, ' ').split(/\s+/).filter(Boolean)
+
+/**
+ * Narrator lines (0-based) that say again what a person of the story says themselves: five words in a row, or most of the line's
+ * longer words. On 2 Jan 2027 the chief minister explained the share in the stamp duty and the narrator then told it once more.
+ */
+export function repeatedLines(lines: string[], bytes: (StoryByte | null)[]): number[] {
+  const said = bytes.filter((b): b is StoryByte => !!b).map((b) => plainWords(b.captions.map((c) => c.text).join(' ')))
+  return lines.flatMap((line, i) => {
+    const w = plainWords(line)
+    const long = [...new Set(w.filter((x) => x.length >= 4))]
+    const twice = said.some((s) => {
+      const run = ` ${s.join(' ')} `
+      if (w.some((_, k) => k + 5 <= w.length && run.includes(` ${w.slice(k, k + 5).join(' ')} `))) return true
+      return long.length >= 6 && long.filter((x) => s.includes(x)).length / long.length >= 0.6
+    })
+    return twice ? [i] : []
+  })
+}
+
 /** The number card, or null: two or three figures, each in the source and in the line it belongs to. A bad one is left out, not an error. */
 export function readCard(raw: unknown, lines: string[], src: StorySource): { line: number; items: StoryFigure[] } | null {
   const c = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -145,8 +168,8 @@ export function readCard(raw: unknown, lines: string[], src: StorySource): { lin
   return { line, items }
 }
 
-/** The model's script, checked. `plan` is null when it cannot be used; `issues` say why, for one more try. */
-export function checkStory(raw: unknown, src: StorySource): { plan: StoryPlan | null; issues: string[] } {
+/** The model's script, checked. `plan` is null when it cannot be used; `issues` say why, for one more try. `strict` (the first try) also sends back a narrator who repeats a person; alone that is a small fault, so the last try may keep it. */
+export function checkStory(raw: unknown, src: StorySource, strict = false): { plan: StoryPlan | null; issues: string[] } {
   const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const issues: string[] = []
   const hook = clean(v.hook)
@@ -197,6 +220,8 @@ export function checkStory(raw: unknown, src: StorySource): { plan: StoryPlan | 
     total += end - start
   }
   if (src.voice && !bytes.some(Boolean)) return { plan: null, issues: ['bytes: the leader speaks in this clip, so give their own words as a byte'] }
+  const twice = strict ? repeatedLines(lines, bytes) : []
+  if (twice.length) return { plan: null, issues: [`line ${twice.map((i) => i + 1).join(' and ')}: the person says this themselves in the byte; only introduce them there, and give another fact from the source in place of the repetition`] }
   const card = readCard(v.card, lines, src)
   return { plan: { hook, headline, lines, bytes, outro, ...(card ? { card } : {}) }, issues: [] }
 }
@@ -250,5 +275,5 @@ export function readSource(body: unknown): StorySource | null {
     const t = clean(r.text).slice(0, 300)
     return Number.isFinite(start) && Number.isFinite(end) && end > start && t ? [{ i, clip: r.clip === 1 ? 1 : r.clip === 2 ? 2 : 0, start, end, text: t }] : []
   })
-  return { title, text, place: clean(b.place).slice(0, 40) || 'हरियाणा', politics: b.politics === true, voice: b.voice === true, second: typeof b.second === 'string' ? b.second.slice(0, 1500) : '', segments }
+  return { title, text, note: clean(b.note).slice(0, 400), place: clean(b.place).slice(0, 40) || 'हरियाणा', politics: b.politics === true, voice: b.voice === true, second: typeof b.second === 'string' ? b.second.slice(0, 1500) : '', segments }
 }

@@ -40,6 +40,16 @@ class Numbers(unittest.TestCase):
             self.assertAlmostEqual(length(src), length(out), delta=0.05)
 
 
+class Captions(unittest.TestCase):
+    def test_a_number_is_never_cut_at_its_comma(self):
+        import ians_story
+        line = 'मुख्यमंत्री ने कहा कि पंचायतों को दो किस्तों में कुल करीब 1,480 करोड़ रुपये दिए गए हैं। पहली, दूसरी और १,२०० अलग।'
+        caps = [c['text'] for c in ians_story.phrases(line, 0, 10)]
+        self.assertEqual(' '.join(caps), line)
+        self.assertTrue(any('1,480' in c for c in caps) and any('१,२००' in c for c in caps))
+        self.assertTrue(any(c.endswith('पहली,') for c in caps))
+
+
 @unittest.skipUnless(importlib.util.find_spec('cv2'), 'opencv is not installed here')
 class Faces(unittest.TestCase):
     def test_ready_and_a_clip_without_people_is_left_as_it_is(self):
