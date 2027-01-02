@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { authoriseCron } from '@/lib/news/cronGate'
-import { checkContext, checkTake, takePrompt } from '@/lib/reel/iansTake'
+import { checkContext, checkTake, namedHeadline, takePrompt } from '@/lib/reel/iansTake'
 import { askWords } from '@/lib/video/quality'
 import { readHeard } from '@/lib/video/qualityPure'
 
@@ -27,6 +27,7 @@ export async function POST(request: NextRequest) {
   const p = takePrompt(body.title.slice(0, 300), text, pieces, maxSeconds, alone, file)
   const raw = await askWords(p.system, p.user)
   const r = raw ? checkTake(raw, pieces, maxSeconds, alone) : { why: 'no answer from the model' }
+  if (alone && 'take' in r) r.take.headline = namedHeadline(r.take.headline, (raw as { speaker?: unknown }).speaker, `${body.title} ${text}`, file)
   if (alone && 'take' in r) r.take.context = checkContext((raw as { context?: unknown }).context, `${body.title} ${text}`)
   return NextResponse.json(r, { headers: { 'Cache-Control': 'no-store' } })
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkContext, checkTake, takePrompt } from './iansTake'
+import { checkContext, checkTake, namedHeadline, takePrompt } from './iansTake'
 
 const pieces = [
   { start: 0, end: 5, text: 'जो भी राष्ट्रवादी मुसलमान हैं वो हमेशा' },
@@ -52,7 +52,7 @@ test('a single Reel: the prompt asks for a headline that names whom it is about,
   const p = takePrompt('शीर्षक', 'x', pieces, 45, true)
   assert.match(p.system, /at most 75 characters/)
   assert.match(p.system, /must know whom or what/)
-  assert.match(p.system, /"context": "\.\.\."\}/)
+  assert.match(p.system, /"context": "\.\.\.", "speaker": "\.\.\."\}/)
   const pkg = takePrompt('शीर्षक', 'x', pieces, 12)
   assert.match(pkg.system, /at most 60 characters/)
   assert.ok(!pkg.system.includes('context'))
@@ -74,4 +74,21 @@ test('the agency file name is given only when it names the speaker', () => {
   assert.match(p.user, /Agency file name: imran masood on iran/)
   assert.match(p.system, /never a post or party that no text gives/)
   assert.ok(!/file name/i.test(takePrompt('शीर्षक', 'x', pieces, 45, true).system))
+})
+
+test('a name stands before the quote only when it is a real person; a phrase never does', () => {
+  const q = '“अमेरिका की दादागिरी चल रही है”'
+  const iran = 'यह अमेरिका की दादागिरी चल रही है। दिल्ली: अमेरिका और इजरायल के ईरान पर हमले को लेकर बयान।'
+  const bare = `${q}, ईरान पर हमले पर बयान`
+  for (const speaker of [undefined, '', 'हमले पर', 'ईरान पर हमले पर']) assert.equal(namedHeadline(`ईरान पर हमले पर: ${q}`, speaker, iran), bare)
+  assert.equal(namedHeadline(`ईरान: ${q}`, 'ईरान', iran), q)
+  // A name that only the file gives, and one that nothing gives.
+  assert.equal(namedHeadline(`इमरान मसूद: ${q}`, 'इमरान मसूद', iran, 'imran masood on iran'), `इमरान मसूद: ${q}`)
+  assert.equal(namedHeadline(`इमरान मसूद: ${q}`, 'इमरान मसूद', iran), q)
+  const maurya = 'लखनऊ: यूपी के उपमुख्यमंत्री केशव प्रसाद मौर्य ने राहुल गांधी के दौरे पर कहा। मायावती ने जवाब दिया।'
+  assert.equal(namedHeadline(`केशव प्रसाद मौर्य: ${q}`, 'केशव प्रसाद मौर्य', maurya), `केशव प्रसाद मौर्य: ${q}`)
+  assert.equal(namedHeadline(`राहुल गांधी पर केशव प्रसाद मौर्य: ${q}`, undefined, maurya), `राहुल गांधी पर केशव प्रसाद मौर्य: ${q}`)
+  assert.equal(namedHeadline(`केशव मौर्य: ${q}`, 'केशव प्रसाद मौर्य', maurya), `केशव मौर्य: ${q}`)
+  assert.equal(namedHeadline(`मायावती: ${q}`, 'मायावती', maurya), `मायावती: ${q}`)
+  assert.equal(namedHeadline('एयरपोर्ट पर दिखे रोहित शर्मा', '', ''), 'एयरपोर्ट पर दिखे रोहित शर्मा')
 })

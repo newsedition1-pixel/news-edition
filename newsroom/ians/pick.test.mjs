@@ -223,3 +223,12 @@ test('a single Reel keeps whom it is about in its title and its background in th
   assert.match(ytDescription(t, '020127_ed_short_x', '', why), new RegExp(`\n\n${why}\n\nइस बयान पर`))
   assert.ok(!captionFor(t).includes('undefined'))
 })
+
+test('a phrase is never the speaker: no name line under the quote', () => {
+  for (const t of ['ईरान पर हमले पर: “अमेरिका की दादागिरी चल रही है”', 'हमले पर: “अमेरिका की दादागिरी चल रही है”', 'ईरान को लेकर: अमेरिका की दादागिरी चल रही है', '“अमेरिका की दादागिरी चल रही है”, ईरान पर हमले पर बयान']) {
+    assert.equal(splitQuote(t), null, t)
+    assert.ok(!/^— /m.test(ytDescription(t, 'x')), t)
+  }
+  assert.equal(splitQuote('ईरान पर इमरान मसूद: “अमेरिका की दादागिरी चल रही है”').speaker, 'इमरान मसूद')
+  assert.match(ytDescription('इमरान मसूद: “अमेरिका की दादागिरी चल रही है”', 'x'), /\n— इमरान मसूद\n/)
+})

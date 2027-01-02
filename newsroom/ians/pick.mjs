@@ -156,6 +156,11 @@ export const unpostedFirst = (clips, posted) => [...clips.filter((c) => !posted(
 
 const UP_TAG = /(उत्तर प्रदेश|यूपी|लखनऊ|अयोध्या|योगी|अखिलेश|सपा|मायावती|बसपा|आजम)/
 
+/** Words that stand in a phrase about something, never in a person's name ("हमले पर", "ईरान को लेकर"). */
+const NOT_A_NAME = new Set('पर में से को ने लेकर बारे है हैं था थे थी बयान हमला हमले मामला मामले मुद्दा मुद्दे विवाद युद्ध जंग चुनाव सवाल खबर ख़बर'.split(' '))
+/** Can this be who speaks? On 2 Jan 2027 "ईरान पर हमले पर: “…”" went out with "— हमले पर" where the speaker's name belongs. */
+export const canBeSpeaker = (s) => { const w = String(s ?? '').trim().split(/\s+/).filter(Boolean); return w.length > 0 && w.length <= 5 && !w.some((x) => NOT_A_NAME.has(x)) }
+
 /**
  * The speaker and the words of a statement clip's headline, or null. IANS writes statement headlines as "<context> पर <speaker>
  * बोले, <words>", "<speaker> ने कहा, <words>", "<speaker>: <words>" or "<speaker> का बयान, <words>" (seen 30 Dec 2026). The words
@@ -177,7 +182,7 @@ export function splitQuote(title) {
     // "सपा-कांग्रेस गठबंधन पर अखिलेश यादव" keeps only the name after the last " पर ".
     if (s.includes(' पर ')) s = s.split(' पर ').pop().trim()
     const w = words.trim().replace(/[।.]+$/, '')
-    if (s.split(' ').length > 5 || w.length < 8) continue
+    if (/ पर$/.test(speaker.trim()) || !canBeSpeaker(s) || w.length < 8) continue
     return { speaker: s, words: w }
   }
   return null
