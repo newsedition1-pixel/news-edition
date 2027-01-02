@@ -26,6 +26,7 @@ import { alreadyPosted, unpostedFirst, looksThirdParty, marker, packageSlotTaken
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { pickReaction } from './reaction.mjs'
+import { openingStretches, speakerOf } from './opening.mjs'
 import { hookOf, kindOfClip, takeCaptions, takeEdges } from './take.mjs'
 import { anchorParts, signoffVoice, speak } from './anchor.mjs'
 
@@ -225,7 +226,7 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
     log(`voice-over: intro ${introVoice ? 'yes' : 'no'}, links ${parts.filter((p) => p.voice).length}`)
   }
   const finish = (hook, title, repairs, carry = '') => {
-    writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: shape, hook, outro: r.plan.outro, clips: parts.map(({ clip: _c, ...p }) => p), anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '', intro_voice: introVoice, intro_text: introVoice ? r.plan.intro : '' }))
+    writeFileSync('out/pkg-plan.json', JSON.stringify({ kind: shape, hook, outro: r.plan.outro, clips: parts.map(({ clip: _c, ...p }) => p), anchor_before: anchor?.before ?? [], anchor_after: anchor?.after ?? [], signoff_voice: signoff ?? '', intro_voice: introVoice, intro_text: introVoice ? r.plan.intro : '', opening: introVoice ? openingStretches(r.plan.intro, parts.map((p) => speakerOf(p.headline))) : [] }))
     execFileSync('python3', ['ians/ians_package.py', 'out/pkg-plan.json', 'out/reel.mp4'], { stdio: 'inherit' })
 
     const said = parts.map((p) => `• ${p.headline}`).join('\n')
