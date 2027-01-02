@@ -268,7 +268,7 @@ def main():
     for i, (a, b, text) in enumerate(pieces):
         caption_png(text, png(f'cap{i}'))
         inputs += ['-i', pngs[-1]]
-        chain += f';[{last}][{n}:v]overlay=0:{CAP_TOP}:enable=\'between(t,{a},{b})\'[c{i}]'
+        chain += f';[{last}][{n}:v]overlay=0:{CAP_TOP}:enable=\'gte(t,{a})*lt(t,{b})\'[c{i}]'  # never two at once: between() shows both on the frame where one follows the other
         last, n = f'c{i}', n + 1
     if hook and t > HOOK_S + 3:
         hook_png(title, png('hook'), opts.get('--hook'), opts.get('--label'))

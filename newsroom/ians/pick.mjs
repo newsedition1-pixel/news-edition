@@ -252,7 +252,7 @@ export function startedRuns(runs, now = Date.now(), hours = 6) {
     const m = String(r?.display_title ?? r?.name ?? '').match(/^Reel post (ians-\S+)/)
     const at = Date.parse(r?.created_at ?? '')
     if (!m || !Number.isFinite(at) || now - at > hours * 3_600_000) continue
-    out.push({ core: slugCore(m[1]), breaking: m[1].startsWith('ians-brk-'), at, today: at >= istMidnight, done: r?.status === 'completed', ok: r?.conclusion === 'success' })
+    out.push({ core: slugCore(m[1]), breaking: m[1].startsWith('ians-brk-'), at, today: at >= istMidnight, done: r?.status === 'completed', ok: r?.conclusion === 'success', failed: r?.conclusion === 'failure' })
   }
   return out
 }

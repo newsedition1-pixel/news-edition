@@ -43,3 +43,25 @@ export function hookOf(title) {
   const hook = String(title ?? '').replace(/#\S+/g, '').replace(/^\s*(आज UP में क्या हुआ|बड़ी ख़?बरें|आज की बड़ी ख़?बरें)\s*[:：|]\s*/, '').replace(/\s+/g, ' ').trim()
   return hook.length >= 8 && hook.length <= 70 ? hook : ''
 }
+
+/** A single clip's statement: at most this long, and at least this long (the check takes no clip under 6 seconds). */
+export const REEL_TAKE_MAX = 45
+export const REEL_TAKE_MIN = 8
+
+/**
+ * What a single clip becomes (ians/auto.mjs): { skip } when it cannot make a good Reel, { stretch, headline } when it is cut to its
+ * statement, {} when it goes out whole as before (scenes, or a clip that could not be listened to). `captioned`: enough is said for
+ * captions; `take`: the site's answer for a clip with speech, `edges` its exact cut.
+ */
+export function reelPart({ title, kind, captioned, take = null, edges = null }) {
+  const quoted = /[“”"]/.test(title)
+  if (kind === 'unheard') return {}
+  if (kind === 'scenes') return quoted ? { skip: 'a quote in the headline, but nobody speaks' } : {}
+  // A star at an airport says a few words: no statement, and none is needed.
+  if (!take) return quoted || captioned ? { skip: 'speech, but no complete statement' } : {}
+  if (edges.end - edges.start < REEL_TAKE_MIN) return { skip: `its statement is only ${(edges.end - edges.start).toFixed(0)} s long` }
+  return { stretch: `${edges.start.toFixed(2)}-${edges.end.toFixed(2)}`, headline: take.headline }
+}
+
+/** The clips that were listened to and left out, for a day: { name: time }. */
+export const unfitNow = (unfit, now = Date.now()) => Object.fromEntries(Object.entries(unfit ?? {}).filter(([, t]) => now - t < 24 * 3_600_000))
