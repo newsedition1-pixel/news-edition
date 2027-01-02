@@ -17,6 +17,7 @@
  * Pure and unit-tested: the model call is injected (see xalertRun.ts for the network and database part).
  */
 import { CLICKBAIT_RE, copyStats, figureSet, ungroundedProperNouns } from '../news/quality'
+import { correctedPlaces, hindiPlaceSlips, placeSlips } from './places'
 import { normalizeTitle } from '../news/cluster'
 import { findSameStory } from '../news/dedupe'
 import { plain, weightedLength, X_LIMIT, X_URL_WEIGHT } from './compose'
@@ -193,6 +194,8 @@ export function mirrorAlertText(tweetText: string, lang: AlertLang = 'en'): stri
 export interface AlertReport {
   title: string
   summary: string
+  /** The report's page, read for the day of the event (secondReader.ts); never shown to the writer. */
+  link?: string
 }
 
 export interface AlertInput {
@@ -222,6 +225,16 @@ export interface AlertInput {
 export const wantsHindi = (input: AlertInput) => input.lang === 'hi' || !!input.withHindi
 
 const reportText = (r: AlertReport) => `${plain(r.title)}. ${plain(r.summary)}`.trim()
+
+/** What a name in a line may rest on: the reports, and the right spelling of an Indian place they misspell (places.ts). */
+const groundOf = (texts: string[]) => {
+  const source = texts.join('\n')
+  const right = correctedPlaces(source)
+  return right ? `${source}\n${right}` : source
+}
+
+const slipIssue = (lead: string, slips: { wrong: string; right: string }[]) =>
+  slips.length ? [`${lead} ${slips.map((x) => `write "${x.right}", not "${x.wrong}"`).join('; ')}.`] : []
 
 const NUMBER_WORDS: Record<string, string> = {
   one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12',
@@ -275,8 +288,10 @@ export function checkAlertLine(line: string, input: AlertInput, publisherNames: 
   const outlets = mentionedOutlets(line, publisherNames)
   if (outlets.length) issues.push(`The line names a news outlet or agency (${outlets.join(', ')}); never name a source.`)
 
-  const names = ungroundedProperNouns(line.replace(/\b([A-Z]{2,6})s\b/g, '$1'), source.replace(/\b([A-Z]{2,6})s\b/g, '$1'))
+  const names = ungroundedProperNouns(line.replace(/\b([A-Z]{2,6})s\b/g, '$1'), groundOf(texts).replace(/\b([A-Z]{2,6})s\b/g, '$1'))
   if (names.length) issues.push(`The line names things that are not in the reports: ${names.join(', ')}.`)
+  // A slip in a report's own headline is never copied (2 Jan 2027: "Andhra Pradeh").
+  issues.push(...slipIssue('A place name is misspelled, even if a report spells it so:', placeSlips(line)))
 
   // A number is only safe when independent reports agree on it: counts of the dead and injured change fast and differ between outlets.
   // With one source only (X_ALERT_MIN_SOURCES=1), that source must give it.
@@ -361,8 +376,10 @@ export function checkHindiLine(hindi: string, line: string, input: AlertInput, p
   if (extra.length) issues.push(`The Hindi line has numbers the English line does not have: ${extra.join(', ')}. Use exactly the numbers of the English line.`)
 
   // Names in Latin letters must be in the English line or the reports.
-  const names = ungroundedProperNouns(hindi.replace(/\b([A-Z]{2,6})s\b/g, '$1'), `${line}\n${input.reports.map(reportText).join('\n')}`)
+  const names = ungroundedProperNouns(hindi.replace(/\b([A-Z]{2,6})s\b/g, '$1'), `${line}\n${groundOf(input.reports.map(reportText))}`)
   if (names.length) issues.push(`The Hindi line names things that are not in the reports: ${names.join(', ')}.`)
+
+  issues.push(...slipIssue('A place name is misspelled in the Hindi line:', hindiPlaceSlips(line, hindi)))
 
   const strongHi = hindi.match(STRONG_HI_RE)
   if (strongHi && !new RegExp(STRONG_CLAIM_RE.source, 'i').test(line))
@@ -394,6 +411,7 @@ export function buildAlertPrompt(input: AlertInput): { system: string; user: str
     `line: ${LINE_MIN} to ${LINE_MAX} characters, in your own words (never copy a headline), who/what/where first, plain active voice, same language as the headlines. Put the place or person the event is about in the first words, so the keyword is seen at once.`,
     'tags: 1 to 3 topic keywords of 1 to 3 words each (the place, person, organisation or topic the event is about), spelled exactly as the reports spell them, for example "Gaza City" or "Doctors Without Borders". Words only, no hashtag signs, no generic words (news, breaking, world, india), no outlet or agency names.',
     'Numbers: write numerals, and only a number that at least two reports give (with one report: a number it gives). If the reports differ on a number, leave the number out.',
+    'Spell every place name correctly, also when a report misspells it ("Andhra Pradesh", never "Andhra Pradeh").',
     'Never name a newspaper, channel, agency, website or journalist, and never write "reportedly", "sources say" or "according to".',
     'Do not give a cause, blame, motive, suspect or "terror"/"murder"/"massacre" unless at least two reports use that word (with one report: unless it does).',
     'No "Breaking" (the code adds it), no clickbait, no exclamation marks, no capital-letter shouting, no emoji, no hashtags, no links.',
@@ -464,7 +482,7 @@ const wordsOf = (text: string): string[] => text.normalize('NFKC').toLowerCase()
  */
 export function cleanAlertTags(raw: unknown, input: AlertInput, line: string, publisherNames: string[]): string[] {
   if (!Array.isArray(raw)) return []
-  const known = new Set(wordsOf(input.reports.map(reportText).join(' ')))
+  const known = new Set(wordsOf(groundOf(input.reports.map(reportText))))
   const lineLower = line.toLowerCase()
   const out: string[] = []
   const seen = new Set<string>()
@@ -475,6 +493,7 @@ export function cleanAlertTags(raw: unknown, input: AlertInput, line: string, pu
     if (words.length === 0 || words.length > 3 || phrase.length > 40) continue
     if (!words.every((w) => known.has(w))) continue
     if (mentionedOutlets(phrase, publisherNames).length) continue
+    if (placeSlips(phrase).length) continue
     const strong = (phrase.match(STRONG_CLAIM_RE) ?? []).map((w) => w.toLowerCase())
     if (strong.some((w) => !lineLower.includes(w))) continue
     const key = words.join(' ')

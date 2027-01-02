@@ -326,3 +326,21 @@ test('writeAlertLine with a Hindi Facebook copy: Hindi returned when it passes, 
   const plain = await writeAlertLine(async () => both, blast, NAMES)
   assert.equal(plain.hindi, null)
 })
+
+test('a place a report misspells is spelled right in the line, its Hindi and its hashtag (2 Jan 2027)', async () => {
+  const input: AlertInput = { reports: [{ title: '7 pilgrims charred to death in car-truck collision in Andhra Pradeh', summary: '' }], withHindi: true }
+  const answers = [
+    { line: 'Andhra Pradeh: 7 pilgrims died in a collision between a car and a truck.', hindi: 'आंध्र प्रादेह में कार और ट्रक की टक्कर में 7 श्रद्धालुओं की मौत हो गई।', tags: ['Andhra Pradeh'] },
+    { line: 'Andhra Pradesh: 7 pilgrims died in a collision between a car and a truck.', hindi: 'आंध्र प्रदेश में कार और ट्रक की टक्कर में 7 श्रद्धालुओं की मौत हो गई।', tags: ['Andhra Pradeh', 'Andhra Pradesh'] },
+  ]
+  let n = 0
+  let told = ''
+  const out = await writeAlertLine(async (m) => { told = m[m.length - 1].content; return JSON.stringify(answers[n++]) }, input, [])
+  assert.equal(n, 2)
+  assert.match(told, /write "Pradesh", not "Pradeh"/)
+  assert.equal(out.line, answers[1].line)
+  assert.equal(out.hindi, answers[1].hindi)
+  assert.deepEqual(out.tags, ['Andhra Pradesh'])
+  const stuck = await writeAlertLine(async () => JSON.stringify(answers[0]), input, [])
+  assert.equal(stuck.line, null)
+})

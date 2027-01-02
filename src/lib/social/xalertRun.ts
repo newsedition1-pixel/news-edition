@@ -4,7 +4,8 @@ import { db } from '@/lib/db'
 import { settings } from '@/lib/db/schema'
 import { and, eq, like, lt, or } from 'drizzle-orm'
 import { getSetting, getSocialMode, setSetting, SOCIAL_LOG_KEY } from '@/lib/settings'
-import { discoverStories } from '@/lib/news/feeds'
+import { discoverStories, fetchText } from '@/lib/news/feeds'
+import { extractArticle } from '@/lib/news/articleText'
 import { dropCoveredStories, recentOwnArticles } from '@/lib/news/fresh'
 import { findSameStory } from '@/lib/news/dedupe'
 import { breakingCandidates } from '@/lib/news/breaking'
@@ -18,7 +19,7 @@ import { confirmPost, orgOfPublisher, parsePostState, POST_STATE_KEY, postCandid
 import { parseLog, scrub } from './log'
 import { askJson } from './xwriter'
 import { askSecondReader } from '@/lib/ai/secondReader'
-import { secondReaderOn } from './secondReader'
+import { oldEvent, secondReaderOn, type AlertCheck } from './secondReader'
 import { sendFacebookPhoto } from '@/lib/newsroom/meta'
 import { FB_QUESTION, fbQuestionsOn, fbReserve, withFbQuestion } from './fbBudget'
 import { postersOn, storeBreakingPoster } from './breakingPosterStore'
@@ -109,6 +110,17 @@ async function loadAiRatings(): Promise<Map<string, number | null>> {
 
 async function pruneAiRatings(now: Date): Promise<void> {
   await db.delete(settings).where(and(like(settings.key, `${AI_PREFIX}%`), lt(settings.updatedAt, new Date(now.getTime() - 86_400_000))))
+}
+
+/** The start of a report's page, or null: a page that does not open in 6 seconds never holds an alert back. */
+async function pageStart(link: string | undefined): Promise<string | null> {
+  if (!link) return null
+  try {
+    const page = await fetchText(link, 6000)
+    return page ? extractArticle(page.text, page.finalUrl).text.slice(0, 2000) || null : null
+  } catch {
+    return null
+  }
 }
 
 const alertsOff = () => (process.env.X_ALERTS ?? '').trim().toLowerCase() === 'off'
@@ -228,6 +240,8 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       const fbHindi = !!cfg.facebook && alertMirrorsOn(process.env.ALERT_MIRRORS) && input.lang !== 'hi'
       const writerInput: AlertInput = fbHindi ? { ...input, withHindi: true } : input
       const why = `score ${score.score}: ${score.reasons.join(', ')}${input.care?.length ? `; care: ${input.care.join(', ')}` : ''}${input.lang === 'hi' ? '; Hindi only' : ''}`
+      // The first report's page is read while the line is written, so the reader can see on which day the event happened.
+      const reading = secondReaderOn(process.env.SOCIAL_SECOND_READER) ? pageStart(input.reports[0]?.link) : Promise.resolve(null)
       // A Hindi alert carries the English line and its Hindi translation in one answer: more room for the Devanagari, still one call.
       const { line, hindi: written, tags, issues } = await writeAlertLine((messages) => askJson(messages, wantsHindi(writerInput) ? 700 : 300), writerInput, names)
       if (!line) {
@@ -240,8 +254,10 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       // mean. No clear yes, no alert; the story is looked at again after 15 minutes like any story without a safe line.
       let hindi = written
       if (secondReaderOn(process.env.SOCIAL_SECOND_READER)) {
-        const verdict = await askSecondReader({ kind: 'alert', line, hindi, reports: input.reports.map((r) => ({ title: r.title, summary: r.summary })) })
-        const stop = !verdict ? 'the second reader gave no answer' : !verdict.pass ? verdict.why || 'the second reader said no' : input.lang === 'hi' && !verdict.hindiOk ? `Hindi: ${verdict.why}` : null
+        const check: AlertCheck = { kind: 'alert', line, hindi, reports: input.reports.map((r) => ({ title: r.title, summary: r.summary })), now, page: await reading }
+        const verdict = await askSecondReader(check)
+        const old = oldEvent(verdict?.event ?? null, check)
+        const stop = !verdict ? 'the second reader gave no answer' : !verdict.pass ? verdict.why || 'the second reader said no' : old ? old : input.lang === 'hi' && !verdict.hindiOk ? `Hindi: ${verdict.why}` : null
         if (stop) {
           await save(key, { ...base, status: 'skipped', reason: `second reader: ${stop}`.slice(0, 300) })
           notes.push(`${label.slice(0, 60)}: stopped by the second reader (${stop}): ${line}`)
@@ -383,7 +399,7 @@ export async function runXAlerts(opts: { stories?: Story[]; now?: Date } = {}): 
       if (!(await reserve(key, base))) continue
       records.push(base)
       earlier.push({ titles: base.titles, at: base.at })
-      const reports = story.items.map((i) => ({ title: i.title, summary: i.summary }))
+      const reports = story.items.map((i) => ({ title: i.title, summary: i.summary, link: i.link }))
       const care = careKinds(reports.map((r) => `${r.title} . ${r.summary}`).join(' . '))
       if (await announce(key, base, { reports, care, lang, ...(statement ? { statement } : {}) }, story.lead.title, score)) {
         if (lane === 'election') {
