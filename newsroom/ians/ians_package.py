@@ -207,6 +207,16 @@ def main():
     subprocess.check_call(['ffmpeg', '-y', '-v', 'error'] + inputs + ['-filter_complex', chain, '-map', '[v]', '-map', '[a]',
                            '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-maxrate', f'{kbps}k', '-bufsize', f'{kbps * 2}k',
                            '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-movflags', '+faststart', out])
+    # Which clip is on screen when (ians/spoiled.mjs); the opening may show several, so it is left out.
+    shown, at = [], 0.0
+    for p in order:
+        end = at + seconds(p)
+        i = len(clips) - 1 if p == bye else next((n for n in range(len(clips)) if p == f'{base}-part{n}.mp4' or (n and p == vo_files.get(n))), None)
+        if i is not None:
+            shown.append({'clip': i, 'start': round(at, 2), 'end': round(end, 2)})
+        at = end
+    with open(f'{base}-shown.json', 'w', encoding='utf-8') as fh:
+        json.dump(shown, fh)
     for p in parts:
         os.remove(p)
     print(json.dumps({'out': out, 'seconds': round(seconds(out), 1), 'clips': len(clips), 'signoff': bool(bye), 'anchor_parts': len(before + after)}))

@@ -27,6 +27,7 @@ import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
 import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { pickReaction } from './reaction.mjs'
 import { openingStretches, speakerOf } from './opening.mjs'
+import { spoiledClips } from './spoiled.mjs'
 import { hookOf, kindOfClip, takeCaptions, takeEdges } from './take.mjs'
 import { anchorParts, signoffVoice, speak } from './anchor.mjs'
 
@@ -287,7 +288,12 @@ async function makePackage({ clips, all, items, uploads, now, maxAge, note, atte
     const q = JSON.parse(readFileSync('out/quality.json', 'utf8'))
     // A check that could not run, or publishing stopped in Admin: another version would not change that.
     if (q.error || q.stopped) { log(`not published: ${q.reasons.map((x) => x.what).join('; ')}`); return { done: true } }
-    return { reasons: q.reasons.map((x) => x.what), drop: [...unfit, ...(q.fixes.dropStories ?? []).map((i) => parts[i]?.clip).filter(Boolean)] }
+    // A clip with the fault in its own picture (another story's headline burned in) would stop the next version too.
+    const shown = (() => { try { return JSON.parse(readFileSync('out/reel-shown.json', 'utf8')) } catch { return [] } })()
+    const ours = [hook, r.plan.intro, r.plan.outro, ...parts.flatMap((p) => [p.headline, p.say, ...JSON.parse(readFileSync(p.captions, 'utf8')).map((c) => c.text)])]
+    const spoiled = spoiledClips(q, shown, ours)
+    for (const i of spoiled) log(`left out of the next version, the fault is in the clip's own picture: ${parts[i].title}`)
+    return { reasons: q.reasons.map((x) => x.what), drop: [...unfit, ...[...(q.fixes.dropStories ?? []), ...spoiled].map((i) => parts[i]?.clip).filter(Boolean)] }
   }
   log(post.status === 0 ? `posted: ${title}` : 'posting failed (see the log above)')
   if (post.status !== 0) process.exitCode = 1
