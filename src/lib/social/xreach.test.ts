@@ -19,6 +19,15 @@ test('the kinds that did well on X are found in headlines', () => {
     ['Two arrested in Pune pub shooting case', null],
     ['Trump warns Iran over new strikes', null],
     ['India wins shooting medal at Asian Games', null],
+    // 1 and 2 Jan 2027: posted as breaking news in places kept for real crashes and outages.
+    ["Nani's wife Anjana says a game of Pictionary nearly derailed their wedding", null],
+    ['RTI activist hacked to death near Nelamangala in Bengaluru', null],
+    ['Murder convict out on parole hacked to death in Faridabad', null],
+    ['Man hacks wife and two children to death in Palghar', null],
+    ['US weekly jobless claims edge up from cyber-attack induced low', null],
+    ['India recorded 3 military aircraft crashes in 2026', null],
+    ['Three coaches of Chennai Express derail near Nellore', 'crash'],
+    ['Government website hacked, data of lakhs exposed', 'service down'],
   ]
   for (const [title, kind] of cases) assert.equal(reachKind([title]), kind, title)
 })

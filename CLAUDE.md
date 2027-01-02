@@ -111,6 +111,7 @@ X_ORIGINAL_KEEP=ians,quote  # kinds that go to X while the plan is on (default i
 X_ORIGINAL_ALERT_CAP=12     # English breaking alerts a day while the plan is on (default 12, 0-30; never above X_ALERT_DAILY_CAP)
 X_REACH_MIX=                # off = no extra points and no extra places for the kinds of alerts that did well on X (lib/social/xreach.ts)
 X_PICKS=                    # off = trend points, 12 ordinary English alerts a day and no same-event check inside a run, as before (lib/social/xpicks.ts)
+X_BIG_EXTRA=                # very big English stories (score 65+) a day that may go on X after the ordinary limit is full (default 4, the last kept for after 5 PM IST; 0-8, off = none; lib/social/xbig.ts, 2 Jan 2027). Never above X_ALERT_DAILY_CAP
 X_STATS=                    # off = no daily read of the X account's numbers (about $1.20 a month on the X API)
 X_ALERT_POSTS=              # set to off to stop reading official news accounts on X for alerts (see "Breaking alert")
 X_BREAKING_SOURCES=         # comma list of official news handles to watch (default: India: ANI, PTI_News, ndtv, the_hindu, htTweets, IndianExpress, IndiaToday; world: Reuters, AP, AFP, BBCBreaking, BBCWorld, AJEnglish, cnnbrk, SkyNews, DWNews, France24_en, business; max 20, read with 2 searches); a post needs a second source
