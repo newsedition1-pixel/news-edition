@@ -8,6 +8,9 @@
   ians_shots.py same '[[clip, a, b], ...]'     -> {"same": [false, true, ...]}: shots whose picture was already in an earlier one (the
                                                     agency cuts the same footage into several clips), so nothing is shown twice
 
+  ians_shots.py faces clip.mp4 '[[a, b], ...]'   -> {"faces": [true, false, ...]}: shots in which somebody's face is big enough to be
+                                                    recognised. Found, never identified. No answer at all when faces cannot be found here.
+
 An agency package shows its speakers side by side in a coloured frame, the one who speaks in colour and moving, the others grey and
 still. Such a frame never goes on our screen: footage shots inside one are left out, and a speaker is cut out of it (the part of the
 picture that moves). Real footage moves at its edges too; a frame does not (1 Jan 2027 clips: edges of footage changed by 7 to 90 grey
@@ -126,8 +129,31 @@ def same(shots, near=0.8):
     return out
 
 
+FACE_H = 0.075  # of the picture's height: from here a viewer knows who it is
+FACE_SURE = 0.6
+
+
+def shows_face(finder, path, a, b, n=6):
+    """True when in any of n looks a face is that big (turned heads and profiles too: the finder of ians_blur.py)."""
+    raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-nostdin', '-ss', f'{a + 0.05:.2f}', '-t', f'{max(0.3, b - a - 0.1):.2f}', '-i', path, '-an',
+                                   '-vf', f'fps={n / max(0.4, b - a):.3f},scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'])
+    looks = np.frombuffer(raw, np.uint8).reshape(-1, 720, 1280, 3)
+    return not len(looks) or any(f[3] >= FACE_H * 720 and f[4] >= FACE_SURE for v in looks for f in finder.faces(v))
+
+
 def main():
     mode, path = sys.argv[1:3]
+    if mode == 'faces':
+        from ians_blur import Finder
+        finder = Finder()
+        out = []
+        for a, b in json.loads(sys.argv[3]):
+            try:
+                out.append(bool(shows_face(finder, path, a, b)))
+            except Exception:  # noqa: BLE001 (not sure = a face)
+                out.append(True)
+        print(json.dumps({'faces': out}))
+        return
     if mode == 'same':
         print(json.dumps({'same': same(json.loads(path))}))
         return

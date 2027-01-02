@@ -45,11 +45,12 @@ export function saveState(s) { mkdirSync('ians-tv', { recursive: true }); writeF
 /** What a clip of this voice costs in dollars: whole seconds are paid. */
 export const clipCost = (seconds) => Math.ceil(seconds) * USD_S
 
-/** Whether a new clip of the anchor may be made now. wallet = { balance, prepaid } or null when it could not be read. */
-export function mayMake({ mode, kind, hour, state, wallet, seconds, retake = false, reserve = 2 }) {
+/** Whether a new clip of the anchor may be made now. wallet = { balance, prepaid } or null when it could not be read; measurable = her lips can be checked in this run. */
+export function mayMake({ mode, kind, hour, state, wallet, seconds, retake = false, reserve = 2, measurable = true }) {
   if (mode === 'off' || mode === 'fixed') return { ok: false, why: `new anchor clips are off (IANS_TV_ANCHOR is "${mode}")` }
   if (mode === 'two' && !(kind === 'roundup' || (kind === 'pair' && hour >= 15))) return { ok: false, why: 'a new anchor clip only at 5:30 and 9:30 PM (IANS_TV_ANCHOR is "two")' }
   if (seconds > CLIP_MAX_S) return { ok: false, why: `the opening is ${seconds.toFixed(1)} s long, at most ${CLIP_MAX_S}` }
+  if (!measurable) return { ok: false, why: 'the lips of a new clip could not be checked in this run' }
   if (retake ? state.retakes >= RETAKES_A_DAY : state.clips >= CLIPS_A_DAY) return { ok: false, why: retake ? 'today\'s one extra try is used' : `today's ${CLIPS_A_DAY} new clips are used` }
   if (!wallet) return { ok: false, why: 'the HeyGen balance could not be read' }
   if (!wallet.prepaid) return { ok: false, why: 'the HeyGen wallet tops itself up, so a clip could cost more than what is in it' }
@@ -110,15 +111,24 @@ export function clipFault(m, seconds) {
   return still ? `a standing picture from ${still[0].toFixed(1)} s` : ''
 }
 
+/** '' when her lips go with the voice (ians_lips.py), else why not. Not measured = not used: a clip whose lips miss must not go out. */
+export function lipsFault(clip, voice, log = () => {}) {
+  try {
+    const r = JSON.parse(execFileSync('python3', ['ians/ians_lips.py', clip, voice], { stdio: ['ignore', 'pipe', 'inherit'] }).toString())
+    log(`anchor: lips ${r.ok ? 'go with the voice' : 'do NOT go with the voice'} (match ${r.match ?? '?'}, shift ${r.lag ?? '?'} frames)`)
+    return r.ok === true ? '' : r.why || 'lips not measured'
+  } catch (e) { return `lips not measured (${String(e.message ?? e).slice(0, 80)})` }
+}
+
 /**
  * The anchor saying the opening (voice = an MP3 of `seconds`), as out (MP4), or null with the reason in the log: then the ready greeting
  * is used. Counted before it is sent, so a run that breaks off never leads to a second paid clip.
  */
-export async function anchorClip({ voice, seconds, out, mode, kind, hour, state, log, env = process.env }) {
+export async function anchorClip({ voice, seconds, out, mode, kind, hour, state, log, measurable = true, env = process.env }) {
   const reserve = Number(env.IANS_TV_ANCHOR_RESERVE) > 0 ? Number(env.IANS_TV_ANCHOR_RESERVE) : 2
   for (const retake of [false, true]) {
     const purse = mode === 'off' || mode === 'fixed' ? null : await wallet()
-    const may = mayMake({ mode, kind, hour, state, wallet: purse, seconds, retake, reserve })
+    const may = mayMake({ mode, kind, hour, state, wallet: purse, seconds, retake, reserve, measurable })
     if (!may.ok) { log(`anchor: ready clip, ${may.why}`); return null }
     try {
       const image = await upload(PICTURE, 'image/jpeg')
@@ -137,7 +147,7 @@ export async function anchorClip({ voice, seconds, out, mode, kind, hour, state,
       writeFileSync(`${out}.raw.mp4`, Buffer.from(await res.arrayBuffer()))
       // Her own voice file on her picture: the sound we paid for, at our quality.
       execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', `${out}.raw.mp4`, '-i', voice, '-map', '0:v', '-map', '1:a', '-vf', 'fps=25', '-c:v', 'libx264', '-crf', '15', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', out])
-      const fault = clipFault(measure(out), seconds)
+      const fault = clipFault(measure(out), seconds) || lipsFault(out, voice, log)
       if (!fault) return out
       log(`anchor: clip not used, ${fault}`)
     } catch (e) {

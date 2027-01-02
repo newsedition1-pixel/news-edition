@@ -29,7 +29,7 @@ import { looksThirdParty, marker, packageSlotTaken, readClip } from './pick.mjs'
 import { fileOk, inspect, listHaryana, listSearch, listShorts, setLog, signIn } from './wire.mjs'
 import { canBlur, cleanShots, cutsOf, noteRefusal, plainFault, quietOf, readRefused, refusal, speakerCrop, withoutHeads, withoutPlates } from './haryana-package.mjs'
 import { haryanaStories, isCrime, shotsFrom, storySlug, tightQuote, withoutRefused } from './haryana.mjs'
-import { anchorMode, charsFor, fitChapters, GREETING, groupOf, hindiDate, introOnly, MIN_CHARS, PAD_S, pictureNeeds, searchWords, tvMode, tvScenes, tvStories, tvTexts } from './tv.mjs'
+import { anchorMode, buildTv, CHARS_S, charsFor, clipPerson, GREETING, groupOf, hindiDate, introOnly, MIN_CHARS, parties, searchWords, tvMode, tvStories, tvTexts } from './tv.mjs'
 import { anchorClip, GREETING_CLIP, readState, ready, say, voiceBudget, voiceModel } from './tv-anchor.mjs'
 
 export const NO_TV = 4
@@ -92,11 +92,17 @@ function shotsOf(m, n, taken = []) {
   const own = cleanShots(m.path, all.filter((_, i) => !framed[i]), `out/tv-shot${n}-`)
   return withoutPlates(m.path, withoutHeads(m.path, own)).map(([start, end]) => ({ clip: m.pictures, of: n, start, end }))
 }
-/** All clips' shots together, without the pictures that two of them share. */
+/** All clips' shots together, without the pictures that two of them share; face = somebody in it can be recognised (true when not known). */
 function poolOf(media, taken = () => []) {
   const all = media.flatMap((m, i) => shotsOf(m, i, taken(i)))
   const { same = [] } = all.length ? frames('same', JSON.stringify(all.map((s) => [media[s.of].path, s.start, s.end]))) : {}
-  return all.filter((_, i) => !same[i])
+  const pool = all.filter((_, i) => !same[i])
+  for (const [n, m] of media.entries()) {
+    const mine = pool.filter((s) => s.of === n)
+    const { faces = [] } = mine.length ? frames('faces', m.path, JSON.stringify(mine.map((s) => [s.start, s.end]))) : {}
+    mine.forEach((s, i) => { s.face = faces[i] !== false })
+  }
+  return pool
 }
 const seconds = (shots) => shots.reduce((s, x) => s + x.end - x.start, 0)
 
@@ -159,8 +165,10 @@ async function make(story, n, more) {
   let pool = poolOf(media)
   const spoken = media.some((m) => m.segments.length) ? 18 : 0
   const mode = anchorMode()
-  const maxChars = charsFor(seconds(pool), { voices: spoken, anchor: mode === 'all' || mode === 'two' })
-  log(`pictures: ${seconds(pool).toFixed(0)} s in ${pool.length} shots from ${media.length} clip(s), enough for ${maxChars} characters`)
+  // Before the script nobody knows whom a line is about; clips that list several speakers can hardly ever show a face (tv.mjs mayShow).
+  const likely = pool.filter((s) => !s.face || clipPerson(media[s.of].clip, [], true) !== null)
+  const maxChars = charsFor(seconds(likely), { voices: spoken, anchor: mode === 'all' || mode === 'two' })
+  log(`pictures: ${seconds(pool).toFixed(0)} s in ${pool.length} shots from ${media.length} clip(s), ${seconds(pool.filter((s) => !s.face)).toFixed(0)} s without faces, enough for ${maxChars} characters`)
   if (maxChars < MIN_CHARS) { log(`too few pictures for this format: ${main.title}`); return null }
 
   const before = KIND === 'haryana' ? readRefused()[main.name]?.why ?? '' : ''
@@ -184,6 +192,14 @@ async function make(story, n, more) {
   // The stretches where somebody speaks on screen are theirs alone.
   pool = poolOf(media, (i) => (!shown.has(i) ? [[0, media[i].dur]] :  plan.chapters.filter((c) => c.byte?.clip === i).map((c) => [c.byte.start, c.byte.end])))
 
+  const who = media.map((m, i) => clipPerson(m.clip, plan.clipPeople?.[i], plan.clipPeopleSure?.[i]))
+  log(`whose face a clip shows, by its own text: ${who.map((w) => (w === null ? 'not sure, no faces' : w || 'nobody named')).join(' | ')}`)
+  const frame = { greeting: GREETING_CLIP, who, politics: story.politics || parties(media.map((m) => `${m.clip.title} ${m.clip.text}`).join(' ')) > 0, date: hindiDate() }
+  // Tried with estimated voices first: a package that cannot be built costs neither a voice nor an anchor clip.
+  const guess = (text) => ({ file: '', seconds: text.length / CHARS_S })
+  const tryOut = buildTv({ ...frame, plan, voices: plan.chapters.map((c) => guess(c.say)), outro: { ...guess(`${plan.outro} कमेंट में ज़रूर बताइए।`), text: '', question: plan.outro }, opening: { kind: mode === 'off' ? 'off' : mode === 'fixed' ? 'fixed' : 'new', video: '' }, pool, views: plan.chapters.map(() => ({ file: '', w: 1920, h: 1080, panel: null, crop: null })) })
+  if (!tryOut.tv) { log(`not built, ${tryOut.why}: ${main.title}`); return null }
+
   const state = readState()
   const chars = plan.chapters.reduce((a, c) => a + c.say.length, plan.outro.length + 24)
   const model = voiceModel({ chars, used: state.voice, left: SLOTS.filter((h) => h > hour).length, budget: voiceBudget(Date.now(), env('IANS_TV_VOICE_DAILY')) })
@@ -194,7 +210,7 @@ async function make(story, n, more) {
   const voices = []
   if (canTry && TV !== 'check') {
     const secs = await say(`${GREETING} ${plan.chapters[0].say}`, openFile, 'eleven_v4', state)
-    const video = await anchorClip({ voice: openFile, seconds: secs, out: 'out/tv-anchor.mp4', mode, kind: KIND, hour, state, log })
+    const video = await anchorClip({ voice: openFile, seconds: secs, out: 'out/tv-anchor.mp4', mode, kind: KIND, hour, state, log, measurable: canBlur() })
     if (video) { opening = { kind: 'new', video }; voices.push({ file: openFile, seconds: measure(video).duration }) }
   }
   if (!voices.length) voices.push({ file: 'out/tv-vo0.mp3', seconds: await say(plan.chapters[0].say, 'out/tv-vo0.mp3', model, state) })
@@ -203,17 +219,12 @@ async function make(story, n, more) {
   const outro = { text: outText, question: plan.outro, file: 'out/tv-outro.mp3', seconds: await say(outText, 'out/tv-outro.mp3', model, state) }
   log(`narrator: ${model}, ${Math.round(state.voice)} credits for the TV packages today; opening: ${opening.kind === 'new' ? 'new anchor clip' : opening.kind === 'fixed' ? 'ready anchor clip' : 'no anchor'}`)
 
-  const keep = fitChapters(plan.chapters, voices.map((v) => v.seconds), { footage: seconds(pool), outro: outro.seconds + PAD_S, opening: opening.kind })
-  if (!keep) return none(`only ${seconds(pool).toFixed(0)} s of pictures for ${pictureNeeds(plan.chapters, voices.map((v) => v.seconds), opening.kind).reduce((a, b) => a + b, 0).toFixed(0)} s of narration`)
-  if (keep.length < plan.chapters.length) log(`left out for want of pictures or for length: ${plan.chapters.filter((_, i) => !keep.includes(i)).map((c) => c.line).join(' | ')}`)
-  const cut = { ...plan, chapters: keep.map((i) => plan.chapters[i]) }
-
   if (story.crime) {
     for (const m of media) { m.pictures = `${m.path}.soft.mp4`; execFileSync('python3', ['ians/ians_blur.py', m.path, m.pictures], { stdio: 'inherit' }) }
     pool = pool.map((s) => ({ ...s, clip: media[s.of].pictures }))
     log('crime story: faces are blurred, all but the speaker')
   }
-  const views = cut.chapters.map((c, i) => {
+  const views = plan.chapters.map((c, i) => {
     if (!c.byte) return null
     const m = media[c.byte.clip]
     const { panel = null, framed = false } = frames('panel', m.path, c.byte.start, c.byte.end)
@@ -229,8 +240,12 @@ async function make(story, n, more) {
     }
     return view
   })
-  const tv = tvScenes({ plan: cut, voices: keep.map((i) => voices[i]), outro, opening, greeting: GREETING_CLIP, pool, views, date: hindiDate() })
-  if (!tv) return none('the scenes could not be filled without showing a picture twice, or the upright version stays too long')
+  const built = buildTv({ ...frame, plan, voices, outro, opening, pool, views })
+  if (!built.tv) return none(built.why)
+  const { tv, keep } = built
+  const cut = { ...plan, chapters: keep.map((i) => plan.chapters[i]) }
+  if (keep.length < plan.chapters.length) log(`left out for want of pictures or for length: ${plan.chapters.filter((_, i) => !keep.includes(i)).map((c) => c.line).join(' | ')}`)
+  log(`moving pictures: ${Math.round(built.moving * 100)}%; in large type: ${built.words.map((i) => plan.chapters[i].line).join(' | ') || 'nothing'}`)
   writeFileSync('out/tv-plan.json', JSON.stringify(tv, null, 1))
   for (const [file, flags] of [['out/tv-wide.mp4', []], ['out/tv-tall.mp4', ['--tall']]]) {
     execFileSync('python3', ['ians/ians_tv.py', 'out/tv-plan.json', file, ...flags], { stdio: 'inherit' })

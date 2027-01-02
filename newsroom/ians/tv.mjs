@@ -4,7 +4,12 @@
  * Pure helpers for ians/tv-package.mjs, unit-tested in tv.test.mjs. No paid call here.
  *
  * The one rule behind most of it: no picture is shown twice. What footage there is decides how long the package is
- * (charsFor); a chapter without pictures of its own is left out (fitChapters); below MIN_CHARS the older format takes the slot.
+ * (charsFor); below MIN_CHARS the older format takes the slot.
+ *
+ * And no line about one person over the face of another (2 Jan 2027; the first trial runs showed Congress leaders while the narrator
+ * told what the NDA claims). Nobody is recognised here, so a shot with a recognisable face is only used when the clip's own headline
+ * and text name exactly one person and the line is about them (mayShow). Otherwise the line gets a shot without faces, or stands in
+ * large type over colour (a "words" scene); with too many of those the slot is the older format's.
  */
 import { sameStory, neverTell, isCrime, isPolitics } from './haryana.mjs'
 import { score } from './pick.mjs'
@@ -14,6 +19,11 @@ export const CHARS_S = 13.5
 export const TITLE_S = 2.6
 /** The closing question over pictures, about this long. */
 const OUTRO_S = 5
+/** Chapters that may stand in large type instead of pictures, and about how long one is. */
+export const WORDS_MAX = 2
+const WORDS_S = 8
+/** At least this share of the package is moving pictures: footage, people speaking, the anchor. */
+export const MOVING_MIN = 0.45
 /** Silence around each narrator line (ians_tv.py GAP, before and after). */
 export const PAD_S = 0.6
 /** Fewer characters than this make no package of chapters. */
@@ -98,39 +108,75 @@ export function searchWords(title) {
 
 /**
  * How many narrator characters these pictures carry without one being shown twice. seconds = usable footage of all clips,
- * voices = about how much of it will be somebody speaking, anchor = the opening needs no footage.
+ * voices = about how much of it will be somebody speaking, anchor = the opening needs no footage. Title and question can do without.
  */
 export function charsFor(seconds, { voices = 0, anchor = true } = {}) {
-  const s = seconds - voices - TITLE_S - OUTRO_S - 4 * PAD_S
+  const s = seconds + WORDS_MAX * WORDS_S - Math.min(voices, seconds) - 4 * PAD_S
   return Math.min(MAX_CHARS, Math.max(0, Math.floor(s * CHARS_S)) + (anchor ? 120 : 0))
 }
 
 /** A line that only leads to somebody's own voice ("… इमरान मसूद ने ये कहा।"). Kept in step with tvPlan.ts. */
 export const introOnly = (say) => /(ये|यह|इस तरह|क्या(?: कुछ)?) (?:कहा|बोले|बोलीं|बताया)\s*[।:]?$|सुनिए\s*[।:]?$|सुनते हैं\s*[।:]?$/.test(say.trim())
 
-/** The anchor or the ready clip opens; only then the first chapter needs no pictures. opening: 'new' | 'fixed' | 'off'. */
-const needsPictures = (chapter, i, opening) => !(i === 0 && opening === 'new') && !chapter.share
-
-/** Seconds of pictures each chapter needs, 0 when it brings its own. voices = seconds of each chapter's line. */
-export const pictureNeeds = (chapters, voices, opening) => chapters.map((c, i) => (needsPictures(c, i, opening) ? voices[i] + PAD_S : 0))
+/** Parts of names many people share: they alone do not say who is meant. */
+const SHARED_NAME = /^(सिंह|यादव|कुमार|शर्मा|वर्मा|गुप्ता|मिश्रा|मिश्र|पांडेय|पाण्डेय|तिवारी|पटेल|खान|अहमद|अली|गांधी|मौर्य|मौर्या|पाल|राय|प्रसाद|चौधरी|पाठक|देवी|रानी|राजभर|गौतम|सैनी|हुड्डा|चौटाला|राम|लाल|मोहन|डॉ|श्री|श्रीमती)$/
+const plainText = (t) => ` ${String(t ?? '').normalize('NFC').replace(/़/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `
+/** Whether a text names this person: the whole name, or a part of it that is theirs alone. */
+export function names(text, person) {
+  const t = plainText(text)
+  const n = plainText(person).trim()
+  return !!n && (t.includes(` ${n} `) || n.split(' ').some((w) => w.length >= 3 && !SHARED_NAME.test(w) && t.includes(` ${w} `)))
+}
+const PARTIES = [/कांग्रेस|congress/i, /बीजेपी|भाजपा|bjp|एनडीए|nda/i, /समाजवादी|सपा(?![\p{L}\p{M}])/u, /बसपा|बहुजन समाज/, /आम आदमी|आप पार्टी/, /तृणमूल|टीएमसी/, /जेडीयू|जदयू/, /राजद|आरजेडी/, /इनेलो|जजपा/, /रालोद|आरएलडी/, /इंडिया गठबंधन|इंडी/]
+export const parties = (text) => PARTIES.filter((re) => re.test(String(text ?? ''))).length
 
 /**
- * Leaves out chapters until the pictures are enough and the whole is short enough: first a middle one with nothing but the narrator,
- * then the last of the others. Never the opening or the end, never below three. Returns the indexes kept, or null.
+ * Whose face a clip shows, as far as its own headline and text say: one name, '' when they name nobody, null when nobody can be sure
+ * (several people and no single speaker, several speakers listed, or the list was not confirmed). listed = the people the script's writer found in
+ * them, sure = the second check's word that the list is complete.
  */
-export function fitChapters(chapters, voices, { footage, outro = OUTRO_S, opening = 'new', max = WIDE_MAX_S }) {
+export function clipPerson(clip, listed, sure) {
+  const text = textOf(clip)
+  const people = [...new Set((listed ?? []).map((n) => String(n).trim()).filter(Boolean))]
+  if (sure !== true || people.some((n) => !names(text, n))) return null
+  const speakers = [...text.matchAll(/(?:\bbytes?|बाइट)\s*[:\-–]\s*([^\n)]*)/gi)].map((m) => m[1])
+  if (speakers.length > 1) return null
+  if (people.length <= 1) return people[0] ?? ''
+  // A statement about others: the one speaker the clip lists, when its headline names them too.
+  const one = speakers.length ? people.filter((n) => plainText(speakers[0]).includes(plainText(n))) : []
+  return one.length === 1 && names(clip.title, one[0]) ? one[0] : null
+}
+
+/**
+ * Whether a shot may stand under a chapter. shot.face: somebody in it can be recognised (not known = yes); who = clipPerson of its clip.
+ * chapter.people = everybody the chapter names, null when that is not sure (then no faces). politics: then a face nobody named is never neutral.
+ */
+export function mayShow(shot, who, chapter, politics) {
+  if (shot.face === false) return true
+  if (who === null || who === undefined || !chapter.people) return false
+  const words = `${chapter.say} ${chapter.line} ${chapter.byte?.name ?? ''}`
+  if (who === '') return !politics && !chapter.people.length && !parties(words)
+  return chapter.people.every((n) => names(n, who) || names(who, n)) && names(words, who)
+}
+
+/**
+ * Leaves out chapters until the whole is short enough: first a middle one with nothing but the narrator, then the last of the others.
+ * Never the opening or the end, never below three. Returns the indexes kept, or null.
+ */
+export function fitChapters(chapters, voices, { outro = OUTRO_S, opening = 'new', max = WIDE_MAX_S } = {}) {
   let keep = chapters.map((_, i) => i)
-  const pick = (list) => list.map((i) => chapters[i])
-  const secs = (list) => list.map((i) => voices[i])
-  const fits = () => pictureNeeds(pick(keep), secs(keep), opening).reduce((a, b) => a + b, 0) + TITLE_S + outro <= footage && wideSeconds(pick(keep), secs(keep), outro, opening) <= max
-  while (!fits()) {
-    if (keep.length <= 3) return null
-    const middle = keep.slice(1, -1)
-    const plain = middle.filter((i) => !chapters[i].byte && !chapters[i].board && !chapters[i].share)
-    const out = plain.at(-1) ?? middle.filter((i) => !chapters[i].share).at(-1) ?? middle.at(-1)
-    keep = keep.filter((i) => i !== out)
+  while (wideSeconds(keep.map((i) => chapters[i]), keep.map((i) => voices[i]), outro, opening) > max) {
+    keep = withoutOne(chapters, keep)
+    if (!keep) return null
   }
   return keep
+}
+function withoutOne(chapters, keep, among = null) {
+  if (keep.length <= 3) return null
+  const middle = keep.slice(1, -1).filter((i) => !among || among.includes(i))
+  const plain = middle.filter((i) => !chapters[i].byte && !chapters[i].board && !chapters[i].share)
+  const out = plain.at(-1) ?? (among ? middle.filter((i) => chapters[i].board && !chapters[i].byte).at(-1) : middle.filter((i) => !chapters[i].share).at(-1) ?? middle.at(-1))
+  return out === undefined ? null : keep.filter((i) => i !== out)
 }
 
 const byteS = (c) => (c.byte ? c.byte.end - c.byte.start : 0)
@@ -162,10 +208,10 @@ export function tallSkips(chapters, voices, outro, opening, max = TALL_MAX_S) {
  * Pictures for one scene: shots taken out of the pool (each only once), exactly `need` seconds long, the last one never a flash.
  * A chapter takes the pictures of the clip it speaks about first (`from`). Empty when the pool is too small.
  */
-export function takeShots(pool, need, from = null) {
+export function takeShots(pool, need, from = null, ok = () => true) {
   const order = [...pool.filter((s) => from !== null && s.of === from), ...pool.filter((s) => from === null || s.of !== from)]
   const mine = []
-  for (const s of order) {
+  for (const s of order.filter(ok)) {
     if (total(mine) >= need) break
     mine.push(s)
     pool.splice(pool.indexOf(s), 1)
@@ -220,42 +266,78 @@ const short = (s, n) => (s.length <= n ? s : `${s.slice(0, n).replace(/\s+\S*$/,
 
 /**
  * The plan ians_tv.py draws, wide and upright from the same one. chapters[i] with voices[i] = { file, seconds }; outro = { text, file,
- * seconds }; opening = { kind: 'new' | 'fixed' | 'off', video, seconds }; pool = usable shots { clip, of, start, end }; views[i] =
- * byteScene's view of chapter i's speaker with its file. Returns null when the pictures run out after all.
+ * seconds }; opening = { kind: 'new' | 'fixed' | 'off', video, seconds }; pool = usable shots { clip, of, start, end, face }; who[k] =
+ * clipPerson of clip k; views[i] = byteScene's view of chapter i's speaker with its file.
+ * Returns { tv, words: the chapters in large type, moving: the share of moving pictures }, or null.
  */
-export function tvScenes({ plan, voices, outro, opening, greeting, pool, views = [], date }) {
+export function tvScenes({ plan, voices, outro, opening, greeting, pool, who = [], politics = true, views = [], date }) {
   const secs = voices.map((v) => v.seconds)
   const outS = outro.seconds + PAD_S
   const skip = tallSkips(plan.chapters, secs, outS, opening.kind)
   if (!skip) return null
   const left = [...pool]
   const scenes = []
+  const words = []
+  const still = []
+  let moving = 0
   const add = (s, i) => scenes.push({ ...s, ...(skip.has(i) ? { wide_only: true } : {}) })
-  let dry = false
-  const pictures = (need, from) => { const s = takeShots(left, need, from); if (!s.length) dry = true; return s }
+  const shots = (need, from, chapter) => { const s = takeShots(left, need, from, (x) => mayShow(x, who[x.of], chapter, politics)); if (s.length) moving += need; return s }
+  // Colour behind the letters may come from any shot, a used one too: nothing in it can be recognised.
+  let turn = 0
+  const colour = (need) => { const order = [...pool.slice(turn), ...pool.slice(0, turn)]; turn = pool.length ? (turn + 3) % pool.length : 0; return takeShots(order, Math.min(need, total(order))) }
+  // The title and the question are about the whole story: a face only when everybody in it is the same one person.
+  const whole = { say: `${plan.title} ${plan.chapters[0].say}`, line: outro.question, people: plan.chapters.some((c) => !c.people) ? null : [...new Set(plan.chapters.flatMap((c) => c.people))] }
 
-  scenes.push({ type: 'title', dur: TITLE_S, shots: pictures(TITLE_S, 0) })
+  const first = shots(TITLE_S, 0, whole)
+  scenes.push({ type: 'title', dur: TITLE_S, ...(first.length ? { shots: first } : { soft: colour(TITLE_S) }) })
   plan.chapters.forEach((c, i) => {
     const tag = c.tag || 'बड़ी ख़बर'
     if (i === 0 && opening.kind !== 'off') {
+      moving += opening.kind === 'new' ? secs[0] : GREETING_S
       if (opening.kind === 'new') return add({ type: 'anchor', video: opening.video, tag, line: c.line, text: `${GREETING} ${c.say}`, focus: [0.5, 0.5] }, i)
       add({ type: 'anchor', video: greeting, end: GREETING_S, tag: 'न्यूज़ एडिशन', line: short(plan.title, 38), text: GREETING, focus: [0.5, 0.5] }, i)
     }
     const line = { voice: voices[i].file, text: c.say }
     const of = c.byte ? c.byte.clip : null
+    const need = secs[i] + PAD_S
     if (c.share) {
       const at = { part: saidAt(c.say, String(c.share.part), secs[i]) ?? 1, ...(c.share.inner ? { inner: saidAt(c.say, String(c.share.inner), secs[i]) ?? r2(secs[i] / 2) } : {}) }
       add({ type: 'share', ...line, kicker: tag, title: c.share.title, whole: c.share.whole, part: c.share.part, ...(c.share.inner ? { inner: c.share.inner } : {}), labels: c.share.labels, at }, i)
-    } else if (c.board) add({ type: 'board', ...line, kicker: tag, title: c.board.title, points: boardTimes(c.board.points, c.say, secs[i]), shots: pictures(secs[i] + PAD_S, of) }, i)
-    else add({ type: 'vo', ...line, tag, line: c.line, shots: pictures(secs[i] + PAD_S, of) }, i)
-    if (c.byte) for (const s of byteScene(c.byte, views[i].file, views[i])) add(s, i)
+    } else {
+      const mine = shots(need, of, c)
+      if (!mine.length) still.push(i)
+      const picture = mine.length ? { shots: mine } : { soft: colour(need) }
+      if (c.board) add({ type: 'board', ...line, kicker: tag, title: c.board.title, points: boardTimes(c.board.points, c.say, secs[i]), ...picture }, i)
+      else if (mine.length) add({ type: 'vo', ...line, tag, line: c.line, ...picture }, i)
+      else { words.push(i); add({ type: 'words', ...line, kicker: tag, line: c.line, ...picture }, i) }
+    }
+    if (c.byte) { moving += byteS(c); for (const s of byteScene(c.byte, views[i].file, views[i])) add(s, i) }
   })
-  scenes.push({ type: 'vo', voice: outro.file, text: outro.text, tag: 'आपकी राय', line: short(outro.question, 44), shots: pictures(outS, null) })
-  if (opening.kind !== 'off') scenes.push({ type: 'anchor', video: greeting, ...CLOSING, tag: 'न्यूज़ एडिशन', line: 'आप देख रहे हैं न्यूज़ एडिशन', text: 'आप देख रहे हैं न्यूज़ एडिशन।', zoom: 1.18, focus: [0.5, 0.3] })
+  const last = shots(outS, null, whole)
+  scenes.push(last.length ? { type: 'vo', voice: outro.file, text: outro.text, tag: 'आपकी राय', line: short(outro.question, 44), shots: last } : { type: 'words', voice: outro.file, text: outro.text, kicker: 'आपकी राय', line: short(plan.title, 38), soft: colour(outS) })
+  if (opening.kind !== 'off') { moving += CLOSING.end - CLOSING.start; scenes.push({ type: 'anchor', video: greeting, ...CLOSING, tag: 'न्यूज़ एडिशन', line: 'आप देख रहे हैं न्यूज़ एडिशन', text: 'आप देख रहे हैं न्यूज़ एडिशन।', zoom: 1.18, focus: [0.5, 0.3] }) }
   scenes.push({ type: 'end', dur: 2.6 })
   // A scene for one screen only keeps that when its chapter is left out upright.
   const clean = scenes.filter((s) => !(s.wide_only && s.tall_only))
-  return dry ? null : { title: plan.title, kicker: 'बड़ी ख़बर', topic: plan.topic, date, ticker: plan.ticker, scenes: clean }
+  return { tv: { title: plan.title, kicker: 'बड़ी ख़बर', topic: plan.topic, date, ticker: plan.ticker, scenes: clean }, words, still, moving: r2(moving / wideSeconds(plan.chapters, secs, outS, opening.kind)) }
+}
+
+/**
+ * The whole package: chapters left out first for length, then, while too many lines have no picture that is surely right, one of
+ * those, or a screen of points without pictures. views is keyed by the chapter's place in the script. Returns { tv, keep, words, moving } or { why }.
+ */
+export function buildTv({ plan, voices, outro, opening, views, ...rest }) {
+  let keep = fitChapters(plan.chapters, voices.map((v) => v.seconds), { outro: outro.seconds + PAD_S, opening: opening.kind })
+  while (keep) {
+    const at = keep
+    const r = tvScenes({ plan: { ...plan, chapters: at.map((i) => plan.chapters[i]) }, voices: at.map((i) => voices[i]), views: at.map((i) => views[i]), outro, opening, ...rest })
+    if (!r) return { why: 'the upright version stays too long' }
+    const words = r.words.map((i) => at[i])
+    if (words.length <= WORDS_MAX && r.moving >= MOVING_MIN) return { tv: r.tv, keep: at, words, moving: r.moving }
+    keep = withoutOne(plan.chapters, at, r.still.map((i) => at[i]))
+    if (!keep) return { why: `too few pictures that surely show who a line is about: ${words.length} chapters in large type, ${Math.round(r.moving * 100)}% moving pictures` }
+  }
+  return { why: 'the package stays too long' }
 }
 
 /** Every moving picture of a plan, to prove that none is used twice: [clip, start, end]. */

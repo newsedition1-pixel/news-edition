@@ -34,6 +34,8 @@ export interface TvShare { title: string; whole: number; part: number; inner: nu
 
 export interface TvChapter {
   say: string
+  /** Everybody the chapter names, null when the list is not sure: only their own faces may be shown with it (ians/tv.mjs mayShow). */
+  people: string[] | null
   /** The lower third: a small tag over one line. */
   tag: string
   line: string
@@ -47,6 +49,9 @@ export interface TvPlan {
   topic: string
   /** Numbers of the clips that truly show this story; only their pictures are used. */
   clips: number[]
+  /** For each clip, the people its own headline and text name, and whether the second check confirmed the list. */
+  clipPeople: string[][]
+  clipPeopleSure: boolean[]
   /** chapters[0] is what the anchor says. */
   chapters: TvChapter[]
   ticker: string[]
@@ -98,16 +103,22 @@ export function tvPrompt(src: TvSource): { system: string; user: string } {
       `Chapter 1 is the anchor's opening: the news itself in one or two sentences, ${OPEN_MIN} to ${OPEN_MAX - 10} characters, no greeting (she has greeted already), no byte. The last chapter says where the matter stands now or what comes next, no byte. Say nothing twice.`,
       `"byte": {"from": first transcript number, "to": last transcript number, "name": the speaker's name, "post": post or party, at most 26 characters, "role": "official" or "public", "words": [the lines]}. At most ${BYTES_MAX} in all. Consecutive transcript lines of one speaker, 4 to 12 seconds, a complete statement and the most telling one. The transcript also holds a news agency narrator who describes events in the third person: that voice is NEVER a byte. The chapter before a byte introduces the person by name and the subject, and never says what they then say. When two sides speak in the clips, give each side one. If you are not sure who speaks, leave it out.`,
       'In "words" of a byte, give each of its transcript lines once more in correct Hindi spelling (the transcript is made by a machine and misspells words and names): the same words in the same order, nothing added, left out or improved.',
+      '"people" of a chapter: the full name of every person its "say" and "line" name, [] when none. "clip_people": for each clip, in order, the full name of every person its headline and text name, speakers in lists ("Byte: …", "बाइट- …") included, [] when none; miss nobody.',
       '"clips": the numbers of the clips that are about this very story (clip 0 always); their pictures are shown, those of the others are not.',
       '"share": only when the source gives a part of a whole as counts (44 of 403 seats): {"chapter": number of the chapter that says both figures (2 or later, no byte needed), "title": at most 26 characters, "whole": number, "part": number, "inner": a part of that part when the source gives one, else 0, "labels": {"whole": at most 20 characters, "part": at most 20, "inner": at most 28}}; else null.',
       '"board": {"chapter": number of a chapter (2 or later, not the share\'s) that lists two or three positions, steps or facts, "title": at most 26 characters, "points": [{"text": at most 46 characters}]} in the order they are spoken; else null.',
       '"ticker": 3 or 4 short lines of this story, at most 55 characters each, each true by itself and naming who says it when it is a claim.',
       '"outro": a short open question to the viewer about this story, at most 60 characters.',
-      'Answer JSON only: {"title":"","topic":"","chapters":[{"say":"","tag":"","line":"","byte":null}],"share":null,"board":null,"ticker":[""],"outro":"","clips":[0]}.',
+      'Answer JSON only: {"title":"","topic":"","chapters":[{"say":"","tag":"","line":"","people":[],"byte":null}],"share":null,"board":null,"ticker":[""],"outro":"","clips":[0],"clip_people":[[]]}.',
     ].join('\n'),
     user: `${src.note ? `An earlier version of this story was stopped by the quality check for: ${src.note}\nWrite it so that this does not happen again.\n\n` : ''}${src.place ? `Place: ${src.place}\n` : ''}${src.clips.map((c, i) => `Clip ${i}\nHeadline: ${c.title}\nText: ${c.text.replace(/\s+/g, ' ').slice(0, 1800)}`).join('\n\n')}\n\nTranscript (number [clip, seconds]: words):\n${src.segments.map((s) => `${s.i} [clip ${s.clip}, ${s.start.toFixed(1)}-${s.end.toFixed(1)}]: ${s.text}`).join('\n') || '(none)'}`,
   }
 }
+
+const bare = (t: string) => ` ${t.normalize('NFC').replace(/़/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `
+/** A name as the text has it: in one piece, or every part of it. */
+export const inText = (text: string, name: string) => { const t = bare(text); const n = bare(name); return n.trim().length > 1 && (t.includes(n) || n.trim().split(' ').every((w) => t.includes(` ${w} `))) }
+const list = (v: unknown) => (Array.isArray(v) ? v : []).map(clean).filter(Boolean).slice(0, 20)
 
 function readByte(raw: unknown, src: TvSource, used: [number, number][]): TvByte | null {
   const r = obj(raw)
@@ -121,6 +132,8 @@ function readByte(raw: unknown, src: TvSource, used: [number, number][]): TvByte
   const start = segs[0].start
   const end = segs[segs.length - 1].end
   const name = clean(r.name).slice(0, 40)
+  // A face is only given a name that this clip's own headline or text gives.
+  if (!inText(`${src.clips[segs[0].clip].title} ${src.clips[segs[0].clip].text}`, name) && r.role !== 'public') return null
   const post = clean(r.post).slice(0, 34)
   const words = Array.isArray(r.words) && r.words.length === to - from + 1 ? r.words : []
   const spelled = segs.map((s, i) => respell(s.text, words[i]))
@@ -167,10 +180,10 @@ export function checkTv(raw: unknown, src: TvSource, strict = false): { plan: Tv
   if (!DEV.test(topic) || topic.length > 20) issues.push('topic: Hindi, at most 16 characters')
   if (!DEV.test(outro) || outro.length > 70 || !/[?？]$/.test(outro)) issues.push('outro: a Hindi question, at most 60 characters')
   const used: [number, number][] = []
-  const list = (Array.isArray(v.chapters) ? v.chapters : []).map(obj)
-  const chapters: TvChapter[] = list.map((c, i) => ({
-    say: clean(c.say), tag: clean(c.tag), line: clean(c.line),
-    byte: i > 0 && i < list.length - 1 && used.length < BYTES_MAX ? readByte(c.byte, src, used) : null,
+  const raws = (Array.isArray(v.chapters) ? v.chapters : []).map(obj)
+  const chapters: TvChapter[] = raws.map((c, i) => ({
+    say: clean(c.say), people: Array.isArray(c.people) ? list(c.people) : null, tag: clean(c.tag), line: clean(c.line),
+    byte: i > 0 && i < raws.length - 1 && used.length < BYTES_MAX ? readByte(c.byte, src, used) : null,
   }))
   if (chapters.length < CHAPTERS_MIN || chapters.length > CHAPTERS_MAX) issues.push(`chapters: ${CHAPTERS_MIN} to ${CHAPTERS_MAX}`)
   if (chapters.some((c) => !DEV.test(c.say) || c.say.length > SAY_MAX)) issues.push(`say: each in Hindi, at most ${SAY_MAX - 20} characters`)
@@ -203,7 +216,10 @@ export function checkTv(raw: unknown, src: TvSource, strict = false): { plan: Tv
   const board = b > 0 && b !== s ? readBoard(v.board, src) : null
   if (board) chapters[b].board = board
   const clips = [...new Set([0, ...(Array.isArray(v.clips) ? v.clips : []).map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < src.clips.length)])]
-  return { plan: { title, topic, clips, chapters: chapters.filter((_, i) => !empty.includes(i)), ticker, outro }, issues: [] }
+  const given = Array.isArray(v.clip_people) ? v.clip_people : []
+  const clipPeople = src.clips.map((_, i) => list(given[i]))
+  const clipPeopleSure = src.clips.map((c, i) => Array.isArray(given[i]) && clipPeople[i].every((n) => inText(`${c.title} ${c.text}`, n)))
+  return { plan: { title, topic, clips, clipPeople, clipPeopleSure, chapters: chapters.filter((_, i) => !empty.includes(i)), ticker, outro }, issues: [] }
 }
 
 /** The numbered lines the second call looks at, and what each one belongs to. */
@@ -222,8 +238,8 @@ export function tvLines(plan: TvPlan): { text: string; of: 'must' | 'chapter' | 
 export function tvFactPrompt(plan: TvPlan, src: TvSource): { system: string; user: string } {
   const bytes = plan.chapters.map((c) => c.byte).filter((b): b is TvByte => !!b)
   return {
-    system: 'You check a Hindi news script against its source. "lines": for each numbered line, true only if every fact in it (who, what, where, when, any number, and who is said to have said or done it) is stated in the source, and no accused person is named or called guilty; a question is true when what it assumes is in the source; a claim or charge told as a fact, without saying who makes it, is false. "bytes": for each numbered quote, true only if the words are that named person speaking for themselves, and false if they read like a news narrator describing events or if the name or post does not fit the source. Answer JSON only: {"lines":[true],"bytes":[true]}.',
-    user: `Source\n${src.clips.map((c) => `Headline: ${c.title}\nText: ${c.text.replace(/\s+/g, ' ').slice(0, 1800)}`).join('\n')}\nTranscript: ${src.segments.map((s) => `[clip ${s.clip}] ${s.text}`).join(' ').slice(0, 7000)}\n\nLines:\n${tvLines(plan).map((l, i) => `${i}: ${l.text}`).join('\n')}\n\nQuotes:\n${bytes.map((b, i) => `${i}: ${b.speaker}: ${b.captions.map((c) => c.text).join(' ')}`).join('\n') || '(none)'}`,
+    system: 'You check a Hindi news script against its source. "lines": for each numbered line, true only if every fact in it (who, what, where, when, any number, and who is said to have said or done it) is stated in the source, and no accused person is named or called guilty; a question is true when what it assumes is in the source; a claim or charge told as a fact, without saying who makes it, is false. "bytes": for each numbered quote, true only if the words are that named person speaking for themselves, and false if they read like a news narrator describing events or if the name or post does not fit the source. "clip_people": for each clip, true only if the list given for it has every person its headline and text name. "chapter_people": for each chapter, true only if its list has every person the chapter names. When unsure, false. Answer JSON only: {"lines":[true],"bytes":[true],"clip_people":[true],"chapter_people":[true]}.',
+    user: `Source\n${src.clips.map((c) => `Headline: ${c.title}\nText: ${c.text.replace(/\s+/g, ' ').slice(0, 1800)}`).join('\n')}\nTranscript: ${src.segments.map((s) => `[clip ${s.clip}] ${s.text}`).join(' ').slice(0, 7000)}\n\nLines:\n${tvLines(plan).map((l, i) => `${i}: ${l.text}`).join('\n')}\n\nQuotes:\n${bytes.map((b, i) => `${i}: ${b.speaker}: ${b.captions.map((c) => c.text).join(' ')}`).join('\n') || '(none)'}\n\nPeople by clip:\n${plan.clipPeople.map((p, i) => `${i}: ${p.join(', ') || '(nobody)'}`).join('\n')}\n\nPeople by chapter:\n${plan.chapters.map((c, i) => `${i}: ${c.say} → ${(c.people ?? []).join(', ') || '(nobody)'}`).join('\n')}`,
   }
 }
 
@@ -238,17 +254,19 @@ export function applyTvFacts(plan: TvPlan, raw: unknown): { plan: TvPlan | null;
   if (must.length) return { plan: null, issues: must.map((l) => `"${l.text.slice(0, 80)}": says something the source does not`) }
   const out = (of: string, i: number) => bad.some((l) => l.of === of && l.i === i)
   const verdict = Array.isArray(v.bytes) ? (v.bytes as unknown[]) : []
+  const of = (key: string, i: number) => Array.isArray(v[key]) && (v[key] as unknown[])[i] === true
+  const clipPeopleSure = plan.clipPeopleSure.map((sure, i) => sure && of('clip_people', i))
   let k = 0
   const chapters = plan.chapters.map((c, i) => {
     const byte = c.byte && verdict[k++] === true ? c.byte : null
     const { board, share, ...rest } = c
-    return { i, c: { ...rest, say: roundSpoken(c.say), byte, ...(board && !out('board', i) ? { board } : {}), ...(share && !out('share', i) ? { share } : {}) } as TvChapter }
+    return { i, c: { ...rest, say: roundSpoken(c.say), people: of('chapter_people', i) ? c.people : null, byte, ...(board && !out('board', i) ? { board } : {}), ...(share && !out('share', i) ? { share } : {}) } as TvChapter }
   }).filter((x) => !out('chapter', x.i) && (x.c.byte || !introOnly(x.c.say))).map((x) => x.c)
   if (chapters.length < CHAPTERS_MIN) return { plan: null, issues: ['too few chapters the source supports'] }
   // A byte never closes the package: the narrator does.
   chapters[chapters.length - 1] = { ...chapters[chapters.length - 1], byte: null }
   const ticker = plan.ticker.filter((_, i) => !out('ticker', i))
-  return { plan: { ...plan, chapters, ticker: ticker.length ? ticker : [plan.chapters[0].line] }, issues: [] }
+  return { plan: { ...plan, clipPeopleSure, chapters, ticker: ticker.length ? ticker : [plan.chapters[0].line] }, issues: [] }
 }
 
 /** What the workflow sent, read safely; null when it is unusable. */

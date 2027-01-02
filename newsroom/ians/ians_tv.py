@@ -20,7 +20,10 @@ plan.json: {"title", "kicker", "topic", "date", "ticker": [...], "music"?, "scen
   {"type": "share", "voice", "text", "title", "kicker", "whole": 403, "part": 44, "inner"?: 40,
                     "labels": {"whole", "part", "inner"?}, "at": {"part": s, "inner"?: s}},
   {"type": "board", "voice", "text", "title", "kicker", "points": [{"mark": "44" or "", "text", "at": s}], "shots": [SHOT...]},
+  {"type": "words", "voice", "text", "kicker", "line", "soft": [SHOT...]}: the narrator's own words in large type, for a line with no picture that
+                    is surely the right one,
   {"type": "end", "dur": 3}]}
+"soft" (words, title and board): shots shown only as moving colour behind the letters, so blurred that nobody in them can be recognised.
 SHOT: {"clip", "start", "end", "focus"?: [x, y] shares of the picture kept in view, "zoom"?: 1.0}. A clip's own sound is used only
 in a byte; the narrator never talks over somebody else's voice. Times under "at" are seconds into the scene's voice.
 No agency credit on screen (owner 30 Dec 2026). Everything is drawn in code.
@@ -142,8 +145,8 @@ def probe(path):
 class Film:
     """Shots one after another, each filling w x h (cropped around its focus, slowly pushed in), as frames."""
 
-    def __init__(self, shots, w, h, need):
-        self.w, self.h = w, h
+    def __init__(self, shots, w, h, need, soft=False):
+        self.w, self.h, self.soft = w, h, soft
         self.shots, left, i = [], need, 0
         good = [s for s in shots if s['end'] - s['start'] >= 0.8]
         if not good:
@@ -171,6 +174,8 @@ class Film:
         self.frames = max(1, int(round((self.done + n) * FPS)) - int(round(self.done * FPS)))
         self.done += n
         vf = f'fps={FPS},scale={rw}:{rh}:flags=lanczos,crop={self.w}:{self.h}:{x}:{y}'
+        if self.soft:  # down to a few points across: colour and movement stay, people do not
+            vf += f',scale={12 if self.w > self.h else 8}:{8 if self.w > self.h else 14}:flags=area,scale={self.w}:{self.h}:flags=bicubic'
         self.p = subprocess.Popen(['ffmpeg', '-v', 'error', '-nostdin', '-ss', f"{s['start']:.3f}", '-t', f'{n + 0.4:.3f}', '-i', s['clip'], '-an',
                                    '-vf', vf, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=self.w * self.h * 3)
         self.left = self.frames
@@ -477,7 +482,8 @@ class Title(Scene):
         self.date = Sprite(img)
 
     def start(self):
-        self.film = Film(self.s['shots'], self.L.W, self.L.H, self.dur)
+        soft = self.s.get('soft')
+        self.film = Film(soft or self.s['shots'], self.L.W, self.L.H, self.dur, soft=bool(soft))
 
     def frame(self, t, clock):
         L = self.L
@@ -538,9 +544,13 @@ class Graphic(Scene):
         if self.picture:
             x0, y0, x1, y1 = self.picture
             self.film = Film(self.s['shots'], x1 - x0, y1 - y0, self.dur)
+        elif self.s.get('soft'):
+            self.film = Film(self.s['soft'], self.L.W, self.L.H, self.dur, soft=True)
 
     def base(self):
         f = self.look.frame()
+        if self.s.get('soft') and not self.picture:
+            f = (self.film.next().astype(np.uint16) * 92 // 255 + f.astype(np.uint16) * 120 // 255).astype(np.uint8)
         if self.picture:
             x0, y0, x1, y1 = self.picture
             f[y0 - 6:y1 + 6, x0 - 6:x1 + 6] = WHITE
@@ -562,10 +572,11 @@ class Board(Graphic):
     def __init__(self, look, s):
         super().__init__(look, s)
         L = self.L
-        self.picture = (1180, 190, 1872, 900) if not L.tall else (40, 200, 1040, 700)
-        self.hd = self.head(1060 if not L.tall else 1000)
-        self.hx, self.hy = (60, 150) if not L.tall else (40, 750)
-        w = 1040 if not L.tall else 1000
+        if s.get('shots'):
+            self.picture = (1180, 190, 1872, 900) if not L.tall else (40, 200, 1040, 700)
+        self.hd = self.head((1060 if self.picture else 1780) if not L.tall else 1000)
+        self.hx, self.hy = (60, 150) if not L.tall else (40, 750 if self.picture else 330)
+        w = (1040 if self.picture else 1800) if not L.tall else 1000
         n = len(s['points'])
         y = self.hy + self.hd.h + 34
         room = ((940 if not L.tall else 1490) - y) // n
@@ -717,7 +728,55 @@ class Quote(Graphic):
         return f
 
 
-KINDS = {'quote': Quote, 'title': Title, 'anchor': Anchor, 'vo': FilmScene, 'byte': Byte, 'board': Board, 'share': Share, 'end': End}
+class Words(Graphic):
+    """What the narrator says, sentence by sentence in large type, the figures in gold."""
+
+    def __init__(self, look, s):
+        super().__init__(look, s)
+        L = self.L
+        s['title'] = s['line']
+        self.third = None
+        self.hd = self.head(1780 if not L.tall else 1000)
+        self.hx, self.hy = (60, 130) if not L.tall else (40, 230)
+        w = 1760 if not L.tall else 1000
+        n, text = seconds(self.voice), s['text']
+        parts = [x.strip() for x in re.findall(r'[^।?!]+[।?!]?', text) if x.strip()]
+        y = self.hy + self.hd.h + (50 if not L.tall else 70)
+        room = (960 if not L.tall else 1560) - y - 26 * (len(parts) - 1)
+        for size in (76, 70, 64, 58, 52, 46, 40):
+            font, lh = F('h', size), int(size * 1.42)
+            rows = [wrap(x, font, w - 60) for x in parts]
+            if sum(len(r) for r in rows) * lh <= room:
+                break
+        else:
+            raise SystemExit(f'text too long for its place: {text}')
+        if not L.tall:
+            y += max(0, (room - sum(len(r) for r in rows) * lh) // 3)
+        self.rows, said = [], 0
+        for x, lines in zip(parts, rows):
+            img, d = canvas(w, lh * len(lines))
+            d.rectangle((0, 10, 8, lh * len(lines) - 8), fill=RED + (255,))
+            for k, ln in enumerate(lines):
+                at = 44
+                for word in ln.split():
+                    d.text((at, lh * k + lh / 2), word, font=font, fill=GOLD if re.search(r'\d', word) else WHITE, anchor='lm')
+                    at += tw(word + ' ', font)
+            self.rows.append((Sprite(img), y, self.delay + n * said / max(1, len(text)) - 0.2))
+            said += len(x)
+            y += lh * len(lines) + 26
+        self.caps = ()
+
+    def frame(self, t, clock):
+        f = self.base()
+        self.hd.lay(f, self.hx, self.hy, 1.0, reveal=ease(t / 0.4))
+        for sp, y, at in self.rows:
+            k = (t - at) / 0.4
+            if k > 0:
+                sp.lay(f, self.hx, y, min(1.0, k * 2), reveal=ease(k))
+        return self.done(f, t, clock)
+
+
+KINDS = {'words': Words, 'quote': Quote, 'title': Title, 'anchor': Anchor, 'vo': FilmScene, 'byte': Byte, 'board': Board, 'share': Share, 'end': End}
 
 
 # ---------------------------------------------------------------- sound

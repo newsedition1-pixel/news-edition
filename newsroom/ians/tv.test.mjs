@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { anchorMode, boardTimes, byteScene, charsFor, fitChapters, groupOf, introOnly, MIN_CHARS, sameMatter, searchWords, takeShots, tallSkips, TALL_MAX_S, tvMode, tvScenes, tvStories, tvTexts, usedShots, wideSeconds, WIDE_MAX_S } from './tv.mjs'
+import { anchorMode, boardTimes, buildTv, byteScene, charsFor, clipPerson, fitChapters, groupOf, introOnly, mayShow, MIN_CHARS, names, sameMatter, searchWords, takeShots, tallSkips, TALL_MAX_S, tvMode, tvScenes, tvStories, tvTexts, usedShots, wideSeconds, WIDE_MAX_S, WORDS_MAX } from './tv.mjs'
 import { clipCost, clipFault, CLIPS_A_DAY, mayMake, readWallet, todayState, voiceBudget, voiceModel } from './tv-anchor.mjs'
 
 const now = Date.UTC(2027, 0, 2, 10)
@@ -29,21 +29,21 @@ test('a search for more footage has at least two words', () => {
 
 const voices = [7, 9, 6, 8, 7, 7]
 const chapters = [
-  { say: 'खोल', line: 'पहली', tag: '', byte: null },
-  { say: 'सपा ने 403 में से 44 सीटें दीं', line: 'दूसरी', tag: '', byte: null, share: { title: '403 में से 44', whole: 403, part: 44, inner: 0, labels: { whole: 'कुल', part: 'प्रस्ताव', inner: '' } } },
-  { say: 'नेता', line: 'तीसरी', tag: '', byte: { clip: 1, start: 10, end: 19, name: 'नेता जी', post: 'सांसद', captions: [{ start: 0, end: 9, text: 'हमारी बात साफ़ है' }] } },
-  { say: 'बीच की बात', line: 'चौथी', tag: '', byte: null },
-  { say: 'गौतम ने कहा, फिर सपा ने', line: 'पाँचवीं', tag: '', byte: null, board: { title: 'कौन क्या कह रहा', points: [{ text: 'गौतम की बात' }, { text: 'सपा की बात' }] } },
-  { say: 'अंत', line: 'आख़िरी', tag: '', byte: null },
+  { say: 'खोल', line: 'पहली', tag: '', people: [], byte: null },
+  { say: 'सपा ने 403 में से 44 सीटें दीं', line: 'दूसरी', tag: '', people: [], byte: null, share: { title: '403 में से 44', whole: 403, part: 44, inner: 0, labels: { whole: 'कुल', part: 'प्रस्ताव', inner: '' } } },
+  { say: 'नेता', line: 'तीसरी', tag: '', people: [], byte: { clip: 1, start: 10, end: 19, name: 'नेता जी', post: 'सांसद', captions: [{ start: 0, end: 9, text: 'हमारी बात साफ़ है' }] } },
+  { say: 'बीच की बात', line: 'चौथी', tag: '', people: [], byte: null },
+  { say: 'गौतम ने कहा, फिर सपा ने', line: 'पाँचवीं', tag: '', people: [], byte: null, board: { title: 'कौन क्या कह रहा', points: [{ text: 'गौतम की बात' }, { text: 'सपा की बात' }] } },
+  { say: 'अंत', line: 'आख़िरी', tag: '', people: [], byte: null },
 ]
-const pool = (n, len = 4, of = 0) => Array.from({ length: n }, (_, i) => ({ clip: `c${of}.mp4`, of, start: of * 1000 + i * 10, end: of * 1000 + i * 10 + len }))
+const pool = (n, len = 4, of = 0) => Array.from({ length: n }, (_, i) => ({ clip: `c${of}.mp4`, of, start: of * 1000 + i * 10, end: of * 1000 + i * 10 + len, face: false }))
 
-test('the length follows the footage: fewer pictures, fewer chapters, never one twice', () => {
-  assert.deepEqual(fitChapters(chapters, voices, { footage: 200 }), [0, 1, 2, 3, 4, 5])
-  // 2.6 + 5 + 9.6 would leave no room for the plain middle chapter first.
-  assert.deepEqual(fitChapters(chapters, voices, { footage: 32 }), [0, 1, 2, 4, 5])
-  assert.equal(fitChapters(chapters, voices, { footage: 12 }), null)
-  assert.ok(charsFor(20, {}) < MIN_CHARS)
+test('the length follows the footage, and a package that is too long loses a plain chapter first', () => {
+  assert.deepEqual(fitChapters(chapters, voices), [0, 1, 2, 3, 4, 5])
+  assert.deepEqual(fitChapters(chapters, voices, { max: 62 }), [0, 1, 2, 4, 5])
+  assert.equal(fitChapters(chapters, voices, { max: 20 }), null)
+  assert.ok(charsFor(0, {}) < MIN_CHARS + 60)
+  assert.ok(charsFor(0, { anchor: false }) < MIN_CHARS)
   assert.ok(charsFor(70, { voices: 18 }) >= MIN_CHARS)
   assert.ok(charsFor(500, {}) <= 950)
 })
@@ -75,7 +75,7 @@ test('the upright version stays within its limit by leaving out scenes, the wide
 })
 
 const plan = { title: 'यूपी: सीटों का संग्राम', topic: 'यूपी चुनाव 2027', chapters, ticker: ['एक', 'दो'], outro: 'आपकी क्या राय है?' }
-const build = (opening, n = 30) => tvScenes({ plan, voices: voices.map((seconds, i) => ({ file: `v${i}.mp3`, seconds })), outro: { text: 'x', question: plan.outro, file: 'o.mp3', seconds: 4 }, opening, greeting: 'g.mp4', pool: [...pool(n), ...pool(3, 4, 1)], views: chapters.map((c) => (c.byte ? { file: 'c1.mp4', w: 1920, h: 1080, panel: null, crop: null } : null)), date: '2 जनवरी 2027' })
+const build = (opening, n = 30, more = {}) => tvScenes({ plan, voices: voices.map((seconds, i) => ({ file: `v${i}.mp3`, seconds })), outro: { text: 'x', question: plan.outro, file: 'o.mp3', seconds: 4 }, opening, greeting: 'g.mp4', pool: [...pool(n), ...pool(3, 4, 1)], views: chapters.map((c) => (c.byte ? { file: 'c1.mp4', w: 1920, h: 1080, panel: null, crop: null } : null)), date: '2 जनवरी 2027', ...more })?.tv
 
 test('the running order: title, anchor, chapters, question, anchor, end; no picture twice', () => {
   const tv = build({ kind: 'new', video: 'a.mp4' })
@@ -84,7 +84,80 @@ test('the running order: title, anchor, chapters, question, anchor, end; no pict
   const used = usedShots(tv).map((x) => x.join())
   assert.equal(new Set(used).size, used.length)
   assert.equal(tv.scenes[3].shots[0].clip, 'c1.mp4') // the chapter before a speaker shows that speaker's clip
-  assert.equal(build({ kind: 'new', video: 'a.mp4' }, 4), null)
+  // With few pictures the lines without one stand in large type; no shot is used a second time.
+  const few = build({ kind: 'new', video: 'a.mp4' }, 4)
+  assert.ok(few.scenes.some((s) => s.type === 'words'))
+  const again = usedShots(few).map((x) => x.join())
+  assert.equal(new Set(again).size, again.length)
+})
+
+const one = { title: 'गठबंधन की बातचीत के सवाल पर बोले कांग्रेस सांसद इमरान मसूद', text: 'कांग्रेस सांसद इमरान मसूद ने कहा कि हर मुद्दे पर चर्चा होगी।' }
+const many = { title: 'सपा का कांग्रेस को 44 सीटों का ऑफर', text: 'Byte : राजेंद्र पाल गौतम, प्रभारी\nByte : आरपी सिंह, प्रवक्ता, बीजेपी' }
+
+test('whose face a clip shows is only said when its own text names one person', () => {
+  assert.equal(clipPerson(one, ['इमरान मसूद'], true), 'इमरान मसूद')
+  assert.equal(clipPerson(one, ['इमरान मसूद'], false), null) // the list was not confirmed
+  assert.equal(clipPerson(one, ['राहुल गांधी'], true), null) // a name the clip does not have
+  assert.equal(clipPerson(many, ['राजेंद्र पाल गौतम', 'आरपी सिंह'], true), null)
+  assert.equal(clipPerson(many, ['आरपी सिंह'], true), null) // two speakers listed, whatever the list says
+  assert.equal(clipPerson(rain, [], true), '')
+  const pal = { title: 'गठबंधन पर जगदंबिका पाल का हमला', text: 'सांसद जगदंबिका पाल ने योगी आदित्यनाथ का भी ज़िक्र किया। (बाइट - जगदंबिका पाल, बीजेपी सांसद)' }
+  assert.equal(clipPerson(pal, ['जगदंबिका पाल', 'योगी आदित्यनाथ'], true), 'जगदंबिका पाल')
+  assert.equal(clipPerson({ ...pal, title: 'गठबंधन पर हमला' }, ['जगदंबिका पाल', 'योगी आदित्यनाथ'], true), null)
+  assert.equal(clipPerson({ ...pal, text: pal.text.replace(/\(.*/, '') }, ['जगदंबिका पाल', 'योगी आदित्यनाथ'], true), null)
+})
+
+test('a name is not taken for another that shares its surname', () => {
+  assert.equal(names('राहुल गांधी ने कहा', 'प्रियंका गांधी'), false)
+  assert.equal(names('सीएम योगी ने कहा', 'योगी आदित्यनाथ'), true)
+  assert.equal(names('अखिलेश यादव ने कहा', 'शिवपाल यादव'), false)
+})
+
+test('a line about one leader never stands over the face of another', () => {
+  const face = { face: true }
+  const about = (say, people) => ({ say, line: '', people })
+  const masood = 'इमरान मसूद'
+  assert.equal(mayShow(face, masood, about('इमरान मसूद ने प्रस्ताव पर नाराज़गी जताई।', [masood]), true), true)
+  assert.equal(mayShow(face, masood, about('एनडीए के नेता गठबंधन पर हमलावर हैं।', []), true), false)
+  assert.equal(mayShow(face, masood, about('राहुल गांधी ने कहा कि बात जारी है।', ['राहुल गांधी']), true), false)
+  assert.equal(mayShow(face, masood, about('इमरान मसूद ने राहुल गांधी का बचाव किया।', [masood, 'राहुल गांधी']), true), false)
+  assert.equal(mayShow(face, null, about('इमरान मसूद ने कहा।', [masood]), true), false) // the clip has several people
+  assert.equal(mayShow(face, masood, about('इमरान मसूद ने कहा।', null), true), false) // the chapter's people are not sure
+  // Nobody can be recognised: fine anywhere. Not known whether somebody can: as if somebody could.
+  assert.equal(mayShow({ face: false }, null, about('एनडीए का दावा', []), true), true)
+  assert.equal(mayShow({}, null, about('एनडीए का दावा', []), true), false)
+  // People in the rain are nobody's rival; the same faces in a political story are left out.
+  assert.equal(mayShow(face, '', about('कई इलाकों में पानी भर गया।', []), false), true)
+  assert.equal(mayShow(face, '', about('कई इलाकों में पानी भर गया।', []), true), false)
+})
+
+const script = (n) => ({ title: 'सीटों का संग्राम', topic: 'यूपी', outro: 'क्या बात बनेगी?', ticker: ['एक', 'दो'], chapters: [
+  { say: 'बातचीत सीटों पर अटक गई है।', line: 'अटकी बात', tag: '', people: [], byte: null },
+  { say: 'इमरान मसूद ने कांग्रेस की बात रखी।', line: 'मसूद की बात', tag: '', people: ['इमरान मसूद'], byte: { clip: 1, start: 1010, end: 1022, name: 'इमरान मसूद', post: 'सांसद', captions: [] } },
+  ...Array.from({ length: n }, () => ({ say: 'एनडीए के नेता गठबंधन पर हमलावर हैं।', line: 'एनडीए का दावा', tag: '', people: [], byte: null })),
+  { say: 'फ़ैसला बाकी है।', line: 'आगे क्या', tag: '', people: [], byte: null },
+] })
+const faces = (list) => list.map((s) => ({ ...s, face: true }))
+const made = (n, extra = []) => { const plan = script(n); return buildTv({ plan, voices: plan.chapters.map((_, i) => ({ file: `v${i}`, seconds: 5 })), outro: { text: 'x', question: plan.outro, file: 'o', seconds: 3 }, opening: { kind: 'new', video: 'a.mp4' }, greeting: 'g.mp4', pool: [...faces(pool(12)), ...faces(pool(4, 4, 1)), ...extra], who: [null, 'इमरान मसूद'], politics: true, views: plan.chapters.map((c) => (c.byte ? { file: 'c1.mp4', w: 1920, h: 1080, panel: null, crop: null } : null)), date: 'x' }) }
+
+test('a whole package: each face only under its own name, the other lines in large type or over shots without faces', () => {
+  const { tv } = made(1)
+  for (const s of tv.scenes.filter((x) => x.shots)) {
+    assert.ok(s.shots.every((x) => x.clip === 'c1.mp4'), s.type)
+    assert.match(s.text, /इमरान मसूद/)
+  }
+  assert.ok(tv.scenes.filter((s) => /एनडीए/.test(s.text ?? '')).every((s) => s.type === 'words' && !s.shots))
+  // Shots without faces take the place of the letters.
+  const neutral = made(1, pool(8, 4, 2)).tv
+  assert.ok(neutral.scenes.filter((s) => /एनडीए/.test(s.text ?? '')).every((s) => s.type === 'vo' && s.shots.every((x) => x.clip === 'c2.mp4')))
+})
+
+test('too many lines without a sure picture: some go, and when that is not enough there is no TV package', () => {
+  const r = made(3)
+  assert.ok(r.words.length <= WORDS_MAX && r.keep.length < 6)
+  const plan = { ...script(1), chapters: script(3).chapters.filter((c) => !c.byte) }
+  const none = buildTv({ plan, voices: plan.chapters.map(() => ({ file: 'v', seconds: 9 })), outro: { text: 'x', question: 'क्या?', file: 'o', seconds: 3 }, opening: { kind: 'off' }, greeting: 'g', pool: faces(pool(20)), who: [null], politics: true, views: plan.chapters.map(() => null), date: 'x' })
+  assert.match(none.why, /too few pictures/)
 })
 
 test('without a new clip the ready greeting opens and the narrator tells the headline; without an anchor only the narrator', () => {
@@ -139,6 +212,7 @@ test('a new anchor clip: five a day, one more try, never below the reserve, neve
   assert.equal(ask({ wallet: purse(50, false) }).ok, false)
   assert.equal(ask({ wallet: null }).ok, false)
   assert.equal(ask({ seconds: 14 }).ok, false)
+  assert.equal(ask({ measurable: false }).ok, false)
   for (const mode of ['off', 'fixed']) assert.equal(ask({ mode }).ok, false)
   assert.equal(ask({ mode: 'two' }).ok, false)
   assert.equal(ask({ mode: 'two', hour: 17 }).ok, true)

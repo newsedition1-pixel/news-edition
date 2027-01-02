@@ -17,13 +17,13 @@ const src = readTvSource({
 
 const say2 = 'दावा किया जा रहा है कि कांग्रेस ने सपा का 44 सीटों वाला प्रस्ताव ठुकरा दिया है। कांग्रेस का कहना है कि उसकी तैयारी 403 सीटों की है।'
 const script = (x: Record<string, unknown> = {}, ch: Record<number, Record<string, unknown>> = {}) => ({
-  title: 'यूपी: सीटों का संग्राम', topic: 'यूपी चुनाव 2027', clips: [0, 1],
+  title: 'यूपी: सीटों का संग्राम', topic: 'यूपी चुनाव 2027', clips: [0, 1], clip_people: [[], ['इमरान मसूद']],
   chapters: [
     { say: 'यूपी चुनाव से पहले, सपा और कांग्रेस की बातचीत सीटों पर अटक गई है।', tag: 'बड़ी ख़बर', line: 'सीटों पर अटकी बात', byte: null },
     { say: say2, tag: 'उत्तर प्रदेश', line: '44 सीटें, तैयारी 403 की', byte: null },
     { say: 'गठबंधन के सवाल पर कांग्रेस सांसद इमरान मसूद ने ये कहा।', tag: 'कांग्रेस', line: 'क्या बोले इमरान मसूद', byte: { from: 1, to: 2, name: 'इमरान मसूद', post: 'सांसद, कांग्रेस', role: 'official', words: ['कांग्रेस बड़ी गंभीरता के साथ गठबंधन पर विचार कर रही है', 'हमने बड़ी गंभीरता के साथ कोशिश की है'] } },
     { say: 'फ़िलहाल दोनों दलों में सीटों पर बात नहीं बनी है।', tag: 'आगे क्या', line: 'सहमति अभी नहीं', byte: null },
-  ].map((c, i) => ({ ...c, ...(ch[i] ?? {}) })),
+  ].map((c, i) => ({ people: i === 2 ? ['इमरान मसूद'] : [], ...c, ...(ch[i] ?? {}) })),
   share: { chapter: 2, title: '403 में से 44 का प्रस्ताव', whole: 403, part: 44, inner: 0, labels: { whole: 'यूपी में कुल सीटें', part: 'सपा का प्रस्ताव', inner: '' } },
   board: { chapter: 4, title: 'अब तक क्या हुआ', points: [{ text: 'सपा का प्रस्ताव: 44 सीटें' }, { text: 'कांग्रेस: 403 की तैयारी' }] },
   ticker: ['कांग्रेस बोली, 403 सीटों की तैयारी', 'सपा का 44 सीटों का ऑफर'], outro: 'क्या गठबंधन हो पाएगा?', ...x,
@@ -79,6 +79,23 @@ test('the second check: a wrong headline stops it, a wrong board or voice is onl
   assert.equal(noBoard?.chapters.some((c) => c.board), false)
   // Without the voice its introduction goes too; three chapters are still a package.
   assert.equal(applyTvFacts(plan, { lines: all, bytes: [false] }).plan?.chapters.length, 3)
+})
+
+test('whose face may be shown: names must be in the clip, and both lists need the second check', () => {
+  const plan = checkTv(script(), src).plan!
+  assert.deepEqual(plan.clipPeopleSure, [true, true])
+  assert.deepEqual(checkTv(script({ clip_people: [[], ['राहुल गांधी']] }), src).plan?.clipPeopleSure, [true, false])
+  assert.deepEqual(checkTv(script({ clip_people: undefined }), src).plan?.clipPeopleSure, [false, false])
+  const lines = tvLines(plan).map(() => true)
+  const sure = applyTvFacts(plan, { lines, bytes: [true], clip_people: [true, true], chapter_people: [true, true, true, false] }).plan!
+  assert.deepEqual(sure.clipPeopleSure, [true, true])
+  assert.deepEqual(sure.chapters.map((c) => c.people), [[], [], ['इमरान मसूद'], null])
+  assert.deepEqual(applyTvFacts(plan, { lines, bytes: [true] }).plan?.clipPeopleSure, [false, false])
+})
+
+test('a speaker needs a name that the clip itself gives', () => {
+  const other = script({}, { 2: { byte: { from: 1, to: 2, name: 'राहुल गांधी', post: 'सांसद', role: 'official' } } })
+  assert.match(checkTv(other, src, true).issues.join(), /only introduces a speaker/)
 })
 
 test('the prompts carry the source and its limits; an unusable request is refused', () => {
