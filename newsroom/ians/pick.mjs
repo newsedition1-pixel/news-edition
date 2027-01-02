@@ -122,6 +122,15 @@ export function score(clip, now = Date.now()) {
   return up - ageMin
 }
 
+/**
+ * Who speaks on what, from the agency's own file name: "020127_ed_short_imran_masood_on_iran" → "imran masood on iran"; '' when the
+ * name says no such thing. On 2 Jan 2027 that clip's headline and text named nobody, and its Reel went out without the speaker.
+ */
+export function speakerHint(name) {
+  const s = String(name ?? '').toLowerCase().replace(/%20/g, ' ').replace(/\.mp4$/, '').replace(/[^a-z0-9]+/g, ' ').replace(/^(\d+ )?(ed )?(shorts? )?/, '').replace(/( (raw|edit|new|final|\d+))+$/, '').trim()
+  return /^[a-z]+( [a-z]+)+ on [a-z]/.test(s) ? s.slice(0, 80) : ''
+}
+
 /** The slug of an IANS Reel: ians-<clip name>, a plain slug of at most 70 characters. */
 export function clipSlug(name) {
   const s = String(name).toLowerCase().replace(/%20/g, '-').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/, '')

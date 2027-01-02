@@ -12,7 +12,7 @@ export const maxDuration = 120
  * POST from `ians-auto.yml` (ians/package.mjs): { title, text, segments: [{ start, end, text }], maxSeconds } → { take: { start,
  * end, headline } }, the complete statement of a clip that goes into a news package, or { why } when it has none (owner 1 Jan
  * 2027). One short model call, about 30 paise. With alone: true (a single Reel, ians/auto.mjs) the headline names whom the statement is
- * about, and take.context holds one sentence of background for the post.
+ * about, and take.context holds one sentence of background for the post; file: who speaks on what, by the agency's file name.
  */
 export async function POST(request: NextRequest) {
   const auth = await authoriseCron(request.headers, 'ians-auto.yml')
@@ -23,7 +23,8 @@ export async function POST(request: NextRequest) {
   if (typeof body?.title !== 'string' || !pieces.length) return NextResponse.json({ error: 'title and segments are required' }, { status: 400 })
   const alone = body.alone === true
   const text = typeof body.text === 'string' ? body.text : ''
-  const p = takePrompt(body.title.slice(0, 300), text, pieces, maxSeconds, alone)
+  const file = typeof body.file === 'string' && /^[a-z0-9 ]{5,80}$/.test(body.file) ? body.file : ''
+  const p = takePrompt(body.title.slice(0, 300), text, pieces, maxSeconds, alone, file)
   const raw = await askWords(p.system, p.user)
   const r = raw ? checkTake(raw, pieces, maxSeconds, alone) : { why: 'no answer from the model' }
   if (alone && 'take' in r) r.take.context = checkContext((raw as { context?: unknown }).context, `${body.title} ${text}`)

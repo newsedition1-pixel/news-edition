@@ -196,6 +196,16 @@ test('eight hours: an early clip lasts till early afternoon, a night clip still 
   assert.equal(isRecent({ at: null }), true)
 })
 
+test('the agency file name says who speaks only in the form "full name on subject"', async () => {
+  const { speakerHint } = await import('./pick.mjs')
+  assert.equal(speakerHint('020127_ed_short_imran_masood_on_iran'), 'imran masood on iran')
+  assert.equal(speakerHint('020126_ed_short_yasoob_abbas_on_pentagan-raw.mp4'), 'yasoob abbas on pentagan')
+  assert.equal(speakerHint('020127_ed_short_kpmaurya_on_rahul-EDIT'), '') // one word is no full name
+  assert.equal(speakerHint('020127_ed_short_saif_on_iran'), '')
+  assert.equal(speakerHint('020127_ed_shorts_rohit_sharma_spotted'), '')
+  assert.equal(speakerHint(undefined), '')
+})
+
 test('unreadable says how many list items cannot be used and how new they are', async () => {
   const { unreadable } = await import('./pick.mjs')
   const now = Date.parse('2027-01-02T04:30:00Z')

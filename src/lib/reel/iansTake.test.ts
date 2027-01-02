@@ -68,3 +68,10 @@ test('the background sentence stands on the agency text, or is left out', () => 
   assert.equal(checkContext('', text), '')
   assert.equal(checkContext(undefined, text), '')
 })
+
+test('the agency file name is given only when it names the speaker', () => {
+  const p = takePrompt('यह अमेरिका की दादागिरी चल रही है', 'x', pieces, 45, true, 'imran masood on iran')
+  assert.match(p.user, /Agency file name: imran masood on iran/)
+  assert.match(p.system, /never a post or party that no text gives/)
+  assert.ok(!/file name/i.test(takePrompt('शीर्षक', 'x', pieces, 45, true).system))
+})

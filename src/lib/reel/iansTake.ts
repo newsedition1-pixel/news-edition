@@ -29,7 +29,7 @@ const BAD = /(IANS|आईएएनएस|\bAI\b|https?:)/i
  * `alone`: the clip goes out as a Reel of its own (ians/auto.mjs), with no narrator to say what it is about. On 2 Jan 2027 the story
  * desk stopped one titled "X: “will have to be born again”", because nothing said whom he spoke of or whom he answered.
  */
-export function takePrompt(title: string, text: string, pieces: TakePiece[], maxSeconds: number, alone = false): { system: string; user: string } {
+export function takePrompt(title: string, text: string, pieces: TakePiece[], maxSeconds: number, alone = false, file = ''): { system: string; user: string } {
   return {
     system: [
       'You edit a Hindi TV news package. You get the transcript of one clip, in numbered pieces with their times (speech-to-text: small errors are normal), and the agency\'s headline.',
@@ -39,9 +39,10 @@ export function takePrompt(title: string, text: string, pieces: TakePiece[], max
       'If no such run exists (only slogans, a list of names, half sentences, noise, or the talk is not about the headline), answer {"ok": false, "why": "few English words"}.',
       `Write "headline": Hindi, at most ${alone ? 75 : 60} characters. When a person speaks: the speaker, a colon and the key words in “ ”, taken from what is said in the chosen run, correctly spelled. Never put words in quotation marks that are not said there. When it is not a statement: what happens, in plain words. No agency name.`,
       ...(alone ? [ALONE] : []),
+      ...(file ? ['The agency\'s file name reads "who on what". When neither its headline nor its text says who speaks, take the speaker\'s full name from it, in Hindi letters, for the headline; never a post or party that no text gives.'] : []),
       `Answer JSON only: {"ok": true, "from": 2, "to": 4, "first": "...", "last": "...", "headline": "..."${alone ? ', "context": "..."' : ''}}.`,
     ].join('\n'),
-    user: `Agency headline: ${title}\nAgency text: ${text.replace(/\s+/g, ' ').slice(0, 700)}\n\nPieces:\n${pieces.map((p, i) => `${i + 1} [${p.start.toFixed(1)}-${p.end.toFixed(1)} s] ${p.text}`).join('\n')}`,
+    user: `Agency headline: ${title}\n${file ? `Agency file name: ${file}\n` : ''}Agency text: ${text.replace(/\s+/g, ' ').slice(0, 700)}\n\nPieces:\n${pieces.map((p, i) => `${i + 1} [${p.start.toFixed(1)}-${p.end.toFixed(1)} s] ${p.text}`).join('\n')}`,
   }
 }
 
