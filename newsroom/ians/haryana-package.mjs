@@ -21,6 +21,8 @@
  * At most two checks a slot, because each one costs money; quotes are cut to where the person speaks and measured faults stop here, unpaid.
  * In a crime story the faces of everybody but the speaker are blurred (ians_blur.py; no blur, no crime story). A political story
  * shows its figures on a number card while the narrator says them (ians_numbers.py): it is often one press conference. Both 1 Jan 2027, no cost.
+ * A story the check stopped is written differently the next time, with the reasons in hand, and left alone after the second time
+ * (ians-state/haryana-refused.json, kept between runs by the workflow; 2 Jan 2027).
  * IANS_HARYANA=off stops these packages; IANS_PACKAGES=off stops all packages; IANS_AUTO=dry only writes the script in the run.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -34,7 +36,7 @@ import { fetchRetry, netCause } from '../pipeline/netretry.mjs'
 import { alreadyPosted, looksThirdParty, marker, packageSlotTaken, readClip } from './pick.mjs'
 import { fileOk, inspect, listHaryana, listShorts, setLog, signIn } from './wire.mjs'
 import { signoffVoice, speak } from './anchor.mjs'
-import { hasAiScene, hasByte, haryanaStories, haryanaTexts, isCrime, otherSide, peopleOn, privateText, sharePictures, shotsFrom, storySlug, tightQuote } from './haryana.mjs'
+import { addRefusal, hasAiScene, hasByte, haryanaStories, haryanaTexts, isCrime, otherSide, peopleOn, privateText, refusedNow, sharePictures, shotsFrom, storySlug, tightQuote, withoutRefused } from './haryana.mjs'
 
 const env = (k) => (process.env[k] ?? '').trim()
 const MODE = env('IANS_AUTO')
@@ -113,6 +115,14 @@ export function withoutPlates(path, shots, need = 8) {
 
 /** The speaker framed closely, without the other channels' microphones; undefined = the whole picture. */
 export const speakerCrop = (path, b) => face('crop', path, b.start, b.end).crop ?? undefined
+
+const REFUSED = 'ians-state/haryana-refused.json'
+export function readRefused() { try { return refusedNow(JSON.parse(readFileSync(REFUSED, 'utf8'))) } catch { return {} } }
+export function noteRefusal(name, reasons) {
+  mkdirSync('ians-state', { recursive: true })
+  writeFileSync(REFUSED, JSON.stringify(addRefusal(readRefused(), name, reasons.join('; '))))
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'refused=1\n')
+}
 
 /** Whether faces can be blurred here (opencv and its face finder are there). */
 export const canBlur = () => spawnSync('python3', [join(dirname(fileURLToPath(import.meta.url)), 'ians_blur.py'), '--ready'], { stdio: 'ignore' }).status === 0
@@ -224,6 +234,10 @@ async function main() {
     const { done = [] } = await site('/api/reel-post/haryana-plan', { method: 'POST', body: JSON.stringify({ done: stories.map((c) => storySlug(c.name)) }) })
     stories = stories.filter((c) => !done.includes(storySlug(c.name)))
   }
+  const before = readRefused()
+  const open = withoutRefused(stories, before)
+  for (const c of stories) if (before[c.name]) log(`stopped by the quality check ${before[c.name].n === 1 ? 'once' : `${before[c.name].n} times`}${open.includes(c) ? ', written differently if it is its turn' : ', left alone'}: ${c.title}`)
+  stories = open
   log(`Haryana stories left to tell: ${stories.length}`)
   for (const c of stories.slice(0, 6)) log(`  ${c.score} ${c.place}: ${c.title} (${c.reasons.join(', ')})`)
   if (!stories.length) { log('no fresh Haryana story with our own footage'); return threeD() }
@@ -244,7 +258,7 @@ async function main() {
     const extra = second ? await fetchClip(second, `out/hr${n}-second.mp4`) : null
     if (second) log(`${vox ? 'public reaction' : 'other side'}: ${second.title}`)
     const segments = [...main.segments.map((s) => ({ ...s, clip: 0 })), ...(extra?.segments ?? []).slice(0, 25).map((s) => ({ ...s, clip: kind }))]
-    const r = await site('/api/reel-post/haryana-plan', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text, place: c.place, politics: c.politics, voice: c.politics && hasByte(c), second: extra && kind === 2 ? `${second.title}\n${second.text}`.slice(0, 1500) : '', segments }) })
+    const r = await site('/api/reel-post/haryana-plan', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text, place: c.place, politics: c.politics, voice: c.politics && hasByte(c), note: before[c.name]?.why ?? '', second: extra && kind === 2 ? `${second.title}\n${second.text}`.slice(0, 1500) : '', segments }) })
     if (!r.plan) {
       if (r.retry) throw new Error(r.skip)
       log(`skip (${r.skip}): ${c.title}`)
@@ -305,6 +319,7 @@ async function main() {
     }
     if (sent.ok) return
     log(`not published, the quality check refused it: ${sent.reasons.join('; ').slice(0, 400)}`)
+    if (!sent.stop) noteRefusal(c.name, sent.reasons)
     // Two checks a slot at most (about ₹8 to ₹12 each, estimated 1 Jan 2027): a new title or one more story, not both.
     if (sent.stop || ++refused >= 2) return log('no package: the slot stays empty')
   }

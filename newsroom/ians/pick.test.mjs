@@ -196,6 +196,16 @@ test('eight hours: an early clip lasts till early afternoon, a night clip still 
   assert.equal(isRecent({ at: null }), true)
 })
 
+test('the agency file name says who speaks only in the form "full name on subject"', async () => {
+  const { speakerHint } = await import('./pick.mjs')
+  assert.equal(speakerHint('020127_ed_short_imran_masood_on_iran'), 'imran masood on iran')
+  assert.equal(speakerHint('020126_ed_short_yasoob_abbas_on_pentagan-raw.mp4'), 'yasoob abbas on pentagan')
+  assert.equal(speakerHint('020127_ed_short_kpmaurya_on_rahul-EDIT'), '') // one word is no full name
+  assert.equal(speakerHint('020127_ed_short_saif_on_iran'), '')
+  assert.equal(speakerHint('020127_ed_shorts_rohit_sharma_spotted'), '')
+  assert.equal(speakerHint(undefined), '')
+})
+
 test('unreadable says how many list items cannot be used and how new they are', async () => {
   const { unreadable } = await import('./pick.mjs')
   const now = Date.parse('2027-01-02T04:30:00Z')
@@ -212,4 +222,13 @@ test('a single Reel keeps whom it is about in its title and its background in th
   assert.ok(captionFor(t, why).startsWith(`${t}\n\n${why}\n\nआप इस बयान से सहमत हैं?`))
   assert.match(ytDescription(t, '020127_ed_short_x', '', why), new RegExp(`\n\n${why}\n\nइस बयान पर`))
   assert.ok(!captionFor(t).includes('undefined'))
+})
+
+test('a phrase is never the speaker: no name line under the quote', () => {
+  for (const t of ['ईरान पर हमले पर: “अमेरिका की दादागिरी चल रही है”', 'हमले पर: “अमेरिका की दादागिरी चल रही है”', 'ईरान को लेकर: अमेरिका की दादागिरी चल रही है', '“अमेरिका की दादागिरी चल रही है”, ईरान पर हमले पर बयान']) {
+    assert.equal(splitQuote(t), null, t)
+    assert.ok(!/^— /m.test(ytDescription(t, 'x')), t)
+  }
+  assert.equal(splitQuote('ईरान पर इमरान मसूद: “अमेरिका की दादागिरी चल रही है”').speaker, 'इमरान मसूद')
+  assert.match(ytDescription('इमरान मसूद: “अमेरिका की दादागिरी चल रही है”', 'x'), /\n— इमरान मसूद\n/)
 })

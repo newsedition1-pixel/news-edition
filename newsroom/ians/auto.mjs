@@ -33,7 +33,7 @@ import { spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { accessToken, latestUploads, youtubeConfigured } from '../pipeline/youtube.mjs'
 import { site } from '../pipeline/site.mjs'
-import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, freshEnough, isRecent, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, startedRuns, unreadable, ytDescription, ytTitle } from './pick.mjs'
+import { BREAKING_EXTRA_DEFAULT, BREAKING_MAX_AGE_MIN_DEFAULT, BREAKING_MIN_SCORE_DEFAULT, alreadyPosted, breakingScore, breakingSetting, breakingSlug, captionFor, clipSlug, freshEnough, isRecent, looksThirdParty, postedToday, readClip, sameCore, score, slugCore, speakerHint, startedRuns, unreadable, ytDescription, ytTitle } from './pick.mjs'
 import { quietPoints } from '../pipeline/quality.mjs'
 import { kindOfClip, reelPart, REEL_TAKE_MAX, takeEdges, unfitNow } from './take.mjs'
 import { fileOk, inspect, listShorts, setLog, signIn } from './wire.mjs'
@@ -106,7 +106,7 @@ async function partOf(c, path, dur) {
   if (kind !== 'speech') return reelPart({ title: c.title, kind, captioned })
   let t
   try {
-    t = await site('/api/reel-post/ians-take', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text.slice(0, 700), segments: heard, maxSeconds: REEL_TAKE_MAX, alone: true }) })
+    t = await site('/api/reel-post/ians-take', { method: 'POST', body: JSON.stringify({ title: c.title, text: c.text.slice(0, 700), segments: heard, maxSeconds: REEL_TAKE_MAX, alone: true, file: speakerHint(c.name) }) })
   } catch (e) { log(`statement not looked for (${String(e.message ?? e).slice(0, 100)})`); return {} }
   if (!t.take && /no answer/.test(t.why ?? '')) return {}
   return reelPart({ title: c.title, kind, captioned, take: t.take ?? null, edges: t.take ? takeEdges(t.take, quietPoints(path), dur) : null })
@@ -211,13 +211,14 @@ async function main() {
       if (part.stretch) log(`statement: ${part.stretch} s of ${dur.toFixed(0)} s, ${part.headline}${part.context ? ` | ${part.context}` : ''}`)
     }
     const words = part.headline ?? c.title
+    const who = speakerHint(c.name)
     // An older clip gets one check and one repair, and no other clip after it in the same hour: about ₹3 a Reel, as the owner was told.
     const used = isRecent(c, now) ? { spent: SPENT, listened: HEARD + listened } : { spent: Math.max(SPENT, 5), listened: 3 }
     const inputs = {
       slug: c.breaking ? breakingSlug(c.name) : clipSlug(c.name), file, title: ytTitle(words), description: ytDescription(words, c.name, categoryTags(cat), part.context), caption: captionFor(words, part.context),
       publish_at: '', youtube: 'true', test: 'false', ians: 'true',
       // For the quality check: the agency's own words, so it can tell who speaks and compare names.
-      take: part.stretch ?? '', meta: JSON.stringify({ source: `${c.title}\n${c.text}`.slice(0, 1500), ...used }),
+      take: part.stretch ?? '', meta: JSON.stringify({ source: `${c.title}${who ? ` (the agency's file name: ${who})` : ''}\n${c.text}`.slice(0, 1500), ...used }),
     }
     log(`category playlist: ${cat ? CATEGORIES[cat].title : 'none (uploads only)'}`)
     if (MODE === 'dry') return log(`would post (dry run${c.breaking ? ', breaking' : ''}): ${c.title} | ${dur.toFixed(0)} s, ${statSync('out/candidate.mp4').size} bytes | ${file.split('/').pop()}`)

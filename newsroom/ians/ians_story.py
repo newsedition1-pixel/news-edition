@@ -61,9 +61,10 @@ def fill(pictures, need, dur):
 
 
 def phrases(text, start, end, most=27):
-    """The narrator's line as caption pieces that end where the sentence breathes (। , ?), each short enough for one line."""
+    """The narrator's line as caption pieces that end where the sentence breathes (। , ?), each short enough for one line. The comma
+    inside a number is no break (2 Jan 2027: "1,480 करोड़" stood on the screen as "480 करोड़" and the quality check stopped the package)."""
     out = []
-    for clause in re.findall(r'[^।,?!]+[।,?!]*', text or ''):
+    for clause in re.findall(r'(?:[^।,?!]|(?<=[0-9०-९]),(?=[0-9०-९]))+[।,?!]*', text or ''):
         words = clause.split()
         if not words:
             continue

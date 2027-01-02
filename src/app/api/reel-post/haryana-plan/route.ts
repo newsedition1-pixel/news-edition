@@ -21,7 +21,7 @@ const parse = (raw: string | null): unknown => {
  * POST from `ians-auto.yml` (ians/haryana-package.mjs, owner 31 Dec 2026, 2 Haryana packages a day):
  *   { done: [slug] } → { done: [slug] }: which of these stories already went out on Instagram or X (a clip YouTube's filter kept
  *     off the channel leaves no mark there, so the site's own record is asked too);
- *   { title, text, place, politics, voice, second, segments } → { plan } or { skip }: the checked script (lib/reel/haryanaPlan.ts), at most two tries,
+ *   { title, text, place, politics, voice, second, note, segments } → { plan } or { skip }: the checked script (lib/reel/haryanaPlan.ts), at most two tries,
  *     two short model calls each.
  */
 export async function POST(request: NextRequest) {
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = await askJson(messages, 1200, 45_000)
     if (!raw) return NextResponse.json({ skip: 'the writer did not answer', retry: true })
-    const checked = checkStory(parse(raw), src)
+    const checked = checkStory(parse(raw), src, attempt === 0)
     issues = checked.issues
     let plan: StoryPlan | null = checked.plan
     if (plan) {
