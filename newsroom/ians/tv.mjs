@@ -58,6 +58,44 @@ export function tvMode(env = process.env) {
   return v === 'off' || v === 'check' ? v : 'on'
 }
 
+/**
+ * Whether the people filmed around a story may be taken for the accused (haryana.mjs isCrime), so their faces are blurred. War and
+ * military strikes are not such a story: "हमला" alone had Iran taken for one (2 Jan 2027). With any word of police or court in it, it stays one.
+ */
+const WAR = /सैन्य|मिसाइल|एयर ?स्ट्राइक|हवाई हमल|युद्ध|ड्रोन हमल|परमाणु|सीज़?फ़?फायर|(?:ईरान|इजरायल|इज़रायल|इजराइल|अमेरिका|यूक्रेन|रूस|गाजा|गाज़ा|लेबनान|यमन|सीरिया|पेंटागन|व्हाइट हाउस)[^।\n]{0,40}हमल/
+const POLICE = /पुलिस|गिरफ्तार|फायरिंग|बदमाश|गैंग|लूट|चोरी|ठगी|साइबर|तस्कर|एनकाउंटर|मुठभेड़|हत्या|मर्डर|आरोपी|फरार|मारपीट|अवैध|जब्त|छापे|छापा|एसपी|थाना|\bFIR\b/
+export const needsBlur = (clip) => isCrime(clip) && !(WAR.test(textOf(clip)) && !POLICE.test(textOf(clip)))
+
+/** At most n of a list, spread over its whole length. */
+export const evenly = (list, n) => (list.length <= n ? list : Array.from({ length: n }, (_, i) => list[Math.floor((i * list.length) / n)]))
+
+/** The shots without the stretches taken[k] = [[from, to], ...] of clip k (a speaker's own words on screen); pieces under min seconds are dropped. */
+export function withoutTaken(pool, taken, min = SHOT_MIN_S) {
+  return pool.flatMap((s) => {
+    let parts = [[s.start, s.end]]
+    for (const [a, b] of taken[s.of] ?? []) parts = parts.flatMap(([x, y]) => (b <= x || a >= y ? [[x, y]] : [[x, Math.min(y, a - 0.1)], [Math.max(x, b + 0.1), y]]))
+    return parts.filter(([x, y]) => y - x >= min).map(([x, y]) => ({ ...s, start: r2(x), end: r2(y) }))
+  })
+}
+
+/**
+ * The stretches of film a finished plan shows with people that can be recognised: [{ clip, start, end, speaker }], each once. What lies
+ * behind letters is soft already. put(i, file) gives the plan a stretch's blurred film, which begins at 0.
+ */
+export function shownFilm(tv, clips) {
+  const list = []
+  for (const s of tv.scenes) for (const x of [...(s.shots ?? []), ...(s.type === 'byte' || s.type === 'quote' ? [s] : [])]) {
+    if (!clips.includes(x.clip)) continue
+    const old = list.find((o) => o.clip === x.clip && o.start === x.start && o.end === x.end && o.speaker === (x === s))
+    if (old) old.at.push(x)
+    else list.push({ clip: x.clip, start: x.start, end: x.end, speaker: x === s, at: [x] })
+  }
+  return { list, put: (i, file) => { for (const x of list[i].at) Object.assign(x, { clip: file, end: r2(x.end - x.start), start: 0 }) } }
+}
+
+/** Minutes of the run after which each step is not begun any more, so the older format still has its time (the run ends after 45). */
+export const TIME = { second: 8, pay: 13, draw: 20, send: 27 }
+
 const ROOT = (w) => w.replace(/(ियों|ियां|ियाँ|ों|ें|ीं|ाओं|ाएं|ा|ी|े|ि|ु|ू|ो)$/u, '')
 /** Words every political or crime headline has: they alone never make two clips one story. */
 const COMMON = new Set(['कांग्रेस', 'भाजप', 'बीजेप', 'सप', 'बसप', 'एनडीए', 'सांसद', 'मंत्र', 'सरकार', 'मोद', 'निशान', 'हमल', 'नेत', 'बयान', 'बोल', 'दाव', 'कह', 'यूप', 'उत्तर', 'प्रदेश', 'दिल्ल', 'लेकर', 'बाइट', 'byte', 'पुलिस', 'मुख्यमंत्र', 'चुनाव', 'तंज', 'सवाल', 'आरोप', 'सिंह', 'यादव', 'दौर', 'बड़', 'नह', 'कर', 'उन्ह', 'हुए', 'कहन', 'साथ', 'हमार', 'अपन'])
@@ -85,7 +123,7 @@ export function groupOf(main, pool, most = 3) {
  */
 export function tvStories(clips, { kind, told = [], now = Date.now(), blur = false }) {
   const good = clips
-    .filter((c) => c.at && !neverTell(c) && (blur || !isCrime(c)) && String(c.text ?? '').trim().length >= 120)
+    .filter((c) => c.at && !neverTell(c) && (blur || !needsBlur(c)) && String(c.text ?? '').trim().length >= 120)
     .filter((c) => kind !== 'roundup' || UP.test(textOf(c)))
     .filter((c) => !told.some((t) => sameStory(c.title, t)))
   const out = []
@@ -95,7 +133,7 @@ export function tvStories(clips, { kind, told = [], now = Date.now(), blur = fal
     if (used.has(c.name)) continue
     const group = groupOf(c, good.filter((x) => !used.has(x.name)))
     for (const x of group) used.add(x.name)
-    out.push({ clips: group, place: '', politics: isPolitics(c), crime: isCrime(c) })
+    out.push({ clips: group, place: '', politics: isPolitics(c), crime: group.some(needsBlur) })
   }
   return out
 }
