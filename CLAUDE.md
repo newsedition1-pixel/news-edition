@@ -444,6 +444,8 @@ Protected via `src/middleware.ts` (cookie check) + `requireAdmin()` in each layo
 
 `AdminShell` component wraps all admin pages with a responsive sidebar + hamburger menu for mobile.
 
+**Articles the owner supplies himself (2 Jan 2027):** an interview or story he hands over with his own picture goes in `content/supplied/<slug>/` (`article.json`, `body.html`, `cover.jpg`); `supplied-article.yml` (by hand, `publish` off = check only, `share` = social posts) sends it to `POST /api/cron/supplied-article`, which saves it like Admin > New Article under the section's desk byline, never featured or breaking and not as an AI article, so the final desks and the night fix leave it alone. A slug is published once.
+
 **Authors and bylines (AdSense review, 7 Dec 2026):** Admin > Users lets the owner edit any account's public name and bio (`PATCH /api/users/{id}` with `name`, `bio`) and move all articles of one account to an active owner/admin account (`POST /api/users/{id}/move-articles`, dates and text unchanged). A login name such as "Admin" is shown as "NewsEdition Staff" (`cleanName()` via `lib/authors.ts`) until its articles are moved or it is renamed. An author without a bio gets a factual profile from the database (`fallbackAuthorBio`: role, article count, main sections) on the author page and on `/team` (every author with a published article; in the footer, About page and sitemap). An author page with no published article is `noindex`.
 
 ---

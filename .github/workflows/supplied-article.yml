@@ -1,0 +1,54 @@
+name: Supplied article
+
+# Publishes an article the owner supplied himself with his own picture (src/app/api/cron/supplied-article/route.ts). Its files are
+# content/supplied/<slug>/article.json, body.html and cover.jpg. "publish" off only checks. GitHub OIDC; the route only lets in this file on master.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: 'Folder name under content/supplied'
+        type: string
+        required: true
+      publish:
+        description: 'Publish it (off = check only)'
+        type: boolean
+        default: false
+      share:
+        description: 'Post it on the social handles too, as every article'
+        type: boolean
+        default: false
+
+concurrency:
+  group: supplied-article
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run
+        env:
+          AUDIENCE: https://newsedition.in
+          SLUG: ${{ inputs.slug }}
+          PUBLISH: ${{ inputs.publish && '1' || '0' }}
+          SHARE: ${{ inputs.share && '1' || '0' }}
+        run: |
+          set -eu
+          case "$SLUG" in *[!a-z0-9-]*|'') echo "bad slug"; exit 1;; esac
+          DIR="content/supplied/$SLUG"
+          jq --rawfile content "$DIR/body.html" --arg slug "$SLUG" '. + {content: $content, slug: $slug}' "$DIR/article.json" > article.json
+          ENCODED_AUDIENCE=$(jq -rn --arg audience "$AUDIENCE" '$audience | @uri')
+          TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${ENCODED_AUDIENCE}" | jq -r .value)
+          code=$(curl -sS -o out.json -w '%{http_code}' --max-time 115 -H "Authorization: Bearer $TOKEN" \
+            -F "article=<article.json" -F "cover=@$DIR/cover.jpg;type=image/jpeg" -F "publish=$PUBLISH" -F "share=$SHARE" \
+            "https://newsedition.in/api/cron/supplied-article")
+          cat out.json
+          test "$code" = "200"
